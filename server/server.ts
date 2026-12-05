@@ -5,8 +5,10 @@ const statusOk = 200;
 const statusNotFound = 404;
 const readMethods = new Set(['GET', 'HEAD']);
 
+const absoluteFormPrefix = /^[a-z][\d+.a-z-]*:\/\/[^/?]*/i;
+
 const requestPath = (request: IncomingMessage): string => {
-  const target = request.url ?? '';
+  const target = (request.url ?? '').replace(absoluteFormPrefix, '');
   const queryStart = target.indexOf('?');
 
   return queryStart === -1 ? target : target.slice(0, queryStart);

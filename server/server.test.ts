@@ -17,6 +17,19 @@ const baseUrl = async (): Promise<string> => {
   return `http://127.0.0.1:${port}`;
 };
 
+const sendRawRequest = async (target: string): Promise<string> => {
+  const url = new URL(await baseUrl());
+  const socket = connect(Number(url.port), url.hostname);
+  const chunks: Buffer[] = [];
+  const request = `GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`;
+
+  socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+  socket.write(request);
+  await once(socket, 'end');
+
+  return Buffer.concat(chunks).toString();
+};
+
 afterEach(() => {
   server.close();
 });
@@ -53,15 +66,13 @@ test('health refuses other methods', async () => {
 });
 
 test('a request target that is not a valid URL answers not found', async () => {
-  const url = new URL(await baseUrl());
-  const socket = connect(Number(url.port), url.hostname);
-  const chunks: Buffer[] = [];
-
-  socket.on('data', (chunk: Buffer) => chunks.push(chunk));
-  socket.write('GET //evil:abc/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
-  await once(socket, 'end');
-
-  const reply = Buffer.concat(chunks).toString();
+  const reply = await sendRawRequest('//evil:abc/health');
 
   expect(reply).toMatch(/^HTTP\/1\.1 404/);
+});
+
+test('health answers an absolute-form request target', async () => {
+  const reply = await sendRawRequest('http://localhost/health?probe=1');
+
+  expect(reply).toMatch(/^HTTP\/1\.1 200/);
 });
