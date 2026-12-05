@@ -7,6 +7,22 @@ export default defineConfig({
     extends: [lint, reactLint, vitest],
     plugins: ['react', 'jsx-a11y'],
     ignorePatterns: ['dist/**'],
+    overrides: [
+      {
+        files: ['src/app/**', 'src/core/**', 'src/ui/**'],
+        rules: {
+          'eslint/no-restricted-imports': [
+            'error',
+            {
+              patterns: [
+                { group: ['node:*'], message: 'Browser code must not use Node built-ins.' },
+                { group: ['**/server/**'], message: 'Browser code must not import the server.' },
+              ],
+            },
+          ],
+        },
+      },
+    ],
   },
   fmt: {
     ...format,

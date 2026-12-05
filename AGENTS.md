@@ -27,7 +27,8 @@ holds the module table.
 - `src/ui/` holds the bench views. `src/app/` is the browser entry. `src/cli/` holds the owner
   tools.
 - `server/` holds the HTTP server, auth and the simulation service. It has its own `tsconfig.json`.
-- The Node-only `engine` module drives ngspice and must never reach the browser bundle.
+- The Node-only `engine` module drives ngspice and must never reach the browser bundle. A lint
+  rule bars `src/app`, `src/core` and `src/ui` from importing Node built-ins or `server/`.
 - Never pass raw text from a KiCad file to ngspice. Build decks from parsed values only.
 
 ## Data and licences

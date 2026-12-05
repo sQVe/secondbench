@@ -34,11 +34,14 @@ capability module outside them.
 ### Positive
 
 - One install, one check and one lockfile.
-- The import table keeps the engine and server code out of the browser.
+- A lint rule bars `src/app`, `src/core` and `src/ui` from importing Node built-ins or `server/`, so
+  engine and server code stay out of the browser bundle.
 
 ### Negative
 
 - stomme's role checks do not cover `server/` until stomme adds a server role.
+- stomme records the TypeScript import table but does not check it yet, so only the lint rule guards
+  the browser boundary.
 
 ## Alternatives considered
 
