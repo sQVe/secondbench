@@ -34,8 +34,8 @@ capability module outside them.
 ### Positive
 
 - One install, one check and one lockfile.
-- A lint rule bars `src/app`, `src/core` and `src/ui` from importing Node built-ins or `server/`, so
-  engine and server code stay out of the browser bundle.
+- A lint rule bars `src/app`, `src/core` and `src/ui` from importing Node built-ins, `server/`,
+  `cli` or `engine`, so Node-only code stays out of the browser bundle.
 
 ### Negative
 

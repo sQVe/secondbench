@@ -17,6 +17,10 @@ export default defineConfig({
               patterns: [
                 { group: ['node:*'], message: 'Browser code must not use Node built-ins.' },
                 { group: ['**/server/**'], message: 'Browser code must not import the server.' },
+                {
+                  group: ['**/cli/**', '**/engine/**'],
+                  message: 'Browser code must not import Node-only modules.',
+                },
               ],
             },
           ],
