@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { connect } from 'node:net';
 import type { AddressInfo } from 'node:net';
 
 import { afterEach, expect, test } from 'vitest';
@@ -49,4 +50,16 @@ test('health refuses other methods', async () => {
   const response = await fetch(`${await baseUrl()}/health`, { method: 'POST' });
 
   expect(response.status).toBe(404);
+});
+
+test('a request target that is not a valid URL answers not found', async () => {
+  const url = new URL(await baseUrl());
+  const socket = connect(Number(url.port), url.hostname);
+  const chunks: Buffer[] = [];
+
+  socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+  socket.write('GET //evil:abc/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
+  await once(socket, 'end');
+
+  expect(Buffer.concat(chunks).toString()).toMatch(/^HTTP\/1\.1 404/);
 });

@@ -5,8 +5,15 @@ const statusOk = 200;
 const statusNotFound = 404;
 const readMethods = new Set(['GET', 'HEAD']);
 
+const requestPath = (request: IncomingMessage): string => {
+  const target = request.url ?? '';
+  const queryStart = target.indexOf('?');
+
+  return queryStart === -1 ? target : target.slice(0, queryStart);
+};
+
 const isHealthRequest = (request: IncomingMessage): boolean => {
-  const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+  const path = requestPath(request);
 
   return readMethods.has(request.method ?? '') && path === '/health';
 };
