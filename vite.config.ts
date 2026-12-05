@@ -1,0 +1,19 @@
+import { format, lint, react as reactLint, vitest } from '@sqve/stomme-ts-style';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite-plus';
+
+export default defineConfig({
+  lint: {
+    extends: [lint, reactLint, vitest],
+    plugins: ['react', 'jsx-a11y'],
+    ignorePatterns: ['dist/**'],
+  },
+  fmt: {
+    ...format,
+    ignorePatterns: ['pnpm-lock.yaml', 'package.json', 'AGENTS.md', 'docs/stomme/**', 'dist/**'],
+  },
+  plugins: [react()],
+  test: {
+    include: ['{src,server}/**/*.test.{ts,tsx}'],
+  },
+});

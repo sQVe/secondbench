@@ -1,0 +1,4 @@
+[tools]
+"github:sQVe/stomme" = "0.2.14"
+node = "24"
+pnpm = "12.3.4"
