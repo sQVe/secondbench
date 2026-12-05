@@ -61,5 +61,7 @@ test('a request target that is not a valid URL answers not found', async () => {
   socket.write('GET //evil:abc/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
   await once(socket, 'end');
 
-  expect(Buffer.concat(chunks).toString()).toMatch(/^HTTP\/1\.1 404/);
+  const reply = Buffer.concat(chunks).toString();
+
+  expect(reply).toMatch(/^HTTP\/1\.1 404/);
 });
