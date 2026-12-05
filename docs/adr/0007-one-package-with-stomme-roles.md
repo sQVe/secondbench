@@ -1,0 +1,48 @@
+# ADR 0007: One package with stomme roles; the server sits outside them
+
+**Date**: 2026-12-05\
+**Status**: Accepted\
+**Related**: [ADR 0004 (Roles, languages and layers)](../stomme/shared/adr/0004-roles-languages-and-layers.md),
+[ADR 0002 (Capability modules)](../stomme/shared/adr/0002-capability-modules.md)
+
+## Context
+
+secondbench has a browser app, an owner CLI and a server that share the domain model. stomme closes
+the role list to `core`, `ui`, `kit`, `app` and `cli`, and has no server role.
+
+## Decision
+
+secondbench is one pnpm package. The stomme roles hold the shared code, and the server is a
+capability module outside them.
+
+- `core` is `src/core`: board model, circuit description, model loader, faults, instruments, event
+  layer, thermal and signatures. It does no browser or server I/O.
+- `ui` is `src/ui`: the bench views. `app` is `src/app`: the browser entry.
+- `cli` is `src/cli`: the owner tools for import, precompute and case generation.
+- `server/` is the `server` module in `stomme.toml`. It has its own `tsconfig.json` with Node types
+  and no DOM, and the full check covers it.
+- `engine`, the ngspice driver, is a Node-only module used by `server` and `cli`, so it never
+  reaches the browser bundle.
+- Data lives outside the code: `models/`, `signatures/` and `boards/<board>/`.
+- A role or module joins `stomme.toml` with its first file, because stomme refuses a role whose
+  folder does not exist.
+
+`stomme.toml` holds the module table.
+
+## Consequences
+
+### Positive
+
+- One install, one check and one lockfile.
+- The import table keeps the engine and server code out of the browser.
+
+### Negative
+
+- stomme's role checks do not cover `server/` until stomme adds a server role.
+
+## Alternatives considered
+
+### A pnpm workspace with separate packages
+
+Rejected because the packages would share almost all domain code and add publishing overhead for no
+consumer.
