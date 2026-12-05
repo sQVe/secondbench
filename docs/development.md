@@ -6,7 +6,10 @@
 2. Run `mise trust mise.toml` after you open `mise.toml` and check the tools it pins. The command
    marks the file as trusted, so mise reads it.
 3. Run `mise install`. It installs the `stomme` binary, Node, and pnpm that `mise.toml` pins.
-4. Run `pnpm install`.
+4. Activate mise in your shell, so the pinned tools are on `PATH`. Follow
+   [mise activation](https://mise.jdx.dev/getting-started.html#activate-mise), or prefix each
+   command with `mise exec --`.
+5. Run `pnpm install`.
 
 ## Run the full check
 
