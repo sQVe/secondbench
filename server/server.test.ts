@@ -32,3 +32,21 @@ test('an unknown path answers not found', async () => {
 
   expect(response.status).toBe(404);
 });
+
+test('health ignores the query string', async () => {
+  const response = await fetch(`${await baseUrl()}/health?probe=1`);
+
+  expect(response.status).toBe(200);
+});
+
+test('health answers a HEAD request', async () => {
+  const response = await fetch(`${await baseUrl()}/health`, { method: 'HEAD' });
+
+  expect(response.status).toBe(200);
+});
+
+test('health refuses other methods', async () => {
+  const response = await fetch(`${await baseUrl()}/health`, { method: 'POST' });
+
+  expect(response.status).toBe(404);
+});
