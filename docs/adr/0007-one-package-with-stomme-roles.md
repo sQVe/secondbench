@@ -24,8 +24,6 @@ capability module outside them.
 - `engine`, the ngspice driver, is a Node-only module used by `server` and `cli`, so it never
   reaches the browser bundle.
 - Data lives outside the code: `models/`, `signatures/` and `boards/<board>/`.
-- A role or module joins `stomme.toml` with its first file, because stomme refuses a role whose
-  folder does not exist.
 
 `stomme.toml` holds the module table.
 

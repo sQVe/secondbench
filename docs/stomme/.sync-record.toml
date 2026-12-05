@@ -5,7 +5,7 @@ agents = "80ca6952861861bed9a59ba45e52fa77f4b96675c2bb7a47de74b22df5e7ce2a"
 [files]
 "languages/typescript/guide.md" = "b4351f78d47d9aa627ee205d333032691e752e726b29fb3cc23d8c4f10525207"
 "layers/react/guide.md" = "aebd81b046f64949d8924ffc5dfa71674c028dfb2547e291236396bee19b419b"
-"ocr-rules.json" = "341f22975bf19c16f34f0b91dfd59a6e0e2049fc515a3a54dec8f77571bd3f67"
+"ocr-rules.json" = "b4bdfe973cf67d486658281ffa0519d7ed741d7fedd7e7d014d093c05aa14eb5"
 "shared/adr/0001-documentation-scope.md" = "4b32e3d006224eb541fb43852692cd7bf05a279c33b366cec856e246ba191297"
 "shared/adr/0002-capability-modules.md" = "70beb0336937fbcd9ded53b535068c0de8bef4f6b0959a133278017bf114831c"
 "shared/adr/0003-owner-folders-and-file-names.md" = "0d26b102337e44c74af89e4f935d8db6db5d7594d8f0a1b860d7d7393fe0d727"

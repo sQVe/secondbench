@@ -4,8 +4,10 @@ language = "typescript"
 layers = ["react"]
 
 [roles]
+core = "src/core"
 ui = "src/ui"
 app = "src/app"
+cli = "src/cli"
 
 [modules.ui]
 entry = "src/ui/App.tsx"
