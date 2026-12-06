@@ -1,12 +1,12 @@
-import { createElement, StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { Effect, Layer } from 'effect';
+import { BrowserHost } from 'effect/ui/html';
 
-import { App } from '../ui/App.tsx';
+import { bench } from '../ui/bench.ts';
 
 const root = document.querySelector('#root');
 
-if (root === null) {
-  throw new Error('index.html must contain an element with the id "root".');
+if (!(root instanceof HTMLElement)) {
+  throw new TypeError('index.html must contain an element with the id "root".');
 }
 
-createRoot(root).render(createElement(StrictMode, null, createElement(App)));
+Layer.launch(BrowserHost.mount(bench, {}, root)).pipe(Effect.runFork);

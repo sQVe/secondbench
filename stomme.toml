@@ -1,16 +1,17 @@
 schema = 1
 version = "0.2.14"
 language = "typescript"
-layers = ["react"]
+layers = []
 
 [roles]
 core = "src/core"
 ui = "src/ui"
 app = "src/app"
 cli = "src/cli"
+kit = "src/kit"
 
 [modules.ui]
-entry = "src/ui/App.tsx"
+entry = "src/ui/bench.ts"
 public = []
 imports = []
 

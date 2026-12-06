@@ -1,31 +1,53 @@
-import { format, lint, react as reactLint, vitest } from '@sqve/stomme-ts-style';
-import react from '@vitejs/plugin-react';
+import { format, lint, vitest } from '@sqve/stomme-ts-style';
 import { defineConfig } from 'vite-plus';
+
+const browserCode = ['src/app/**', 'src/kit/**', 'src/ui/**'];
+
+const nodeOnlyImports = [
+  { group: ['node:*', 'node:*/**'], message: 'Browser code must not use Node built-ins.' },
+  {
+    group: ['**/server', '**/server/**'],
+    message: 'Browser code must not import the server or its engine.',
+  },
+  { group: ['**/cli', '**/cli/**'], message: 'Browser code must not import the CLI.' },
+];
+
+const effectUiImports = {
+  group: ['effect/ui', 'effect/ui/**', '@effect/ui-*'],
+  message: 'Only src/ui, src/kit and src/app may import Effect UI.',
+};
+
+const serverOnlyCoreImports = {
+  group: [
+    '**/core/faults/**',
+    '**/core/circuit/**',
+    '**/core/library/**',
+    '**/core/session/**',
+    '**/core/thermal/**',
+  ],
+  message: 'Browser code must not import fault state or simulation modules.',
+};
 
 export default defineConfig({
   lint: {
-    extends: [lint, reactLint, vitest],
-    plugins: ['react', 'jsx-a11y'],
+    extends: [lint, vitest],
     ignorePatterns: ['dist/**'],
     overrides: [
       {
-        files: ['src/app/**', 'src/core/**', 'src/ui/**'],
+        files: browserCode,
         rules: {
           'eslint/no-restricted-imports': [
             'error',
-            {
-              patterns: [
-                {
-                  group: ['node:*', 'node:*/**'],
-                  message: 'Browser code must not use Node built-ins.',
-                },
-                { group: ['**/server/**'], message: 'Browser code must not import the server.' },
-                {
-                  group: ['**/cli/**', '**/engine', '**/engine.ts', '**/engine/**'],
-                  message: 'Browser code must not import Node-only modules.',
-                },
-              ],
-            },
+            { patterns: [...nodeOnlyImports, serverOnlyCoreImports] },
+          ],
+        },
+      },
+      {
+        files: ['src/core/**'],
+        rules: {
+          'eslint/no-restricted-imports': [
+            'error',
+            { patterns: [...nodeOnlyImports, effectUiImports] },
           ],
         },
       },
@@ -35,8 +57,7 @@ export default defineConfig({
     ...format,
     ignorePatterns: ['pnpm-lock.yaml', 'package.json', 'AGENTS.md', 'docs/stomme/**', 'dist/**'],
   },
-  plugins: [react()],
   test: {
-    include: ['{src,server}/**/*.test.{ts,tsx}'],
+    include: ['{src,server}/**/*.test.ts'],
   },
 });
