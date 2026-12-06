@@ -1,0 +1,43 @@
+{
+  "name": "secondbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "check": "pnpm run \"/^check:static:/\" && pnpm test && pnpm build",
+    "check:static:format": "pnpm format:check",
+    "check:static:knip": "pnpm knip",
+    "check:static:lint": "pnpm lint",
+    "check:static:stomme": "mise exec -- stomme check",
+    "check:static:style": "pnpm style:check",
+    "check:static:typecheck": "pnpm typecheck",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server",
+    "lint": "vp lint --deny-warnings",
+    "fix": "vp lint --fix && vp fmt",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "style:check": "stomme-ts-style",
+    "style:fix": "stomme-ts-style --fix",
+    "knip": "knip",
+    "test": "vp test run"
+  },
+  "packageManager": "pnpm@12.3.4",
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@sqve/stomme-ts-style": "1.0.0",
+    "@types/node": "24.13.3",
+    "knip": "6.37.0",
+    "typescript": "7.0.2",
+    "vite-plus": "1.6.0",
+    "vitest": "5.1.0"
+  },
+  "engines": {
+    "node": ">=24.21.0"
+  },
+  "dependencies": {
+    "effect": "4.2.0"
+  }
+}

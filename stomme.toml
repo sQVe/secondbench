@@ -1,0 +1,26 @@
+schema = 1
+version = "0.2.14"
+language = "typescript"
+layers = []
+
+[roles]
+core = "src/core"
+ui = "src/ui"
+app = "src/app"
+cli = "src/cli"
+kit = "src/kit"
+
+[modules.ui]
+entry = "src/ui/bench.ts"
+public = []
+imports = []
+
+[modules.app]
+entry = "src/app/main.ts"
+public = []
+imports = ["ui"]
+
+[modules.server]
+entry = "server/server.ts"
+public = []
+imports = []

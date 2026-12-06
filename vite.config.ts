@@ -1,0 +1,63 @@
+import { format, lint, vitest } from '@sqve/stomme-ts-style';
+import { defineConfig } from 'vite-plus';
+
+const browserCode = ['src/app/**', 'src/kit/**', 'src/ui/**'];
+
+const nodeOnlyImports = [
+  { group: ['node:*', 'node:*/**'], message: 'Browser code must not use Node built-ins.' },
+  {
+    group: ['**/server', '**/server/**'],
+    message: 'Browser code must not import the server or its engine.',
+  },
+  { group: ['**/cli', '**/cli/**'], message: 'Browser code must not import the CLI.' },
+];
+
+const effectUiImports = {
+  group: ['effect/ui', 'effect/ui/**', '@effect/ui-*'],
+  message: 'Only src/ui, src/kit and src/app may import Effect UI.',
+};
+
+const serverOnlyCoreImports = {
+  group: [
+    '**/core/faults/**',
+    '**/core/circuit/**',
+    '**/core/library/**',
+    '**/core/session/**',
+    '**/core/thermal/**',
+  ],
+  message: 'Browser code must not import fault state or simulation modules.',
+};
+
+export default defineConfig({
+  lint: {
+    extends: [lint, vitest],
+    ignorePatterns: ['dist/**'],
+    overrides: [
+      {
+        files: browserCode,
+        rules: {
+          'eslint/no-restricted-imports': [
+            'error',
+            { patterns: [...nodeOnlyImports, serverOnlyCoreImports] },
+          ],
+        },
+      },
+      {
+        files: ['src/core/**'],
+        rules: {
+          'eslint/no-restricted-imports': [
+            'error',
+            { patterns: [...nodeOnlyImports, effectUiImports] },
+          ],
+        },
+      },
+    ],
+  },
+  fmt: {
+    ...format,
+    ignorePatterns: ['pnpm-lock.yaml', 'package.json', 'AGENTS.md', 'docs/stomme/**', 'dist/**'],
+  },
+  test: {
+    include: ['{src,server}/**/*.test.ts'],
+  },
+});
