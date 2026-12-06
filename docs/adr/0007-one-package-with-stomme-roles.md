@@ -17,12 +17,14 @@ capability module outside them.
 
 - `core` is `src/core`: board model, circuit description, model loader, faults, instruments, event
   layer, thermal and signatures. It does no browser or server I/O.
-- `ui` is `src/ui`: the bench views. `app` is `src/app`: the browser entry.
-- `cli` is `src/cli`: the owner tools for import, precompute and case generation.
+- `ui` is `src/ui`: the bench views and the renderer service. `kit` is `src/kit`: our design system.
+  `app` is `src/app`: the browser entry.
+- `cli` is `src/cli`: the owner tools for import, precompute and case generation. It gets its own
+  `tsconfig.json` with Node types when it gets its first file.
 - `server/` is the `server` module in `stomme.toml`. It has its own `tsconfig.json` with Node types
   and no DOM, and the full check covers it.
-- `engine`, the ngspice driver, is a Node-only module used by `server` and `cli`, so it never
-  reaches the browser bundle.
+- `engine`, the ngspice driver, lives in `server/engine/` and is used by `server` and `cli`, so it
+  never reaches the browser bundle.
 - Data lives outside the code: `models/`, `signatures/` and `boards/<board>/`.
 
 `stomme.toml` holds the module table.
@@ -32,8 +34,8 @@ capability module outside them.
 ### Positive
 
 - One install, one check and one lockfile.
-- A lint rule bars `src/app`, `src/core` and `src/ui` from importing Node built-ins, `server/`,
-  `cli` or `engine`, so Node-only code stays out of the browser bundle.
+- A lint rule bars `src/app`, `src/core`, `src/kit` and `src/ui` from importing Node built-ins,
+  `server/` or `cli`, so Node-only code, the engine included, stays out of the browser bundle.
 
 ### Negative
 

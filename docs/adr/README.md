@@ -15,8 +15,10 @@ names, results, tests and compatibility; project ADRs do not repeat them.
 - [0005: AI cases are chosen from simulator-enumerated faults](./0005-ai-cases-from-enumerated-faults.md)
 - [0006: Better Auth on the server, login required](./0006-better-auth-on-the-server.md)
 - [0007: One package with stomme roles; the server sits outside them](./0007-one-package-with-stomme-roles.md)
-- [0008: React and three.js render the bench views](./0008-react-and-threejs-views.md)
+- [0008: Effect UI draws the panels; a renderer service draws the board with three.js](./0008-effect-ui-and-threejs-views.md)
 - [0009: No changesets](./0009-no-changesets.md)
+- [0010: Effect 4 for errors and services](./0010-effect-for-errors-and-services.md)
+- [0011: The server owns each bench session; the browser holds a projection](./0011-server-owns-the-bench-session.md)
 
 ## Retired
 
