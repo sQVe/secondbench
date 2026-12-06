@@ -13,18 +13,18 @@ const nodeOnlyImports = [
 ];
 
 const effectUiImports = {
-  group: ['effect/ui', 'effect/ui/**', '@effect/ui-*'],
+  group: ['effect/ui', 'effect/ui/**', '@effect/ui-*', '@effect/ui-*/**'],
   message: 'Only src/ui, src/kit and src/app may import Effect UI.',
 };
 
+const serverOnlyCoreModules = ['faults', 'circuit', 'library', 'session', 'thermal'];
+
 const serverOnlyCoreImports = {
-  group: [
-    '**/core/faults/**',
-    '**/core/circuit/**',
-    '**/core/library/**',
-    '**/core/session/**',
-    '**/core/thermal/**',
-  ],
+  group: serverOnlyCoreModules.flatMap((module) => [
+    `**/core/${module}`,
+    `**/core/${module}.*`,
+    `**/core/${module}/**`,
+  ]),
   message: 'Browser code must not import fault state or simulation modules.',
 };
 
@@ -40,6 +40,12 @@ export default defineConfig({
             'error',
             { patterns: [...nodeOnlyImports, serverOnlyCoreImports] },
           ],
+        },
+      },
+      {
+        files: ['server/**', 'src/cli/**'],
+        rules: {
+          'eslint/no-restricted-imports': ['error', { patterns: [effectUiImports] }],
         },
       },
       {
