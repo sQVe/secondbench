@@ -23,9 +23,10 @@ behind an engine-neutral circuit description.
 - The circuit description is built from parsed board and model values only. No raw text from a KiCad
   file reaches ngspice, and the KiCad SPICE export is never used.
 - Readings are cached by board revision, model library version, instrument model version, engine
-  version, fault state, power state, instrument settings, lead pair and the event history that
-  determines them. A model fix therefore never serves a reading from the old model. The owner CLI
-  precomputes common probes per case.
+  version, and a key computed from the folded session state the reading depends on: fault state,
+  power state, instrument settings, lead pair and any earlier events that change the result. A model
+  fix therefore never serves a reading from the old model, and two histories that reach the same
+  state share one entry. The owner CLI precomputes common probes per case.
 - Sessions run with no network, no secrets, no database access and no writes outside a temp folder.
   Work is bounded per account and across the server.
 - Behavioral templates stay smooth so ngspice converges without stepping. A lint rule bans `min`,

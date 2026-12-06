@@ -31,6 +31,7 @@ of it, and every view reads that projection.
 - Each session records the board, model library, instrument model, engine and event Schema versions.
   When a deploy changes any of them, the server answers `SessionOutdated` and the learner restarts
   the case. Old events are never re-folded on new code.
+- The RPC handshake rejects a client built for another `src/core/api` version.
 
 ### Readings and commands
 
@@ -41,12 +42,16 @@ of it, and every view reads that projection.
   outcome and is never applied twice.
 - Input in motion, such as a dragged lead or a turning knob, stays in the browser. Only a contact or
   a release becomes a command.
+- A pure `applyPending(projection, commandsInFlight)` in `src/core/bench` shows sent commands until
+  the server confirms them, so a released lead does not snap back.
 
 ### Projection
 
 - `PlayerBench` is the session state without faults. A pure function in `src/core/bench` marks a
   reading current only when its key matches, the link is up, and the server has confirmed the
-  session since the page loaded or reconnected. Otherwise the reading shows pending.
+  session and its latest sequence since the page loaded or reconnected. Otherwise the reading shows
+  pending.
+- The projection never rolls back: a snapshot older than the latest applied sequence is dropped.
 - One `Bench` interface has two Layers. The session Layer runs in the server, the CLI and tests, and
   reaches ngspice through a `Simulation` port. The remote Layer runs in the browser over Effect RPC
   and holds the command outbox, so closing a panel does not interrupt a sent command.
