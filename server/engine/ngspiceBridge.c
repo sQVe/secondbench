@@ -2,7 +2,7 @@
  * Runs libngspice in its own process and answers one request per stdin line:
  *
  *   command <ngspice command>   runs the command and answers "done" with its status
- *   vector <vector name>        answers "vector" with the real values, or "missing", then "done"
+ *   vector <vector name>        answers "vector" with the real values when they exist, then "done"
  *
  * Every answer is a frame on the original stdout: a 4-byte little-endian payload length, a
  * 1-byte kind, then the payload. libngspice may print to stdout itself, so fd 1 is pointed at
@@ -21,7 +21,6 @@
 enum frame_kind {
     frame_output = 1,
     frame_vector = 2,
-    frame_missing = 3,
     frame_done = 4,
     frame_exit = 5,
 };
@@ -92,9 +91,7 @@ static void answer_vector(const char *name) {
     pvector_info vector = ngGet_Vec_Info((char *)name);
     bool is_real = vector != NULL && vector->v_realdata != NULL;
 
-    if (!is_real) {
-        write_frame_header(frame_missing, 0);
-    } else {
+    if (is_real) {
         uint32_t count = (uint32_t)vector->v_length;
 
         write_frame_header(frame_vector, 4 + count * 8);

@@ -1,7 +1,6 @@
 export type BridgeFrame =
   | { readonly _tag: 'output'; readonly text: string }
   | { readonly _tag: 'vector'; readonly values: Float64Array }
-  | { readonly _tag: 'missing' }
   | { readonly _tag: 'done'; readonly status: number }
   | { readonly _tag: 'exit'; readonly status: number };
 
@@ -14,7 +13,7 @@ export type BridgeFrameRead =
   | { readonly _tag: 'malformed'; readonly reason: string };
 
 // These values match enum frame_kind in ngspiceBridge.c.
-const frameKind = { output: 1, vector: 2, missing: 3, done: 4, exit: 5 } as const;
+const frameKind = { output: 1, vector: 2, done: 4, exit: 5 } as const;
 const kindOffset = 4;
 const headerLength = 5;
 const statusLength = 4;
@@ -59,10 +58,6 @@ const decodeFrame = (kind: number, payload: DataView): BridgeFrame | string => {
       const values = readVector(payload);
 
       return typeof values === 'string' ? values : { _tag: 'vector', values };
-    }
-
-    case frameKind.missing: {
-      return { _tag: 'missing' };
     }
 
     case frameKind.done: {

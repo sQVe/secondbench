@@ -17,11 +17,16 @@ import {
 import type { Duration, Scope } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
-import { groundNode } from '../../src/core/circuit.ts';
+import {
+  circuitNodes,
+  circuitResistors,
+  groundNode,
+  isPositiveValue,
+} from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
 import { readBridgeFrames } from './bridgeFrame.ts';
 import type { BridgeFrame } from './bridgeFrame.ts';
-import { buildDeck, formatNumber, nodeName } from './deck.ts';
+import { buildDeck, formatNumber, nodeVoltageVector, resistorDevice } from './deck.ts';
 
 type EngineFailure = EngineExited | EngineTimeout | EngineProtocolError;
 
@@ -51,7 +56,6 @@ interface SessionSettings {
 }
 
 interface Reply {
-  readonly status: number;
   readonly output: readonly string[];
   readonly vector: Float64Array | undefined;
 }
@@ -91,22 +95,8 @@ export class Engine extends Context.Service<
 
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 const errorPrefix = 'stderr ';
+const processOutputLimit = 16_384;
 const encoder = new TextEncoder();
-
-const circuitNodes = (circuit: Circuit): ReadonlySet<string> =>
-  new Set(
-    circuit.elements.flatMap((element) =>
-      element._tag === 'buckOutput' ? [element.output] : [element.positive, element.negative],
-    ),
-  );
-
-const circuitResistors = (circuit: Circuit): ReadonlySet<string> => {
-  const resistors = circuit.elements.filter((element) => element._tag === 'resistor');
-
-  return new Set(resistors.map((element) => element.name));
-};
-
-const isPositiveFinite = (value: number): boolean => Number.isFinite(value) && value > 0;
 
 const diagnosticsOf = (output: readonly string[]): string =>
   output
@@ -138,9 +128,9 @@ const collectFrames = (data: Stream.Stream<Uint8Array, unknown>, frames: Frames)
     const read = readBridgeFrames(concatBytes(pending, chunk));
 
     if (read._tag === 'malformed') {
-      return Queue.fail(frames, new EngineProtocolError({ reason: read.reason })).pipe(
-        Effect.asVoid,
-      );
+      const error = new EngineProtocolError({ reason: read.reason });
+
+      return Queue.fail(frames, error).pipe(Effect.asVoid);
     }
 
     pending = read.rest;
@@ -149,6 +139,16 @@ const collectFrames = (data: Stream.Stream<Uint8Array, unknown>, frames: Frames)
   };
 
   return data.pipe(Stream.runForEach(receive), Effect.ignore, Effect.ensuring(Queue.end(frames)));
+};
+
+const collectProcessOutput = (
+  text: Stream.Stream<Uint8Array, unknown>,
+  output: Ref.Ref<string>,
+) => {
+  const append = (chunk: string) =>
+    Ref.update(output, (current) => (current + chunk).slice(-processOutputLimit));
+
+  return text.pipe(Stream.decodeText, Stream.runForEach(append), Effect.ignore);
 };
 
 const awaitReply = (frames: Frames) =>
@@ -172,16 +172,12 @@ const awaitReply = (frames: Frames) =>
           break;
         }
 
-        case 'missing': {
-          break;
-        }
-
         case 'exit': {
           return yield* new EngineExited({ diagnostics: diagnosticsOf(output) });
         }
 
         case 'done': {
-          return { status: frame.status, output, vector } satisfies Reply;
+          return { output, vector } satisfies Reply;
         }
       }
     }
@@ -216,7 +212,9 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
   return { deckPath, input, handle };
 });
 
-const startSession = Effect.fn('Engine.openSession')(function* (
+// The bridge answers one request at a time, so the lock keeps each reply with its request. A
+// timeout kills the bridge, so a late reply can never answer the next request.
+const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   circuit: Circuit,
   settings: SessionSettings,
 ) {
@@ -226,14 +224,7 @@ const startSession = Effect.fn('Engine.openSession')(function* (
   const processOutput = yield* Ref.make('');
 
   yield* Effect.forkScoped(collectFrames(handle.stdout, frames));
-
-  yield* Effect.forkScoped(
-    handle.stderr.pipe(
-      Stream.decodeText,
-      Stream.runForEach((text) => Ref.update(processOutput, (current) => current + text)),
-      Effect.ignore,
-    ),
-  );
+  yield* Effect.forkScoped(collectProcessOutput(handle.stderr, processOutput));
 
   const exited = () =>
     Ref.get(processOutput).pipe(Effect.flatMap((text) => new EngineExited({ diagnostics: text })));
@@ -245,7 +236,7 @@ const startSession = Effect.fn('Engine.openSession')(function* (
       Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
     );
 
-  const request = (line: string) =>
+  const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
     Effect.gen(function* () {
       yield* Queue.offer(input, encoder.encode(`${line}\n`));
 
@@ -256,10 +247,16 @@ const startSession = Effect.fn('Engine.openSession')(function* (
       Semaphore.withPermits(lock, 1),
     );
 
+  return { deckPath, request };
+});
+
+const startSession = Effect.fn('Engine.openSession')(function* (
+  circuit: Circuit,
+  settings: SessionSettings,
+) {
+  const { deckPath, request } = yield* connectBridge(circuit, settings);
   const runCommand = (command: string) => request(`command ${command}`);
-
   const readVector = (name: string) => request(`vector ${name}`);
-
   const versionReply = yield* runCommand('version -s');
   const engineVersion = parseEngineVersion(versionReply.output);
 
@@ -275,7 +272,7 @@ const startSession = Effect.fn('Engine.openSession')(function* (
   const readNodeVoltage = (node: string) =>
     node === groundNode
       ? Effect.succeed(0)
-      : readVector(`v(${nodeName(node)})`).pipe(Effect.map((reply) => reply.vector?.[0]));
+      : readVector(nodeVoltageVector(node)).pipe(Effect.map((reply) => reply.vector?.[0]));
 
   const solveOperatingPoint: EngineSession['solveOperatingPoint'] = (requested) =>
     Effect.gen(function* () {
@@ -311,13 +308,11 @@ const startSession = Effect.fn('Engine.openSession')(function* (
         return yield* new UnknownResistor({ name });
       }
 
-      if (!isPositiveFinite(ohms)) {
-        return yield* Effect.die(
-          new RangeError(`A resistance must be positive and finite, not ${ohms}.`),
-        );
+      if (!isPositiveValue(ohms)) {
+        return yield* Effect.die(new RangeError('A resistance must be positive and finite.'));
       }
 
-      yield* runCommand(`alter r_${name} = ${formatNumber(ohms)}`);
+      yield* runCommand(`alter ${resistorDevice(name)} = ${formatNumber(ohms)}`);
 
       return undefined;
     });

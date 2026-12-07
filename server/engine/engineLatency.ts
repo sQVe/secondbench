@@ -1,47 +1,8 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Console, Effect, Layer } from 'effect';
 
-import type { Circuit } from '../../src/core/circuit.ts';
+import { buckStage } from './buckStage.ts';
 import { Engine, ngspiceEngine } from './engine.ts';
-
-const buckStage: Circuit = {
-  title: 'buck_stage',
-  elements: [
-    { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
-    { _tag: 'capacitor', name: 'input_bulk', positive: 'input', negative: 'ground', farads: 22e-6 },
-    {
-      _tag: 'buckOutput',
-      name: 'buck',
-      output: 'switch_node',
-      setpointVolts: 3.3,
-      currentLimitAmps: 3,
-      regulationSiemens: 100,
-    },
-    { _tag: 'inductor', name: 'coil', positive: 'switch_node', negative: 'rail', henries: 2.2e-6 },
-    {
-      _tag: 'resistor',
-      name: 'coil_resistance',
-      positive: 'rail',
-      negative: 'rail_sense',
-      ohms: 0.02,
-    },
-    {
-      _tag: 'capacitor',
-      name: 'output_bulk',
-      positive: 'rail_sense',
-      negative: 'ground',
-      farads: 22e-6,
-    },
-    {
-      _tag: 'capacitor',
-      name: 'decoupling',
-      positive: 'rail_sense',
-      negative: 'ground',
-      farads: 100e-9,
-    },
-    { _tag: 'resistor', name: 'load', positive: 'rail_sense', negative: 'ground', ohms: 3.3 },
-  ],
-};
 
 const rounds = 5000;
 const windowSize = 100;

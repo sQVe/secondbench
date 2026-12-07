@@ -3,7 +3,11 @@ import type { Circuit, CircuitElement } from '../../src/core/circuit.ts';
 
 export const formatNumber = (value: number): string => value.toExponential();
 
-export const nodeName = (node: string): string => (node === groundNode ? '0' : `n_${node}`);
+const nodeName = (node: string): string => (node === groundNode ? '0' : `n_${node}`);
+
+export const nodeVoltageVector = (node: string): string => `v(${nodeName(node)})`;
+
+export const resistorDevice = (name: string): string => `r_${name}`;
 
 const buckOutputLines = (
   element: Extract<CircuitElement, { _tag: 'buckOutput' }>,
@@ -24,7 +28,7 @@ const twoTerminalLine = (element: Exclude<CircuitElement, { _tag: 'buckOutput' }
   const nodes = `${nodeName(element.positive)} ${nodeName(element.negative)}`;
 
   if (element._tag === 'resistor') {
-    return `r_${element.name} ${nodes} ${formatNumber(element.ohms)}`;
+    return `${resistorDevice(element.name)} ${nodes} ${formatNumber(element.ohms)}`;
   }
 
   if (element._tag === 'capacitor') {

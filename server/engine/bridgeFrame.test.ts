@@ -55,7 +55,6 @@ const plain = (frames: readonly BridgeFrame[]) =>
 
 const output = frame(1, new TextEncoder().encode('stderr Warning: gmin stepping failed'));
 const vector = frame(2, vectorPayload([0.5, -1.25, 3.3]));
-const missing = frame(3, new Uint8Array());
 const done = frame(4, int32(-1));
 const exit = frame(5, int32(1));
 
@@ -63,12 +62,11 @@ const shortVectorPayload = vectorPayload([1, 2]).subarray(0, 12);
 
 describe('readBridgeFrames', () => {
   it('decodes each kind of frame in order', () => {
-    const read = readBridgeFrames(concat(output, vector, missing, done, exit));
+    const read = readBridgeFrames(concat(output, vector, done, exit));
 
     expect(read._tag === 'read' && plain(read.frames)).toEqual([
       { _tag: 'output', text: 'stderr Warning: gmin stepping failed' },
       { _tag: 'vector', values: [0.5, -1.25, 3.3] },
-      { _tag: 'missing' },
       { _tag: 'done', status: -1 },
       { _tag: 'exit', status: 1 },
     ]);
@@ -91,14 +89,14 @@ describe('readBridgeFrames', () => {
   });
 
   it.each([
-    ['an unknown kind', frame(9, new Uint8Array())],
+    ['an unknown kind', frame(3, new Uint8Array())],
     ['a vector whose count disagrees with its length', frame(2, shortVectorPayload)],
     ['a done frame without a status', frame(4, new Uint8Array(2))],
   ])('rejects %s', (_, bytes) => {
     expect(readBridgeFrames(bytes)._tag).toBe('malformed');
   });
 
-  const stream = concat(output, vector, done, missing, done);
+  const stream = concat(output, vector, done, done);
   const whole = readBridgeFrames(stream);
 
   it.prop(

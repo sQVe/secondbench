@@ -44,3 +44,17 @@ export type CircuitElement = typeof element.Type;
 export const groundNode = 'ground';
 
 export const parseCircuit = Schema.decodeUnknownEffect(circuit);
+
+export const isPositiveValue = Schema.is(positive);
+
+const terminalsOf = (item: CircuitElement): readonly string[] =>
+  item._tag === 'buckOutput' ? [item.output] : [item.positive, item.negative];
+
+export const circuitNodes = (target: Circuit): ReadonlySet<string> =>
+  new Set(target.elements.flatMap(terminalsOf));
+
+export const circuitResistors = (target: Circuit): ReadonlySet<string> => {
+  const resistors = target.elements.filter((item) => item._tag === 'resistor');
+
+  return new Set(resistors.map((item) => item.name));
+};

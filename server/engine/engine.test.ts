@@ -3,49 +3,9 @@ import { describe, expect, it } from '@effect/vitest';
 import { Context, Effect, Layer } from 'effect';
 
 import type { Circuit } from '../../src/core/circuit.ts';
+import { buckSetpointVolts, buckStage } from './buckStage.ts';
 import { Engine, ngspiceEngine } from './engine.ts';
 import type { EngineOptions } from './engine.ts';
-
-const setpointVolts = 3.3;
-
-const buckStage: Circuit = {
-  title: 'buck_stage',
-  elements: [
-    { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
-    { _tag: 'capacitor', name: 'input_bulk', positive: 'input', negative: 'ground', farads: 22e-6 },
-    {
-      _tag: 'buckOutput',
-      name: 'buck',
-      output: 'switch_node',
-      setpointVolts,
-      currentLimitAmps: 3,
-      regulationSiemens: 100,
-    },
-    { _tag: 'inductor', name: 'coil', positive: 'switch_node', negative: 'rail', henries: 2.2e-6 },
-    {
-      _tag: 'resistor',
-      name: 'coil_resistance',
-      positive: 'rail',
-      negative: 'rail_sense',
-      ohms: 0.02,
-    },
-    {
-      _tag: 'capacitor',
-      name: 'output_bulk',
-      positive: 'rail_sense',
-      negative: 'ground',
-      farads: 22e-6,
-    },
-    {
-      _tag: 'capacitor',
-      name: 'decoupling',
-      positive: 'rail_sense',
-      negative: 'ground',
-      farads: 100e-9,
-    },
-    { _tag: 'resistor', name: 'load', positive: 'rail_sense', negative: 'ground', ohms: 3.3 },
-  ],
-};
 
 const fightingSources: Circuit = {
   title: 'fighting_sources',
@@ -74,7 +34,7 @@ describe('ngspice engine', () => {
       const voltages = yield* session.solveOperatingPoint(['rail_sense', 'input']);
       const railVolts = voltages.get('rail_sense') ?? 0;
 
-      expect(Math.abs(railVolts - setpointVolts) / setpointVolts).toBeLessThan(0.01);
+      expect(Math.abs(railVolts - buckSetpointVolts) / buckSetpointVolts).toBeLessThan(0.01);
       expect(voltages.get('input')).toBeCloseTo(12, 9);
     }),
   );
