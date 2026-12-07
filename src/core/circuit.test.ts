@@ -95,4 +95,25 @@ describe('parseCircuit', () => {
       expect(Exit.isFailure(exit)).toBe(true);
     }),
   );
+
+  it.effect('rejects a circuit whose only node is ground', () =>
+    Effect.gen(function* () {
+      const shorted = {
+        title: 'shorted',
+        elements: [
+          {
+            _tag: 'voltageSource',
+            name: 'first',
+            positive: 'ground',
+            negative: 'ground',
+            volts: 1,
+          },
+        ],
+      };
+
+      const exit = yield* Effect.exit(parseCircuit(shorted));
+
+      expect(Exit.isFailure(exit)).toBe(true);
+    }),
+  );
 });

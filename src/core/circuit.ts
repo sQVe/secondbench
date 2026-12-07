@@ -3,6 +3,8 @@ import { Schema } from 'effect';
 // The engine joins names with "__" to make its own internal names, so a name may not contain one.
 const identifier = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z](?:_?[a-z\d])*$/)));
 
+export const groundNode = 'ground';
+
 const positive = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
 
 const terminals = { name: identifier, positive: identifier, negative: identifier };
@@ -30,25 +32,30 @@ const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean
 
 const uniqueNames = Schema.makeFilter(hasUniqueNames, { message: 'Element names must be unique.' });
 
+const terminalsOf = (item: CircuitElement): readonly string[] =>
+  item._tag === 'buckOutput' ? [item.output] : [item.positive, item.negative];
+
+const hasNodeBesidesGround = (elements: readonly CircuitElement[]): boolean =>
+  elements.flatMap(terminalsOf).some((node) => node !== groundNode);
+
+const nodeBesidesGround = Schema.makeFilter(hasNodeBesidesGround, {
+  message: 'A circuit needs a node other than ground.',
+});
+
 const elements = Schema.NonEmptyArray(element);
 
 const circuit = Schema.Struct({
   title: identifier,
-  elements: elements.pipe(Schema.check(uniqueNames)),
+  elements: elements.pipe(Schema.check(uniqueNames), Schema.check(nodeBesidesGround)),
 });
 
 export type Circuit = typeof circuit.Type;
 
 export type CircuitElement = typeof element.Type;
 
-export const groundNode = 'ground';
-
 export const parseCircuit = Schema.decodeUnknownEffect(circuit);
 
 export const isPositiveValue = Schema.is(positive);
-
-const terminalsOf = (item: CircuitElement): readonly string[] =>
-  item._tag === 'buckOutput' ? [item.output] : [item.positive, item.negative];
 
 export const circuitNodes = (target: Circuit): ReadonlySet<string> =>
   new Set(target.elements.flatMap(terminalsOf));
