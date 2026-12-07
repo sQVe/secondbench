@@ -42,11 +42,46 @@ const nodeBesidesGround = Schema.makeFilter(hasNodeBesidesGround, {
   message: 'A circuit needs a node other than ground.',
 });
 
+// ngspice refuses a voltage source with one node on both ends, and such an inductor makes the solve
+// singular.
+const fixesBranchVoltage = (
+  item: CircuitElement,
+): item is Extract<CircuitElement, { _tag: 'voltageSource' | 'inductor' }> =>
+  item._tag === 'voltageSource' || item._tag === 'inductor';
+
+const isShortedSource = (item: CircuitElement): boolean =>
+  fixesBranchVoltage(item) && item.positive === item.negative;
+
+const hasNoShortedSource = (elements: readonly CircuitElement[]): boolean =>
+  !elements.some(isShortedSource);
+
+const noShortedSource = Schema.makeFilter(hasNoShortedSource, {
+  message: 'A voltage source or inductor needs two different nodes.',
+});
+
+// A buck output drives its setpoint from ground inside the deck, so it is a ground reference too.
+const isGroundReference = (item: CircuitElement): boolean =>
+  item._tag === 'buckOutput' || terminalsOf(item).includes(groundNode);
+
+const hasGroundReference = (elements: readonly CircuitElement[]): boolean =>
+  elements.some(isGroundReference);
+
+const groundReference = Schema.makeFilter(hasGroundReference, {
+  message: 'A circuit needs a ground reference.',
+});
+
 const elements = Schema.NonEmptyArray(element);
+
+const checkedElements = elements.pipe(
+  Schema.check(uniqueNames),
+  Schema.check(nodeBesidesGround),
+  Schema.check(noShortedSource),
+  Schema.check(groundReference),
+);
 
 const circuit = Schema.Struct({
   title: identifier,
-  elements: elements.pipe(Schema.check(uniqueNames), Schema.check(nodeBesidesGround)),
+  elements: checkedElements,
 }).pipe(Schema.brand('Circuit'));
 
 export type Circuit = typeof circuit.Type;

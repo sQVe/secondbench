@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Effect, Exit } from 'effect';
+import { Effect } from 'effect';
 
-import { parseCircuit } from './circuit.ts';
+import { circuitNodes, circuitResistors, parseCircuit } from './circuit.ts';
 
 const buckStage = {
   title: 'buck_stage',
@@ -62,30 +62,36 @@ describe('parseCircuit', () => {
     ['an empty name', ''],
   ])('rejects an element name with %s', ([, name]) =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(parseCircuit(withElement(resistor({ name }))));
+      const error = yield* Effect.flip(parseCircuit(withElement(resistor({ name }))));
 
-      expect(Exit.isFailure(exit)).toBe(true);
+      expect(error.message).toContain('Expected a string matching the RegExp');
+      expect(error.message).toContain('[3]["name"]');
     }),
   );
 
   it.effect('rejects a node name that carries deck text', () =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(
+      const error = yield* Effect.flip(
         parseCircuit(withElement(resistor({ positive: 'rail\n.endc' }))),
       );
 
-      expect(Exit.isFailure(exit)).toBe(true);
+      expect(error.message).toContain('Expected a string matching the RegExp');
+      expect(error.message).toContain('[3]["positive"]');
     }),
   );
 
-  it.effect.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
-    'rejects a resistance of %s ohms',
-    (ohms) =>
-      Effect.gen(function* () {
-        const exit = yield* Effect.exit(parseCircuit(withElement(resistor({ ohms }))));
+  it.effect.each([
+    [0, 'Expected a value greater than 0'],
+    [-1, 'Expected a value greater than 0'],
+    [Number.NaN, 'Expected a finite number'],
+    [Number.POSITIVE_INFINITY, 'Expected a finite number'],
+  ])('rejects a resistance of %s ohms', ([ohms, reason]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(parseCircuit(withElement(resistor({ ohms }))));
 
-        expect(Exit.isFailure(exit)).toBe(true);
-      }),
+      expect(error.message).toContain(reason);
+      expect(error.message).toContain('[3]["ohms"]');
+    }),
   );
 
   it.effect('rejects two elements with one name', () =>
@@ -115,5 +121,52 @@ describe('parseCircuit', () => {
 
       expect(error.message).toContain('A circuit needs a node other than ground.');
     }),
+  );
+
+  it.effect('accepts element and node names with digits', () =>
+    Effect.gen(function* () {
+      const circuit = yield* parseCircuit(withElement(resistor({ name: 'r1', positive: 'net3' })));
+
+      expect(circuitResistors(circuit)).toContain('r1');
+      expect(circuitNodes(circuit)).toContain('net3');
+    }),
+  );
+
+  it.effect.each(['voltageSource', 'inductor'])(
+    'rejects a %s whose two terminals share a node',
+    (tag) =>
+      Effect.gen(function* () {
+        const shorted = { _tag: tag, name: 'shorted', positive: 'rail', negative: 'rail' };
+        const value = tag === 'inductor' ? { henries: 1e-6 } : { volts: 1 };
+        const error = yield* Effect.flip(parseCircuit(withElement({ ...shorted, ...value })));
+
+        expect(error.message).toContain('A voltage source or inductor needs two different nodes.');
+      }),
+  );
+
+  it.effect('rejects a circuit with no ground reference', () =>
+    Effect.gen(function* () {
+      const floating = {
+        title: 'floating',
+        elements: [{ _tag: 'resistor', name: 'load', positive: 'a', negative: 'b', ohms: 1 }],
+      };
+
+      const error = yield* Effect.flip(parseCircuit(floating));
+
+      expect(error.message).toContain('A circuit needs a ground reference.');
+    }),
+  );
+});
+
+describe('circuitNodes and circuitResistors', () => {
+  it.effect(
+    'list the buck output node but not its internal setpoint node, and only resistors',
+    () =>
+      Effect.gen(function* () {
+        const circuit = yield* parseCircuit(buckStage);
+
+        expect([...circuitNodes(circuit)]).toEqual(['switch_node', 'rail', 'ground']);
+        expect([...circuitResistors(circuit)]).toEqual(['load']);
+      }),
   );
 });
