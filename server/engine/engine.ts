@@ -98,6 +98,7 @@ export class Engine extends Context.Service<
 >()('secondbench/Engine') {}
 
 const deckFile = 'circuit.cir';
+const forceKillAfter = '1 second';
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 const errorPrefix = 'stderr ';
 const processOutputLimit = 16_384;
@@ -217,8 +218,9 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
 });
 
 // The bridge answers one request at a time and a solve spans several requests, so each session
-// operation holds the lock for all of its requests. A timeout or an interruption kills the
-// bridge, so a late reply can never answer the next request.
+// operation holds the lock for all of its requests. A timeout or an interruption ends the
+// session, because the frames queue may still hold the reply to the request it abandoned.
+// An ended session sends no more requests.
 const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   circuit: Circuit,
   settings: SessionSettings,
@@ -230,33 +232,47 @@ const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   const frames: Frames = yield* Queue.unbounded<BridgeFrame, EngineProtocolError | Cause.Done>();
   const lock = yield* Semaphore.make(1);
   const processOutput = yield* Ref.make('');
+  const ended = yield* Ref.make(false);
 
   yield* Effect.forkScoped(collectFrames(handle.stdout, frames));
   yield* Effect.forkScoped(collectProcessOutput(handle.stderr, processOutput));
 
+  const endSession = Ref.set(ended, true).pipe(Effect.andThen(Queue.end(input)));
+
+  const stopBridge = endSession.pipe(
+    Effect.andThen(handle.kill({ forceKillAfter })),
+    Effect.ignore,
+  );
+
   const exited = () =>
-    Ref.get(processOutput).pipe(Effect.flatMap((text) => new EngineExited({ diagnostics: text })));
+    endSession.pipe(
+      Effect.andThen(Ref.get(processOutput)),
+      Effect.flatMap((text) => new EngineExited({ diagnostics: text })),
+    );
 
   const timedOut = () =>
-    handle.kill().pipe(
-      Effect.ignore,
+    stopBridge.pipe(
       Effect.andThen(Ref.get(processOutput)),
       Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
     );
 
-  const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
+  const send = (line: string) =>
     Effect.gen(function* () {
       yield* Queue.offer(input, encoder.encode(`${line}\n`));
 
       return yield* awaitReply(frames);
     }).pipe(
+      Effect.tapError((error) => (error._tag === 'EngineExited' ? endSession : Effect.void)),
       Effect.catchIf(Cause.isDone, exited),
       Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
     );
 
+  const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
+    Effect.flatMap(Ref.get(ended), (isEnded) => (isEnded ? exited() : send(line)));
+
   const exclusive = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> =>
     operation.pipe(
-      Effect.onInterrupt(() => handle.kill().pipe(Effect.ignore)),
+      Effect.onInterrupt(() => stopBridge),
       Semaphore.withPermits(lock, 1),
     );
 

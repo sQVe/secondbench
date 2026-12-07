@@ -37,6 +37,8 @@ const isNearSetpoint = (volts: number | undefined): boolean =>
 const yieldTimes = (count: number) =>
   Effect.forEach(Array.from({ length: count }), () => Effect.yieldNow);
 
+const stopLimitMillis = 2500;
+
 const delays = Array.from({ length: 40 }, (_, index) => index);
 
 describe('ngspice engine', () => {
@@ -122,6 +124,21 @@ describe('ngspice engine', () => {
     }),
   );
 
+  it.live('stops a bridge that ignores SIGTERM when its request is interrupted', () =>
+    Effect.gen(function* () {
+      const options: EngineOptions = { command: ['sh', '-c', 'trap "" TERM; exec sleep 30'] };
+      const opening = yield* Effect.forkChild(openSession(buckStage, options));
+
+      yield* Effect.sleep('100 millis');
+
+      const started = performance.now();
+
+      yield* Fiber.interrupt(opening);
+
+      expect(performance.now() - started).toBeLessThan(stopLimitMillis);
+    }),
+  );
+
   it.effect('keeps concurrent solves on one session apart', () =>
     Effect.gen(function* () {
       const session = yield* openSession(buckStage);
@@ -156,17 +173,15 @@ describe('ngspice engine', () => {
         yield* yieldTimes(delay);
         yield* Fiber.interrupt(solving);
 
-        const later = yield* Effect.result(
-          Effect.andThen(
-            session.setResistance('load', 3.3),
-            session.solveOperatingPoint(['rail_sense']),
-          ),
-        );
+        const altered = yield* Effect.result(session.setResistance('load', 3.3));
+        const solved = yield* Effect.result(session.solveOperatingPoint(['rail_sense']));
 
         const isCorrect =
-          later._tag === 'Success' && isNearSetpoint(later.success.get('rail_sense'));
+          altered._tag === 'Success' &&
+          solved._tag === 'Success' &&
+          isNearSetpoint(solved.success.get('rail_sense'));
 
-        const isEnded = later._tag === 'Failure' && later.failure._tag === 'EngineExited';
+        const isEnded = altered._tag === 'Failure' && altered.failure._tag === 'EngineExited';
 
         if (!isCorrect && !isEnded) {
           wrongOutcomes.push(`delay ${delay}`);
