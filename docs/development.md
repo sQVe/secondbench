@@ -24,8 +24,8 @@ pnpm run check
 
 The check runs the static steps in parallel, then the tests, then the build:
 
-1. `pnpm run "/^check:static:/"`: typecheck of the app and of `server/`, `stomme-ts-style`,
-   `vp fmt --check`, `vp lint`, knip and `stomme check`
+1. `pnpm run "/^check:static:/"`: typecheck of the app, of `server/` and of `tests/`,
+   `stomme-ts-style`, `vp fmt --check`, `vp lint`, knip and `stomme check`
 2. `pnpm test`
 3. `pnpm build`
 
