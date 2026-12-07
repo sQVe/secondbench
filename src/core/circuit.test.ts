@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
-import { circuitNodes, circuitResistors, parseCircuit } from './circuit.ts';
+import { circuitNodes, parseCircuit } from './circuit.ts';
 
 const buckStage = {
   title: 'buck_stage',
@@ -9,10 +9,14 @@ const buckStage = {
     {
       _tag: 'buckOutput',
       name: 'buck',
+      input: 'input',
       output: 'switch_node',
       setpointVolts: 3.3,
       currentLimitAmps: 3,
       regulationSiemens: 100,
+      undervoltageLockoutVolts: 4,
+      efficiency: 0.9,
+      quiescentOhms: 100e3,
     },
     {
       _tag: 'inductor',
@@ -28,6 +32,11 @@ const buckStage = {
 const withElement = (element: Record<string, unknown>) => ({
   ...buckStage,
   elements: [...buckStage.elements, element],
+});
+
+const buckWith = (fields: Record<string, unknown>) => ({
+  ...buckStage,
+  elements: [{ ...buckStage.elements[0], ...fields }, ...buckStage.elements.slice(1)],
 });
 
 const resistor = (fields: Record<string, unknown>) => ({
@@ -127,7 +136,7 @@ describe('parseCircuit', () => {
     Effect.gen(function* () {
       const circuit = yield* parseCircuit(withElement(resistor({ name: 'r1', positive: 'net3' })));
 
-      expect(circuitResistors(circuit)).toContain('r1');
+      expect(circuit.elements.map((element) => element.name)).toContain('r1');
       expect(circuitNodes(circuit)).toContain('net3');
     }),
   );
@@ -142,6 +151,35 @@ describe('parseCircuit', () => {
 
         expect(error.message).toContain('A voltage source or inductor needs two different nodes.');
       }),
+  );
+
+  it.effect('rejects a buck output whose input is its output', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(parseCircuit(buckWith({ input: 'switch_node' })));
+
+      expect(error.message).toContain('A buck output needs an input apart from its output.');
+    }),
+  );
+
+  it.effect.each([
+    [0, 'Expected a value greater than 0'],
+    [1.01, 'Expected a value less than or equal to 1'],
+    [Number.NaN, 'Expected a finite number'],
+  ] as const)('rejects a buck efficiency of %s', ([efficiency, reason]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(parseCircuit(buckWith({ efficiency })));
+
+      expect(error.message).toContain(reason);
+      expect(error.message).toContain('["efficiency"]');
+    }),
+  );
+
+  it.effect('accepts a lossless buck output', () =>
+    Effect.gen(function* () {
+      const circuit = yield* parseCircuit(buckWith({ efficiency: 1 }));
+
+      expect(circuit.elements[0]).toMatchObject({ _tag: 'buckOutput', efficiency: 1 });
+    }),
   );
 
   it.effect('accepts a circuit whose only ground reference is a buck output', () =>
@@ -168,15 +206,12 @@ describe('parseCircuit', () => {
   );
 });
 
-describe('circuitNodes and circuitResistors', () => {
-  it.effect(
-    'list the buck output node but not its internal setpoint node, and only resistors',
-    () =>
-      Effect.gen(function* () {
-        const circuit = yield* parseCircuit(buckStage);
+describe('circuitNodes', () => {
+  it.effect('lists the buck input and output nodes but not its internal setpoint node', () =>
+    Effect.gen(function* () {
+      const circuit = yield* parseCircuit(buckStage);
 
-        expect([...circuitNodes(circuit)]).toEqual(['switch_node', 'rail', 'ground']);
-        expect([...circuitResistors(circuit)]).toEqual(['load']);
-      }),
+      expect([...circuitNodes(circuit)]).toEqual(['input', 'switch_node', 'rail', 'ground']);
+    }),
   );
 });

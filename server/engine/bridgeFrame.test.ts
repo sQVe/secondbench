@@ -23,14 +23,18 @@ const int32 = (value: number): Uint8Array => {
   return bytes;
 };
 
-const vectorPayload = (values: readonly number[]): Uint8Array => {
-  const bytes = new Uint8Array(4 + values.length * 8);
+const vectorPayload = (name: string, values: readonly number[]): Uint8Array => {
+  const nameBytes = new TextEncoder().encode(name);
+  const valuesOffset = 8 + nameBytes.length;
+  const bytes = new Uint8Array(valuesOffset + values.length * 8);
   const view = new DataView(bytes.buffer);
 
-  view.setUint32(0, values.length, true);
+  view.setUint32(0, nameBytes.length, true);
+  bytes.set(nameBytes, 4);
+  view.setUint32(4 + nameBytes.length, values.length, true);
 
   for (const [index, value] of values.entries()) {
-    view.setFloat64(4 + index * 8, value, true);
+    view.setFloat64(valuesOffset + index * 8, value, true);
   }
 
   return bytes;
@@ -49,16 +53,16 @@ const concat = (...parts: readonly Uint8Array[]): Uint8Array => {
 };
 
 const plain = (frames: readonly BridgeFrame[]) =>
-  frames.map((item) =>
-    item._tag === 'vector' ? { _tag: 'vector', values: [...item.values] } : item,
-  );
+  frames.map((item) => (item._tag === 'vector' ? { ...item, values: [...item.values] } : item));
 
 const output = frame(1, new TextEncoder().encode('stderr Warning: gmin stepping failed'));
-const vector = frame(2, vectorPayload([0.5, -1.25, 3.3]));
+const vector = frame(2, vectorPayload('n_rail', [0.5, -1.25, 3.3]));
 const done = frame(4, int32(-1));
 const exit = frame(5, int32(1));
 
-const shortVectorPayload = vectorPayload([1, 2]).subarray(0, 12);
+const shortVectorPayload = vectorPayload('n_rail', [1, 2]).subarray(0, -4);
+
+const cutNamePayload = vectorPayload('n_rail', []).subarray(0, 6);
 
 describe('readBridgeFrames', () => {
   it('decodes each kind of frame in order', () => {
@@ -66,7 +70,7 @@ describe('readBridgeFrames', () => {
 
     expect(read._tag === 'read' && plain(read.frames)).toEqual([
       { _tag: 'output', text: 'stderr Warning: gmin stepping failed' },
-      { _tag: 'vector', values: [0.5, -1.25, 3.3] },
+      { _tag: 'vector', name: 'n_rail', values: [0.5, -1.25, 3.3] },
       { _tag: 'done', status: -1 },
       { _tag: 'exit', status: 1 },
     ]);
@@ -83,9 +87,11 @@ describe('readBridgeFrames', () => {
   });
 
   it('decodes an empty vector', () => {
-    const read = readBridgeFrames(frame(2, vectorPayload([])));
+    const read = readBridgeFrames(frame(2, vectorPayload('n_rail', [])));
 
-    expect(read._tag === 'read' && plain(read.frames)).toEqual([{ _tag: 'vector', values: [] }]);
+    expect(read._tag === 'read' && plain(read.frames)).toEqual([
+      { _tag: 'vector', name: 'n_rail', values: [] },
+    ]);
   });
 
   it.each([
@@ -94,6 +100,11 @@ describe('readBridgeFrames', () => {
       'a vector whose count disagrees with its length',
       frame(2, shortVectorPayload),
       'does not match its count',
+    ],
+    [
+      'a vector whose name runs past its payload',
+      frame(2, cutNamePayload),
+      'name runs past its payload',
     ],
     ['a done frame without a status', frame(4, new Uint8Array(2)), 'holds 2 bytes, not 4'],
   ])('rejects %s', (_, bytes, reason) => {

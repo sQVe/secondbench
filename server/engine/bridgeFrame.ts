@@ -1,6 +1,6 @@
 export type BridgeFrame =
   | { readonly _tag: 'output'; readonly text: string }
-  | { readonly _tag: 'vector'; readonly values: Float64Array }
+  | { readonly _tag: 'vector'; readonly name: string; readonly values: Float64Array }
   | { readonly _tag: 'done'; readonly status: number }
   | { readonly _tag: 'exit'; readonly status: number };
 
@@ -17,6 +17,7 @@ const frameKind = { output: 1, vector: 2, done: 4, exit: 5 } as const;
 const kindOffset = 4;
 const headerLength = 5;
 const statusLength = 4;
+const lengthLength = 4;
 const countLength = 4;
 const valueLength = 8;
 const decoder = new TextDecoder();
@@ -26,20 +27,39 @@ const readStatus = (payload: DataView): number | string =>
     ? payload.getInt32(0, true)
     : `A status frame holds ${payload.byteLength} bytes, not ${statusLength}.`;
 
-const readVector = (payload: DataView): Float64Array | string => {
-  const count = payload.byteLength >= countLength ? payload.getUint32(0, true) : -1;
+const readVectorValues = (payload: DataView, offset: number): Float64Array | string => {
+  const count = payload.getUint32(offset, true);
+  const valuesOffset = offset + countLength;
 
-  if (payload.byteLength !== countLength + count * valueLength) {
+  if (payload.byteLength !== valuesOffset + count * valueLength) {
     return `A vector frame holds ${payload.byteLength} bytes, which does not match its count.`;
   }
 
   const values = new Float64Array(count);
 
   for (let index = 0; index < count; index += 1) {
-    values[index] = payload.getFloat64(countLength + index * valueLength, true);
+    values[index] = payload.getFloat64(valuesOffset + index * valueLength, true);
   }
 
   return values;
+};
+
+const readVector = (payload: DataView): BridgeFrame | string => {
+  const nameLength = payload.byteLength >= lengthLength ? payload.getUint32(0, true) : -1;
+  const countOffset = lengthLength + nameLength;
+
+  if (nameLength < 0 || payload.byteLength < countOffset + countLength) {
+    return 'A vector frame name runs past its payload.';
+  }
+
+  const nameBytes = new Uint8Array(payload.buffer, payload.byteOffset + lengthLength, nameLength);
+  const values = readVectorValues(payload, countOffset);
+
+  if (typeof values === 'string') {
+    return values;
+  }
+
+  return { _tag: 'vector', name: decoder.decode(nameBytes), values };
 };
 
 const readStatusFrame = (tag: 'done' | 'exit', payload: DataView): BridgeFrame | string => {
@@ -55,9 +75,7 @@ const decodeFrame = (kind: number, payload: DataView): BridgeFrame | string => {
     }
 
     case frameKind.vector: {
-      const values = readVector(payload);
-
-      return typeof values === 'string' ? values : { _tag: 'vector', values };
+      return readVector(payload);
     }
 
     case frameKind.done: {

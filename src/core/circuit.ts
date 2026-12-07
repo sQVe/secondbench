@@ -33,13 +33,26 @@ const voltageSource = Schema.TaggedStruct('voltageSource', {
   volts: Schema.Finite,
 }).pipe(Schema.check(distinctTerminals));
 
+const fraction = positive.pipe(Schema.check(Schema.isLessThanOrEqualTo(1)));
+
+const hasSeparateInput = (item: { readonly input: string; readonly output: string }): boolean =>
+  item.input !== item.output;
+
+const separateInput = Schema.makeFilter(hasSeparateInput, {
+  message: 'A buck output needs an input apart from its output.',
+});
+
 const buckOutput = Schema.TaggedStruct('buckOutput', {
   name: identifier,
+  input: identifier,
   output: identifier,
   setpointVolts: positive,
   currentLimitAmps: positive,
   regulationSiemens: positive,
-});
+  undervoltageLockoutVolts: positive,
+  efficiency: fraction,
+  quiescentOhms: positive,
+}).pipe(Schema.check(separateInput));
 
 const element = Schema.Union([resistor, capacitor, inductor, voltageSource, buckOutput]);
 
@@ -49,7 +62,7 @@ const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean
 const uniqueNames = Schema.makeFilter(hasUniqueNames, { message: 'Element names must be unique.' });
 
 const terminalsOf = (item: CircuitElement): readonly string[] =>
-  item._tag === 'buckOutput' ? [item.output] : [item.positive, item.negative];
+  item._tag === 'buckOutput' ? [item.input, item.output] : [item.positive, item.negative];
 
 const hasNodeBesidesGround = (elements: readonly CircuitElement[]): boolean =>
   elements.flatMap(terminalsOf).some((node) => node !== groundNode);
@@ -88,13 +101,5 @@ export type CircuitElement = typeof element.Type;
 
 export const parseCircuit = Schema.decodeUnknownEffect(circuit);
 
-export const isPositiveValue = Schema.is(positive);
-
 export const circuitNodes = (target: Circuit): ReadonlySet<string> =>
   new Set(target.elements.flatMap(terminalsOf));
-
-export const circuitResistors = (target: Circuit): ReadonlySet<string> => {
-  const resistors = target.elements.filter((item) => item._tag === 'resistor');
-
-  return new Set(resistors.map((item) => item.name));
-};

@@ -2,10 +2,8 @@ import { Cause, Data, Effect, FileSystem, Path, Queue, Ref, Semaphore, Stream } 
 import type { Duration } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
-import type { Circuit } from '../../src/core/circuit.ts';
 import { readBridgeFrames } from './bridgeFrame.ts';
 import type { BridgeFrame } from './bridgeFrame.ts';
-import { buildDeck } from './deck.ts';
 
 export type EngineFailure =
   | EngineExited
@@ -22,7 +20,7 @@ export interface BridgeSettings {
 
 interface Reply {
   readonly output: readonly string[];
-  readonly vector: Float64Array | undefined;
+  readonly vectors: ReadonlyMap<string, Float64Array>;
 }
 
 type Frames = Queue.Queue<BridgeFrame, EngineProtocolError | Cause.Done>;
@@ -54,7 +52,7 @@ const errorPrefix = 'stderr ';
 const processOutputLimit = 16_384;
 const encoder = new TextEncoder();
 
-export const diagnosticsOf = (output: readonly string[]): string =>
+const diagnosticsOf = (output: readonly string[]): string =>
   output
     .filter((line) => line.startsWith(errorPrefix))
     .map((line) => line.slice(errorPrefix.length))
@@ -117,7 +115,7 @@ const collectProcessOutput = (
 const awaitReply = (frames: Frames) =>
   Effect.gen(function* () {
     const output: string[] = [];
-    let vector: Float64Array | undefined;
+    const vectors = new Map<string, Float64Array>();
 
     for (;;) {
       const frame = yield* Queue.take(frames);
@@ -130,7 +128,7 @@ const awaitReply = (frames: Frames) =>
         }
 
         case 'vector': {
-          vector = frame.values;
+          vectors.set(frame.name, frame.values);
 
           break;
         }
@@ -146,23 +144,17 @@ const awaitReply = (frames: Frames) =>
             return yield* new EngineCommandFailed({ status: frame.status, diagnostics });
           }
 
-          return { output, vector } satisfies Reply;
+          return { output, vectors } satisfies Reply;
         }
       }
     }
   });
 
-const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
-  circuit: Circuit,
-  settings: BridgeSettings,
-) {
+const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeSettings) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'secondbench-engine-' });
-
-  yield* fileSystem.writeFileString(path.join(directory, deckFile), buildDeck(circuit));
-
   const input = yield* Queue.unbounded<Uint8Array, Cause.Done>();
   const [executable, ...args] = settings.command;
 
@@ -178,7 +170,12 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
     }),
   );
 
-  return { input, handle };
+  const writeDeck = (deck: string) =>
+    fileSystem
+      .writeFileString(path.join(directory, deckFile), deck)
+      .pipe(Effect.mapError((error) => new EngineUnavailable({ reason: error.message })));
+
+  return { input, handle, writeDeck };
 });
 
 // The bridge answers one request at a time and a solve spans several requests, so each session
@@ -187,10 +184,9 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
 // abandoned. An ended session sends no more requests. The frame reader stops the bridge on a
 // malformed frame, also between requests, so the stop never runs inside a request's timeout.
 export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
-  circuit: Circuit,
   settings: BridgeSettings,
 ) {
-  const { input, handle } = yield* spawnBridge(circuit, settings).pipe(
+  const { input, handle, writeDeck } = yield* spawnBridge(settings).pipe(
     Effect.mapError((error) => new EngineUnavailable({ reason: error.message })),
   );
 
@@ -241,5 +237,5 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Semaphore.withPermits(lock, 1),
     );
 
-  return { request, exclusive };
+  return { request, exclusive, writeDeck, isEnded: Ref.get(ended) };
 });

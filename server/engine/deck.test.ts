@@ -1,47 +1,105 @@
+import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { expect, test } from 'vitest';
 
 import { parseCircuit } from '../../src/core/circuit.ts';
-import { buildDeck } from './deck.ts';
+import type { CircuitElement } from '../../src/core/circuit.ts';
+import { alterCommands, buildDeck } from './deck.ts';
 
-const everyElement = Effect.runSync(
-  parseCircuit({
-    title: 'every_element',
-    elements: [
-      { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
-      {
-        _tag: 'buckOutput',
-        name: 'buck',
-        output: 'switch_node',
-        setpointVolts: 3.3,
-        currentLimitAmps: 3,
-        regulationSiemens: 100,
-      },
-      {
-        _tag: 'inductor',
-        name: 'coil',
-        positive: 'switch_node',
-        negative: 'rail',
-        henries: 2.2e-6,
-      },
-      { _tag: 'capacitor', name: 'bulk', positive: 'rail', negative: 'ground', farads: 22e-6 },
-      { _tag: 'resistor', name: 'load', positive: 'rail', negative: 'ground', ohms: 0.05 },
-    ],
-  }),
-);
+const elements: readonly CircuitElement[] = [
+  { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
+  {
+    _tag: 'buckOutput',
+    name: 'buck',
+    input: 'input',
+    output: 'switch_node',
+    setpointVolts: 3.3,
+    currentLimitAmps: 3,
+    regulationSiemens: 100,
+    undervoltageLockoutVolts: 4,
+    efficiency: 0.9,
+    quiescentOhms: 100e3,
+  },
+  { _tag: 'inductor', name: 'coil', positive: 'switch_node', negative: 'rail', henries: 2.2e-6 },
+  { _tag: 'capacitor', name: 'bulk', positive: 'rail', negative: 'ground', farads: 22e-6 },
+  { _tag: 'resistor', name: 'load', positive: 'rail', negative: 'ground', ohms: 0.05 },
+];
 
-test('buildDeck prefixes every name, maps ground to node 0 and formats each number', () => {
+const circuitOf = (items: readonly unknown[]) =>
+  Effect.runSync(parseCircuit({ title: 'every_element', elements: items }));
+
+const everyElement = circuitOf(elements);
+
+const changed = (name: string, fields: Record<string, unknown>) =>
+  circuitOf(elements.map((item) => (item.name === name ? { ...item, ...fields } : item)));
+
+it('buildDeck prefixes every name, maps ground to node 0 and formats each number', () => {
   const lines = buildDeck(everyElement).split('\n');
+  const enable = '5e-1*(1+tanh((v(n_input)-4e+0)/1e-1))';
+  const current = '3e+0*tanh(1e+2*v(n_buck__setpoint,n_switch_node)/3e+0)';
 
   expect(lines).toEqual([
     'secondbench every_element',
     'v_supply n_input 0 dc 1.2e+1',
-    'v_buck__setpoint n_buck__setpoint 0 dc 3.3e+0',
-    'b_buck__limit n_buck__setpoint n_switch_node i={3e+0*tanh(1e+2*v(n_buck__setpoint,n_switch_node)/3e+0)}',
+    'r_buck__quiescent n_input 0 1e+5',
+    `b_buck__setpoint n_buck__setpoint 0 v={3.3e+0*${enable}}`,
+    `b_buck__output n_buck__setpoint n_switch_node i={${current}}`,
+    `b_buck__input n_input 0 i={v(n_switch_node)*${current}/(9e-1*sqrt(v(n_input)^2+1e-2))}`,
     'l_coil n_switch_node n_rail 2.2e-6',
     'c_bulk n_rail 0 2.2e-5',
     'r_load n_rail 0 5e-2',
     '.end',
     '',
   ]);
+});
+
+describe('alterCommands', () => {
+  it('alters nothing for the loaded circuit', () => {
+    expect(alterCommands(everyElement, everyElement)).toEqual([]);
+  });
+
+  it('alters each changed value of a source, resistor, capacitor and inductor', () => {
+    const target = circuitOf(
+      elements.map((item) => {
+        switch (item.name) {
+          case 'supply': {
+            return { ...item, volts: 0 };
+          }
+
+          case 'load': {
+            return { ...item, ohms: 3.3 };
+          }
+
+          case 'bulk': {
+            return { ...item, farads: 1e-6 };
+          }
+
+          case 'coil': {
+            return { ...item, henries: 4.7e-6 };
+          }
+
+          default: {
+            return item;
+          }
+        }
+      }),
+    );
+
+    expect(alterCommands(everyElement, target)).toEqual([
+      'alter v_supply = 0e+0',
+      'alter l_coil = 4.7e-6',
+      'alter c_bulk = 1e-6',
+      'alter r_load = 3.3e+0',
+    ]);
+  });
+
+  it.each([
+    ['a removed element', circuitOf(elements.filter((item) => item.name !== 'supply'))],
+    ['an added element', circuitOf([...elements, { ...elements[4], name: 'extra' }])],
+    ['a moved terminal', changed('load', { positive: 'switch_node' })],
+    ['a renamed element', changed('load', { name: 'other_load' })],
+    ['a changed buck value', changed('buck', { setpointVolts: 5 })],
+    ['a reordered element list', circuitOf(elements.toReversed())],
+  ] as const)('asks for a new deck for %s', (_, target) => {
+    expect(alterCommands(everyElement, target)).toBeUndefined();
+  });
 });
