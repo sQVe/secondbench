@@ -7,7 +7,7 @@
     "The board is powered and the buck converter is enabled.",
     "The meter reads DC volts with the black lead on board ground."
   ],
-  "competingExplanation": "A converter that is not enabled, or a blown fuse or open load switch ahead of it, also leaves the rail near 0 V. The buck input tells them apart: a short or a missing enable leaves the input at its supply voltage, while a lost supply takes the input to 0 V too. With power off, a shorted rail reads a low resistance to ground and a rail without a short does not.",
+  "competingExplanation": "A converter that is not enabled, or a blown fuse or open load switch ahead of it, also leaves the rail near 0 V. The buck input tells them apart: a short or a missing enable leaves the input at its supply voltage, while a lost supply takes the input to 0 V too. With power off, a shorted rail reads a low resistance to ground.",
   "cueMoves": "A short that draws less than the converter's current limit leaves the rail in regulation, so the voltmeter reads a healthy rail. The cue then moves to the supply current and to heat at the shorted part.",
   "sources": [
     {
@@ -40,7 +40,7 @@
     },
     {
       "state": "shorted_load",
-      "condition": "A part on the rail has failed short at tens of milliohms. The converter sits in current limit or hiccup, and the meter reads the rail well under a volt.",
+      "condition": "A part on the rail has failed short. The converter sits in current limit or hiccup, and the meter reads the rail well under a volt.",
       "minVolts": 0,
       "maxVolts": 0.5
     },

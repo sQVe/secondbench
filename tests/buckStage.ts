@@ -59,7 +59,8 @@ export const buckStageValues = {
   shortedLoadOhms: {
     value: 0.05,
     provenance: 'estimated',
-    basis: 'A shorted MLCC or IC, which repair sources measure at tens of milliohms.',
+    basis:
+      'A shorted MLCC or IC, far below the rated load and enough to hold the converter in current limit.',
   },
   softShortOhms: {
     value: 2,
