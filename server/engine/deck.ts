@@ -22,15 +22,19 @@ export const circuitNodeName = (name: string): string => {
   return name.startsWith(nodePrefix) ? name.slice(nodePrefix.length) : name;
 };
 
-// The widths of the smooth steps in the buck template, in volts. Both are `estimated`: the lockout
-// width stands for the hysteresis of a typical lockout comparator, and the input floor only keeps
-// the input draw finite when the input sits at 0 V, where the output is already off.
+// The constants of the buck template are all `estimated`. The lockout width, in volts, stands for
+// the hysteresis of a typical lockout comparator. The input floor only keeps the input draw finite
+// when the input sits at 0 V, where the output is already off. The maximum duty cycle is a typical
+// one for a small buck and keeps the output below its input.
 const lockoutWidthVolts = 0.1;
 const inputFloorVoltsSquared = 0.01;
+const maximumDutyCycle = 0.98;
 const halfStep = 0.5;
 
-// The output follows a setpoint node through a current-limited transconductance, and a smooth
-// undervoltage lockout on the input scales that setpoint. The setpoint is a node rather than a
+// The output follows a setpoint node through a current-limited transconductance. The setpoint is
+// the lower of the target and the input at the maximum duty cycle, and a smooth undervoltage lockout
+// on the input scales both the setpoint and the output current, so a locked-out buck neither sources
+// nor sinks. The setpoint is a node rather than a
 // constant in the output expression, so Newton solves it together with the output and stays in the
 // limiter's linear range. The input draws the output power over the efficiency, plus a quiescent
 // resistance that also gives the input node a DC path when nothing else drives it.
@@ -46,13 +50,14 @@ const buckOutputLines = (element: BuckOutput): readonly string[] => {
   const lockout = formatNumber(element.undervoltageLockoutVolts);
   const width = formatNumber(lockoutWidthVolts);
   const enable = `${formatNumber(halfStep)}*(1+tanh((${inputVolts}-${lockout})/${width}))`;
-  const current = `${limit}*tanh(${gain}*v(${setpoint},${output})/${limit})`;
+  const target = `min(${formatNumber(element.setpointVolts)},${formatNumber(maximumDutyCycle)}*${inputVolts})`;
+  const current = `${enable}*${limit}*tanh(${gain}*v(${setpoint},${output})/${limit})`;
   const inputMagnitude = `sqrt(${inputVolts}^2+${formatNumber(inputFloorVoltsSquared)})`;
   const draw = `${outputVolts}*${current}/(${formatNumber(element.efficiency)}*${inputMagnitude})`;
 
   return [
     `r_${element.name}__quiescent ${input} ${ground} ${formatNumber(element.quiescentOhms)}`,
-    `b_${element.name}__setpoint ${setpoint} ${ground} v={${formatNumber(element.setpointVolts)}*${enable}}`,
+    `b_${element.name}__setpoint ${setpoint} ${ground} v={${target}*${enable}}`,
     `b_${element.name}__output ${setpoint} ${output} i={${current}}`,
     `b_${element.name}__input ${input} ${ground} i={${draw}}`,
   ];

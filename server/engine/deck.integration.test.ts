@@ -3,7 +3,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { Context, Effect, Layer } from 'effect';
 
 import { parseCircuit } from '../../src/core/circuit.ts';
-import type { Circuit } from '../../src/core/circuit.ts';
+import type { Circuit, CircuitElement } from '../../src/core/circuit.ts';
 import { Simulation } from '../../src/core/simulation.ts';
 import {
   buckStage,
@@ -41,6 +41,39 @@ const buckBehindSourceResistance = Effect.runSync(
   }),
 );
 
+// Another source holds the rail through a known resistance while the buck input sits at 0 V, so any
+// current the buck output sinks shows as a voltage drop.
+const railHeldInLockout = Effect.runSync(
+  parseCircuit({
+    ...buckStage,
+    elements: [
+      { _tag: 'voltageSource', name: 'bench', positive: 'bench', negative: 'ground', volts: 0 },
+      { _tag: 'resistor', name: 'source', positive: 'bench', negative: 'input', ohms: sourceOhms },
+      { _tag: 'voltageSource', name: 'hold', positive: 'hold', negative: 'ground', volts: 1 },
+      {
+        _tag: 'resistor',
+        name: 'hold_path',
+        positive: 'hold',
+        negative: 'rail_sense',
+        ohms: sourceOhms,
+      },
+      ...buckStage.elements.filter((element) => element.name !== 'supply'),
+    ],
+  }),
+);
+
+const raisedSetpointVolts = 5;
+const inputBelowSetpointVolts = 4.5;
+
+const withRaisedSetpoint = (element: CircuitElement): CircuitElement =>
+  element._tag === 'buckOutput' ? { ...element, setpointVolts: raisedSetpointVolts } : element;
+
+const lowInputStage = buckStageCircuit({ ...healthyState, supplyVolts: inputBelowSetpointVolts });
+
+const buckWithSetpointAboveInput = Effect.runSync(
+  parseCircuit({ ...buckStage, elements: lowInputStage.elements.map(withRaisedSetpoint) }),
+);
+
 describe('buck output template', () => {
   it.effect.each([
     ['no input supply', undefined],
@@ -67,6 +100,30 @@ describe('buck output template', () => {
 
       expect(isNearSetpoint(volts('rail_sense'))).toBe(true);
       expect(inputAmps).toBeCloseTo(expectedAmps + quiescentAmps, 4);
+    }),
+  );
+
+  it.effect(
+    'neither sinks nor sources current in lockout while another source holds the rail',
+    () =>
+      Effect.gen(function* () {
+        const solution = yield* solveOnce(railHeldInLockout);
+        const volts = (node: string) => solution.nodeVolts.get(node) ?? Number.NaN;
+        const heldAmps = (volts('hold') - volts('rail_sense')) / sourceOhms;
+        const loadAmps = volts('rail_sense') / buckStageValues.loadOhms.value;
+        const inputAmps = (volts('bench') - volts('input')) / sourceOhms;
+
+        expect(heldAmps).toBeCloseTo(loadAmps, 4);
+        expect(inputAmps).toBeCloseTo(0, 4);
+      }),
+  );
+
+  it.effect('keeps the rail below its input when the setpoint is above the input', () =>
+    Effect.gen(function* () {
+      const solution = yield* solveOnce(buckWithSetpointAboveInput);
+
+      expect(solution.nodeVolts.get('rail_sense')).toBeLessThan(inputBelowSetpointVolts);
+      expect(solution.notes).toEqual([]);
     }),
   );
 });
