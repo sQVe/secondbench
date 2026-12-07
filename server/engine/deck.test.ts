@@ -54,6 +54,35 @@ it('buildDeck prefixes every name, maps ground to node 0 and formats each number
   ]);
 });
 
+const longestNameLength = 64;
+const commandBufferBytes = 1024;
+
+const longest = (letter: string) => letter.repeat(longestNameLength);
+
+const withLongestNames = (item: CircuitElement): CircuitElement =>
+  item._tag === 'buckOutput'
+    ? {
+        ...item,
+        name: longest('b'),
+        input: longest('i'),
+        output: longest('o'),
+        ground: longest('g'),
+      }
+    : { ...item, name: `${item.name}${longest('z').slice(item.name.length)}` };
+
+const withNewValue = (item: CircuitElement): CircuitElement =>
+  item._tag === 'resistor' ? { ...item, ohms: 1.234_567e-3 } : item;
+
+it('keeps every deck line and alter command inside the ngspice command buffer at the longest names', () => {
+  const renamed = elements.map(withLongestNames);
+  const loaded = circuitOf(renamed);
+  const target = circuitOf(renamed.map(withNewValue));
+  const lines = [...buildDeck(loaded).split('\n'), ...(alterCommands(loaded, target) ?? [])];
+  const longestCommand = Math.max(...lines.map((line) => `command ${line}`.length));
+
+  expect(longestCommand).toBeLessThan(commandBufferBytes);
+});
+
 describe('alterCommands', () => {
   it('alters nothing for the loaded circuit', () => {
     expect(alterCommands(everyElement, everyElement)).toEqual([]);

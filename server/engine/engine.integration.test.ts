@@ -61,6 +61,26 @@ const capacitorOnlyNode = (volts: number) =>
     }),
   );
 
+const longestNameLength = 64;
+
+const longNameDivider = (ohms: number) =>
+  Effect.runSync(
+    parseCircuit({
+      title: 'long_name_divider',
+      elements: [
+        { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
+        {
+          _tag: 'resistor',
+          name: 'a'.repeat(longestNameLength),
+          positive: 'input',
+          negative: 'middle',
+          ohms,
+        },
+        { _tag: 'resistor', name: 'lower', positive: 'middle', negative: 'ground', ohms: 1 },
+      ],
+    }),
+  );
+
 const setpointVolts = buckStageValues.setpointVolts.value;
 const supplyVolts = buckStageValues.supplyVolts.value;
 const shortedLoadOhms = buckStageValues.shortedLoadOhms.value;
@@ -363,6 +383,17 @@ describe('ngspice simulation', () => {
         }
       }).pipe(Effect.scoped),
     { timeout: 120_000, arbitrary: { runs: 40 } },
+  );
+
+  it.effect('alters a device with the longest name a circuit allows', () =>
+    Effect.gen(function* () {
+      const simulation = yield* buildSimulation();
+
+      yield* simulation.solve(longNameDivider(1));
+      const solution = yield* simulation.solve(longNameDivider(3));
+
+      expect(solution.nodeVolts.get('middle')).toBeCloseTo(3, 9);
+    }),
   );
 
   it.effect('keeps concurrent solves of two states on one simulation apart', () =>

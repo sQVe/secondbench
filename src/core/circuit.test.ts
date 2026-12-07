@@ -79,6 +79,21 @@ describe('parseCircuit', () => {
     }),
   );
 
+  it.effect('rejects a name longer than 64 characters and accepts one of 64', () =>
+    Effect.gen(function* () {
+      const longestName = 'a'.repeat(64);
+
+      const error = yield* Effect.flip(
+        parseCircuit(withElement(resistor({ name: `${longestName}b` }))),
+      );
+
+      const circuit = yield* parseCircuit(withElement(resistor({ name: longestName })));
+
+      expect(error.message).toContain('["name"]');
+      expect(circuit.elements.map((element) => element.name)).toContain(longestName);
+    }),
+  );
+
   it.effect('rejects a node name that carries deck text', () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(

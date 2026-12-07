@@ -1,7 +1,13 @@
 import { Schema } from 'effect';
 
 // The engine joins names with "__" to make its own internal names, so a name may not contain one.
-const identifier = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z](?:_?[a-z\d])*$/)));
+// ngspice copies each command into a fixed buffer of 1,024 bytes and overflows it on a longer one,
+// so a name stays short enough for the longest deck line and alter command to fit.
+const maximumNameLength = 64;
+
+const identifier = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z](?:_?[a-z\d])*$/), Schema.isMaxLength(maximumNameLength)),
+);
 
 export const groundNode = 'ground';
 
