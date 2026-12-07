@@ -1,8 +1,8 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
-import { Console, Effect, Layer } from 'effect';
+import { Clock, Console, Effect, Layer } from 'effect';
 
-import { buckStage } from './buckStage.ts';
 import { Engine, ngspiceEngine } from './engine.ts';
+import { buckStage } from './fixtures/buckStage.ts';
 
 const rounds = 5000;
 const windowSize = 100;
@@ -11,6 +11,7 @@ const highFraction = 0.95;
 const shownDigits = 3;
 const nominalLoadOhms = 3.3;
 const changedLoadOhms = 3.4;
+const nanosecondsPerMillisecond = 1e6;
 
 const percentile = (sorted: readonly number[], fraction: number): number =>
   sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ?? Number.NaN;
@@ -31,13 +32,16 @@ const measure = Effect.gen(function* () {
   const durations: number[] = [];
 
   for (let round = 0; round < rounds; round += 1) {
-    const started = performance.now();
+    const started = yield* Clock.monotonicTimeNanos;
 
     const loadOhms = round % 2 === 0 ? nominalLoadOhms : changedLoadOhms;
 
     yield* session.setResistance('load', loadOhms);
     yield* session.solveOperatingPoint(['rail_sense']);
-    durations.push(performance.now() - started);
+
+    const finished = yield* Clock.monotonicTimeNanos;
+
+    durations.push(Number(finished - started) / nanosecondsPerMillisecond);
   }
 
   yield* Console.log(session.engineVersion);

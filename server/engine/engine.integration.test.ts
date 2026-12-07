@@ -8,9 +8,9 @@ import { describe, expect, it } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer } from 'effect';
 
 import type { Circuit } from '../../src/core/circuit.ts';
-import { buckSetpointVolts, buckStage } from './buckStage.ts';
 import { Engine, ngspiceEngine } from './engine.ts';
 import type { EngineOptions } from './engine.ts';
+import { buckSetpointVolts, buckStage } from './fixtures/buckStage.ts';
 
 type FakeBridgeMode =
   | 'malformed'

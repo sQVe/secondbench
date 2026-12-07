@@ -1,8 +1,9 @@
-import type { Circuit } from '../../src/core/circuit.ts';
+import type { Circuit } from '../../../src/core/circuit.ts';
 
 export const buckSetpointVolts = 3.3;
 
-// A 12 V to 3.3 V buck stage with a 1 A load, used by the engine tests and the latency bench.
+// A synthetic 12 V to 3.3 V buck stage with a 1 A load, used by the engine tests and the latency
+// bench. Every value is `estimated`; no datasheet or board backs it.
 export const buckStage: Circuit = {
   title: 'buck_stage',
   elements: [
