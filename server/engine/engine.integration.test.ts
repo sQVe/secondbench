@@ -332,14 +332,12 @@ describe('ngspice engine', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const record = join(folder, 'bridge');
-      const command = ['sh', '-c', `echo $$ "$PWD" > '${record}'; exec '${bridgePath}'`] as const;
-      const engine = yield* buildEngine({ command });
+      const script = `printf '%s\\n%s' $$ "$PWD" > '${record}'; exec '${bridgePath}'`;
+      const engine = yield* buildEngine({ command: ['sh', '-c', script] });
 
       yield* Effect.scoped(engine.openSession(buckStage));
 
-      const [processIdentifier = '', sessionFolder = ''] = readFileSync(record, 'utf8')
-        .trim()
-        .split(' ');
+      const [processIdentifier = '', sessionFolder = ''] = readFileSync(record, 'utf8').split('\n');
 
       expect(isProcessAlive(Number(processIdentifier))).toBe(false);
       expect(existsSync(sessionFolder)).toBe(false);
@@ -348,13 +346,16 @@ describe('ngspice engine', () => {
 
   it.live('closes a session whose bridge ignores SIGTERM within the stop limit', () =>
     Effect.gen(function* () {
-      const command = ['sh', '-c', `trap "" TERM; '${bridgePath}'; sleep 30`] as const;
-      const engine = yield* buildEngine({ command });
+      const folder = yield* scratchFolder;
+      const record = join(folder, 'bridge');
+      const script = `echo $$ > '${record}'; trap "" TERM; '${bridgePath}'; sleep 30`;
+      const engine = yield* buildEngine({ command: ['sh', '-c', script] });
       const started = performance.now();
 
       yield* Effect.scoped(engine.openSession(buckStage));
 
       expect(performance.now() - started).toBeLessThan(stopLimitMillis);
+      expect(isProcessAlive(Number(readFileSync(record, 'utf8')))).toBe(false);
     }),
   );
 
@@ -380,6 +381,18 @@ describe('ngspice engine', () => {
 
       expect(error._tag).toBe('EngineProtocolError');
       expect(isProcessAlive(readProcessIdentifier(folder))).toBe(false);
+    }),
+  );
+
+  it.effect('reads a shorted rail after a resistance change', () =>
+    Effect.gen(function* () {
+      const session = yield* openSession(buckStage);
+
+      yield* session.setResistance('load', shortedLoadOhms);
+
+      const voltages = yield* session.solveOperatingPoint(['rail_sense']);
+
+      expect(voltages.get('rail_sense')).toBeLessThan(shortedRailLimitVolts);
     }),
   );
 });
