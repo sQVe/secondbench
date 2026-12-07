@@ -36,7 +36,8 @@ const changed = (name: string, fields: Record<string, unknown>) =>
 it('buildDeck prefixes every name, maps ground to node 0 and formats each number', () => {
   const lines = buildDeck(everyElement).split('\n');
   const enable = '5e-1*(1+tanh((v(n_input,n_power_ground)-4e+0)/1e-1))';
-  const target = 'min(3.3e+0,9.8e-1*v(n_input,n_power_ground))';
+  const inputLimit = '9.8e-1*v(n_input,n_power_ground)';
+  const target = `5e-1*(3.3e+0+${inputLimit}-sqrt((3.3e+0-${inputLimit})^2+1e-2))`;
   const current = `${enable}*3e+0*tanh(1e+2*v(n_buck__setpoint,n_switch_node)/3e+0)`;
 
   expect(lines).toEqual([
@@ -72,6 +73,14 @@ const withLongestNames = (item: CircuitElement): CircuitElement =>
 
 const withNewValue = (item: CircuitElement): CircuitElement =>
   item._tag === 'resistor' ? { ...item, ohms: 1.234_567e-3 } : item;
+
+it('builds behavioral expressions without min, max, abs or if', () => {
+  const expressions = buildDeck(everyElement).match(/\{[^}]*\}/g) ?? [];
+  const banned = expressions.filter((expression) => /\b(?:min|max|abs|if)\(/.test(expression));
+
+  expect(expressions.length).toBeGreaterThan(0);
+  expect(banned).toEqual([]);
+});
 
 it('keeps every deck line and alter command inside the ngspice command buffer at the longest names', () => {
   const renamed = elements.map(withLongestNames);

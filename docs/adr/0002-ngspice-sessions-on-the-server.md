@@ -34,7 +34,7 @@ behind an engine-neutral circuit description.
   state share one entry. The owner CLI precomputes common probes per case.
 - Sessions run with no network, no secrets, no database access and no writes outside a temp folder.
   Work is bounded per account and across the server.
-- Behavioral templates stay smooth. A lint rule bans `min`, `max`, `abs` and `if` in template
+- Behavioral templates stay smooth. A deck test bans `min`, `max`, `abs` and `if` in template
   expressions. Smooth templates alone do not stop gmin stepping on a large board.
 - IC state machines, sequencing and thermal run in TypeScript between solves, outside the engine.
 
