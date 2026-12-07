@@ -10,8 +10,7 @@ cli = "src/cli"
 kit = "src/kit"
 
 [modules.ui]
-path = "src/ui"
-open = true
+path = "src/ui/bench.ts"
 imports = []
 
 [modules.app]
