@@ -90,9 +90,9 @@ describe('parseCircuit', () => {
 
   it.effect('rejects two elements with one name', () =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(parseCircuit(withElement(resistor({ name: 'load' }))));
+      const error = yield* Effect.flip(parseCircuit(withElement(resistor({ name: 'load' }))));
 
-      expect(Exit.isFailure(exit)).toBe(true);
+      expect(error.message).toContain('Element names must be unique.');
     }),
   );
 
@@ -111,9 +111,9 @@ describe('parseCircuit', () => {
         ],
       };
 
-      const exit = yield* Effect.exit(parseCircuit(shorted));
+      const error = yield* Effect.flip(parseCircuit(shorted));
 
-      expect(Exit.isFailure(exit)).toBe(true);
+      expect(error.message).toContain('A circuit needs a node other than ground.');
     }),
   );
 });

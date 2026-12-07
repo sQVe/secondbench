@@ -89,11 +89,17 @@ describe('readBridgeFrames', () => {
   });
 
   it.each([
-    ['an unknown kind', frame(3, new Uint8Array())],
-    ['a vector whose count disagrees with its length', frame(2, shortVectorPayload)],
-    ['a done frame without a status', frame(4, new Uint8Array(2))],
-  ])('rejects %s', (_, bytes) => {
-    expect(readBridgeFrames(bytes)._tag).toBe('malformed');
+    ['an unknown kind', frame(3, new Uint8Array()), 'unknown kind 3'],
+    [
+      'a vector whose count disagrees with its length',
+      frame(2, shortVectorPayload),
+      'does not match its count',
+    ],
+    ['a done frame without a status', frame(4, new Uint8Array(2)), 'holds 2 bytes, not 4'],
+  ])('rejects %s', (_, bytes, reason) => {
+    const read = readBridgeFrames(bytes);
+
+    expect(read._tag === 'malformed' && read.reason).toContain(reason);
   });
 
   const stream = concat(output, vector, done, done);

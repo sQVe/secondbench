@@ -33,22 +33,14 @@ const fightingSources = Effect.runSync(
   }),
 );
 
-const openSession = (circuit: Circuit, options: EngineOptions = {}) => {
-  const engineLayer = ngspiceEngine(options).pipe(Layer.provide(NodeServices.layer));
-
-  return Effect.gen(function* () {
-    const services = yield* Layer.build(engineLayer);
-    const engine = Context.get(services, Engine);
-
-    return yield* engine.openSession(circuit);
-  });
-};
-
 const buildEngine = (options: EngineOptions = {}) => {
   const engineLayer = ngspiceEngine(options).pipe(Layer.provide(NodeServices.layer));
 
   return Layer.build(engineLayer).pipe(Effect.map((services) => Context.get(services, Engine)));
 };
+
+const openSession = (circuit: Circuit, options: EngineOptions = {}) =>
+  buildEngine(options).pipe(Effect.flatMap((engine) => engine.openSession(circuit)));
 
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 
@@ -159,6 +151,25 @@ const readRequests = (folder: string): readonly string[] =>
 const readProcessIdentifier = (folder: string): number =>
   Number(readFileSync(join(folder, 'pid'), 'utf8'));
 
+const openStubbornSession = (script: string) =>
+  openSession(buckStage, { command: ['sh', '-c', script] });
+
+const exitAttempts = 50;
+
+// The stop runs beside the failed request, so a test waits for the exit instead of reading it once.
+const hasExited = (processIdentifier: number) =>
+  Effect.gen(function* () {
+    for (let attempt = 0; attempt < exitAttempts; attempt += 1) {
+      if (!isProcessAlive(processIdentifier)) {
+        return true;
+      }
+
+      yield* Effect.sleep('50 millis');
+    }
+
+    return false;
+  });
+
 const isNearSetpoint = (volts: number | undefined): boolean =>
   volts !== undefined && Math.abs(volts - buckSetpointVolts) / buckSetpointVolts < 0.01;
 
@@ -178,25 +189,32 @@ describe('ngspice engine', () => {
     Effect.gen(function* () {
       const session = yield* openSession(buckStage);
       const voltages = yield* session.solveOperatingPoint(['rail_sense', 'input']);
-      const railVolts = voltages.get('rail_sense') ?? 0;
 
-      expect(Math.abs(railVolts - buckSetpointVolts) / buckSetpointVolts).toBeLessThan(0.01);
+      expect(isNearSetpoint(voltages.get('rail_sense'))).toBe(true);
       expect(voltages.get('input')).toBeCloseTo(12, 9);
     }),
   );
 
-  it.effect('reads a shorted rail near 0 V after a resistance change in the same session', () =>
-    Effect.gen(function* () {
-      const session = yield* openSession(buckStage);
+  it.effect.each([
+    ['before', false],
+    ['after', true],
+  ] as const)(
+    'reads a shorted rail near 0 V after a resistance change %s the first solve',
+    ([, solvesFirst]) =>
+      Effect.gen(function* () {
+        const session = yield* openSession(buckStage);
 
-      yield* session.solveOperatingPoint(['rail_sense']);
-      yield* session.setResistance('load', 0.05);
+        if (solvesFirst) {
+          yield* session.solveOperatingPoint(['rail_sense']);
+        }
 
-      const shorted = yield* session.solveOperatingPoint(['rail_sense']);
+        yield* session.setResistance('load', shortedLoadOhms);
 
-      expect(shorted.get('rail_sense')).toBeGreaterThan(0);
-      expect(shorted.get('rail_sense')).toBeLessThan(0.2);
-    }),
+        const shorted = yield* session.solveOperatingPoint(['rail_sense']);
+
+        expect(shorted.get('rail_sense')).toBeGreaterThan(0);
+        expect(shorted.get('rail_sense')).toBeLessThan(shortedRailLimitVolts);
+      }),
   );
 
   it.effect('records the ngspice build as the engine version', () =>
@@ -207,13 +225,15 @@ describe('ngspice engine', () => {
     }),
   );
 
-  it.effect('fails a solve that does not converge with OperatingPointFailed', () =>
-    Effect.gen(function* () {
-      const session = yield* openSession(fightingSources);
-      const error = yield* Effect.flip(session.solveOperatingPoint(['rail']));
+  it.effect.each(['rail', 'ground'])(
+    'fails a solve of %s that does not converge with OperatingPointFailed',
+    (node) =>
+      Effect.gen(function* () {
+        const session = yield* openSession(fightingSources);
+        const error = yield* Effect.flip(session.solveOperatingPoint([node]));
 
-      expect(error._tag).toBe('OperatingPointFailed');
-    }),
+        expect(error._tag).toBe('OperatingPointFailed');
+      }),
   );
 
   it.effect(
@@ -230,12 +250,14 @@ describe('ngspice engine', () => {
       }),
   );
 
-  it.effect('refuses a solve for a node the circuit does not have', () =>
+  it.effect('refuses a solve for a node the circuit does not have and keeps the session', () =>
     Effect.gen(function* () {
       const session = yield* openSession(buckStage);
       const error = yield* Effect.flip(session.solveOperatingPoint(['rail_sense', 'missing']));
+      const after = yield* session.solveOperatingPoint(['rail_sense']);
 
       expect(error).toMatchObject({ _tag: 'UnknownNode', node: 'missing' });
+      expect(isNearSetpoint(after.get('rail_sense'))).toBe(true);
     }),
   );
 
@@ -258,8 +280,10 @@ describe('ngspice engine', () => {
 
   it.live('stops a bridge that ignores SIGTERM when its request is interrupted', () =>
     Effect.gen(function* () {
-      const options: EngineOptions = { command: ['sh', '-c', 'trap "" TERM; exec sleep 30'] };
-      const opening = yield* Effect.forkChild(openSession(buckStage, options));
+      const folder = yield* scratchFolder;
+      const record = join(folder, 'bridge');
+      const script = `echo $$ > '${record}'; trap "" TERM; exec sleep 30`;
+      const opening = yield* Effect.forkChild(openStubbornSession(script));
 
       yield* Effect.sleep('100 millis');
 
@@ -268,6 +292,7 @@ describe('ngspice engine', () => {
       yield* Fiber.interrupt(opening);
 
       expect(performance.now() - started).toBeLessThan(stopLimitMillis);
+      expect(isProcessAlive(Number(readFileSync(record, 'utf8')))).toBe(false);
     }),
   );
 
@@ -324,15 +349,6 @@ describe('ngspice engine', () => {
       }
 
       expect(wrongOutcomes).toEqual([]);
-    }),
-  );
-
-  it.effect('fails a ground-only solve that does not converge', () =>
-    Effect.gen(function* () {
-      const session = yield* openSession(fightingSources);
-      const error = yield* Effect.flip(session.solveOperatingPoint(['ground']));
-
-      expect(error._tag).toBe('OperatingPointFailed');
     }),
   );
 
@@ -398,7 +414,7 @@ describe('ngspice engine', () => {
     }),
   );
 
-  it.effect('ends the session after a malformed frame and sends no later request', () =>
+  it.live('ends the session and stops the bridge after a malformed frame', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const session = yield* openSession(buckStage, { command: fakeBridge(folder, 'malformed') });
@@ -409,6 +425,7 @@ describe('ngspice engine', () => {
       expect(first._tag).toBe('EngineProtocolError');
       expect(second._tag).toBe('EngineExited');
       expect(readRequests(folder)).toHaveLength(sentBefore);
+      expect(yield* hasExited(readProcessIdentifier(folder))).toBe(true);
     }),
   );
 
@@ -423,19 +440,7 @@ describe('ngspice engine', () => {
     }),
   );
 
-  it.effect('reads a shorted rail after a resistance change', () =>
-    Effect.gen(function* () {
-      const session = yield* openSession(buckStage);
-
-      yield* session.setResistance('load', shortedLoadOhms);
-
-      const voltages = yield* session.solveOperatingPoint(['rail_sense']);
-
-      expect(voltages.get('rail_sense')).toBeLessThan(shortedRailLimitVolts);
-    }),
-  );
-
-  it.live('ends the session after a malformed frame between requests', () =>
+  it.live('ends the session and stops the bridge after a malformed frame between requests', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'malformedWhileIdle');
@@ -447,6 +452,7 @@ describe('ngspice engine', () => {
 
       expect(error._tag).toBe('EngineExited');
       expect(readRequests(folder)).toHaveLength(2);
+      expect(yield* hasExited(readProcessIdentifier(folder))).toBe(true);
     }),
   );
 
