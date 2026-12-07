@@ -16,6 +16,9 @@ type FakeBridgeMode =
   | 'malformed'
   | 'malformedIgnoringTerm'
   | 'malformedWhileIdle'
+  | 'truncated'
+  | 'nonFiniteVoltage'
+  | 'failedCommand'
   | 'unknownVersion';
 
 const fightingSources: Circuit = {
@@ -116,6 +119,20 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   }
   if (mode.startsWith('malformed') && requests > 2) {
     frame(9, Buffer.alloc(0));
+    return;
+  }
+  if (mode === 'truncated' && requests > 2) {
+    process.stdout.write(Buffer.from([4, 0]), () => process.exit(0));
+    return;
+  }
+  if (mode === 'nonFiniteVoltage' && line.startsWith('vector ')) {
+    const payload = Buffer.alloc(12);
+    payload.writeUInt32LE(1, 0);
+    payload.writeDoubleLE(Number.NaN, 4);
+    frame(2, payload);
+  }
+  if (mode === 'failedCommand' && line.startsWith('command source')) {
+    frame(4, Buffer.from([1, 0, 0, 0]));
     return;
   }
   done();
@@ -451,6 +468,38 @@ describe('ngspice engine', () => {
       yield* Effect.flip(engine.openSession(buckStage));
 
       expect(sessionFolders(root)).toEqual([]);
+    }),
+  );
+
+  it.effect('fails the open when the bridge reports a failed command', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const command = fakeBridge(folder, 'failedCommand');
+      const error = yield* Effect.flip(openSession(buckStage, { command }));
+
+      expect(error._tag).toBe('EngineCommandFailed');
+      expect(isProcessAlive(readProcessIdentifier(folder))).toBe(false);
+    }),
+  );
+
+  it.effect('reports a bridge that ends inside a frame as a protocol error', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const session = yield* openSession(buckStage, { command: fakeBridge(folder, 'truncated') });
+      const error = yield* Effect.flip(session.solveOperatingPoint(['rail_sense']));
+
+      expect(error._tag).toBe('EngineProtocolError');
+    }),
+  );
+
+  it.effect('fails a solve whose voltage is not finite', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const command = fakeBridge(folder, 'nonFiniteVoltage');
+      const session = yield* openSession(buckStage, { command });
+      const error = yield* Effect.flip(session.solveOperatingPoint(['rail_sense']));
+
+      expect(error._tag).toBe('OperatingPointFailed');
     }),
   );
 });

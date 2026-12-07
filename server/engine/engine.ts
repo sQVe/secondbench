@@ -30,7 +30,12 @@ import { readBridgeFrames } from './bridgeFrame.ts';
 import type { BridgeFrame } from './bridgeFrame.ts';
 import { buildDeck, formatNumber, nodeVoltageVector, resistorDevice } from './deck.ts';
 
-type EngineFailure = EngineExited | EngineTimeout | EngineProtocolError | EngineUnavailable;
+type EngineFailure =
+  | EngineExited
+  | EngineTimeout
+  | EngineProtocolError
+  | EngineUnavailable
+  | EngineCommandFailed;
 
 export interface EngineSession {
   readonly engineVersion: string;
@@ -80,6 +85,11 @@ export class EngineProtocolError extends Data.TaggedError('EngineProtocolError')
   readonly reason: string;
 }> {}
 
+export class EngineCommandFailed extends Data.TaggedError('EngineCommandFailed')<{
+  readonly status: number;
+  readonly diagnostics: string;
+}> {}
+
 export class OperatingPointFailed extends Data.TaggedError('OperatingPointFailed')<{
   readonly diagnostics: string;
 }> {}
@@ -111,6 +121,9 @@ const diagnosticsOf = (output: readonly string[]): string =>
     .filter((line) => line.startsWith(errorPrefix))
     .map((line) => line.slice(errorPrefix.length))
     .join('\n');
+
+const finiteOrUndefined = (value: number | undefined): number | undefined =>
+  value !== undefined && Number.isFinite(value) ? value : undefined;
 
 const concatBytes = (first: Uint8Array, second: Uint8Array): Uint8Array => {
   const bytes = new Uint8Array(first.length + second.length);
@@ -150,7 +163,18 @@ const collectFrames = (
     return Queue.offerAll(frames, read.frames).pipe(Effect.asVoid);
   };
 
-  return data.pipe(Stream.runForEach(receive), Effect.ignore, Effect.ensuring(Queue.end(frames)));
+  const truncated = new EngineProtocolError({ reason: 'The bridge ended inside a frame.' });
+
+  const checkEnd = Effect.suspend(() =>
+    pending.length === 0 ? Effect.void : Queue.fail(frames, truncated).pipe(Effect.asVoid),
+  );
+
+  return data.pipe(
+    Stream.runForEach(receive),
+    Effect.ignore,
+    Effect.andThen(checkEnd),
+    Effect.ensuring(Queue.end(frames)),
+  );
 };
 
 const collectProcessOutput = (
@@ -189,6 +213,12 @@ const awaitReply = (frames: Frames) =>
         }
 
         case 'done': {
+          if (frame.status !== 0) {
+            const diagnostics = diagnosticsOf(output);
+
+            return yield* new EngineCommandFailed({ status: frame.status, diagnostics });
+          }
+
           return { output, vector } satisfies Reply;
         }
       }
@@ -270,7 +300,7 @@ const connectBridge = Effect.fn('Engine.connectBridge')(function* (
 
       return yield* awaitReply(frames);
     }).pipe(
-      Effect.tapError(() => endSession),
+      Effect.tapError((error) => (error._tag === 'EngineCommandFailed' ? Effect.void : endSession)),
       Effect.catchIf(Cause.isDone, exited),
       Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
     );
@@ -320,7 +350,9 @@ const startSession = Effect.fn('Engine.openSession')(function* (
   const readNodeVoltage = (node: string) =>
     node === groundNode
       ? Effect.succeed(0)
-      : readVector(nodeVoltageVector(node)).pipe(Effect.map((reply) => reply.vector?.[0]));
+      : readVector(nodeVoltageVector(node)).pipe(
+          Effect.map((reply) => finiteOrUndefined(reply.vector?.[0])),
+        );
 
   const solveOperatingPoint: EngineSession['solveOperatingPoint'] = (requested) =>
     Effect.gen(function* () {
