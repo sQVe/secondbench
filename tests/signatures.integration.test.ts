@@ -33,6 +33,16 @@ const bindings: Readonly<Record<string, Binding>> = {
   },
 };
 
+const bound = <A>(record: Readonly<Record<string, A>>, key: string): A => {
+  const value = record[key];
+
+  if (value === undefined) {
+    throw new Error(`Nothing binds ${key} to the buck stage.`);
+  }
+
+  return value;
+};
+
 const signatures = readdirSync(signaturesFolder)
   .filter((file) => file.endsWith('.json'))
   .map((file) => {
@@ -66,14 +76,14 @@ describe('behavior signatures', () => {
 
   it.effect.each(cases)('$file reads $item.state inside its range', ({ signature, item }) =>
     Effect.gen(function* () {
-      const binding = bindings[signature.id];
-      const state = binding?.states[item.state] ?? healthyState;
+      const binding = bound(bindings, signature.id);
+      const state = bound(binding.states, item.state);
       const simulation = yield* Simulation;
       const solution = yield* simulation.solve(buckStageCircuit(state));
 
       const leads = {
-        red: binding?.nodes[signature.leads.red] ?? signature.leads.red,
-        black: binding?.nodes[signature.leads.black] ?? signature.leads.black,
+        red: bound(binding.nodes, signature.leads.red),
+        black: bound(binding.nodes, signature.leads.black),
       };
 
       const volts = readVoltmeter(solution, leads);
