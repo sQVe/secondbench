@@ -106,16 +106,25 @@ describe('parseCircuit', () => {
   );
 
   it.effect.each([
-    [0, 'Expected a value greater than 0'],
-    [-1, 'Expected a value greater than 0'],
+    [0, 'Expected a value greater than or equal to 1e-12'],
+    [-1, 'Expected a value greater than or equal to 1e-12'],
     [Number.NaN, 'Expected a finite number'],
     [Number.POSITIVE_INFINITY, 'Expected a finite number'],
+    [9e-13, 'Expected a value greater than or equal to 1e-12'],
   ] as const)('rejects a resistance of %s ohms', ([ohms, reason]) =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(parseCircuit(withElement(resistor({ ohms }))));
 
       expect(error.message).toContain(reason);
       expect(error.message).toContain('["ohms"]');
+    }),
+  );
+
+  it.effect('accepts the smallest resistance the solver keeps, 1e-12 ohms', () =>
+    Effect.gen(function* () {
+      const circuit = yield* parseCircuit(withElement(resistor({ ohms: 1e-12 })));
+
+      expect(circuit.elements.at(-1)).toMatchObject({ _tag: 'resistor', ohms: 1e-12 });
     }),
   );
 
@@ -180,6 +189,15 @@ describe('parseCircuit', () => {
       expect(error.message).toContain(
         'A buck output needs separate input, output and ground nodes.',
       );
+    }),
+  );
+
+  it.effect('rejects a buck quiescent resistance below 1e-12 ohms', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(parseCircuit(buckWith({ quiescentOhms: 9e-13 })));
+
+      expect(error.message).toContain('Expected a value greater than or equal to 1e-12');
+      expect(error.message).toContain('["quiescentOhms"]');
     }),
   );
 

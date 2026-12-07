@@ -15,7 +15,13 @@ const positive = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
 
 const terminals = { name: identifier, positive: identifier, negative: identifier };
 
-const resistor = Schema.TaggedStruct('resistor', { ...terminals, ohms: positive });
+// ngspice raises a smaller resistance to this floor with only a warning, so the solve would use a
+// value other than the circuit's.
+const minimumOhms = 1e-12;
+
+const resistance = Schema.Finite.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(minimumOhms)));
+
+const resistor = Schema.TaggedStruct('resistor', { ...terminals, ohms: resistance });
 
 const capacitor = Schema.TaggedStruct('capacitor', { ...terminals, farads: positive });
 
@@ -65,7 +71,7 @@ const buckOutput = Schema.TaggedStruct('buckOutput', {
   regulationSiemens: positive,
   undervoltageLockoutVolts: positive,
   efficiency: fraction,
-  quiescentOhms: positive,
+  quiescentOhms: resistance,
 }).pipe(Schema.check(separatePins));
 
 const element = Schema.Union([resistor, capacitor, inductor, voltageSource, buckOutput]);
