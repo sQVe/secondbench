@@ -4,7 +4,9 @@ import { parseCircuit } from '../src/core/circuit.ts';
 
 export const buckSetpointVolts = 3.3;
 
-export const buckLoadOhms = 3.3;
+const buckLoadAmps = 1;
+
+export const buckLoadOhms = buckSetpointVolts / buckLoadAmps;
 
 // A synthetic 3.3 V buck stage with a 1 A load, used by the engine tests and the latency bench.
 // Every value is `estimated`; no datasheet or board backs it. The 12 V supply is only a probe

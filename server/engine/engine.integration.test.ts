@@ -154,34 +154,51 @@ const readProcessIdentifier = (folder: string): number =>
 const openStubbornSession = (script: string) =>
   openSession(buckStage, { command: ['sh', '-c', script] });
 
-const exitAttempts = 50;
+const waitAttempts = 50;
+
+const waitFor = <A>(read: () => A | undefined) =>
+  Effect.gen(function* () {
+    for (let attempt = 0; attempt < waitAttempts; attempt += 1) {
+      const value = read();
+
+      if (value !== undefined) {
+        return value;
+      }
+
+      yield* Effect.sleep('50 millis');
+    }
+
+    return undefined;
+  });
 
 // The stop runs beside the failed request, so a test waits for the exit instead of reading it once.
 const hasExited = (processIdentifier: number) =>
-  Effect.gen(function* () {
-    for (let attempt = 0; attempt < exitAttempts; attempt += 1) {
-      if (!isProcessAlive(processIdentifier)) {
-        return true;
-      }
+  waitFor(() => (isProcessAlive(processIdentifier) ? undefined : true)).pipe(
+    Effect.map((exited) => exited === true),
+  );
 
-      yield* Effect.sleep('50 millis');
-    }
+const readRecordedProcess = (record: string): number | undefined => {
+  if (!existsSync(record)) {
+    return undefined;
+  }
 
-    return false;
-  });
+  const processIdentifier = Number(readFileSync(record, 'utf8'));
+
+  if (!Number.isInteger(processIdentifier) || processIdentifier <= 0) {
+    throw new Error(`${record} holds no process ID.`);
+  }
+
+  return processIdentifier;
+};
 
 const waitForRecordedProcess = (record: string) =>
-  Effect.gen(function* () {
-    for (let attempt = 0; attempt < exitAttempts; attempt += 1) {
-      if (existsSync(record)) {
-        return Number(readFileSync(record, 'utf8'));
-      }
-
-      yield* Effect.sleep('50 millis');
-    }
-
-    return yield* Effect.die(new Error(`The stand-in bridge never wrote ${record}.`));
-  });
+  waitFor(() => readRecordedProcess(record)).pipe(
+    Effect.flatMap((processIdentifier) =>
+      processIdentifier === undefined
+        ? Effect.die(new Error(`The stand-in bridge never wrote ${record}.`))
+        : Effect.succeed(processIdentifier),
+    ),
+  );
 
 const isNearSetpoint = (volts: number | undefined): boolean =>
   volts !== undefined && Math.abs(volts - buckSetpointVolts) / buckSetpointVolts < 0.01;
@@ -295,7 +312,7 @@ describe('ngspice engine', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const record = join(folder, 'bridge');
-      const script = `echo $$ > '${record}.partial'; mv '${record}.partial' '${record}'; trap "" TERM; exec sleep 30`;
+      const script = `trap "" TERM; echo $$ > '${record}.partial'; mv '${record}.partial' '${record}'; exec sleep 30`;
       const opening = yield* Effect.forkChild(openStubbornSession(script));
       const processIdentifier = yield* waitForRecordedProcess(record);
       const started = performance.now();
