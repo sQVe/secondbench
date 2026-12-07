@@ -9,8 +9,9 @@
 Every reading must come from one simulated fault state, so all instruments agree with each other and
 with the physics. Boards have thousands of parts. A powered operating-point solve of a 3,000-part
 board took about half a second in native ngspice and about ten times longer in a TypeScript SPICE
-engine. A fresh process per probe was too slow; a long-lived session answered a probe in tens of
-milliseconds.
+engine. A fresh process per probe was too slow. A long-lived session saves the process start and the
+deck load, but each operating point after a change is still a cold solve: on a synthetic 3,000-part
+board it fell back to gmin stepping in every state with a rail up and took about 180 to 320 ms.
 
 KiCad's own SPICE export copies raw `Sim.*` text and include paths into the deck, so a hostile board
 file could inject commands.
@@ -33,8 +34,8 @@ behind an engine-neutral circuit description.
   state share one entry. The owner CLI precomputes common probes per case.
 - Sessions run with no network, no secrets, no database access and no writes outside a temp folder.
   Work is bounded per account and across the server.
-- Behavioral templates stay smooth so ngspice converges without stepping. A lint rule bans `min`,
-  `max`, `abs` and `if` in template expressions.
+- Behavioral templates stay smooth. A lint rule bans `min`, `max`, `abs` and `if` in template
+  expressions. Smooth templates alone do not stop gmin stepping on a large board.
 - IC state machines, sequencing and thermal run in TypeScript between solves, outside the engine.
 
 ## Consequences
@@ -50,6 +51,9 @@ behind an engine-neutral circuit description.
   headers.
 - The simulator needs the server; the app cannot run offline.
 - Each cache miss costs server time, so load must be bounded.
+- A solve after a change can take hundreds of milliseconds on a large board unless it starts from a
+  good initial guess. Seeding it with the rail voltages of a matching cached state avoided stepping
+  on the synthetic board, but no real board has confirmed it yet.
 
 ## Alternatives considered
 
