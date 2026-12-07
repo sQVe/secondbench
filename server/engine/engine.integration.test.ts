@@ -24,6 +24,7 @@ type FakeBridgeMode =
   | 'malformed'
   | 'malformedIgnoringTerm'
   | 'malformedWhileIdle'
+  | 'exitWhileIdle'
   | 'truncated'
   | 'nonFiniteVoltage'
   | 'failedCommand'
@@ -174,6 +175,9 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     return;
   }
   done();
+  if (mode === 'exitWhileIdle' && line === 'command destroy all') {
+    setTimeout(() => process.exit(0), 50);
+  }
   if (mode === 'malformedWhileIdle' && line === 'command destroy all') {
     setTimeout(() => frame(9, Buffer.alloc(0)), 50);
   }
@@ -528,6 +532,21 @@ describe('ngspice simulation', () => {
       const versionRequests = readRequests(folder).filter((line) => line === 'command version -s');
 
       expect(versionRequests).toHaveLength(2);
+    }),
+  );
+
+  it.live('starts a new bridge for the solve after the bridge exits between solves', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const simulation = yield* buildSimulation({ command: fakeBridge(folder, 'exitWhileIdle') });
+
+      yield* Effect.flip(simulation.solve(buckStage));
+      yield* Effect.sleep('300 millis');
+
+      const second = yield* Effect.flip(simulation.solve(buckStage));
+
+      expect(second._tag).toBe('OperatingPointFailed');
+      expect(readProcessIdentifiers(folder)).toHaveLength(2);
     }),
   );
 

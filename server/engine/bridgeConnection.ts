@@ -71,6 +71,7 @@ const collectFrames = (
   data: Stream.Stream<Uint8Array, unknown>,
   frames: Frames,
   stopBridge: Effect.Effect<void>,
+  endSession: Effect.Effect<void>,
 ) => {
   let pending: Uint8Array = new Uint8Array();
 
@@ -94,11 +95,13 @@ const collectFrames = (
     pending.length === 0 ? Effect.void : Queue.fail(frames, truncated).pipe(Effect.asVoid),
   );
 
+  const endFrames = Queue.end(frames).pipe(Effect.andThen(endSession));
+
   return data.pipe(
     Stream.runForEach(receive),
     Effect.ignore,
     Effect.andThen(checkEnd),
-    Effect.ensuring(Queue.end(frames)),
+    Effect.ensuring(endFrames),
   );
 };
 
@@ -202,7 +205,7 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
     Effect.ignore,
   );
 
-  yield* Effect.forkScoped(collectFrames(handle.stdout, frames, stopBridge));
+  yield* Effect.forkScoped(collectFrames(handle.stdout, frames, stopBridge, endSession));
   yield* Effect.forkScoped(collectProcessOutput(handle.stderr, processOutput));
 
   const exited = () =>
@@ -223,7 +226,7 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
 
       return yield* awaitReply(frames);
     }).pipe(
-      Effect.tapError((error) => (error._tag === 'EngineCommandFailed' ? Effect.void : endSession)),
+      Effect.tapError(() => endSession),
       Effect.catchIf(Cause.isDone, exited),
       Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
     );
