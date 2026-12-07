@@ -2,14 +2,13 @@ import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Clock, Console, Effect, Layer } from 'effect';
 
 import { Engine, ngspiceEngine } from '../server/engine/engine.ts';
-import { buckStage } from './buckStage.ts';
+import { buckLoadOhms, buckStage } from './buckStage.ts';
 
 const rounds = 5000;
 const windowSize = 100;
 const medianFraction = 0.5;
 const highFraction = 0.95;
 const shownDigits = 3;
-const nominalLoadOhms = 3.3;
 const changedLoadOhms = 3.4;
 const nanosecondsPerMillisecond = 1e6;
 
@@ -34,7 +33,7 @@ const measure = Effect.gen(function* () {
   for (let round = 0; round < rounds; round += 1) {
     const started = yield* Clock.monotonicTimeNanos;
 
-    const loadOhms = round % 2 === 0 ? nominalLoadOhms : changedLoadOhms;
+    const loadOhms = round % 2 === 0 ? buckLoadOhms : changedLoadOhms;
 
     yield* session.setResistance('load', loadOhms);
     yield* session.solveOperatingPoint(['rail_sense']);

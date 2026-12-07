@@ -4,8 +4,11 @@ import { parseCircuit } from '../src/core/circuit.ts';
 
 export const buckSetpointVolts = 3.3;
 
-// A synthetic 12 V to 3.3 V buck stage with a 1 A load, used by the engine tests and the latency
-// bench. Every value is `estimated`; no datasheet or board backs it.
+export const buckLoadOhms = 3.3;
+
+// A synthetic 3.3 V buck stage with a 1 A load, used by the engine tests and the latency bench.
+// Every value is `estimated`; no datasheet or board backs it. The 12 V supply is only a probe
+// target for now: the buck output does not draw from it yet.
 export const buckStage = Effect.runSync(
   parseCircuit({
     title: 'buck_stage',
@@ -54,7 +57,13 @@ export const buckStage = Effect.runSync(
         negative: 'ground',
         farads: 100e-9,
       },
-      { _tag: 'resistor', name: 'load', positive: 'rail_sense', negative: 'ground', ohms: 3.3 },
+      {
+        _tag: 'resistor',
+        name: 'load',
+        positive: 'rail_sense',
+        negative: 'ground',
+        ohms: buckLoadOhms,
+      },
     ],
   }),
 );
