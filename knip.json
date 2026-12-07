@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["server/server.ts"],
-  "ignoreBinaries": ["cc", "mise"],
+  "ignoreBinaries": ["cc"],
   "project": ["src/**/*.{ts,tsx}", "server/**/*.ts", "tests/**/*.ts", "*.config.ts"]
 }
