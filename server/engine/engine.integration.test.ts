@@ -42,7 +42,7 @@ const fightingSources = Effect.runSync(
 );
 
 // The node `floating` connects only through a capacitor, so it has no DC path.
-const capacitorOnlyNode = (volts: number) =>
+const capacitorOnlyNode = (volts: number, farads = 1e-6) =>
   Effect.runSync(
     parseCircuit({
       title: 'capacitor_only_node',
@@ -55,7 +55,7 @@ const capacitorOnlyNode = (volts: number) =>
           name: 'coupling',
           positive: 'middle',
           negative: 'floating',
-          farads: 1e-6,
+          farads,
         },
       ],
     }),
@@ -271,7 +271,7 @@ const isNearSetpoint = (volts: number | undefined): boolean =>
   volts !== undefined && Math.abs(volts - setpointVolts) / setpointVolts < 0.01;
 
 const isShorted = (volts: number | undefined): boolean =>
-  volts !== undefined && volts < shortedRailLimitVolts;
+  volts !== undefined && volts > 0 && volts < shortedRailLimitVolts;
 
 const yieldTimes = (count: number) =>
   Effect.forEach(Array.from({ length: count }), () => Effect.yieldNow);
@@ -281,7 +281,8 @@ const stopLimitMillis = 2500;
 const delays = Array.from({ length: 40 }, (_, index) => index);
 
 // Every state a warm simulation may move between: two buck topologies, a circuit whose answer
-// depends on solver history when it is not reset, and one that never converges.
+// depends on solver history when it is not reset and on its capacitor value, and one that never
+// converges.
 const states: readonly Circuit[] = [
   buckStage,
   shortedBuckStage,
@@ -290,6 +291,7 @@ const states: readonly Circuit[] = [
   buckStageCircuit({ ...healthyState, supplyVolts: 3 }),
   capacitorOnlyNode(5),
   capacitorOnlyNode(8),
+  capacitorOnlyNode(5, 10e-6),
   fightingSources,
 ];
 
@@ -591,6 +593,20 @@ describe('ngspice simulation', () => {
 
       expect(second._tag).toBe('OperatingPointFailed');
       expect(readProcessIdentifiers(folder)).toHaveLength(2);
+    }),
+  );
+
+  it.effect('reads the vectors of each solve in one request', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const simulation = yield* buildSimulation({ command: fakeBridge(folder, 'quiet') });
+
+      yield* Effect.flip(simulation.solve(buckStage));
+      yield* Effect.flip(simulation.solve(shortedBuckStage));
+
+      const vectorRequests = readRequests(folder).filter((line) => line === 'vectors');
+
+      expect(vectorRequests).toHaveLength(2);
     }),
   );
 
