@@ -9,7 +9,7 @@ const formatNumber = (value: number): string => value.toExponential();
 
 const nodePrefix = 'n_';
 
-const nodeName = (node: string): string => (node === groundNode ? '0' : `${nodePrefix}${node}`);
+export const nodeName = (node: string): string => (node === groundNode ? '0' : `${nodePrefix}${node}`);
 
 // The inverse of nodeName, for names ngspice reports back. A name without the prefix is ngspice's
 // own and stays as it is.
@@ -20,8 +20,6 @@ export const circuitNodeName = (name: string): string => {
 
   return name.startsWith(nodePrefix) ? name.slice(nodePrefix.length) : name;
 };
-
-export const nodeVoltageVector = (node: string): string => nodeName(node);
 
 // The widths of the smooth steps in the buck template, in volts. Both are `estimated`: the lockout
 // width stands for the hysteresis of a typical lockout comparator, and the input floor only keeps

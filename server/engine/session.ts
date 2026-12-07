@@ -6,11 +6,10 @@ import { OperatingPointFailed } from '../../src/core/simulation.ts';
 import type { Solution } from '../../src/core/simulation.ts';
 import { connectBridge, deckFile, EngineProtocolError } from './bridgeConnection.ts';
 import type { BridgeSettings, EngineFailure } from './bridgeConnection.ts';
-import { alterCommands, buildDeck, nodeVoltageVector } from './deck.ts';
+import { alterCommands, buildDeck, nodeName } from './deck.ts';
 import { readSolverNotes } from './solverNotes.ts';
 
 export interface EngineSession {
-  readonly engineVersion: string;
   readonly isEnded: Effect.Effect<boolean>;
   readonly solve: (
     circuit: Circuit,
@@ -33,7 +32,7 @@ const nodeVoltage = (
     return 0;
   }
 
-  const values = vectors.get(nodeVoltageVector(node));
+  const values = vectors.get(nodeName(node));
   const value = values?.length === 1 ? values[0] : undefined;
 
   return value !== undefined && Number.isFinite(value) ? value : undefined;
@@ -66,7 +65,7 @@ export const startSession = Effect.fn('Engine.startSession')(function* (settings
   const { request, stopOnInterrupt, writeDeck, isEnded } = yield* connectBridge(settings);
   const runCommand = (command: string) => request(`command ${command}`);
 
-  const readVersion = Effect.gen(function* () {
+  const checkVersion = Effect.gen(function* () {
     const versionReply = yield* runCommand('version -s');
     const version = parseEngineVersion(versionReply.output);
 
@@ -74,10 +73,10 @@ export const startSession = Effect.fn('Engine.startSession')(function* (settings
       return yield* new EngineProtocolError({ reason: 'The engine did not report its version.' });
     }
 
-    return version;
+    return undefined;
   });
 
-  const engineVersion = yield* stopOnInterrupt(readVersion);
+  yield* stopOnInterrupt(checkVersion);
   let loaded: Circuit | undefined;
 
   const loadDeck = (circuit: Circuit) =>
@@ -123,5 +122,5 @@ export const startSession = Effect.fn('Engine.startSession')(function* (settings
       return yield* readSolution(circuit, solved.output, reply.vectors);
     }).pipe(stopOnInterrupt);
 
-  return { engineVersion, isEnded, solve } satisfies EngineSession;
+  return { isEnded, solve } satisfies EngineSession;
 });
