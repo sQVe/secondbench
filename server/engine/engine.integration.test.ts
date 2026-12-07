@@ -398,6 +398,22 @@ describe('ngspice simulation', () => {
     }),
   );
 
+  it.effect('solves a changed capacitor as a fresh simulation does', () =>
+    Effect.gen(function* () {
+      const small = capacitorOnlyNode(5);
+      const large = capacitorOnlyNode(5, 10e-6);
+      const freshSmall = yield* Effect.scoped(solveOnce(small));
+      const freshLarge = yield* Effect.scoped(solveOnce(large));
+      const simulation = yield* buildSimulation();
+
+      yield* simulation.solve(small);
+      const warmLarge = yield* simulation.solve(large);
+
+      expect(freshLarge).not.toEqual(freshSmall);
+      expect(warmLarge).toEqual(freshLarge);
+    }),
+  );
+
   it.effect('keeps concurrent solves of two states on one simulation apart', () =>
     Effect.gen(function* () {
       const simulation = yield* buildSimulation();
@@ -601,12 +617,15 @@ describe('ngspice simulation', () => {
       const folder = yield* scratchFolder;
       const simulation = yield* buildSimulation({ command: fakeBridge(folder, 'quiet') });
 
+      const countVectorRequests = () =>
+        readRequests(folder).filter((line) => line === 'vectors').length;
+
       yield* Effect.flip(simulation.solve(buckStage));
+      const afterLoad = countVectorRequests();
       yield* Effect.flip(simulation.solve(shortedBuckStage));
+      const afterAlter = countVectorRequests();
 
-      const vectorRequests = readRequests(folder).filter((line) => line === 'vectors');
-
-      expect(vectorRequests).toHaveLength(2);
+      expect([afterLoad, afterAlter]).toEqual([1, 2]);
     }),
   );
 
