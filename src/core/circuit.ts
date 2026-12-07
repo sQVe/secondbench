@@ -13,9 +13,25 @@ const resistor = Schema.TaggedStruct('resistor', { ...terminals, ohms: positive 
 
 const capacitor = Schema.TaggedStruct('capacitor', { ...terminals, farads: positive });
 
-const inductor = Schema.TaggedStruct('inductor', { ...terminals, henries: positive });
+const hasDistinctTerminals = (item: {
+  readonly positive: string;
+  readonly negative: string;
+}): boolean => item.positive !== item.negative;
 
-const voltageSource = Schema.TaggedStruct('voltageSource', { ...terminals, volts: Schema.Finite });
+// ngspice refuses a voltage source with one node on both ends, and such an inductor makes the solve
+// singular.
+const distinctTerminals = Schema.makeFilter(hasDistinctTerminals, {
+  message: 'A voltage source or inductor needs two different nodes.',
+});
+
+const inductor = Schema.TaggedStruct('inductor', { ...terminals, henries: positive }).pipe(
+  Schema.check(distinctTerminals),
+);
+
+const voltageSource = Schema.TaggedStruct('voltageSource', {
+  ...terminals,
+  volts: Schema.Finite,
+}).pipe(Schema.check(distinctTerminals));
 
 const buckOutput = Schema.TaggedStruct('buckOutput', {
   name: identifier,
@@ -42,23 +58,6 @@ const nodeBesidesGround = Schema.makeFilter(hasNodeBesidesGround, {
   message: 'A circuit needs a node other than ground.',
 });
 
-// ngspice refuses a voltage source with one node on both ends, and such an inductor makes the solve
-// singular.
-const fixesBranchVoltage = (
-  item: CircuitElement,
-): item is Extract<CircuitElement, { _tag: 'voltageSource' | 'inductor' }> =>
-  item._tag === 'voltageSource' || item._tag === 'inductor';
-
-const isShortedSource = (item: CircuitElement): boolean =>
-  fixesBranchVoltage(item) && item.positive === item.negative;
-
-const hasNoShortedSource = (elements: readonly CircuitElement[]): boolean =>
-  !elements.some(isShortedSource);
-
-const noShortedSource = Schema.makeFilter(hasNoShortedSource, {
-  message: 'A voltage source or inductor needs two different nodes.',
-});
-
 // A buck output drives its setpoint from ground inside the deck, so it is a ground reference too.
 const isGroundReference = (item: CircuitElement): boolean =>
   item._tag === 'buckOutput' || terminalsOf(item).includes(groundNode);
@@ -75,7 +74,6 @@ const elements = Schema.NonEmptyArray(element);
 const checkedElements = elements.pipe(
   Schema.check(uniqueNames),
   Schema.check(nodeBesidesGround),
-  Schema.check(noShortedSource),
   Schema.check(groundReference),
 );
 

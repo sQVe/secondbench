@@ -65,7 +65,7 @@ describe('parseCircuit', () => {
       const error = yield* Effect.flip(parseCircuit(withElement(resistor({ name }))));
 
       expect(error.message).toContain('Expected a string matching the RegExp');
-      expect(error.message).toContain('[3]["name"]');
+      expect(error.message).toContain('["name"]');
     }),
   );
 
@@ -76,7 +76,7 @@ describe('parseCircuit', () => {
       );
 
       expect(error.message).toContain('Expected a string matching the RegExp');
-      expect(error.message).toContain('[3]["positive"]');
+      expect(error.message).toContain('["positive"]');
     }),
   );
 
@@ -85,12 +85,12 @@ describe('parseCircuit', () => {
     [-1, 'Expected a value greater than 0'],
     [Number.NaN, 'Expected a finite number'],
     [Number.POSITIVE_INFINITY, 'Expected a finite number'],
-  ])('rejects a resistance of %s ohms', ([ohms, reason]) =>
+  ] as const)('rejects a resistance of %s ohms', ([ohms, reason]) =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(parseCircuit(withElement(resistor({ ohms }))));
 
       expect(error.message).toContain(reason);
-      expect(error.message).toContain('[3]["ohms"]');
+      expect(error.message).toContain('["ohms"]');
     }),
   );
 
@@ -108,11 +108,11 @@ describe('parseCircuit', () => {
         title: 'shorted',
         elements: [
           {
-            _tag: 'voltageSource',
+            _tag: 'resistor',
             name: 'first',
             positive: 'ground',
             negative: 'ground',
-            volts: 1,
+            ohms: 1,
           },
         ],
       };
@@ -142,6 +142,15 @@ describe('parseCircuit', () => {
 
         expect(error.message).toContain('A voltage source or inductor needs two different nodes.');
       }),
+  );
+
+  it.effect('accepts a circuit whose only ground reference is a buck output', () =>
+    Effect.gen(function* () {
+      const buckOnly = { ...buckStage, elements: buckStage.elements.slice(0, 2) };
+      const circuit = yield* parseCircuit(buckOnly);
+
+      expect(circuitNodes(circuit)).not.toContain('ground');
+    }),
   );
 
   it.effect('rejects a circuit with no ground reference', () =>
