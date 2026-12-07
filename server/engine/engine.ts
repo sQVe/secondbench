@@ -6,15 +6,17 @@ import {
   Context,
   Data,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Path,
   Queue,
   Ref,
+  Scope,
   Semaphore,
   Stream,
 } from 'effect';
-import type { Duration, Scope } from 'effect';
+import type { Duration } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import {
@@ -127,7 +129,11 @@ const parseEngineVersion = (output: readonly string[]): string | undefined => {
   return release === undefined || created === undefined ? undefined : `${release} (${created})`;
 };
 
-const collectFrames = (data: Stream.Stream<Uint8Array, unknown>, frames: Frames) => {
+const collectFrames = (
+  data: Stream.Stream<Uint8Array, unknown>,
+  frames: Frames,
+  stopBridge: Effect.Effect<void>,
+) => {
   let pending: Uint8Array = new Uint8Array();
 
   const receive = (chunk: Uint8Array) => {
@@ -136,7 +142,7 @@ const collectFrames = (data: Stream.Stream<Uint8Array, unknown>, frames: Frames)
     if (read._tag === 'malformed') {
       const error = new EngineProtocolError({ reason: read.reason });
 
-      return Queue.fail(frames, error).pipe(Effect.asVoid);
+      return Queue.fail(frames, error).pipe(Effect.andThen(stopBridge));
     }
 
     pending = read.rest;
@@ -221,7 +227,8 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
 // The bridge answers one request at a time and a solve spans several requests, so each session
 // operation holds the lock for all of its requests. A timeout, an interruption or a malformed
 // frame ends the session, because the frames queue may still hold the reply to the request it
-// abandoned. An ended session sends no more requests.
+// abandoned. An ended session sends no more requests. The frame reader stops the bridge on a
+// malformed frame, also between requests, so the stop never runs inside a request's timeout.
 const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   circuit: Circuit,
   settings: SessionSettings,
@@ -235,15 +242,15 @@ const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   const processOutput = yield* Ref.make('');
   const ended = yield* Ref.make(false);
 
-  yield* Effect.forkScoped(collectFrames(handle.stdout, frames));
-  yield* Effect.forkScoped(collectProcessOutput(handle.stderr, processOutput));
-
   const endSession = Ref.set(ended, true).pipe(Effect.andThen(Queue.end(input)));
 
   const stopBridge = endSession.pipe(
     Effect.andThen(handle.kill({ forceKillAfter })),
     Effect.ignore,
   );
+
+  yield* Effect.forkScoped(collectFrames(handle.stdout, frames, stopBridge));
+  yield* Effect.forkScoped(collectProcessOutput(handle.stderr, processOutput));
 
   const exited = () =>
     endSession.pipe(
@@ -257,25 +264,13 @@ const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
     );
 
-  const endAfter = (error: EngineExited | EngineProtocolError | Cause.Done) => {
-    if (error._tag === 'EngineExited') {
-      return endSession;
-    }
-
-    if (error._tag === 'EngineProtocolError') {
-      return stopBridge;
-    }
-
-    return Effect.void;
-  };
-
   const send = (line: string) =>
     Effect.gen(function* () {
       yield* Queue.offer(input, encoder.encode(`${line}\n`));
 
       return yield* awaitReply(frames);
     }).pipe(
-      Effect.tapError(endAfter),
+      Effect.tapError(() => endSession),
       Effect.catchIf(Cause.isDone, exited),
       Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
     );
@@ -289,14 +284,14 @@ const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Semaphore.withPermits(lock, 1),
     );
 
-  return { request, exclusive, stop: stopBridge };
+  return { request, exclusive };
 });
 
 const startSession = Effect.fn('Engine.openSession')(function* (
   circuit: Circuit,
   settings: SessionSettings,
 ) {
-  const { request, exclusive, stop } = yield* connectBridge(circuit, settings);
+  const { request, exclusive } = yield* connectBridge(circuit, settings);
   const runCommand = (command: string) => request(`command ${command}`);
   const readVector = (name: string) => request(`vector ${name}`);
 
@@ -311,7 +306,7 @@ const startSession = Effect.fn('Engine.openSession')(function* (
     yield* runCommand(`source ${deckFile}`);
 
     return version;
-  }).pipe(Effect.onError(() => stop));
+  });
 
   const engineVersion = yield* exclusive(startEngine);
 
@@ -381,6 +376,19 @@ const startSession = Effect.fn('Engine.openSession')(function* (
   return { engineVersion, solveOperatingPoint, setResistance } satisfies EngineSession;
 });
 
+// Each session lives in its own scope inside the caller's, so a failed or interrupted open stops
+// its bridge and removes its folder while the caller's scope stays open.
+const openInSessionScope = (circuit: Circuit, settings: SessionSettings) =>
+  Effect.gen(function* () {
+    const callerScope = yield* Scope.Scope;
+    const sessionScope = yield* Scope.fork(callerScope);
+
+    return yield* startSession(circuit, settings).pipe(
+      Scope.provide(sessionScope),
+      Effect.onError((cause) => Scope.close(sessionScope, Exit.failCause(cause))),
+    );
+  });
+
 export const ngspiceEngine = (
   options: EngineOptions,
 ): Layer.Layer<
@@ -413,7 +421,7 @@ export const ngspiceEngine = (
 
       return {
         openSession: (circuit: Circuit) =>
-          startSession(circuit, settings).pipe(Effect.provide(services)),
+          openInSessionScope(circuit, settings).pipe(Effect.provide(services)),
       };
     }),
   );

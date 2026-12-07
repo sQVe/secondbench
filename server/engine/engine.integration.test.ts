@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,12 @@ import type { Circuit } from '../../src/core/circuit.ts';
 import { buckSetpointVolts, buckStage } from './buckStage.ts';
 import { Engine, ngspiceEngine } from './engine.ts';
 import type { EngineOptions } from './engine.ts';
+
+type FakeBridgeMode =
+  | 'malformed'
+  | 'malformedIgnoringTerm'
+  | 'malformedWhileIdle'
+  | 'unknownVersion';
 
 const fightingSources: Circuit = {
   title: 'fighting_sources',
@@ -58,11 +64,41 @@ const scratchFolder = Effect.acquireRelease(
     }),
 );
 
+// Points TMPDIR at a fresh folder while the scope is open, so a test can see each session folder.
+const temporaryRoot = (prefix: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const folder = mkdtempSync(join(tmpdir(), prefix));
+      const previous = process.env['TMPDIR'];
+
+      process.env['TMPDIR'] = folder;
+
+      return { folder, previous };
+    }),
+    ({ folder, previous }) =>
+      Effect.sync(() => {
+        if (previous === undefined) {
+          delete process.env['TMPDIR'];
+        } else {
+          process.env['TMPDIR'] = previous;
+        }
+
+        rmSync(folder, { recursive: true, force: true });
+      }),
+  ).pipe(Effect.map(({ folder }) => folder));
+
+const sessionFolders = (root: string): readonly string[] =>
+  readdirSync(root).filter((name) => name.startsWith('secondbench-engine-'));
+
 // A stand-in bridge that records its process ID and every request line, and answers each request
 // with the frames its mode names.
 const fakeBridgeSource = `
 const { appendFileSync, writeFileSync } = require('node:fs');
 const [mode, folder] = process.argv.slice(2);
+if (mode === 'malformedIgnoringTerm') {
+  process.on('SIGTERM', () => {});
+  setInterval(() => {}, 1000);
+}
 const frame = (kind, payload) => {
   const header = Buffer.alloc(5);
   header.writeUInt32LE(payload.length, 0);
@@ -75,18 +111,21 @@ writeFileSync(folder + '/pid', String(process.pid));
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   appendFileSync(folder + '/requests', line + '\\n');
   requests += 1;
-  if (mode === 'malformed' && requests > 2) {
+  if (mode !== 'unknownVersion' && line === 'command version -s') {
+    frame(1, Buffer.from('stdout ** ngspice-47 shared library\\nstdout ** Creation Date: today'));
+  }
+  if (mode.startsWith('malformed') && requests > 2) {
     frame(9, Buffer.alloc(0));
     return;
   }
-  if (mode === 'malformed' && line === 'command version -s') {
-    frame(1, Buffer.from('stdout ** ngspice-47 shared library\\nstdout ** Creation Date: today'));
-  }
   done();
+  if (mode === 'malformedWhileIdle' && requests === 2) {
+    setTimeout(() => frame(9, Buffer.alloc(0)), 50);
+  }
 });
 `;
 
-const fakeBridge = (folder: string, mode: 'malformed' | 'unknownVersion') => {
+const fakeBridge = (folder: string, mode: FakeBridgeMode) => {
   const script = join(folder, 'fakeBridge.cjs');
 
   writeFileSync(script, fakeBridgeSource);
@@ -299,31 +338,11 @@ describe('ngspice engine', () => {
 
   it.effect('opens a session when the temporary folder path has a space', () =>
     Effect.gen(function* () {
-      const root = yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const folder = mkdtempSync(join(tmpdir(), 'secondbench space '));
-          const previous = process.env['TMPDIR'];
-
-          process.env['TMPDIR'] = folder;
-
-          return { folder, previous };
-        }),
-        ({ folder, previous }) =>
-          Effect.sync(() => {
-            if (previous === undefined) {
-              delete process.env['TMPDIR'];
-            } else {
-              process.env['TMPDIR'] = previous;
-            }
-
-            rmSync(folder, { recursive: true, force: true });
-          }),
-      );
-
+      const root = yield* temporaryRoot('secondbench space ');
       const session = yield* openSession(buckStage);
       const voltages = yield* session.solveOperatingPoint(['rail_sense']);
 
-      expect(root.folder).toContain(' ');
+      expect(root).toContain(' ');
       expect(isNearSetpoint(voltages.get('rail_sense'))).toBe(true);
     }),
   );
@@ -393,6 +412,45 @@ describe('ngspice engine', () => {
       const voltages = yield* session.solveOperatingPoint(['rail_sense']);
 
       expect(voltages.get('rail_sense')).toBeLessThan(shortedRailLimitVolts);
+    }),
+  );
+
+  it.live('ends the session after a malformed frame between requests', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const command = fakeBridge(folder, 'malformedWhileIdle');
+      const session = yield* openSession(buckStage, { command });
+
+      yield* Effect.sleep('300 millis');
+
+      const error = yield* Effect.flip(session.setResistance('load', shortedLoadOhms));
+
+      expect(error._tag).toBe('EngineExited');
+      expect(readRequests(folder)).toHaveLength(2);
+    }),
+  );
+
+  it.live('reports a malformed reply as a protocol error when the bridge is slow to stop', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const command = fakeBridge(folder, 'malformedIgnoringTerm');
+      const session = yield* openSession(buckStage, { command, timeout: '300 millis' });
+      const error = yield* Effect.flip(session.solveOperatingPoint(['rail_sense']));
+
+      expect(error._tag).toBe('EngineProtocolError');
+    }),
+  );
+
+  it.effect('removes the folder of each failed open while the caller scope stays open', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const root = yield* temporaryRoot('secondbench-engine-test-root-');
+      const engine = yield* buildEngine({ command: fakeBridge(folder, 'unknownVersion') });
+
+      yield* Effect.flip(engine.openSession(buckStage));
+      yield* Effect.flip(engine.openSession(buckStage));
+
+      expect(sessionFolders(root)).toEqual([]);
     }),
   );
 });
