@@ -121,13 +121,20 @@ static void answer_request(char *line) {
 int main(void) {
     int frames_descriptor = dup(STDOUT_FILENO);
 
-    if (frames_descriptor < 0 || dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
+    if (frames_descriptor < 0) {
+        perror("ngspice-bridge: cannot copy stdout for frames");
+        return 2;
+    }
+
+    if (dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
+        perror("ngspice-bridge: cannot point stdout at stderr");
         return 2;
     }
 
     frames = fdopen(frames_descriptor, "wb");
 
     if (frames == NULL) {
+        perror("ngspice-bridge: cannot open the frames stream");
         return 2;
     }
 
@@ -135,9 +142,13 @@ int main(void) {
 
     char *line = NULL;
     size_t capacity = 0;
-    ssize_t length;
+    for (;;) {
+        ssize_t length = getline(&line, &capacity, stdin);
 
-    while ((length = getline(&line, &capacity, stdin)) > 0) {
+        if (length <= 0) {
+            break;
+        }
+
         if (line[length - 1] == '\n') {
             line[length - 1] = '\0';
         }
