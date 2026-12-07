@@ -6,6 +6,36 @@
       "command": "/home/sqve/scripts/worktree-setup.sh",
       "icon": "configure",
       "runOnWorktreeCreate": true
+    },
+    {
+      "name": "Dev",
+      "command": "${T3_DEV_WRAPPER-} pnpm run dev",
+      "icon": "play"
+    },
+    {
+      "name": "Check",
+      "command": "pnpm run check",
+      "icon": "test"
+    },
+    {
+      "name": "Typecheck",
+      "command": "pnpm run typecheck",
+      "icon": "build"
+    },
+    {
+      "name": "Lint",
+      "command": "pnpm run lint",
+      "icon": "lint"
+    },
+    {
+      "name": "Format",
+      "command": "pnpm run format",
+      "icon": "lint"
+    },
+    {
+      "name": "Test",
+      "command": "pnpm run test",
+      "icon": "test"
     }
   ]
 }
