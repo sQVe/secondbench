@@ -47,7 +47,7 @@ const elements = Schema.NonEmptyArray(element);
 const circuit = Schema.Struct({
   title: identifier,
   elements: elements.pipe(Schema.check(uniqueNames), Schema.check(nodeBesidesGround)),
-});
+}).pipe(Schema.brand('Circuit'));
 
 export type Circuit = typeof circuit.Type;
 

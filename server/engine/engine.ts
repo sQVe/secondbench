@@ -40,7 +40,7 @@ type EngineFailure =
 export interface EngineSession {
   readonly engineVersion: string;
   readonly solveOperatingPoint: (
-    nodes: readonly [string, ...(readonly string[])],
+    nodes: readonly string[],
   ) => Effect.Effect<
     ReadonlyMap<string, number>,
     EngineFailure | OperatingPointFailed | UnknownNode

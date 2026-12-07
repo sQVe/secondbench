@@ -1,25 +1,34 @@
+import { Effect } from 'effect';
 import { expect, test } from 'vitest';
 
-import type { Circuit } from '../../src/core/circuit.ts';
+import { parseCircuit } from '../../src/core/circuit.ts';
 import { buildDeck } from './deck.ts';
 
-const everyElement: Circuit = {
-  title: 'every_element',
-  elements: [
-    { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
-    {
-      _tag: 'buckOutput',
-      name: 'buck',
-      output: 'switch_node',
-      setpointVolts: 3.3,
-      currentLimitAmps: 3,
-      regulationSiemens: 100,
-    },
-    { _tag: 'inductor', name: 'coil', positive: 'switch_node', negative: 'rail', henries: 2.2e-6 },
-    { _tag: 'capacitor', name: 'bulk', positive: 'rail', negative: 'ground', farads: 22e-6 },
-    { _tag: 'resistor', name: 'load', positive: 'rail', negative: 'ground', ohms: 0.05 },
-  ],
-};
+const everyElement = Effect.runSync(
+  parseCircuit({
+    title: 'every_element',
+    elements: [
+      { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
+      {
+        _tag: 'buckOutput',
+        name: 'buck',
+        output: 'switch_node',
+        setpointVolts: 3.3,
+        currentLimitAmps: 3,
+        regulationSiemens: 100,
+      },
+      {
+        _tag: 'inductor',
+        name: 'coil',
+        positive: 'switch_node',
+        negative: 'rail',
+        henries: 2.2e-6,
+      },
+      { _tag: 'capacitor', name: 'bulk', positive: 'rail', negative: 'ground', farads: 22e-6 },
+      { _tag: 'resistor', name: 'load', positive: 'rail', negative: 'ground', ohms: 0.05 },
+    ],
+  }),
+);
 
 test('buildDeck prefixes every name, maps ground to node 0 and formats each number', () => {
   const lines = buildDeck(everyElement).split('\n');

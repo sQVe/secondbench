@@ -7,6 +7,7 @@ import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer } from 'effect';
 
+import { parseCircuit } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
 import { Engine, ngspiceEngine } from './engine.ts';
 import type { EngineOptions } from './engine.ts';
@@ -21,14 +22,16 @@ type FakeBridgeMode =
   | 'failedCommand'
   | 'unknownVersion';
 
-const fightingSources: Circuit = {
-  title: 'fighting_sources',
-  elements: [
-    { _tag: 'voltageSource', name: 'first', positive: 'rail', negative: 'ground', volts: 1 },
-    { _tag: 'voltageSource', name: 'second', positive: 'rail', negative: 'ground', volts: 2 },
-    { _tag: 'resistor', name: 'load', positive: 'rail', negative: 'ground', ohms: 1 },
-  ],
-};
+const fightingSources = Effect.runSync(
+  parseCircuit({
+    title: 'fighting_sources',
+    elements: [
+      { _tag: 'voltageSource', name: 'first', positive: 'rail', negative: 'ground', volts: 1 },
+      { _tag: 'voltageSource', name: 'second', positive: 'rail', negative: 'ground', volts: 2 },
+      { _tag: 'resistor', name: 'load', positive: 'rail', negative: 'ground', ohms: 1 },
+    ],
+  }),
+);
 
 const openSession = (circuit: Circuit, options: EngineOptions = {}) => {
   const engineLayer = ngspiceEngine(options).pipe(Layer.provide(NodeServices.layer));
