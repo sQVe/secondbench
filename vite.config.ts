@@ -32,6 +32,13 @@ export default defineConfig({
   lint: {
     extends: [lint, vitest],
     ignorePatterns: ['dist/**'],
+    rules: {
+      'eslint/no-underscore-dangle': ['error', { allow: ['_tag'] }],
+      'vitest/no-standalone-expect': [
+        'error',
+        { additionalTestBlockFunctions: ['it.effect', 'it.effect.each', 'it.live', 'it.prop'] },
+      ],
+    },
     overrides: [
       {
         files: browserCode,

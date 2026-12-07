@@ -9,8 +9,9 @@
 Every reading must come from one simulated fault state, so all instruments agree with each other and
 with the physics. Boards have thousands of parts. A powered operating-point solve of a 3,000-part
 board took about half a second in native ngspice and about ten times longer in a TypeScript SPICE
-engine. A fresh process per probe was too slow; a long-lived session answered a probe in tens of
-milliseconds.
+engine. A fresh process per probe was too slow. A long-lived session saves the process start and the
+deck load, but each operating point after a change is still a cold solve: on a synthetic 3,000-part
+board it fell back to gmin stepping in every state with a rail up and took about 180 to 320 ms.
 
 KiCad's own SPICE export copies raw `Sim.*` text and include paths into the deck, so a hostile board
 file could inject commands.
@@ -20,6 +21,10 @@ file could inject commands.
 A Node-only `engine` module drives native ngspice in long-lived, sandboxed sessions on the server,
 behind an engine-neutral circuit description.
 
+- Each session is one process of `ngspice-bridge`, a small C program that links libngspice and
+  answers in length-prefixed frames on stdout. The tested `ngspice` command needs an X display in
+  its long-lived modes and crashes without one, so it cannot serve a headless server. libngspice
+  does not need a display, and an ngspice failure ends only its own session.
 - The circuit description is built from parsed board and model values only. No raw text from a KiCad
   file reaches ngspice, and the KiCad SPICE export is never used.
 - Readings are cached by board revision, model library version, instrument model version, engine
@@ -29,8 +34,8 @@ behind an engine-neutral circuit description.
   state share one entry. The owner CLI precomputes common probes per case.
 - Sessions run with no network, no secrets, no database access and no writes outside a temp folder.
   Work is bounded per account and across the server.
-- Behavioral templates stay smooth so ngspice converges without stepping. A lint rule bans `min`,
-  `max`, `abs` and `if` in template expressions.
+- Behavioral templates stay smooth. A lint rule bans `min`, `max`, `abs` and `if` in template
+  expressions. Smooth templates alone do not stop gmin stepping on a large board.
 - IC state machines, sequencing and thermal run in TypeScript between solves, outside the engine.
 
 ## Consequences
@@ -42,8 +47,13 @@ behind an engine-neutral circuit description.
 
 ### Negative
 
+- The project builds and owns a small C bridge, so each host needs a C compiler and the libngspice
+  headers.
 - The simulator needs the server; the app cannot run offline.
 - Each cache miss costs server time, so load must be bounded.
+- A solve after a change can take hundreds of milliseconds on a large board unless it starts from a
+  good initial guess. Seeding it with the rail voltages of a matching cached state avoided stepping
+  on the synthetic board, but no real board has confirmed it yet.
 
 ## Alternatives considered
 
@@ -54,3 +64,13 @@ Rejected because of the memory per session and the LGPL duties of shipping a mod
 ### A TypeScript SPICE engine, such as deadboard's
 
 Rejected because it was about ten times slower on large boards, and we would own every solver bug.
+
+### The `ngspice` command in pipe mode
+
+One `ngspice -p` process per session, driven over stdin. Rejected because the tested ngspice crashes
+at start without an X display in every mode except one-shot batch, and the server has no display.
+
+### libngspice through an FFI package in a Node child process
+
+Rejected because it adds a native npm dependency and a Node runtime per session, and libngspice
+reports a failed solve the same way to every caller, so FFI gives no better errors than the bridge.
