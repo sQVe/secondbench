@@ -23,7 +23,7 @@ imports = []
 [modules.engine]
 entry = "server/engine/engine.ts"
 public = []
-imports = ["circuit"]
+imports = ["circuit", "simulation"]
 
 [modules.server]
 entry = "server/server.ts"
@@ -34,3 +34,18 @@ imports = []
 entry = "src/ui/bench.ts"
 public = []
 imports = []
+
+[modules.signature]
+entry = "src/core/signature.ts"
+public = []
+imports = []
+
+[modules.simulation]
+entry = "src/core/simulation.ts"
+public = []
+imports = ["circuit"]
+
+[modules.voltmeter]
+entry = "src/core/voltmeter.ts"
+public = []
+imports = ["simulation"]
