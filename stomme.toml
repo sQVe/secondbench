@@ -10,6 +10,11 @@ app = "src/app"
 cli = "src/cli"
 kit = "src/kit"
 
+[modules.circuit]
+entry = "src/core/circuit.ts"
+public = []
+imports = []
+
 [modules.ui]
 entry = "src/ui/bench.ts"
 public = []
@@ -24,3 +29,4 @@ imports = ["ui"]
 entry = "server/server.ts"
 public = []
 imports = []
+
