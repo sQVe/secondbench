@@ -170,6 +170,19 @@ const hasExited = (processIdentifier: number) =>
     return false;
   });
 
+const waitForRecordedProcess = (record: string) =>
+  Effect.gen(function* () {
+    for (let attempt = 0; attempt < exitAttempts; attempt += 1) {
+      if (existsSync(record)) {
+        return Number(readFileSync(record, 'utf8'));
+      }
+
+      yield* Effect.sleep('50 millis');
+    }
+
+    return yield* Effect.die(new Error(`The stand-in bridge never wrote ${record}.`));
+  });
+
 const isNearSetpoint = (volts: number | undefined): boolean =>
   volts !== undefined && Math.abs(volts - buckSetpointVolts) / buckSetpointVolts < 0.01;
 
@@ -282,17 +295,15 @@ describe('ngspice engine', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const record = join(folder, 'bridge');
-      const script = `echo $$ > '${record}'; trap "" TERM; exec sleep 30`;
+      const script = `echo $$ > '${record}.partial'; mv '${record}.partial' '${record}'; trap "" TERM; exec sleep 30`;
       const opening = yield* Effect.forkChild(openStubbornSession(script));
-
-      yield* Effect.sleep('100 millis');
-
+      const processIdentifier = yield* waitForRecordedProcess(record);
       const started = performance.now();
 
       yield* Fiber.interrupt(opening);
 
       expect(performance.now() - started).toBeLessThan(stopLimitMillis);
-      expect(isProcessAlive(Number(readFileSync(record, 'utf8')))).toBe(false);
+      expect(isProcessAlive(processIdentifier)).toBe(false);
     }),
   );
 
@@ -403,7 +414,7 @@ describe('ngspice engine', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const record = join(folder, 'bridge');
-      const script = `echo $$ > '${record}'; trap "" TERM; '${bridgePath}'; sleep 30`;
+      const script = `echo $$ > '${record}'; trap "" TERM; exec '${bridgePath}'`;
       const engine = yield* buildEngine({ command: ['sh', '-c', script] });
       const started = performance.now();
 
