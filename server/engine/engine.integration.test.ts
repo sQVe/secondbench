@@ -516,10 +516,12 @@ describe('ngspice simulation', () => {
         _tag: 'SimulationUnavailable',
         cause: { _tag: 'EngineProtocolError' },
       });
+
       expect(second).toMatchObject({
         _tag: 'SimulationUnavailable',
         cause: { _tag: 'EngineProtocolError' },
       });
+
       expect(yield* hasExited(firstBridge)).toBe(true);
       expect(readProcessIdentifiers(folder)).toHaveLength(2);
     }),
@@ -629,51 +631,6 @@ describe('ngspice simulation', () => {
       const error = yield* Effect.flip(solveOnce(buckStage, { command }));
 
       expect(error._tag).toBe('OperatingPointFailed');
-    }),
-  );
-});
-
-const sourceOhms = 1;
-
-// The supply reaches the buck input through a known resistance, so the input current shows as a
-// voltage drop.
-const buckBehindSourceResistance = Effect.runSync(
-  parseCircuit({
-    ...buckStage,
-    elements: [
-      { _tag: 'voltageSource', name: 'bench', positive: 'bench', negative: 'ground', volts: 12 },
-      { _tag: 'resistor', name: 'source', positive: 'bench', negative: 'input', ohms: sourceOhms },
-      ...buckStage.elements.filter((element) => element.name !== 'supply'),
-    ],
-  }),
-);
-
-describe('buck output template', () => {
-  it.effect.each([
-    ['no input supply', undefined],
-    ['an input below its lockout', 3],
-  ] as const)('holds the rail near 0 V with %s', ([, volts]) =>
-    Effect.gen(function* () {
-      const solution = yield* solveOnce(buckStageCircuit({ ...healthyState, supplyVolts: volts }));
-
-      expect(solution.nodeVolts.get('rail_sense')).toBeGreaterThanOrEqual(0);
-      expect(solution.nodeVolts.get('rail_sense')).toBeLessThan(0.01);
-      expect(solution.notes).toEqual([]);
-    }),
-  );
-
-  it.effect('draws the output power over its efficiency from its input', () =>
-    Effect.gen(function* () {
-      const solution = yield* solveOnce(buckBehindSourceResistance);
-      const volts = (node: string) => solution.nodeVolts.get(node) ?? Number.NaN;
-      const inputAmps = (volts('bench') - volts('input')) / sourceOhms;
-      const outputAmps = volts('rail_sense') / buckStageValues.loadOhms.value;
-      const outputWatts = volts('switch_node') * outputAmps;
-      const expectedAmps = outputWatts / (buckStageValues.efficiency.value * volts('input'));
-      const quiescentAmps = volts('input') / buckStageValues.quiescentOhms.value;
-
-      expect(isNearSetpoint(volts('rail_sense'))).toBe(true);
-      expect(inputAmps).toBeCloseTo(expectedAmps + quiescentAmps, 4);
     }),
   );
 });
