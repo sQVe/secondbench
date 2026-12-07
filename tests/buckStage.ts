@@ -105,6 +105,7 @@ export const buckStageCircuit = (state: BuckStageState): Circuit =>
           _tag: 'buckOutput',
           name: 'buck',
           input: 'input',
+          ground: 'ground',
           output: 'switch_node',
           setpointVolts: value('setpointVolts'),
           currentLimitAmps: value('currentLimitAmps'),

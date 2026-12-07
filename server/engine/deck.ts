@@ -37,21 +37,24 @@ const halfStep = 0.5;
 const buckOutputLines = (element: BuckOutput): readonly string[] => {
   const input = nodeName(element.input);
   const output = nodeName(element.output);
+  const ground = nodeName(element.ground);
   const setpoint = nodeName(`${element.name}__setpoint`);
+  const inputVolts = `v(${input},${ground})`;
+  const outputVolts = `v(${output},${ground})`;
   const limit = formatNumber(element.currentLimitAmps);
   const gain = formatNumber(element.regulationSiemens);
   const lockout = formatNumber(element.undervoltageLockoutVolts);
   const width = formatNumber(lockoutWidthVolts);
-  const enable = `${formatNumber(halfStep)}*(1+tanh((v(${input})-${lockout})/${width}))`;
+  const enable = `${formatNumber(halfStep)}*(1+tanh((${inputVolts}-${lockout})/${width}))`;
   const current = `${limit}*tanh(${gain}*v(${setpoint},${output})/${limit})`;
-  const inputMagnitude = `sqrt(v(${input})^2+${formatNumber(inputFloorVoltsSquared)})`;
-  const draw = `v(${output})*${current}/(${formatNumber(element.efficiency)}*${inputMagnitude})`;
+  const inputMagnitude = `sqrt(${inputVolts}^2+${formatNumber(inputFloorVoltsSquared)})`;
+  const draw = `${outputVolts}*${current}/(${formatNumber(element.efficiency)}*${inputMagnitude})`;
 
   return [
-    `r_${element.name}__quiescent ${input} 0 ${formatNumber(element.quiescentOhms)}`,
-    `b_${element.name}__setpoint ${setpoint} 0 v={${formatNumber(element.setpointVolts)}*${enable}}`,
+    `r_${element.name}__quiescent ${input} ${ground} ${formatNumber(element.quiescentOhms)}`,
+    `b_${element.name}__setpoint ${setpoint} ${ground} v={${formatNumber(element.setpointVolts)}*${enable}}`,
     `b_${element.name}__output ${setpoint} ${output} i={${current}}`,
-    `b_${element.name}__input ${input} 0 i={${draw}}`,
+    `b_${element.name}__input ${input} ${ground} i={${draw}}`,
   ];
 };
 

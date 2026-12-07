@@ -35,24 +35,32 @@ const voltageSource = Schema.TaggedStruct('voltageSource', {
 
 const fraction = positive.pipe(Schema.check(Schema.isLessThanOrEqualTo(1)));
 
-const hasSeparateInput = (item: { readonly input: string; readonly output: string }): boolean =>
-  item.input !== item.output;
+const hasSeparatePins = (item: {
+  readonly input: string;
+  readonly output: string;
+  readonly ground: string;
+}): boolean => {
+  const pins = [item.input, item.output, item.ground];
 
-const separateInput = Schema.makeFilter(hasSeparateInput, {
-  message: 'A buck output needs an input apart from its output.',
+  return new Set(pins).size === pins.length;
+};
+
+const separatePins = Schema.makeFilter(hasSeparatePins, {
+  message: 'A buck output needs separate input, output and ground nodes.',
 });
 
 const buckOutput = Schema.TaggedStruct('buckOutput', {
   name: identifier,
   input: identifier,
   output: identifier,
+  ground: identifier,
   setpointVolts: positive,
   currentLimitAmps: positive,
   regulationSiemens: positive,
   undervoltageLockoutVolts: positive,
   efficiency: fraction,
   quiescentOhms: positive,
-}).pipe(Schema.check(separateInput));
+}).pipe(Schema.check(separatePins));
 
 const element = Schema.Union([resistor, capacitor, inductor, voltageSource, buckOutput]);
 
@@ -62,7 +70,9 @@ const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean
 const uniqueNames = Schema.makeFilter(hasUniqueNames, { message: 'Element names must be unique.' });
 
 const terminalsOf = (item: CircuitElement): readonly string[] =>
-  item._tag === 'buckOutput' ? [item.input, item.output] : [item.positive, item.negative];
+  item._tag === 'buckOutput'
+    ? [item.input, item.output, item.ground]
+    : [item.positive, item.negative];
 
 const hasNodeBesidesGround = (elements: readonly CircuitElement[]): boolean =>
   elements.flatMap(terminalsOf).some((node) => node !== groundNode);
@@ -71,9 +81,7 @@ const nodeBesidesGround = Schema.makeFilter(hasNodeBesidesGround, {
   message: 'A circuit needs a node other than ground.',
 });
 
-// A buck output drives its setpoint from ground inside the deck, so it is a ground reference too.
-const isGroundReference = (item: CircuitElement): boolean =>
-  item._tag === 'buckOutput' || terminalsOf(item).includes(groundNode);
+const isGroundReference = (item: CircuitElement): boolean => terminalsOf(item).includes(groundNode);
 
 const hasGroundReference = (elements: readonly CircuitElement[]): boolean =>
   elements.some(isGroundReference);

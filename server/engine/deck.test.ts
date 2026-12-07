@@ -11,6 +11,7 @@ const elements: readonly CircuitElement[] = [
     _tag: 'buckOutput',
     name: 'buck',
     input: 'input',
+    ground: 'power_ground',
     output: 'switch_node',
     setpointVolts: 3.3,
     currentLimitAmps: 3,
@@ -34,16 +35,16 @@ const changed = (name: string, fields: Record<string, unknown>) =>
 
 it('buildDeck prefixes every name, maps ground to node 0 and formats each number', () => {
   const lines = buildDeck(everyElement).split('\n');
-  const enable = '5e-1*(1+tanh((v(n_input)-4e+0)/1e-1))';
+  const enable = '5e-1*(1+tanh((v(n_input,n_power_ground)-4e+0)/1e-1))';
   const current = '3e+0*tanh(1e+2*v(n_buck__setpoint,n_switch_node)/3e+0)';
 
   expect(lines).toEqual([
     'secondbench every_element',
     'v_supply n_input 0 dc 1.2e+1',
-    'r_buck__quiescent n_input 0 1e+5',
-    `b_buck__setpoint n_buck__setpoint 0 v={3.3e+0*${enable}}`,
+    'r_buck__quiescent n_input n_power_ground 1e+5',
+    `b_buck__setpoint n_buck__setpoint n_power_ground v={3.3e+0*${enable}}`,
     `b_buck__output n_buck__setpoint n_switch_node i={${current}}`,
-    `b_buck__input n_input 0 i={v(n_switch_node)*${current}/(9e-1*sqrt(v(n_input)^2+1e-2))}`,
+    `b_buck__input n_input n_power_ground i={v(n_switch_node,n_power_ground)*${current}/(9e-1*sqrt(v(n_input,n_power_ground)^2+1e-2))}`,
     'l_coil n_switch_node n_rail 2.2e-6',
     'c_bulk n_rail 0 2.2e-5',
     'r_load n_rail 0 5e-2',

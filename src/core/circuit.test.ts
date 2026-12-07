@@ -10,6 +10,7 @@ const buckStage = {
       _tag: 'buckOutput',
       name: 'buck',
       input: 'input',
+      ground: 'ground',
       output: 'switch_node',
       setpointVolts: 3.3,
       currentLimitAmps: 3,
@@ -153,11 +154,17 @@ describe('parseCircuit', () => {
       }),
   );
 
-  it.effect('rejects a buck output whose input is its output', () =>
+  it.effect.each([
+    ['input is its output', { input: 'switch_node' }],
+    ['ground is its input', { ground: 'input' }],
+    ['ground is its output', { ground: 'switch_node' }],
+  ] as const)('rejects a buck output whose %s', ([, fields]) =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(parseCircuit(buckWith({ input: 'switch_node' })));
+      const error = yield* Effect.flip(parseCircuit(buckWith(fields)));
 
-      expect(error.message).toContain('A buck output needs an input apart from its output.');
+      expect(error.message).toContain(
+        'A buck output needs separate input, output and ground nodes.',
+      );
     }),
   );
 
@@ -182,13 +189,24 @@ describe('parseCircuit', () => {
     }),
   );
 
-  it.effect('accepts a circuit whose only ground reference is a buck output', () =>
+  it.effect('accepts a circuit whose only ground reference is a buck ground pin', () =>
     Effect.gen(function* () {
       const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
       const circuit = yield* parseCircuit({ ...buckStage, elements: groundFree });
 
       expect(circuit.elements.map((element) => element.name)).toEqual(['buck', 'output_inductor']);
-      expect(circuitNodes(circuit)).not.toContain('ground');
+      expect(circuitNodes(circuit)).toContain('ground');
+    }),
+  );
+
+  it.effect('rejects a circuit whose buck ground pin sits on a net apart from ground', () =>
+    Effect.gen(function* () {
+      const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
+      const [buck, ...rest] = groundFree;
+      const elements = [{ ...buck, ground: 'power_ground' }, ...rest];
+      const error = yield* Effect.flip(parseCircuit({ ...buckStage, elements }));
+
+      expect(error.message).toContain('A circuit needs a ground reference.');
     }),
   );
 
@@ -207,11 +225,13 @@ describe('parseCircuit', () => {
 });
 
 describe('circuitNodes', () => {
-  it.effect('lists the buck input and output nodes but not its internal setpoint node', () =>
-    Effect.gen(function* () {
-      const circuit = yield* parseCircuit(buckStage);
+  it.effect(
+    'lists the buck input, output and ground nodes but not its internal setpoint node',
+    () =>
+      Effect.gen(function* () {
+        const circuit = yield* parseCircuit(buckStage);
 
-      expect([...circuitNodes(circuit)]).toEqual(['input', 'switch_node', 'rail', 'ground']);
-    }),
+        expect([...circuitNodes(circuit)]).toEqual(['input', 'switch_node', 'ground', 'rail']);
+      }),
   );
 });
