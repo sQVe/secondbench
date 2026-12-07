@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
@@ -31,6 +32,74 @@ const openSession = (circuit: Circuit, options: EngineOptions = {}) => {
   });
 };
 
+const buildEngine = (options: EngineOptions = {}) => {
+  const engineLayer = ngspiceEngine(options).pipe(Layer.provide(NodeServices.layer));
+
+  return Layer.build(engineLayer).pipe(Effect.map((services) => Context.get(services, Engine)));
+};
+
+const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
+
+const isProcessAlive = (processIdentifier: number): boolean => {
+  try {
+    process.kill(processIdentifier, 0);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const scratchFolder = Effect.acquireRelease(
+  Effect.sync(() => mkdtempSync(join(tmpdir(), 'secondbench-engine-test-'))),
+  (folder) =>
+    Effect.sync(() => {
+      rmSync(folder, { recursive: true, force: true });
+    }),
+);
+
+// A stand-in bridge that records its process ID and every request line, and answers each request
+// with the frames its mode names.
+const fakeBridgeSource = `
+const { appendFileSync, writeFileSync } = require('node:fs');
+const [mode, folder] = process.argv.slice(2);
+const frame = (kind, payload) => {
+  const header = Buffer.alloc(5);
+  header.writeUInt32LE(payload.length, 0);
+  header[4] = kind;
+  process.stdout.write(Buffer.concat([header, payload]));
+};
+const done = () => frame(4, Buffer.from([0, 0, 0, 0]));
+let requests = 0;
+writeFileSync(folder + '/pid', String(process.pid));
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  appendFileSync(folder + '/requests', line + '\\n');
+  requests += 1;
+  if (mode === 'malformed' && requests > 2) {
+    frame(9, Buffer.alloc(0));
+    return;
+  }
+  if (mode === 'malformed' && line === 'command version -s') {
+    frame(1, Buffer.from('stdout ** ngspice-47 shared library\\nstdout ** Creation Date: today'));
+  }
+  done();
+});
+`;
+
+const fakeBridge = (folder: string, mode: 'malformed' | 'unknownVersion') => {
+  const script = join(folder, 'fakeBridge.cjs');
+
+  writeFileSync(script, fakeBridgeSource);
+
+  return [process.execPath, script, mode, folder] as const;
+};
+
+const readRequests = (folder: string): readonly string[] =>
+  readFileSync(join(folder, 'requests'), 'utf8').trim().split('\n');
+
+const readProcessIdentifier = (folder: string): number =>
+  Number(readFileSync(join(folder, 'pid'), 'utf8'));
+
 const isNearSetpoint = (volts: number | undefined): boolean =>
   volts !== undefined && Math.abs(volts - buckSetpointVolts) / buckSetpointVolts < 0.01;
 
@@ -38,6 +107,10 @@ const yieldTimes = (count: number) =>
   Effect.forEach(Array.from({ length: count }), () => Effect.yieldNow);
 
 const stopLimitMillis = 2500;
+
+const shortedLoadOhms = 0.05;
+
+const shortedRailLimitVolts = 0.2;
 
 const delays = Array.from({ length: 40 }, (_, index) => index);
 
@@ -173,15 +246,18 @@ describe('ngspice engine', () => {
         yield* yieldTimes(delay);
         yield* Fiber.interrupt(solving);
 
-        const altered = yield* Effect.result(session.setResistance('load', 3.3));
+        const altered = yield* Effect.result(session.setResistance('load', shortedLoadOhms));
         const solved = yield* Effect.result(session.solveOperatingPoint(['rail_sense']));
 
-        const isCorrect =
-          altered._tag === 'Success' &&
-          solved._tag === 'Success' &&
-          isNearSetpoint(solved.success.get('rail_sense'));
+        const shortedRail =
+          solved._tag === 'Success' ? solved.success.get('rail_sense') : undefined;
 
-        const isEnded = altered._tag === 'Failure' && altered.failure._tag === 'EngineExited';
+        const isShorted = shortedRail !== undefined && shortedRail < shortedRailLimitVolts;
+        const isCorrect = altered._tag === 'Success' && isShorted;
+
+        const isAlterEnded = altered._tag === 'Failure' && altered.failure._tag === 'EngineExited';
+        const isSolveEnded = solved._tag === 'Failure' && solved.failure._tag === 'EngineExited';
+        const isEnded = isAlterEnded && isSolveEnded;
 
         if (!isCorrect && !isEnded) {
           wrongOutcomes.push(`delay ${delay}`);
@@ -249,6 +325,61 @@ describe('ngspice engine', () => {
 
       expect(root.folder).toContain(' ');
       expect(isNearSetpoint(voltages.get('rail_sense'))).toBe(true);
+    }),
+  );
+
+  it.effect('stops the bridge and removes its folder when the session scope closes', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const record = join(folder, 'bridge');
+      const command = ['sh', '-c', `echo $$ "$PWD" > '${record}'; exec '${bridgePath}'`] as const;
+      const engine = yield* buildEngine({ command });
+
+      yield* Effect.scoped(engine.openSession(buckStage));
+
+      const [processIdentifier = '', sessionFolder = ''] = readFileSync(record, 'utf8')
+        .trim()
+        .split(' ');
+
+      expect(isProcessAlive(Number(processIdentifier))).toBe(false);
+      expect(existsSync(sessionFolder)).toBe(false);
+    }),
+  );
+
+  it.live('closes a session whose bridge ignores SIGTERM within the stop limit', () =>
+    Effect.gen(function* () {
+      const command = ['sh', '-c', `trap "" TERM; '${bridgePath}'; sleep 30`] as const;
+      const engine = yield* buildEngine({ command });
+      const started = performance.now();
+
+      yield* Effect.scoped(engine.openSession(buckStage));
+
+      expect(performance.now() - started).toBeLessThan(stopLimitMillis);
+    }),
+  );
+
+  it.effect('ends the session after a malformed frame and sends no later request', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const session = yield* openSession(buckStage, { command: fakeBridge(folder, 'malformed') });
+      const first = yield* Effect.flip(session.solveOperatingPoint(['rail_sense']));
+      const sentBefore = readRequests(folder).length;
+      const second = yield* Effect.flip(session.setResistance('load', shortedLoadOhms));
+
+      expect(first._tag).toBe('EngineProtocolError');
+      expect(second._tag).toBe('EngineExited');
+      expect(readRequests(folder)).toHaveLength(sentBefore);
+    }),
+  );
+
+  it.effect('stops the bridge when it reports an unknown version', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const command = fakeBridge(folder, 'unknownVersion');
+      const error = yield* Effect.flip(openSession(buckStage, { command }));
+
+      expect(error._tag).toBe('EngineProtocolError');
+      expect(isProcessAlive(readProcessIdentifier(folder))).toBe(false);
     }),
   );
 });

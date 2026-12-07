@@ -211,6 +211,7 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
       stdin: Stream.fromQueue(input),
       stdout: 'pipe',
       stderr: 'pipe',
+      forceKillAfter,
     }),
   );
 
@@ -218,9 +219,9 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
 });
 
 // The bridge answers one request at a time and a solve spans several requests, so each session
-// operation holds the lock for all of its requests. A timeout or an interruption ends the
-// session, because the frames queue may still hold the reply to the request it abandoned.
-// An ended session sends no more requests.
+// operation holds the lock for all of its requests. A timeout, an interruption or a malformed
+// frame ends the session, because the frames queue may still hold the reply to the request it
+// abandoned. An ended session sends no more requests.
 const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   circuit: Circuit,
   settings: SessionSettings,
@@ -256,13 +257,25 @@ const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
     );
 
+  const endAfter = (error: EngineExited | EngineProtocolError | Cause.Done) => {
+    if (error._tag === 'EngineExited') {
+      return endSession;
+    }
+
+    if (error._tag === 'EngineProtocolError') {
+      return stopBridge;
+    }
+
+    return Effect.void;
+  };
+
   const send = (line: string) =>
     Effect.gen(function* () {
       yield* Queue.offer(input, encoder.encode(`${line}\n`));
 
       return yield* awaitReply(frames);
     }).pipe(
-      Effect.tapError((error) => (error._tag === 'EngineExited' ? endSession : Effect.void)),
+      Effect.tapError(endAfter),
       Effect.catchIf(Cause.isDone, exited),
       Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
     );
@@ -276,31 +289,31 @@ const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Semaphore.withPermits(lock, 1),
     );
 
-  return { request, exclusive };
+  return { request, exclusive, stop: stopBridge };
 });
 
 const startSession = Effect.fn('Engine.openSession')(function* (
   circuit: Circuit,
   settings: SessionSettings,
 ) {
-  const { request, exclusive } = yield* connectBridge(circuit, settings);
+  const { request, exclusive, stop } = yield* connectBridge(circuit, settings);
   const runCommand = (command: string) => request(`command ${command}`);
   const readVector = (name: string) => request(`vector ${name}`);
 
-  const engineVersion = yield* exclusive(
-    Effect.gen(function* () {
-      const versionReply = yield* runCommand('version -s');
-      const version = parseEngineVersion(versionReply.output);
+  const startEngine = Effect.gen(function* () {
+    const versionReply = yield* runCommand('version -s');
+    const version = parseEngineVersion(versionReply.output);
 
-      if (version === undefined) {
-        return yield* new EngineProtocolError({ reason: 'The engine did not report its version.' });
-      }
+    if (version === undefined) {
+      return yield* new EngineProtocolError({ reason: 'The engine did not report its version.' });
+    }
 
-      yield* runCommand(`source ${deckFile}`);
+    yield* runCommand(`source ${deckFile}`);
 
-      return version;
-    }),
-  );
+    return version;
+  }).pipe(Effect.onError(() => stop));
+
+  const engineVersion = yield* exclusive(startEngine);
 
   const nodes = circuitNodes(circuit);
   const resistors = circuitResistors(circuit);
@@ -378,9 +391,17 @@ export const ngspiceEngine = (
   Layer.effect(
     Engine,
     Effect.gen(function* () {
-      const services = yield* Effect.context<
+      // The layer's own context also holds the layer's Scope, so only the three services are kept;
+      // each session then lives in the caller's scope.
+      const layerContext = yield* Effect.context<
         ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
       >();
+
+      const services = Context.pick(
+        ChildProcessSpawner.ChildProcessSpawner,
+        FileSystem.FileSystem,
+        Path.Path,
+      )(layerContext);
 
       const searchPath = yield* Config.String('PATH').pipe(Config.withDefault('/usr/bin:/bin'));
 
