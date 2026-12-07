@@ -1,8 +1,8 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Clock, Console, Effect, Layer } from 'effect';
 
-import { Engine, ngspiceEngine } from './engine.ts';
-import { buckStage } from './fixtures/buckStage.ts';
+import { Engine, ngspiceEngine } from '../server/engine/engine.ts';
+import { buckStage } from './buckStage.ts';
 
 const rounds = 5000;
 const windowSize = 100;

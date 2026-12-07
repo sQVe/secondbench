@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 
-import { parseCircuit } from '../../../src/core/circuit.ts';
+import { parseCircuit } from '../src/core/circuit.ts';
 
 export const buckSetpointVolts = 3.3;
 
