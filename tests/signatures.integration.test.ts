@@ -58,6 +58,17 @@ const cases = signatures.flatMap(({ file, signature }) =>
 const simulationLayer = ngspiceSimulation({}).pipe(Layer.provide(NodeServices.layer));
 
 describe('behavior signatures', () => {
+  it('gives every signature a case for each state its binding names', () => {
+    const missing = signatures.flatMap(({ file, signature }) => {
+      const states = new Set(signature.cases.map((item) => item.state));
+      const boundStates = Object.keys(bindings[signature.id]?.states ?? {});
+
+      return boundStates.filter((state) => !states.has(state)).map((state) => `${file}: ${state}`);
+    });
+
+    expect(missing).toEqual([]);
+  });
+
   it('binds every signature, every lead role and every case state to the buck stage', () => {
     const unbound = cases.flatMap(({ file, signature, item }) => {
       const binding = bindings[signature.id];
