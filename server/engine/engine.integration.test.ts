@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Context, Effect, Layer } from 'effect';
+import { Context, Effect, Fiber, Layer } from 'effect';
 
 import type { Circuit } from '../../src/core/circuit.ts';
 import { buckSetpointVolts, buckStage } from './buckStage.ts';
@@ -26,6 +30,14 @@ const openSession = (circuit: Circuit, options: EngineOptions = {}) => {
     return yield* engine.openSession(circuit);
   });
 };
+
+const isNearSetpoint = (volts: number | undefined): boolean =>
+  volts !== undefined && Math.abs(volts - buckSetpointVolts) / buckSetpointVolts < 0.01;
+
+const yieldTimes = (count: number) =>
+  Effect.forEach(Array.from({ length: count }), () => Effect.yieldNow);
+
+const delays = Array.from({ length: 40 }, (_, index) => index);
 
 describe('ngspice engine', () => {
   it.effect('solves the rail of a loaded buck stage within 1% of its setpoint', () =>
@@ -107,6 +119,121 @@ describe('ngspice engine', () => {
       const error = yield* Effect.flip(openSession(buckStage, options));
 
       expect(error._tag).toBe('EngineTimeout');
+    }),
+  );
+
+  it.effect('keeps concurrent solves on one session apart', () =>
+    Effect.gen(function* () {
+      const session = yield* openSession(buckStage);
+      const outcomes: string[] = [];
+
+      for (const delay of delays) {
+        const first = yield* Effect.forkChild(session.solveOperatingPoint(['rail_sense']));
+
+        yield* yieldTimes(delay);
+
+        const second = yield* Effect.forkChild(session.solveOperatingPoint(['rail_sense']));
+        const results = yield* Effect.all([Fiber.join(first), Fiber.join(second)]);
+        const allNear = results.every((voltages) => isNearSetpoint(voltages.get('rail_sense')));
+
+        const outcome = allNear ? 'near' : `off at delay ${delay}`;
+
+        outcomes.push(outcome);
+      }
+
+      expect(outcomes.filter((outcome) => outcome !== 'near')).toEqual([]);
+    }),
+  );
+
+  it.effect('never answers a later request with the reply of an interrupted one', () =>
+    Effect.gen(function* () {
+      const wrongOutcomes: string[] = [];
+
+      for (const delay of delays) {
+        const session = yield* openSession(buckStage);
+        const solving = yield* Effect.forkChild(session.solveOperatingPoint(['rail_sense']));
+
+        yield* yieldTimes(delay);
+        yield* Fiber.interrupt(solving);
+
+        const later = yield* Effect.result(
+          Effect.andThen(
+            session.setResistance('load', 3.3),
+            session.solveOperatingPoint(['rail_sense']),
+          ),
+        );
+
+        const isCorrect =
+          later._tag === 'Success' && isNearSetpoint(later.success.get('rail_sense'));
+
+        const isEnded = later._tag === 'Failure' && later.failure._tag === 'EngineExited';
+
+        if (!isCorrect && !isEnded) {
+          wrongOutcomes.push(`delay ${delay}`);
+        }
+      }
+
+      expect(wrongOutcomes).toEqual([]);
+    }),
+  );
+
+  it.effect('fails a ground-only solve that does not converge', () =>
+    Effect.gen(function* () {
+      const session = yield* openSession(fightingSources);
+      const error = yield* Effect.flip(session.solveOperatingPoint(['ground']));
+
+      expect(error._tag).toBe('OperatingPointFailed');
+    }),
+  );
+
+  it.effect('answers a node requested twice once', () =>
+    Effect.gen(function* () {
+      const session = yield* openSession(buckStage);
+      const voltages = yield* session.solveOperatingPoint(['rail_sense', 'rail_sense']);
+
+      expect([...voltages.keys()]).toEqual(['rail_sense']);
+      expect(isNearSetpoint(voltages.get('rail_sense'))).toBe(true);
+    }),
+  );
+
+  it.effect('fails with EngineUnavailable when the bridge cannot start', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        openSession(buckStage, { command: ['/nonexistent/bridge'] }),
+      );
+
+      expect(error._tag).toBe('EngineUnavailable');
+    }),
+  );
+
+  it.effect('opens a session when the temporary folder path has a space', () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const folder = mkdtempSync(join(tmpdir(), 'secondbench space '));
+          const previous = process.env['TMPDIR'];
+
+          process.env['TMPDIR'] = folder;
+
+          return { folder, previous };
+        }),
+        ({ folder, previous }) =>
+          Effect.sync(() => {
+            if (previous === undefined) {
+              delete process.env['TMPDIR'];
+            } else {
+              process.env['TMPDIR'] = previous;
+            }
+
+            rmSync(folder, { recursive: true, force: true });
+          }),
+      );
+
+      const session = yield* openSession(buckStage);
+      const voltages = yield* session.solveOperatingPoint(['rail_sense']);
+
+      expect(root.folder).toContain(' ');
+      expect(isNearSetpoint(voltages.get('rail_sense'))).toBe(true);
     }),
   );
 });

@@ -28,7 +28,7 @@ import { readBridgeFrames } from './bridgeFrame.ts';
 import type { BridgeFrame } from './bridgeFrame.ts';
 import { buildDeck, formatNumber, nodeVoltageVector, resistorDevice } from './deck.ts';
 
-type EngineFailure = EngineExited | EngineTimeout | EngineProtocolError;
+type EngineFailure = EngineExited | EngineTimeout | EngineProtocolError | EngineUnavailable;
 
 export interface EngineSession {
   readonly engineVersion: string;
@@ -66,6 +66,10 @@ export class EngineExited extends Data.TaggedError('EngineExited')<{
   readonly diagnostics: string;
 }> {}
 
+export class EngineUnavailable extends Data.TaggedError('EngineUnavailable')<{
+  readonly reason: string;
+}> {}
+
 export class EngineTimeout extends Data.TaggedError('EngineTimeout')<{
   readonly diagnostics: string;
 }> {}
@@ -93,6 +97,7 @@ export class Engine extends Context.Service<
   }
 >()('secondbench/Engine') {}
 
+const deckFile = 'circuit.cir';
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 const errorPrefix = 'stderr ';
 const processOutputLimit = 16_384;
@@ -191,9 +196,8 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'secondbench-engine-' });
-  const deckPath = path.join(directory, 'circuit.cir');
 
-  yield* fileSystem.writeFileString(deckPath, buildDeck(circuit));
+  yield* fileSystem.writeFileString(path.join(directory, deckFile), buildDeck(circuit));
 
   const input = yield* Queue.unbounded<Uint8Array, Cause.Done>();
   const [executable, ...args] = settings.command;
@@ -209,16 +213,20 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
     }),
   );
 
-  return { deckPath, input, handle };
+  return { input, handle };
 });
 
-// The bridge answers one request at a time, so the lock keeps each reply with its request. A
-// timeout kills the bridge, so a late reply can never answer the next request.
+// The bridge answers one request at a time and a solve spans several requests, so each session
+// operation holds the lock for all of its requests. A timeout or an interruption kills the
+// bridge, so a late reply can never answer the next request.
 const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   circuit: Circuit,
   settings: SessionSettings,
 ) {
-  const { deckPath, input, handle } = yield* spawnBridge(circuit, settings).pipe(Effect.orDie);
+  const { input, handle } = yield* spawnBridge(circuit, settings).pipe(
+    Effect.mapError((error) => new EngineUnavailable({ reason: error.message })),
+  );
+
   const frames: Frames = yield* Queue.unbounded<BridgeFrame, EngineProtocolError | Cause.Done>();
   const lock = yield* Semaphore.make(1);
   const processOutput = yield* Ref.make('');
@@ -244,30 +252,46 @@ const connectBridge = Effect.fn('Engine.connectBridge')(function* (
     }).pipe(
       Effect.catchIf(Cause.isDone, exited),
       Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
+    );
+
+  const exclusive = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    operation.pipe(
+      Effect.onInterrupt(() => handle.kill().pipe(Effect.ignore)),
       Semaphore.withPermits(lock, 1),
     );
 
-  return { deckPath, request };
+  return { request, exclusive };
 });
 
 const startSession = Effect.fn('Engine.openSession')(function* (
   circuit: Circuit,
   settings: SessionSettings,
 ) {
-  const { deckPath, request } = yield* connectBridge(circuit, settings);
+  const { request, exclusive } = yield* connectBridge(circuit, settings);
   const runCommand = (command: string) => request(`command ${command}`);
   const readVector = (name: string) => request(`vector ${name}`);
-  const versionReply = yield* runCommand('version -s');
-  const engineVersion = parseEngineVersion(versionReply.output);
 
-  if (engineVersion === undefined) {
-    return yield* new EngineProtocolError({ reason: 'The engine did not report its version.' });
-  }
+  const engineVersion = yield* exclusive(
+    Effect.gen(function* () {
+      const versionReply = yield* runCommand('version -s');
+      const version = parseEngineVersion(versionReply.output);
 
-  yield* runCommand(`source ${deckPath}`);
+      if (version === undefined) {
+        return yield* new EngineProtocolError({ reason: 'The engine did not report its version.' });
+      }
+
+      yield* runCommand(`source ${deckFile}`);
+
+      return version;
+    }),
+  );
 
   const nodes = circuitNodes(circuit);
   const resistors = circuitResistors(circuit);
+
+  // ngspice reports success for a failed solve and then holds no vectors, so every solve reads at
+  // least one node that is not ground to judge it.
+  const witnessNode = [...nodes].find((node) => node !== groundNode);
 
   const readNodeVoltage = (node: string) =>
     node === groundNode
@@ -282,10 +306,11 @@ const startSession = Effect.fn('Engine.openSession')(function* (
         return yield* new UnknownNode({ node: unknown });
       }
 
+      const unique = [...new Set(requested)];
       const solve = yield* runCommand('op');
       const voltages = new Map<string, number>();
 
-      for (const node of requested) {
+      for (const node of unique) {
         const voltage = yield* readNodeVoltage(node);
 
         if (voltage !== undefined) {
@@ -293,14 +318,21 @@ const startSession = Effect.fn('Engine.openSession')(function* (
         }
       }
 
+      const witnessVoltage =
+        witnessNode === undefined || voltages.has(witnessNode)
+          ? 0
+          : yield* readNodeVoltage(witnessNode);
+
       yield* runCommand('destroy all');
 
-      if (voltages.size !== requested.length) {
+      const isSolved = voltages.size === unique.length && witnessVoltage !== undefined;
+
+      if (!isSolved) {
         return yield* new OperatingPointFailed({ diagnostics: diagnosticsOf(solve.output) });
       }
 
       return voltages;
-    });
+    }).pipe(exclusive);
 
   const setResistance: EngineSession['setResistance'] = (name, ohms) =>
     Effect.gen(function* () {
@@ -312,7 +344,7 @@ const startSession = Effect.fn('Engine.openSession')(function* (
         return yield* Effect.die(new RangeError('A resistance must be positive and finite.'));
       }
 
-      yield* runCommand(`alter ${resistorDevice(name)} = ${formatNumber(ohms)}`);
+      yield* exclusive(runCommand(`alter ${resistorDevice(name)} = ${formatNumber(ohms)}`));
 
       return undefined;
     });
