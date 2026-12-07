@@ -9,7 +9,8 @@ const formatNumber = (value: number): string => value.toExponential();
 
 const nodePrefix = 'n_';
 
-export const nodeName = (node: string): string => (node === groundNode ? '0' : `${nodePrefix}${node}`);
+export const nodeName = (node: string): string =>
+  node === groundNode ? '0' : `${nodePrefix}${node}`;
 
 // The inverse of nodeName, for names ngspice reports back. A name without the prefix is ngspice's
 // own and stays as it is.

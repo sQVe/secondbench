@@ -18,7 +18,6 @@ import { ChildProcessSpawner } from 'effect/process';
 
 import type { Circuit } from '../../src/core/circuit.ts';
 import { Simulation, SimulationUnavailable } from '../../src/core/simulation.ts';
-import type { UnavailableReason } from '../../src/core/simulation.ts';
 import type { BridgeSettings, EngineFailure } from './bridgeConnection.ts';
 import { startSession } from './session.ts';
 import type { EngineSession } from './session.ts';
@@ -37,18 +36,10 @@ type PlatformServices = ChildProcessSpawner.ChildProcessSpawner | FileSystem.Fil
 
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 
-const unavailableReasons = {
-  EngineUnavailable: 'startFailed',
-  EngineExited: 'exited',
-  EngineTimeout: 'timeout',
-  EngineProtocolError: 'protocol',
-  EngineCommandFailed: 'commandFailed',
-} as const satisfies Record<EngineFailure['_tag'], UnavailableReason>;
-
 const toUnavailable = (failure: EngineFailure): SimulationUnavailable => {
   const diagnostics = 'reason' in failure ? failure.reason : failure.diagnostics;
 
-  return new SimulationUnavailable({ reason: unavailableReasons[failure._tag], diagnostics });
+  return new SimulationUnavailable({ diagnostics, cause: failure });
 };
 
 // Each session lives in its own scope inside the layer's, so a failed or replaced session stops its

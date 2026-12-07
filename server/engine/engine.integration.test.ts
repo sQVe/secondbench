@@ -419,25 +419,30 @@ describe('ngspice simulation', () => {
   );
 
   it.effect.each([
-    ['startFailed', ['/nonexistent/bridge']],
-    ['exited', ['true']],
+    ['EngineUnavailable', ['/nonexistent/bridge']],
+    ['EngineExited', ['true']],
   ] as const)(
-    'fails with SimulationUnavailable %s when the bridge cannot serve',
-    ([reason, command]) =>
+    'fails with SimulationUnavailable caused by %s when the bridge cannot serve',
+    ([cause, command]) =>
       Effect.gen(function* () {
         const error = yield* Effect.flip(solveOnce(buckStage, { command }));
 
-        expect(error).toMatchObject({ _tag: 'SimulationUnavailable', reason });
+        expect(error).toMatchObject({ _tag: 'SimulationUnavailable', cause: { _tag: cause } });
       }),
   );
 
-  it.live('fails with SimulationUnavailable timeout when the bridge does not answer in time', () =>
-    Effect.gen(function* () {
-      const options: EngineOptions = { command: ['sleep', '5'], timeout: '200 millis' };
-      const error = yield* Effect.flip(solveOnce(buckStage, options));
+  it.live(
+    'fails with SimulationUnavailable caused by EngineTimeout when the bridge does not answer in time',
+    () =>
+      Effect.gen(function* () {
+        const options: EngineOptions = { command: ['sleep', '5'], timeout: '200 millis' };
+        const error = yield* Effect.flip(solveOnce(buckStage, options));
 
-      expect(error).toMatchObject({ _tag: 'SimulationUnavailable', reason: 'timeout' });
-    }),
+        expect(error).toMatchObject({
+          _tag: 'SimulationUnavailable',
+          cause: { _tag: 'EngineTimeout' },
+        });
+      }),
   );
 
   it.live('stops a bridge that ignores SIGTERM when its solve is interrupted', () =>
@@ -507,8 +512,14 @@ describe('ngspice simulation', () => {
       const [firstBridge = 0] = readProcessIdentifiers(folder);
       const second = yield* Effect.flip(simulation.solve(buckStage));
 
-      expect(first).toMatchObject({ _tag: 'SimulationUnavailable', reason: 'protocol' });
-      expect(second).toMatchObject({ _tag: 'SimulationUnavailable', reason: 'protocol' });
+      expect(first).toMatchObject({
+        _tag: 'SimulationUnavailable',
+        cause: { _tag: 'EngineProtocolError' },
+      });
+      expect(second).toMatchObject({
+        _tag: 'SimulationUnavailable',
+        cause: { _tag: 'EngineProtocolError' },
+      });
       expect(yield* hasExited(firstBridge)).toBe(true);
       expect(readProcessIdentifiers(folder)).toHaveLength(2);
     }),
@@ -565,12 +576,12 @@ describe('ngspice simulation', () => {
   );
 
   it.effect.each([
-    ['unknownVersion', 'protocol'],
-    ['failedCommand', 'commandFailed'],
-    ['truncated', 'protocol'],
+    ['unknownVersion', 'EngineProtocolError'],
+    ['failedCommand', 'EngineCommandFailed'],
+    ['truncated', 'EngineProtocolError'],
   ] as const)(
-    'reports a bridge in mode %s as SimulationUnavailable %s and stops it',
-    ([mode, reason]) =>
+    'reports a bridge in mode %s as SimulationUnavailable caused by %s and stops it',
+    ([mode, cause]) =>
       Effect.gen(function* () {
         const folder = yield* scratchFolder;
 
@@ -580,7 +591,7 @@ describe('ngspice simulation', () => {
 
         const [bridge = 0] = readProcessIdentifiers(folder);
 
-        expect(error).toMatchObject({ _tag: 'SimulationUnavailable', reason });
+        expect(error).toMatchObject({ _tag: 'SimulationUnavailable', cause: { _tag: cause } });
         expect(yield* hasExited(bridge)).toBe(true);
       }),
   );
@@ -591,7 +602,10 @@ describe('ngspice simulation', () => {
       const command = fakeBridge(folder, 'malformedIgnoringTerm');
       const error = yield* Effect.flip(solveOnce(buckStage, { command, timeout: '300 millis' }));
 
-      expect(error).toMatchObject({ _tag: 'SimulationUnavailable', reason: 'protocol' });
+      expect(error).toMatchObject({
+        _tag: 'SimulationUnavailable',
+        cause: { _tag: 'EngineProtocolError' },
+      });
     }),
   );
 

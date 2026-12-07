@@ -19,8 +19,6 @@ export interface Solution {
   readonly notes: readonly SolverNote[];
 }
 
-export type UnavailableReason = 'startFailed' | 'exited' | 'timeout' | 'protocol' | 'commandFailed';
-
 export type SimulationFailure = OperatingPointFailed | SimulationUnavailable;
 
 export class OperatingPointFailed extends Data.TaggedError('OperatingPointFailed')<{
@@ -28,7 +26,7 @@ export class OperatingPointFailed extends Data.TaggedError('OperatingPointFailed
 }> {}
 
 export class SimulationUnavailable extends Data.TaggedError('SimulationUnavailable')<{
-  readonly reason: UnavailableReason;
+  readonly cause: unknown;
   readonly diagnostics: string;
 }> {}
 
