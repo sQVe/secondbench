@@ -1,4 +1,4 @@
-import { Cause, Data, Effect, FileSystem, Path, Queue, Ref, Semaphore, Stream } from 'effect';
+import { Cause, Data, Effect, FileSystem, Path, Queue, Ref, Stream } from 'effect';
 import type { Duration } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
@@ -181,11 +181,11 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeS
   return { input, handle, writeDeck };
 });
 
-// The bridge answers one request at a time and a solve spans several requests, so each session
-// operation holds the lock for all of its requests. A timeout, an interruption or a malformed
-// frame ends the session, because the frames queue may still hold the reply to the request it
-// abandoned. An ended session sends no more requests. The frame reader stops the bridge on a
-// malformed frame, also between requests, so the stop never runs inside a request's timeout.
+// The bridge answers one request at a time, and the simulation layer runs one solve at a time. A
+// failed request, an interruption or the end of the frame stream ends the session, because the
+// frames queue may still hold the reply to a request it abandoned. An ended session sends no more
+// requests. The frame reader stops the bridge on a malformed frame, also between requests, so the
+// stop never runs inside a request's timeout.
 export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   settings: BridgeSettings,
 ) {
@@ -194,7 +194,6 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   );
 
   const frames: Frames = yield* Queue.unbounded<BridgeFrame, EngineProtocolError | Cause.Done>();
-  const lock = yield* Semaphore.make(1);
   const processOutput = yield* Ref.make('');
   const ended = yield* Ref.make(false);
 
@@ -234,11 +233,8 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
     Effect.flatMap(Ref.get(ended), (isEnded) => (isEnded ? exited() : send(line)));
 
-  const exclusive = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> =>
-    operation.pipe(
-      Effect.onInterrupt(() => stopBridge),
-      Semaphore.withPermits(lock, 1),
-    );
+  const stopOnInterrupt = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    operation.pipe(Effect.onInterrupt(() => stopBridge));
 
-  return { request, exclusive, writeDeck, isEnded: Ref.get(ended) };
+  return { request, stopOnInterrupt, writeDeck, isEnded: Ref.get(ended) };
 });

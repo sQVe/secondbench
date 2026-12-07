@@ -63,7 +63,7 @@ const readSolution = (
 };
 
 export const startSession = Effect.fn('Engine.startSession')(function* (settings: BridgeSettings) {
-  const { request, exclusive, writeDeck, isEnded } = yield* connectBridge(settings);
+  const { request, stopOnInterrupt, writeDeck, isEnded } = yield* connectBridge(settings);
   const runCommand = (command: string) => request(`command ${command}`);
 
   const readVersion = Effect.gen(function* () {
@@ -77,7 +77,7 @@ export const startSession = Effect.fn('Engine.startSession')(function* (settings
     return version;
   });
 
-  const engineVersion = yield* exclusive(readVersion);
+  const engineVersion = yield* stopOnInterrupt(readVersion);
   let loaded: Circuit | undefined;
 
   const loadDeck = (circuit: Circuit) =>
@@ -121,7 +121,7 @@ export const startSession = Effect.fn('Engine.startSession')(function* (settings
       yield* runCommand('destroy all');
 
       return yield* readSolution(circuit, solved.output, reply.vectors);
-    }).pipe(exclusive);
+    }).pipe(stopOnInterrupt);
 
   return { engineVersion, isEnded, solve } satisfies EngineSession;
 });
