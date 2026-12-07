@@ -146,9 +146,10 @@ describe('parseCircuit', () => {
 
   it.effect('accepts a circuit whose only ground reference is a buck output', () =>
     Effect.gen(function* () {
-      const buckOnly = { ...buckStage, elements: buckStage.elements.slice(0, 2) };
-      const circuit = yield* parseCircuit(buckOnly);
+      const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
+      const circuit = yield* parseCircuit({ ...buckStage, elements: groundFree });
 
+      expect(circuit.elements.map((element) => element.name)).toEqual(['buck', 'output_inductor']);
       expect(circuitNodes(circuit)).not.toContain('ground');
     }),
   );

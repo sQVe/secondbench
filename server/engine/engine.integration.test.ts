@@ -172,10 +172,11 @@ const waitFor = <A>(read: () => A | undefined) =>
   });
 
 // The stop runs beside the failed request, so a test waits for the exit instead of reading it once.
-const hasExited = (processIdentifier: number) =>
-  waitFor(() => (isProcessAlive(processIdentifier) ? undefined : true)).pipe(
-    Effect.map((exited) => exited === true),
-  );
+const hasExited = (processIdentifier: number) => {
+  const readExited = () => (isProcessAlive(processIdentifier) ? undefined : true);
+
+  return waitFor(readExited).pipe(Effect.map((exited) => exited ?? false));
+};
 
 const readRecordedProcess = (record: string): number | undefined => {
   if (!existsSync(record)) {
