@@ -30,3 +30,7 @@ entry = "server/server.ts"
 public = []
 imports = []
 
+[modules.engine]
+entry = "server/engine/engine.ts"
+public = []
+imports = ["circuit"]
