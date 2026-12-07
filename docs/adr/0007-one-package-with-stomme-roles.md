@@ -40,8 +40,10 @@ capability module outside them.
 ### Negative
 
 - stomme's role checks do not cover `server/` until stomme adds a server role.
-- The stomme import rules check the module table and the role directions, but they do not know which
-  `core` modules are server-only, so a separate lint rule guards the browser boundary.
+- The stomme import rules check the module table and the role directions only for files under
+  `src/`. They skip `server/`, so the `server` row's empty `imports` list is not enforced.
+- The import rules do not know which `core` modules are server-only, so a separate lint rule guards
+  the browser boundary.
 
 ## Alternatives considered
 
