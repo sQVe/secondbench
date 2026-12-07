@@ -1,0 +1,245 @@
+import { Cause, Data, Effect, FileSystem, Path, Queue, Ref, Semaphore, Stream } from 'effect';
+import type { Duration } from 'effect';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+
+import type { Circuit } from '../../src/core/circuit.ts';
+import { readBridgeFrames } from './bridgeFrame.ts';
+import type { BridgeFrame } from './bridgeFrame.ts';
+import { buildDeck } from './deck.ts';
+
+export type EngineFailure =
+  | EngineExited
+  | EngineTimeout
+  | EngineProtocolError
+  | EngineUnavailable
+  | EngineCommandFailed;
+
+export interface BridgeSettings {
+  readonly command: readonly [string, ...(readonly string[])];
+  readonly timeout: Duration.Input;
+  readonly searchPath: string;
+}
+
+interface Reply {
+  readonly output: readonly string[];
+  readonly vector: Float64Array | undefined;
+}
+
+type Frames = Queue.Queue<BridgeFrame, EngineProtocolError | Cause.Done>;
+
+class EngineExited extends Data.TaggedError('EngineExited')<{
+  readonly diagnostics: string;
+}> {}
+
+class EngineUnavailable extends Data.TaggedError('EngineUnavailable')<{
+  readonly reason: string;
+}> {}
+
+class EngineTimeout extends Data.TaggedError('EngineTimeout')<{
+  readonly diagnostics: string;
+}> {}
+
+export class EngineProtocolError extends Data.TaggedError('EngineProtocolError')<{
+  readonly reason: string;
+}> {}
+
+class EngineCommandFailed extends Data.TaggedError('EngineCommandFailed')<{
+  readonly status: number;
+  readonly diagnostics: string;
+}> {}
+
+export const deckFile = 'circuit.cir';
+const forceKillAfter = '1 second';
+const errorPrefix = 'stderr ';
+const processOutputLimit = 16_384;
+const encoder = new TextEncoder();
+
+export const diagnosticsOf = (output: readonly string[]): string =>
+  output
+    .filter((line) => line.startsWith(errorPrefix))
+    .map((line) => line.slice(errorPrefix.length))
+    .join('\n');
+
+const concatBytes = (first: Uint8Array, second: Uint8Array): Uint8Array => {
+  const bytes = new Uint8Array(first.length + second.length);
+
+  bytes.set(first);
+  bytes.set(second, first.length);
+
+  return bytes;
+};
+
+const collectFrames = (
+  data: Stream.Stream<Uint8Array, unknown>,
+  frames: Frames,
+  stopBridge: Effect.Effect<void>,
+) => {
+  let pending: Uint8Array = new Uint8Array();
+
+  const receive = (chunk: Uint8Array) => {
+    const read = readBridgeFrames(concatBytes(pending, chunk));
+
+    if (read._tag === 'malformed') {
+      const error = new EngineProtocolError({ reason: read.reason });
+
+      return Queue.fail(frames, error).pipe(Effect.andThen(stopBridge));
+    }
+
+    pending = read.rest;
+
+    return Queue.offerAll(frames, read.frames).pipe(Effect.asVoid);
+  };
+
+  const truncated = new EngineProtocolError({ reason: 'The bridge ended inside a frame.' });
+
+  const checkEnd = Effect.suspend(() =>
+    pending.length === 0 ? Effect.void : Queue.fail(frames, truncated).pipe(Effect.asVoid),
+  );
+
+  return data.pipe(
+    Stream.runForEach(receive),
+    Effect.ignore,
+    Effect.andThen(checkEnd),
+    Effect.ensuring(Queue.end(frames)),
+  );
+};
+
+const collectProcessOutput = (
+  text: Stream.Stream<Uint8Array, unknown>,
+  output: Ref.Ref<string>,
+) => {
+  const append = (chunk: string) =>
+    Ref.update(output, (current) => (current + chunk).slice(-processOutputLimit));
+
+  return text.pipe(Stream.decodeText, Stream.runForEach(append), Effect.ignore);
+};
+
+const awaitReply = (frames: Frames) =>
+  Effect.gen(function* () {
+    const output: string[] = [];
+    let vector: Float64Array | undefined;
+
+    for (;;) {
+      const frame = yield* Queue.take(frames);
+
+      switch (frame._tag) {
+        case 'output': {
+          output.push(frame.text);
+
+          break;
+        }
+
+        case 'vector': {
+          vector = frame.values;
+
+          break;
+        }
+
+        case 'exit': {
+          return yield* new EngineExited({ diagnostics: diagnosticsOf(output) });
+        }
+
+        case 'done': {
+          if (frame.status !== 0) {
+            const diagnostics = diagnosticsOf(output);
+
+            return yield* new EngineCommandFailed({ status: frame.status, diagnostics });
+          }
+
+          return { output, vector } satisfies Reply;
+        }
+      }
+    }
+  });
+
+const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (
+  circuit: Circuit,
+  settings: BridgeSettings,
+) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'secondbench-engine-' });
+
+  yield* fileSystem.writeFileString(path.join(directory, deckFile), buildDeck(circuit));
+
+  const input = yield* Queue.unbounded<Uint8Array, Cause.Done>();
+  const [executable, ...args] = settings.command;
+
+  const handle = yield* spawner.spawn(
+    ChildProcess.make(executable, args, {
+      cwd: directory,
+      env: { HOME: directory, PATH: settings.searchPath },
+      extendEnv: false,
+      stdin: Stream.fromQueue(input),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      forceKillAfter,
+    }),
+  );
+
+  return { input, handle };
+});
+
+// The bridge answers one request at a time and a solve spans several requests, so each session
+// operation holds the lock for all of its requests. A timeout, an interruption or a malformed
+// frame ends the session, because the frames queue may still hold the reply to the request it
+// abandoned. An ended session sends no more requests. The frame reader stops the bridge on a
+// malformed frame, also between requests, so the stop never runs inside a request's timeout.
+export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
+  circuit: Circuit,
+  settings: BridgeSettings,
+) {
+  const { input, handle } = yield* spawnBridge(circuit, settings).pipe(
+    Effect.mapError((error) => new EngineUnavailable({ reason: error.message })),
+  );
+
+  const frames: Frames = yield* Queue.unbounded<BridgeFrame, EngineProtocolError | Cause.Done>();
+  const lock = yield* Semaphore.make(1);
+  const processOutput = yield* Ref.make('');
+  const ended = yield* Ref.make(false);
+
+  const endSession = Ref.set(ended, true).pipe(Effect.andThen(Queue.end(input)));
+
+  const stopBridge = endSession.pipe(
+    Effect.andThen(handle.kill({ forceKillAfter })),
+    Effect.ignore,
+  );
+
+  yield* Effect.forkScoped(collectFrames(handle.stdout, frames, stopBridge));
+  yield* Effect.forkScoped(collectProcessOutput(handle.stderr, processOutput));
+
+  const exited = () =>
+    endSession.pipe(
+      Effect.andThen(Ref.get(processOutput)),
+      Effect.flatMap((text) => new EngineExited({ diagnostics: text })),
+    );
+
+  const timedOut = () =>
+    stopBridge.pipe(
+      Effect.andThen(Ref.get(processOutput)),
+      Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
+    );
+
+  const send = (line: string) =>
+    Effect.gen(function* () {
+      yield* Queue.offer(input, encoder.encode(`${line}\n`));
+
+      return yield* awaitReply(frames);
+    }).pipe(
+      Effect.tapError((error) => (error._tag === 'EngineCommandFailed' ? Effect.void : endSession)),
+      Effect.catchIf(Cause.isDone, exited),
+      Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
+    );
+
+  const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
+    Effect.flatMap(Ref.get(ended), (isEnded) => (isEnded ? exited() : send(line)));
+
+  const exclusive = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    operation.pipe(
+      Effect.onInterrupt(() => stopBridge),
+      Semaphore.withPermits(lock, 1),
+    );
+
+  return { request, exclusive };
+});
