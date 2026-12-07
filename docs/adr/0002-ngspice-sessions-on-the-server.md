@@ -20,6 +20,10 @@ file could inject commands.
 A Node-only `engine` module drives native ngspice in long-lived, sandboxed sessions on the server,
 behind an engine-neutral circuit description.
 
+- Each session is one process of `ngspice-bridge`, a small C program that links libngspice and
+  answers in length-prefixed frames on stdout. The `ngspice` command needs an X display in every
+  long-lived mode and crashes without one, so it cannot serve a headless server. libngspice does not
+  need a display, and an ngspice failure ends only its own session.
 - The circuit description is built from parsed board and model values only. No raw text from a KiCad
   file reaches ngspice, and the KiCad SPICE export is never used.
 - Readings are cached by board revision, model library version, instrument model version, engine
@@ -42,6 +46,8 @@ behind an engine-neutral circuit description.
 
 ### Negative
 
+- The project builds and owns a small C bridge, so each host needs a C compiler and the libngspice
+  headers.
 - The simulator needs the server; the app cannot run offline.
 - Each cache miss costs server time, so load must be bounded.
 
@@ -54,3 +60,13 @@ Rejected because of the memory per session and the LGPL duties of shipping a mod
 ### A TypeScript SPICE engine, such as deadboard's
 
 Rejected because it was about ten times slower on large boards, and we would own every solver bug.
+
+### The `ngspice` command in pipe mode
+
+One `ngspice -p` process per session, driven over stdin. Rejected because ngspice 47 crashes at
+start without an X display in every mode except one-shot batch, and the server has no display.
+
+### libngspice through an FFI package in a Node child process
+
+Rejected because it adds a native npm dependency and a Node runtime per session, and libngspice
+reports a failed solve the same way to every caller, so FFI gives no better errors than the bridge.

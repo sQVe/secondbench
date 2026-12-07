@@ -9,7 +9,10 @@
 4. Activate mise in your shell, so the pinned tools are on `PATH`. Follow
    [mise activation](https://mise.jdx.dev/getting-started.html#activate-mise), or prefix each
    command with `mise exec --`.
-5. Run `pnpm install`.
+5. Install a C compiler and the ngspice shared library with its headers. The tests build the engine
+   bridge from them. On Debian or Ubuntu, install `build-essential` and `libngspice0-dev`; on Arch,
+   install `base-devel` and `ngspice`.
+6. Run `pnpm install`.
 
 ## Run the full check
 
