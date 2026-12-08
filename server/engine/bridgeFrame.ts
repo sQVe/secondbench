@@ -45,11 +45,19 @@ const readVectorValues = (payload: DataView, offset: number): Float64Array | str
 };
 
 const readVector = (payload: DataView): BridgeFrame | string => {
-  const nameLength = payload.byteLength >= lengthLength ? payload.getUint32(0, true) : -1;
+  if (payload.byteLength < lengthLength) {
+    return 'A vector frame holds too few bytes for its name length.';
+  }
+
+  const nameLength = payload.getUint32(0, true);
   const countOffset = lengthLength + nameLength;
 
-  if (nameLength < 0 || payload.byteLength < countOffset + countLength) {
+  if (payload.byteLength < countOffset) {
     return 'A vector frame name runs past its payload.';
+  }
+
+  if (payload.byteLength < countOffset + countLength) {
+    return 'A vector frame leaves no room for its count.';
   }
 
   const nameBytes = new Uint8Array(payload.buffer, payload.byteOffset + lengthLength, nameLength);

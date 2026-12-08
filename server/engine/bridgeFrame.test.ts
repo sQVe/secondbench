@@ -62,7 +62,13 @@ const exit = frame(5, int32(1));
 
 const shortVectorPayload = vectorPayload('n_rail', [1, 2]).subarray(0, -4);
 
-const cutNamePayload = vectorPayload('n_rail', []).subarray(0, 6);
+const emptyRailPayload = vectorPayload('n_rail', []);
+
+const cutLengthPayload = emptyRailPayload.subarray(0, 2);
+
+const cutNamePayload = emptyRailPayload.subarray(0, 6);
+
+const cutCountPayload = emptyRailPayload.subarray(0, 12);
 
 describe('readBridgeFrames', () => {
   it('decodes each kind of frame in order', () => {
@@ -102,10 +108,16 @@ describe('readBridgeFrames', () => {
       'does not match its count',
     ],
     [
+      'a vector too short for its name length',
+      frame(2, cutLengthPayload),
+      'too few bytes for its name length',
+    ],
+    [
       'a vector whose name runs past its payload',
       frame(2, cutNamePayload),
       'name runs past its payload',
     ],
+    ['a vector with no room for its count', frame(2, cutCountPayload), 'no room for its count'],
     ['a done frame without a status', frame(4, new Uint8Array(2)), 'holds 2 bytes, not 4'],
   ])('rejects %s', (_, bytes, reason) => {
     const read = readBridgeFrames(bytes);
