@@ -13,6 +13,8 @@
    bridge from them. On Debian or Ubuntu, install `build-essential` and `libngspice0-dev`; on Arch,
    install `base-devel` and `ngspice`.
 6. Run `pnpm install`.
+7. Set your editor to start `pnpm exec effect-tsgo tsc --lsp --stdio` as its only TypeScript
+   language server, so it shows the same Effect diagnostics as the check.
 
 ## Run the full check
 
@@ -24,7 +26,7 @@ pnpm run check
 
 The check runs the static steps in parallel, then the tests, then the build:
 
-1. `pnpm run "/^check:static:/"`: typecheck of the app, of `server/` and of `tests/`,
+1. `pnpm run "/^check:static:/"`: `effect-tsgo` typecheck of the app, of `server/` and of `tests/`,
    `stomme-style`, `vp fmt --check`, `vp lint`, knip and `stomme check`
 2. `pnpm test`
 3. `pnpm build`

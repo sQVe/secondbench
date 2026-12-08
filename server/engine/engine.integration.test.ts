@@ -255,10 +255,9 @@ const readRecordedProcess = (record: string): number | undefined => {
 
 const waitForRecordedProcess = (record: string) =>
   waitFor(() => readRecordedProcess(record)).pipe(
-    Effect.flatMap((processIdentifier) =>
-      processIdentifier === undefined
-        ? Effect.die(new Error(`The stand-in bridge never wrote ${record}.`))
-        : Effect.succeed(processIdentifier),
+    Effect.filterOrElse(
+      (processIdentifier) => processIdentifier !== undefined,
+      () => Effect.die(new Error(`The stand-in bridge never wrote ${record}.`)),
     ),
   );
 

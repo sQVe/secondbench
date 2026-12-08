@@ -33,8 +33,6 @@ holds the module table.
   [ADR 0011](docs/adr/0011-server-owns-the-bench-session.md).
 - Lint rules bar browser code (`src/app`, `src/kit`, `src/ui`) from importing Node built-ins,
   `server/`, `cli`, or the `core` modules `faults`, `circuit`, `library`, `session` and `thermal`.
-- Use Effect 4 for errors and services, not shared ADRs 0005 and 0006. See
-  [ADR 0010](docs/adr/0010-effect-for-errors-and-services.md).
 - Never pass raw text from a KiCad file to ngspice. Build decks from parsed values only.
 
 ## Data and licences

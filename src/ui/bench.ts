@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-const boardAreaSize = Schema.Struct({ width: Schema.Number, height: Schema.Number });
+const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
 export const measureBoardArea = Mount.make(
   'MeasureBoardArea',
