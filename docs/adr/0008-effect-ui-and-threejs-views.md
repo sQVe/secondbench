@@ -26,6 +26,7 @@ three.js.
 
 - Panels are Effect UI components in `src/ui`. Our design system is in `src/kit`, on top of
   `effect/ui/kit`.
+- A component may provide its own domain Layers. The entry point still provides the platform Layers.
 - What an instrument shows (digits, range, overload, settling) is a pure function of the bench
   projection in `src/core/instruments`. A component only maps that value to the DOM, so an Effect UI
   change never touches instrument behavior.
@@ -61,7 +62,8 @@ three.js.
 - Effect UI is weeks old. Its API changes and its missing features, such as docking panels, land on
   us.
 - Every `effect` upgrade for `core` or `server` also brings Effect UI changes.
-- No stomme framework layer covers Effect UI, so views get only the general TypeScript rules.
+- secondbench does not select stomme's `effect-ui` layer, so views get only the `effect` layer and
+  the general TypeScript rules.
 - Some shared style rules clash with Effect conventions, such as PascalCase Schema and component
   names, so the code uses camelCase names instead.
 - 2D drawing in three.js needs more setup than a canvas library.

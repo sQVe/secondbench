@@ -61,7 +61,7 @@ of it, and every view reads that projection.
 ### Boundaries
 
 - RPC and command Schemas live in `src/core/api` and reference only `PlayerBench`.
-- The browser and the server encode and decode each message with the same Schema.
+- The browser, the server and the CLI encode and decode each message with the same Schema.
 - Browser code may not import `src/core/faults`, `circuit`, `library`, `session` or `thermal`. A
   lint rule enforces this, and a bundle test searches the browser bundle for a marker string
   exported from `src/core/faults`.

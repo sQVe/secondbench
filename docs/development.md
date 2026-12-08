@@ -13,8 +13,8 @@
    bridge from them. On Debian or Ubuntu, install `build-essential` and `libngspice0-dev`; on Arch,
    install `base-devel` and `ngspice`.
 6. Run `pnpm install`.
-7. Set your editor to start `pnpm exec effect-tsgo tsc --lsp` as its only TypeScript language
-   server, so it shows the same Effect diagnostics as the check.
+7. Set your editor to start `pnpm exec effect-tsgo tsc --lsp --stdio` as its only TypeScript
+   language server, so it shows the same Effect diagnostics as the check.
 
 ## Run the full check
 
