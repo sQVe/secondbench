@@ -3,6 +3,3 @@ minimumReleaseAgeExclude:
   - '@sqve/stomme@0.6.0'
 overrides:
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
-peerDependencyRules:
-  allowedVersions:
-    vite: 1.6.0
