@@ -1,11 +1,12 @@
 schema = 2
 version = "0.6.0"
-agents = "722cf0ac1629fdbfc39cebb2031e2224a038061f7713f8878ff19b250b6d9c60"
+agents = "0d37a47183691c7aa445d9438c2f9d46d3779083b31a5b4ab7adf1b6c15757fc"
 
 [files]
 "languages/typescript/guide.md" = "2a6b4b5bcd82bce63d82534201aa5995b5cba6eee79178955a3324b535453552"
+"layers/effect/guide.md" = "c80d2204c404f893495dbf0ef3a172d40b08ef0c064526e69c9476fc0f8653e2"
 "ocr-rules.json" = "8e1d02b6790f6288a4f0e138da17885668e5879d5bdd722052845dd6e663d5fd"
-"ocr-rules/typescript.md" = "6278d2a12f955e7200507d5a7c5c1aeadf7bc529296149c05f5c67a39c0fd790"
+"ocr-rules/typescript.md" = "e18bc7777e6af73735f4702f05c3e2e0a4da4e745ce246a3dcdfada01a6d0a21"
 "shared/adr/0001-documentation-scope.md" = "f9afbf7a71f1880356216e54fa75fb3449c7d909c4751e3776ef169391f482e5"
 "shared/adr/0002-capability-modules.md" = "d60c2f5d3513dbab73d5e90554756956201a36a84c57924f0611cc2660972b49"
 "shared/adr/0003-owner-folders-and-file-names.md" = "511d7de961ed64ec96d854715a181d4bdbf45ecf02f903fcb32a1abbb6ccb510"

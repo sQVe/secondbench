@@ -1,6 +1,6 @@
 schema = 1
 full_check = ["pnpm", "run", "check"]
-layers = []
+layers = ["effect"]
 
 [roles]
 core = "src/core"
