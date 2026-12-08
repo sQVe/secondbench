@@ -3,24 +3,33 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Context, Effect, Fiber, Layer } from 'effect';
+import { Effect, Fiber, Schema } from 'effect';
 
-import { parseCircuit } from '../../src/core/circuit.ts';
+import { circuitNodes, maximumNameLength, parseCircuit } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
-import { buckSetpointVolts, buckStage } from '../../tests/buckStage.ts';
-import { Engine, ngspiceEngine } from './engine.ts';
+import type { Simulation } from '../../src/core/simulation.ts';
+import {
+  buckStage,
+  buckStageCircuit,
+  buckStageValues,
+  healthyState,
+  isNearSetpoint,
+} from '../../tests/buckStage.ts';
+import { buildSimulation, solveOnce } from '../../tests/simulation.ts';
 import type { EngineOptions } from './engine.ts';
 
 type FakeBridgeMode =
+  | 'quiet'
   | 'malformed'
   | 'malformedIgnoringTerm'
   | 'malformedWhileIdle'
+  | 'exitWhileIdle'
   | 'truncated'
   | 'nonFiniteVoltage'
   | 'failedCommand'
-  | 'unknownVersion';
+  | 'unknownVersion'
+  | 'multiLineNotes';
 
 const fightingSources = Effect.runSync(
   parseCircuit({
@@ -33,14 +42,49 @@ const fightingSources = Effect.runSync(
   }),
 );
 
-const buildEngine = (options: EngineOptions = {}) => {
-  const engineLayer = ngspiceEngine(options).pipe(Layer.provide(NodeServices.layer));
+// The node `floating` connects only through a capacitor, so it has no DC path.
+const capacitorOnlyNode = (volts: number, farads = 1e-6) =>
+  Effect.runSync(
+    parseCircuit({
+      title: 'capacitor_only_node',
+      elements: [
+        { _tag: 'voltageSource', name: 'supply', positive: 'top', negative: 'ground', volts },
+        { _tag: 'resistor', name: 'upper', positive: 'top', negative: 'middle', ohms: 1000 },
+        { _tag: 'resistor', name: 'lower', positive: 'middle', negative: 'ground', ohms: 1000 },
+        {
+          _tag: 'capacitor',
+          name: 'coupling',
+          positive: 'middle',
+          negative: 'floating',
+          farads,
+        },
+      ],
+    }),
+  );
 
-  return Layer.build(engineLayer).pipe(Effect.map((services) => Context.get(services, Engine)));
-};
+const longNameDivider = (ohms: number) =>
+  Effect.runSync(
+    parseCircuit({
+      title: 'long_name_divider',
+      elements: [
+        { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
+        {
+          _tag: 'resistor',
+          name: 'a'.repeat(maximumNameLength),
+          positive: 'input',
+          negative: 'middle',
+          ohms,
+        },
+        { _tag: 'resistor', name: 'lower', positive: 'middle', negative: 'ground', ohms: 1 },
+      ],
+    }),
+  );
 
-const openSession = (circuit: Circuit, options: EngineOptions = {}) =>
-  buildEngine(options).pipe(Effect.flatMap((engine) => engine.openSession(circuit)));
+const supplyVolts = buckStageValues.supplyVolts.value;
+const shortedLoadOhms = buckStageValues.shortedLoadOhms.value;
+const shortedBuckStage = buckStageCircuit({ ...healthyState, loadOhms: shortedLoadOhms });
+const shortedRailLimitVolts = 0.2;
+const lockedOutSupplyVolts = 3;
 
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 
@@ -88,10 +132,10 @@ const temporaryRoot = (prefix: string) =>
 const sessionFolders = (root: string): readonly string[] =>
   readdirSync(root).filter((name) => name.startsWith('secondbench-engine-'));
 
-// A stand-in bridge that records its process ID and every request line, and answers each request
+// A stand-in bridge that records each process ID and every request line, and answers each request
 // with the frames its mode names.
 const fakeBridgeSource = `
-const { appendFileSync, writeFileSync } = require('node:fs');
+const { appendFileSync } = require('node:fs');
 const [mode, folder] = process.argv.slice(2);
 if (mode === 'malformedIgnoringTerm') {
   process.on('SIGTERM', () => {});
@@ -103,16 +147,25 @@ const frame = (kind, payload) => {
   header[4] = kind;
   process.stdout.write(Buffer.concat([header, payload]));
 };
+const vector = (name, value) => {
+  const nameBytes = Buffer.from(name);
+  const payload = Buffer.alloc(16 + nameBytes.length);
+  payload.writeUInt32LE(nameBytes.length, 0);
+  nameBytes.copy(payload, 4);
+  payload.writeUInt32LE(1, 4 + nameBytes.length);
+  payload.writeDoubleLE(value, 8 + nameBytes.length);
+  frame(2, payload);
+};
 const done = () => frame(4, Buffer.from([0, 0, 0, 0]));
 let requests = 0;
-writeFileSync(folder + '/pid', String(process.pid));
+appendFileSync(folder + '/pids', process.pid + '\\n');
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   appendFileSync(folder + '/requests', line + '\\n');
   requests += 1;
   if (mode !== 'unknownVersion' && line === 'command version -s') {
     frame(1, Buffer.from('stdout ** ngspice-47 shared library\\nstdout ** Creation Date: today'));
   }
-  if (mode.startsWith('malformed') && requests > 2) {
+  if (mode.startsWith('malformed') && mode !== 'malformedWhileIdle' && requests > 2) {
     frame(9, Buffer.alloc(0));
     return;
   }
@@ -120,18 +173,23 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     process.stdout.write(Buffer.from([4, 0]), () => process.exit(0));
     return;
   }
-  if (mode === 'nonFiniteVoltage' && line.startsWith('vector ')) {
-    const payload = Buffer.alloc(12);
-    payload.writeUInt32LE(1, 0);
-    payload.writeDoubleLE(Number.NaN, 4);
-    frame(2, payload);
+  if (mode === 'nonFiniteVoltage' && line === 'vectors') {
+    for (const node of ['input', 'switch_node', 'rail', 'rail_sense']) {
+      vector('n_' + node, node === 'rail_sense' ? Number.NaN : 1);
+    }
+  }
+  if (mode === 'multiLineNotes' && line === 'command op') {
+    frame(1, Buffer.from('stderr Warning: singular matrix:  check node n_rail\\nstderr Note: Starting true gmin stepping\\n'));
   }
   if (mode === 'failedCommand' && line.startsWith('command source')) {
     frame(4, Buffer.from([1, 0, 0, 0]));
     return;
   }
   done();
-  if (mode === 'malformedWhileIdle' && requests === 2) {
+  if (mode === 'exitWhileIdle' && line === 'command destroy all') {
+    setTimeout(() => process.exit(0), 50);
+  }
+  if (mode === 'malformedWhileIdle' && line === 'command destroy all') {
     setTimeout(() => frame(9, Buffer.alloc(0)), 50);
   }
 });
@@ -145,14 +203,17 @@ const fakeBridge = (folder: string, mode: FakeBridgeMode) => {
   return [process.execPath, script, mode, folder] as const;
 };
 
-const readRequests = (folder: string): readonly string[] =>
-  readFileSync(join(folder, 'requests'), 'utf8').trim().split('\n');
+const readLines = (file: string): readonly string[] =>
+  existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => line !== '')
+    : [];
 
-const readProcessIdentifier = (folder: string): number =>
-  Number(readFileSync(join(folder, 'pid'), 'utf8'));
+const readRequests = (folder: string): readonly string[] => readLines(join(folder, 'requests'));
 
-const openStubbornSession = (script: string) =>
-  openSession(buckStage, { command: ['sh', '-c', script] });
+const readProcessIdentifiers = (folder: string): readonly number[] =>
+  readLines(join(folder, 'pids')).map(Number);
 
 const waitAttempts = 50;
 
@@ -201,178 +262,197 @@ const waitForRecordedProcess = (record: string) =>
     ),
   );
 
-const isNearSetpoint = (volts: number | undefined): boolean =>
-  volts !== undefined && Math.abs(volts - buckSetpointVolts) / buckSetpointVolts < 0.01;
+const isShorted = (volts: number | undefined): boolean =>
+  volts !== undefined && volts > 0 && volts < shortedRailLimitVolts;
 
 const yieldTimes = (count: number) =>
   Effect.forEach(Array.from({ length: count }), () => Effect.yieldNow);
 
 const stopLimitMillis = 2500;
 
-const shortedLoadOhms = 0.05;
-
-const shortedRailLimitVolts = 0.2;
-
 const delays = Array.from({ length: 40 }, (_, index) => index);
 
-describe('ngspice engine', () => {
-  it.effect('solves the rail of a loaded buck stage within 1% of its setpoint', () =>
-    Effect.gen(function* () {
-      const session = yield* openSession(buckStage);
-      const voltages = yield* session.solveOperatingPoint(['rail_sense', 'input']);
+// Every state a warm simulation may move between: two buck topologies, a circuit whose answer
+// depends on solver history when it is not reset and on its capacitor value, and one that never
+// converges.
+const states: readonly Circuit[] = [
+  buckStage,
+  shortedBuckStage,
+  buckStageCircuit({ ...healthyState, loadOhms: buckStageValues.softShortOhms.value }),
+  buckStageCircuit({ ...healthyState, supplyVolts: undefined }),
+  buckStageCircuit({ ...healthyState, supplyVolts: lockedOutSupplyVolts }),
+  capacitorOnlyNode(5),
+  capacitorOnlyNode(8),
+  capacitorOnlyNode(5, 10e-6),
+  fightingSources,
+];
 
-      expect(isNearSetpoint(voltages.get('rail_sense'))).toBe(true);
-      expect(voltages.get('input')).toBeCloseTo(12, 9);
+const stateAt = (index: number): Circuit => {
+  const circuit = states[index];
+
+  if (circuit === undefined) {
+    throw new Error(`No state has index ${index}.`);
+  }
+
+  return circuit;
+};
+
+const outcomeOf = (simulation: Simulation['Service'], circuit: Circuit) =>
+  simulation.solve(circuit).pipe(
+    Effect.map((solution) => ({ _tag: 'solved', solution }) as const),
+    Effect.catchTag('OperatingPointFailed', (failure) =>
+      Effect.succeed({ _tag: 'failed', notes: failure.notes } as const),
+    ),
+  );
+
+const freshOutcomes = new Map<number, unknown>();
+
+const freshOutcome = (index: number) =>
+  Effect.gen(function* () {
+    const cached = freshOutcomes.get(index);
+
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const circuit = stateAt(index);
+
+    const solveFresh = buildSimulation().pipe(
+      Effect.flatMap((simulation) => outcomeOf(simulation, circuit)),
+    );
+
+    const outcome = yield* Effect.scoped(solveFresh);
+
+    freshOutcomes.set(index, outcome);
+
+    return outcome;
+  });
+
+const stateIndex = Schema.Int.pipe(
+  Schema.check(Schema.isBetween({ minimum: 0, maximum: states.length - 1 })),
+);
+
+const stateOrder = Schema.NonEmptyArray(stateIndex).pipe(
+  Schema.check(Schema.isMaxLength(states.length)),
+);
+
+describe('ngspice simulation', () => {
+  it.effect('solves every node of a loaded buck stage in one solve', () =>
+    Effect.gen(function* () {
+      const solution = yield* solveOnce(buckStage);
+
+      expect([...solution.nodeVolts.keys()].toSorted()).toEqual(
+        [...circuitNodes(buckStage)].toSorted(),
+      );
+
+      expect(isNearSetpoint(solution.nodeVolts.get('rail_sense'))).toBe(true);
+      expect(solution.nodeVolts.get('input')).toBeCloseTo(supplyVolts, 9);
+      expect(solution.nodeVolts.get('ground')).toBe(0);
+      expect(solution.notes).toEqual([]);
     }),
   );
 
-  it.effect.each([
-    ['before', false],
-    ['after', true],
-  ] as const)(
-    'reads a shorted rail near 0 V after a resistance change %s the first solve',
-    ([, solvesFirst]) =>
-      Effect.gen(function* () {
-        const session = yield* openSession(buckStage);
+  it.effect('reports the singular matrix and the aids behind a node only a capacitor reaches', () =>
+    Effect.gen(function* () {
+      const solution = yield* solveOnce(capacitorOnlyNode(5));
 
-        if (solvesFirst) {
-          yield* session.solveOperatingPoint(['rail_sense']);
+      expect(solution.notes).toContainEqual({ _tag: 'singularMatrix', node: 'floating' });
+
+      expect(solution.notes).toContainEqual({
+        _tag: 'convergenceAid',
+        aid: 'transientOperatingPoint',
+      });
+    }),
+  );
+
+  it.effect('fails a solve that does not converge with OperatingPointFailed and its notes', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(solveOnce(fightingSources));
+
+      expect(error._tag).toBe('OperatingPointFailed');
+      expect(error._tag === 'OperatingPointFailed' && error.notes.length > 0).toBe(true);
+    }),
+  );
+
+  it.effect.prop(
+    'gives every state the solution a fresh simulation gives, in any order',
+    { order: stateOrder },
+    ({ order }) =>
+      Effect.gen(function* () {
+        const simulation = yield* buildSimulation();
+
+        for (const index of order) {
+          const warm = yield* outcomeOf(simulation, stateAt(index));
+          const fresh = yield* freshOutcome(index);
+
+          expect({ state: index, outcome: warm }).toEqual({ state: index, outcome: fresh });
         }
-
-        yield* session.setResistance('load', shortedLoadOhms);
-
-        const shorted = yield* session.solveOperatingPoint(['rail_sense']);
-
-        expect(shorted.get('rail_sense')).toBeGreaterThan(0);
-        expect(shorted.get('rail_sense')).toBeLessThan(shortedRailLimitVolts);
-      }),
+      }).pipe(Effect.scoped),
+    { timeout: 120_000, arbitrary: { runs: 40 } },
   );
 
-  it.effect('records the ngspice build as the engine version', () =>
+  it.effect('alters a device with the longest name a circuit allows', () =>
     Effect.gen(function* () {
-      const session = yield* openSession(buckStage);
+      const simulation = yield* buildSimulation();
 
-      expect(session.engineVersion).toMatch(/^ngspice-\d+/);
+      yield* simulation.solve(longNameDivider(1));
+      const solution = yield* simulation.solve(longNameDivider(3));
+
+      expect(solution.nodeVolts.get('middle')).toBeCloseTo(3, 9);
     }),
   );
 
-  it.effect.each(['rail', 'ground'])(
-    'fails a solve of %s that does not converge with OperatingPointFailed',
-    (node) =>
-      Effect.gen(function* () {
-        const session = yield* openSession(fightingSources);
-        const error = yield* Effect.flip(session.solveOperatingPoint([node]));
-
-        expect(error._tag).toBe('OperatingPointFailed');
-      }),
-  );
-
-  it.effect(
-    'refuses a resistance change on an element that is not a resistor and keeps the circuit',
-    () =>
-      Effect.gen(function* () {
-        const session = yield* openSession(buckStage);
-        const before = yield* session.solveOperatingPoint(['rail_sense']);
-        const error = yield* Effect.flip(session.setResistance('decoupling', 0.05));
-        const after = yield* session.solveOperatingPoint(['rail_sense']);
-
-        expect(error).toMatchObject({ _tag: 'UnknownResistor', name: 'decoupling' });
-        expect(after.get('rail_sense')).toBe(before.get('rail_sense'));
-      }),
-  );
-
-  it.effect('refuses a solve for a node the circuit does not have and keeps the session', () =>
+  it.effect('solves a changed capacitor as a fresh simulation does', () =>
     Effect.gen(function* () {
-      const session = yield* openSession(buckStage);
-      const error = yield* Effect.flip(session.solveOperatingPoint(['rail_sense', 'missing']));
-      const after = yield* session.solveOperatingPoint(['rail_sense']);
+      const small = capacitorOnlyNode(5);
+      const large = capacitorOnlyNode(5, 10e-6);
+      const freshSmall = yield* Effect.scoped(solveOnce(small));
+      const freshLarge = yield* Effect.scoped(solveOnce(large));
+      const simulation = yield* buildSimulation();
 
-      expect(error).toMatchObject({ _tag: 'UnknownNode', node: 'missing' });
-      expect(isNearSetpoint(after.get('rail_sense'))).toBe(true);
+      yield* simulation.solve(small);
+      const warmLarge = yield* simulation.solve(large);
+
+      expect(freshLarge).not.toEqual(freshSmall);
+      expect(warmLarge).toEqual(freshLarge);
     }),
   );
 
-  it.effect('fails with EngineExited when the engine process ends', () =>
+  it.effect('solves a changed supply voltage as a fresh simulation does', () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(openSession(buckStage, { command: ['true'] }));
+      const lockedOut = buckStageCircuit({ ...healthyState, supplyVolts: lockedOutSupplyVolts });
+      const freshHealthy = yield* Effect.scoped(solveOnce(buckStage));
+      const freshLockedOut = yield* Effect.scoped(solveOnce(lockedOut));
+      const simulation = yield* buildSimulation();
 
-      expect(error._tag).toBe('EngineExited');
+      yield* simulation.solve(buckStage);
+      const warmLockedOut = yield* simulation.solve(lockedOut);
+
+      expect(freshLockedOut).not.toEqual(freshHealthy);
+      expect(warmLockedOut).toEqual(freshLockedOut);
     }),
   );
 
-  it.live('fails with EngineTimeout when the engine does not answer in time', () =>
+  it.effect('keeps concurrent solves of two states on one simulation apart', () =>
     Effect.gen(function* () {
-      const options: EngineOptions = { command: ['sleep', '5'], timeout: '200 millis' };
-      const error = yield* Effect.flip(openSession(buckStage, options));
-
-      expect(error._tag).toBe('EngineTimeout');
-    }),
-  );
-
-  it.live('stops a bridge that ignores SIGTERM when its request is interrupted', () =>
-    Effect.gen(function* () {
-      const folder = yield* scratchFolder;
-      const record = join(folder, 'bridge');
-      const script = `trap "" TERM; echo $$ > '${record}.partial'; mv '${record}.partial' '${record}'; exec sleep 30`;
-      const opening = yield* Effect.forkChild(openStubbornSession(script));
-      const processIdentifier = yield* waitForRecordedProcess(record);
-      const started = performance.now();
-
-      yield* Fiber.interrupt(opening);
-
-      expect(performance.now() - started).toBeLessThan(stopLimitMillis);
-      expect(isProcessAlive(processIdentifier)).toBe(false);
-    }),
-  );
-
-  it.effect('keeps concurrent solves on one session apart', () =>
-    Effect.gen(function* () {
-      const session = yield* openSession(buckStage);
-      const outcomes: string[] = [];
-
-      for (const delay of delays) {
-        const first = yield* Effect.forkChild(session.solveOperatingPoint(['rail_sense']));
-
-        yield* yieldTimes(delay);
-
-        const second = yield* Effect.forkChild(session.solveOperatingPoint(['rail_sense']));
-        const results = yield* Effect.all([Fiber.join(first), Fiber.join(second)]);
-        const allNear = results.every((voltages) => isNearSetpoint(voltages.get('rail_sense')));
-
-        const outcome = allNear ? 'near' : `off at delay ${delay}`;
-
-        outcomes.push(outcome);
-      }
-
-      expect(outcomes.filter((outcome) => outcome !== 'near')).toEqual([]);
-    }),
-  );
-
-  it.effect('never answers a later request with the reply of an interrupted one', () =>
-    Effect.gen(function* () {
+      const simulation = yield* buildSimulation();
       const wrongOutcomes: string[] = [];
 
       for (const delay of delays) {
-        const session = yield* openSession(buckStage);
-        const solving = yield* Effect.forkChild(session.solveOperatingPoint(['rail_sense']));
+        const healthy = yield* Effect.forkChild(simulation.solve(buckStage));
 
         yield* yieldTimes(delay);
-        yield* Fiber.interrupt(solving);
 
-        const altered = yield* Effect.result(session.setResistance('load', shortedLoadOhms));
-        const solved = yield* Effect.result(session.solveOperatingPoint(['rail_sense']));
+        const shorted = yield* Effect.forkChild(simulation.solve(shortedBuckStage));
 
-        const shortedRail =
-          solved._tag === 'Success' ? solved.success.get('rail_sense') : undefined;
+        const [healthyRail, shortedRail] = yield* Effect.all([
+          Fiber.join(healthy),
+          Fiber.join(shorted),
+        ]).pipe(
+          Effect.map((solutions) => solutions.map((item) => item.nodeVolts.get('rail_sense'))),
+        );
 
-        const isShorted = shortedRail !== undefined && shortedRail < shortedRailLimitVolts;
-        const isCorrect = altered._tag === 'Success' && isShorted;
-
-        const isAlterEnded = altered._tag === 'Failure' && altered.failure._tag === 'EngineExited';
-        const isSolveEnded = solved._tag === 'Failure' && solved.failure._tag === 'EngineExited';
-        const isEnded = isAlterEnded && isSolveEnded;
-
-        if (!isCorrect && !isEnded) {
+        if (!isNearSetpoint(healthyRail) || !isShorted(shortedRail)) {
           wrongOutcomes.push(`delay ${delay}`);
         }
       }
@@ -381,45 +461,95 @@ describe('ngspice engine', () => {
     }),
   );
 
-  it.effect('answers a node requested twice once', () =>
+  it.effect('answers the solve after an interrupted one from a working bridge', () =>
     Effect.gen(function* () {
-      const session = yield* openSession(buckStage);
-      const voltages = yield* session.solveOperatingPoint(['rail_sense', 'rail_sense']);
+      const simulation = yield* buildSimulation();
+      const wrongOutcomes: string[] = [];
 
-      expect([...voltages.keys()]).toEqual(['rail_sense']);
-      expect(isNearSetpoint(voltages.get('rail_sense'))).toBe(true);
+      for (const delay of delays) {
+        const solving = yield* Effect.forkChild(simulation.solve(buckStage));
+
+        yield* yieldTimes(delay);
+        yield* Fiber.interrupt(solving);
+
+        const solved = yield* Effect.result(simulation.solve(shortedBuckStage));
+
+        const rail =
+          solved._tag === 'Success' ? solved.success.nodeVolts.get('rail_sense') : undefined;
+
+        if (!isShorted(rail)) {
+          wrongOutcomes.push(`delay ${delay}`);
+        }
+      }
+
+      expect(wrongOutcomes).toEqual([]);
     }),
   );
 
-  it.effect('fails with EngineUnavailable when the bridge cannot start', () =>
+  it.effect.each([
+    ['EngineUnavailable', ['/nonexistent/bridge']],
+    ['EngineExited', ['true']],
+  ] as const)(
+    'fails with SimulationUnavailable caused by %s when the bridge cannot serve',
+    ([cause, command]) =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(solveOnce(buckStage, { command }));
+
+        expect(error).toMatchObject({ _tag: 'SimulationUnavailable', cause: { _tag: cause } });
+      }),
+  );
+
+  it.live(
+    'fails with SimulationUnavailable caused by EngineTimeout when the bridge does not answer in time',
+    () =>
+      Effect.gen(function* () {
+        const options: EngineOptions = { command: ['sleep', '5'], timeout: '200 millis' };
+        const error = yield* Effect.flip(solveOnce(buckStage, options));
+
+        expect(error).toMatchObject({
+          _tag: 'SimulationUnavailable',
+          cause: { _tag: 'EngineTimeout' },
+        });
+      }),
+  );
+
+  it.live('stops a bridge that ignores SIGTERM when its solve is interrupted', () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(
-        openSession(buckStage, { command: ['/nonexistent/bridge'] }),
+      const folder = yield* scratchFolder;
+      const record = join(folder, 'bridge');
+      const script = `trap "" TERM; echo $$ > '${record}.partial'; mv '${record}.partial' '${record}'; exec sleep 30`;
+
+      const solving = yield* Effect.forkChild(
+        solveOnce(buckStage, { command: ['sh', '-c', script] }),
       );
 
-      expect(error._tag).toBe('EngineUnavailable');
+      const processIdentifier = yield* waitForRecordedProcess(record);
+      const started = performance.now();
+
+      yield* Fiber.interrupt(solving);
+
+      expect(performance.now() - started).toBeLessThan(stopLimitMillis);
+      expect(isProcessAlive(processIdentifier)).toBe(false);
     }),
   );
 
-  it.effect('opens a session when the temporary folder path has a space', () =>
+  it.effect('solves when the temporary folder path has a space', () =>
     Effect.gen(function* () {
       const root = yield* temporaryRoot('secondbench space ');
-      const session = yield* openSession(buckStage);
-      const voltages = yield* session.solveOperatingPoint(['rail_sense']);
+      const solution = yield* solveOnce(buckStage);
 
       expect(root).toContain(' ');
-      expect(isNearSetpoint(voltages.get('rail_sense'))).toBe(true);
+      expect(isNearSetpoint(solution.nodeVolts.get('rail_sense'))).toBe(true);
     }),
   );
 
-  it.effect('stops the bridge and removes its folder when the session scope closes', () =>
+  it.effect('stops the bridge and removes its folder when the simulation scope closes', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const record = join(folder, 'bridge');
       const script = `printf '%s\\n%s' $$ "$PWD" > '${record}'; exec '${bridgePath}'`;
-      const engine = yield* buildEngine({ command: ['sh', '-c', script] });
 
-      yield* Effect.scoped(engine.openSession(buckStage));
+      yield* Effect.scoped(solveOnce(buckStage, { command: ['sh', '-c', script] }));
 
       const [processIdentifier = '', sessionFolder = ''] = readFileSync(record, 'utf8').split('\n');
 
@@ -428,105 +558,169 @@ describe('ngspice engine', () => {
     }),
   );
 
-  it.live('closes a session whose bridge ignores SIGTERM within the stop limit', () =>
+  it.live('closes a simulation whose bridge ignores SIGTERM within the stop limit', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const record = join(folder, 'bridge');
       const script = `echo $$ > '${record}'; trap "" TERM; exec '${bridgePath}'`;
-      const engine = yield* buildEngine({ command: ['sh', '-c', script] });
       const started = performance.now();
 
-      yield* Effect.scoped(engine.openSession(buckStage));
+      yield* Effect.scoped(solveOnce(buckStage, { command: ['sh', '-c', script] }));
 
       expect(performance.now() - started).toBeLessThan(stopLimitMillis);
       expect(isProcessAlive(Number(readFileSync(record, 'utf8')))).toBe(false);
     }),
   );
 
-  it.live('ends the session and stops the bridge after a malformed frame', () =>
+  it.live('stops the bridge after a malformed frame and starts a new one for the next solve', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
-      const session = yield* openSession(buckStage, { command: fakeBridge(folder, 'malformed') });
-      const first = yield* Effect.flip(session.solveOperatingPoint(['rail_sense']));
-      const sentBefore = readRequests(folder).length;
-      const second = yield* Effect.flip(session.setResistance('load', shortedLoadOhms));
+      const simulation = yield* buildSimulation({ command: fakeBridge(folder, 'malformed') });
+      const first = yield* Effect.flip(simulation.solve(buckStage));
+      const [firstBridge = 0] = readProcessIdentifiers(folder);
+      const second = yield* Effect.flip(simulation.solve(buckStage));
 
-      expect(first._tag).toBe('EngineProtocolError');
-      expect(second._tag).toBe('EngineExited');
-      expect(readRequests(folder)).toHaveLength(sentBefore);
-      expect(yield* hasExited(readProcessIdentifier(folder))).toBe(true);
+      expect(first).toMatchObject({
+        _tag: 'SimulationUnavailable',
+        cause: { _tag: 'EngineProtocolError' },
+      });
+
+      expect(second).toMatchObject({
+        _tag: 'SimulationUnavailable',
+        cause: { _tag: 'EngineProtocolError' },
+      });
+
+      expect(yield* hasExited(firstBridge)).toBe(true);
+      expect(readProcessIdentifiers(folder)).toHaveLength(2);
     }),
   );
 
-  it.effect('stops the bridge when it reports an unknown version', () =>
-    Effect.gen(function* () {
-      const folder = yield* scratchFolder;
-      const command = fakeBridge(folder, 'unknownVersion');
-      const error = yield* Effect.flip(openSession(buckStage, { command }));
-
-      expect(error._tag).toBe('EngineProtocolError');
-      expect(isProcessAlive(readProcessIdentifier(folder))).toBe(false);
-    }),
-  );
-
-  it.live('ends the session and stops the bridge after a malformed frame between requests', () =>
+  it.live('starts a new bridge for the solve after a malformed frame between solves', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'malformedWhileIdle');
-      const session = yield* openSession(buckStage, { command });
+      const simulation = yield* buildSimulation({ command });
 
+      yield* Effect.flip(simulation.solve(buckStage));
       yield* Effect.sleep('300 millis');
 
-      const error = yield* Effect.flip(session.setResistance('load', shortedLoadOhms));
+      const [firstBridge = 0] = readProcessIdentifiers(folder);
 
-      expect(error._tag).toBe('EngineExited');
-      expect(readRequests(folder)).toHaveLength(2);
-      expect(yield* hasExited(readProcessIdentifier(folder))).toBe(true);
+      yield* Effect.flip(simulation.solve(buckStage));
+
+      expect(yield* hasExited(firstBridge)).toBe(true);
+      expect(readProcessIdentifiers(folder)).toHaveLength(2);
+      const versionRequests = readRequests(folder).filter((line) => line === 'command version -s');
+
+      expect(versionRequests).toHaveLength(2);
     }),
+  );
+
+  it.live('starts a new bridge for the solve after the bridge exits between solves', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const simulation = yield* buildSimulation({ command: fakeBridge(folder, 'exitWhileIdle') });
+
+      yield* Effect.flip(simulation.solve(buckStage));
+      yield* Effect.sleep('300 millis');
+
+      const second = yield* Effect.flip(simulation.solve(buckStage));
+
+      expect(second._tag).toBe('OperatingPointFailed');
+      expect(readProcessIdentifiers(folder)).toHaveLength(2);
+    }),
+  );
+
+  it.effect('reads the vectors of each solve in one request', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const simulation = yield* buildSimulation({ command: fakeBridge(folder, 'quiet') });
+
+      const countVectorRequests = () =>
+        readRequests(folder).filter((line) => line === 'vectors').length;
+
+      yield* Effect.flip(simulation.solve(buckStage));
+      const afterLoad = countVectorRequests();
+      yield* Effect.flip(simulation.solve(shortedBuckStage));
+      const afterAlter = countVectorRequests();
+
+      expect([afterLoad, afterAlter]).toEqual([1, 2]);
+    }),
+  );
+
+  it.effect('reads each note of an output frame that holds several lines', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+
+      const error = yield* Effect.flip(
+        solveOnce(buckStage, { command: fakeBridge(folder, 'multiLineNotes') }),
+      );
+
+      expect(error._tag === 'OperatingPointFailed' && error.notes).toEqual([
+        { _tag: 'singularMatrix', node: 'rail' },
+        { _tag: 'convergenceAid', aid: 'trueGmin' },
+      ]);
+    }),
+  );
+
+  it.effect('keeps the bridge after a solve that does not converge', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const simulation = yield* buildSimulation({ command: fakeBridge(folder, 'quiet') });
+
+      const first = yield* Effect.flip(simulation.solve(buckStage));
+      const second = yield* Effect.flip(simulation.solve(buckStage));
+
+      expect([first._tag, second._tag]).toEqual(['OperatingPointFailed', 'OperatingPointFailed']);
+      expect(readProcessIdentifiers(folder)).toHaveLength(1);
+      expect(readRequests(folder)).toContain('command reset');
+    }),
+  );
+
+  it.effect.each([
+    ['unknownVersion', 'EngineProtocolError'],
+    ['failedCommand', 'EngineCommandFailed'],
+    ['truncated', 'EngineProtocolError'],
+  ] as const)(
+    'reports a bridge in mode %s as SimulationUnavailable caused by %s and stops it',
+    ([mode, cause]) =>
+      Effect.gen(function* () {
+        const folder = yield* scratchFolder;
+
+        const error = yield* Effect.flip(
+          solveOnce(buckStage, { command: fakeBridge(folder, mode) }),
+        );
+
+        const [bridge = 0] = readProcessIdentifiers(folder);
+
+        expect(error).toMatchObject({ _tag: 'SimulationUnavailable', cause: { _tag: cause } });
+        expect(yield* hasExited(bridge)).toBe(true);
+      }),
   );
 
   it.live('reports a malformed reply as a protocol error when the bridge is slow to stop', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'malformedIgnoringTerm');
-      const session = yield* openSession(buckStage, { command, timeout: '300 millis' });
-      const error = yield* Effect.flip(session.solveOperatingPoint(['rail_sense']));
+      const error = yield* Effect.flip(solveOnce(buckStage, { command, timeout: '300 millis' }));
 
-      expect(error._tag).toBe('EngineProtocolError');
+      expect(error).toMatchObject({
+        _tag: 'SimulationUnavailable',
+        cause: { _tag: 'EngineProtocolError' },
+      });
     }),
   );
 
-  it.effect('removes the folder of each failed open while the caller scope stays open', () =>
+  it.effect('removes the folder of each failed start while the simulation stays open', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const root = yield* temporaryRoot('secondbench-engine-test-root-');
-      const engine = yield* buildEngine({ command: fakeBridge(folder, 'unknownVersion') });
+      const simulation = yield* buildSimulation({ command: fakeBridge(folder, 'unknownVersion') });
 
-      yield* Effect.flip(engine.openSession(buckStage));
-      yield* Effect.flip(engine.openSession(buckStage));
+      yield* Effect.flip(simulation.solve(buckStage));
+      yield* Effect.flip(simulation.solve(buckStage));
 
       expect(sessionFolders(root)).toEqual([]);
-    }),
-  );
-
-  it.effect('fails the open when the bridge reports a failed command', () =>
-    Effect.gen(function* () {
-      const folder = yield* scratchFolder;
-      const command = fakeBridge(folder, 'failedCommand');
-      const error = yield* Effect.flip(openSession(buckStage, { command }));
-
-      expect(error._tag).toBe('EngineCommandFailed');
-      expect(isProcessAlive(readProcessIdentifier(folder))).toBe(false);
-    }),
-  );
-
-  it.effect('reports a bridge that ends inside a frame as a protocol error', () =>
-    Effect.gen(function* () {
-      const folder = yield* scratchFolder;
-      const session = yield* openSession(buckStage, { command: fakeBridge(folder, 'truncated') });
-      const error = yield* Effect.flip(session.solveOperatingPoint(['rail_sense']));
-
-      expect(error._tag).toBe('EngineProtocolError');
     }),
   );
 
@@ -534,8 +728,7 @@ describe('ngspice engine', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'nonFiniteVoltage');
-      const session = yield* openSession(buckStage, { command });
-      const error = yield* Effect.flip(session.solveOperatingPoint(['rail_sense']));
+      const error = yield* Effect.flip(solveOnce(buckStage, { command }));
 
       expect(error._tag).toBe('OperatingPointFailed');
     }),

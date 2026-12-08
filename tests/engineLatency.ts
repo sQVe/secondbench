@@ -1,8 +1,9 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Clock, Console, Effect, Layer } from 'effect';
 
-import { Engine, ngspiceEngine } from '../server/engine/engine.ts';
-import { buckLoadOhms, buckStage } from './buckStage.ts';
+import { ngspiceSimulation } from '../server/engine/engine.ts';
+import { Simulation } from '../src/core/simulation.ts';
+import { buckStageCircuit, healthyState } from './buckStage.ts';
 
 const rounds = 5000;
 const windowSize = 100;
@@ -23,34 +24,34 @@ const summarize = (label: string, durations: readonly number[]): string => {
   return `${label}: p50 ${median} ms, p95 ${high} ms`;
 };
 
-// One probe round changes the load, solves the operating point and reads the rail, as a bench
-// probe after a rework would.
+const changedLoad = buckStageCircuit({ ...healthyState, loadOhms: changedLoadOhms });
+const healthyLoad = buckStageCircuit(healthyState);
+
+// One probe round solves a state that differs from the last one in its load, as a bench probe
+// after a rework would.
 const measure = Effect.gen(function* () {
-  const engine = yield* Engine;
-  const session = yield* engine.openSession(buckStage);
+  const simulation = yield* Simulation;
   const durations: number[] = [];
 
   for (let round = 0; round < rounds; round += 1) {
     const started = yield* Clock.monotonicTimeNanos;
 
-    const loadOhms = round % 2 === 0 ? buckLoadOhms : changedLoadOhms;
+    const state = round % 2 === 0 ? healthyLoad : changedLoad;
 
-    yield* session.setResistance('load', loadOhms);
-    yield* session.solveOperatingPoint(['rail_sense']);
+    yield* simulation.solve(state);
 
     const finished = yield* Clock.monotonicTimeNanos;
 
     durations.push(Number(finished - started) / nanosecondsPerMillisecond);
   }
 
-  yield* Console.log(session.engineVersion);
   yield* Console.log(summarize(`Rounds 1 to ${windowSize}`, durations.slice(0, windowSize)));
 
   yield* Console.log(
     summarize(`Rounds ${rounds - windowSize + 1} to ${rounds}`, durations.slice(-windowSize)),
   );
-}).pipe(Effect.scoped);
+});
 
-const engineLayer = ngspiceEngine({}).pipe(Layer.provide(NodeServices.layer));
+const simulationLayer = ngspiceSimulation({}).pipe(Layer.provide(NodeServices.layer));
 
-NodeRuntime.runMain(measure.pipe(Effect.provide(engineLayer)));
+NodeRuntime.runMain(measure.pipe(Effect.provide(simulationLayer)));

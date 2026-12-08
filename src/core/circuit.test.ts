@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
-import { circuitNodes, circuitResistors, parseCircuit } from './circuit.ts';
+import { circuitNodes, maximumNameLength, parseCircuit } from './circuit.ts';
 
 const buckStage = {
   title: 'buck_stage',
@@ -9,10 +9,15 @@ const buckStage = {
     {
       _tag: 'buckOutput',
       name: 'buck',
+      input: 'input',
+      ground: 'ground',
       output: 'switch_node',
       setpointVolts: 3.3,
       currentLimitAmps: 3,
       regulationSiemens: 100,
+      undervoltageLockoutVolts: 4,
+      efficiency: 0.9,
+      quiescentOhms: 100e3,
     },
     {
       _tag: 'inductor',
@@ -28,6 +33,11 @@ const buckStage = {
 const withElement = (element: Record<string, unknown>) => ({
   ...buckStage,
   elements: [...buckStage.elements, element],
+});
+
+const buckWith = (fields: Record<string, unknown>) => ({
+  ...buckStage,
+  elements: [{ ...buckStage.elements[0], ...fields }, ...buckStage.elements.slice(1)],
 });
 
 const resistor = (fields: Record<string, unknown>) => ({
@@ -69,6 +79,21 @@ describe('parseCircuit', () => {
     }),
   );
 
+  it.effect('rejects a name longer than 64 characters and accepts one of 64', () =>
+    Effect.gen(function* () {
+      const longestName = 'a'.repeat(maximumNameLength);
+
+      const error = yield* Effect.flip(
+        parseCircuit(withElement(resistor({ name: `${longestName}b` }))),
+      );
+
+      const circuit = yield* parseCircuit(withElement(resistor({ name: longestName })));
+
+      expect(error.message).toContain('["name"]');
+      expect(circuit.elements.map((element) => element.name)).toContain(longestName);
+    }),
+  );
+
   it.effect('rejects a node name that carries deck text', () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(
@@ -81,16 +106,25 @@ describe('parseCircuit', () => {
   );
 
   it.effect.each([
-    [0, 'Expected a value greater than 0'],
-    [-1, 'Expected a value greater than 0'],
+    [0, 'Expected a value greater than or equal to 1e-12'],
+    [-1, 'Expected a value greater than or equal to 1e-12'],
     [Number.NaN, 'Expected a finite number'],
     [Number.POSITIVE_INFINITY, 'Expected a finite number'],
+    [9e-13, 'Expected a value greater than or equal to 1e-12'],
   ] as const)('rejects a resistance of %s ohms', ([ohms, reason]) =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(parseCircuit(withElement(resistor({ ohms }))));
 
       expect(error.message).toContain(reason);
       expect(error.message).toContain('["ohms"]');
+    }),
+  );
+
+  it.effect('accepts the smallest resistance the solver keeps, 1e-12 ohms', () =>
+    Effect.gen(function* () {
+      const circuit = yield* parseCircuit(withElement(resistor({ ohms: 1e-12 })));
+
+      expect(circuit.elements.at(-1)).toMatchObject({ _tag: 'resistor', ohms: 1e-12 });
     }),
   );
 
@@ -127,7 +161,7 @@ describe('parseCircuit', () => {
     Effect.gen(function* () {
       const circuit = yield* parseCircuit(withElement(resistor({ name: 'r1', positive: 'net3' })));
 
-      expect(circuitResistors(circuit)).toContain('r1');
+      expect(circuit.elements.map((element) => element.name)).toContain('r1');
       expect(circuitNodes(circuit)).toContain('net3');
     }),
   );
@@ -144,13 +178,68 @@ describe('parseCircuit', () => {
       }),
   );
 
-  it.effect('accepts a circuit whose only ground reference is a buck output', () =>
+  it.effect.each([
+    ['input is its output', { input: 'switch_node' }],
+    ['ground is its input', { ground: 'input' }],
+    ['ground is its output', { ground: 'switch_node' }],
+  ] as const)('rejects a buck output whose %s', ([, fields]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(parseCircuit(buckWith(fields)));
+
+      expect(error.message).toContain(
+        'A buck output needs separate input, output and ground nodes.',
+      );
+    }),
+  );
+
+  it.effect('rejects a buck quiescent resistance below 1e-12 ohms', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(parseCircuit(buckWith({ quiescentOhms: 9e-13 })));
+
+      expect(error.message).toContain('Expected a value greater than or equal to 1e-12');
+      expect(error.message).toContain('["quiescentOhms"]');
+    }),
+  );
+
+  it.effect.each([
+    [0, 'Expected a value greater than 0'],
+    [1.01, 'Expected a value less than or equal to 1'],
+    [Number.NaN, 'Expected a finite number'],
+  ] as const)('rejects a buck efficiency of %s', ([efficiency, reason]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(parseCircuit(buckWith({ efficiency })));
+
+      expect(error.message).toContain(reason);
+      expect(error.message).toContain('["efficiency"]');
+    }),
+  );
+
+  it.effect('accepts a lossless buck output', () =>
+    Effect.gen(function* () {
+      const circuit = yield* parseCircuit(buckWith({ efficiency: 1 }));
+
+      expect(circuit.elements[0]).toMatchObject({ _tag: 'buckOutput', efficiency: 1 });
+    }),
+  );
+
+  it.effect('accepts a circuit whose only ground reference is a buck ground pin', () =>
     Effect.gen(function* () {
       const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
       const circuit = yield* parseCircuit({ ...buckStage, elements: groundFree });
 
       expect(circuit.elements.map((element) => element.name)).toEqual(['buck', 'output_inductor']);
-      expect(circuitNodes(circuit)).not.toContain('ground');
+      expect(circuitNodes(circuit)).toContain('ground');
+    }),
+  );
+
+  it.effect('rejects a circuit whose buck ground pin sits on a net apart from ground', () =>
+    Effect.gen(function* () {
+      const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
+      const [buck, ...rest] = groundFree;
+      const elements = [{ ...buck, ground: 'power_ground' }, ...rest];
+      const error = yield* Effect.flip(parseCircuit({ ...buckStage, elements }));
+
+      expect(error.message).toContain('A circuit needs a ground reference.');
     }),
   );
 
@@ -168,15 +257,14 @@ describe('parseCircuit', () => {
   );
 });
 
-describe('circuitNodes and circuitResistors', () => {
+describe('circuitNodes', () => {
   it.effect(
-    'list the buck output node but not its internal setpoint node, and only resistors',
+    'lists the buck input, output and ground nodes but not its internal setpoint node',
     () =>
       Effect.gen(function* () {
         const circuit = yield* parseCircuit(buckStage);
 
-        expect([...circuitNodes(circuit)]).toEqual(['switch_node', 'rail', 'ground']);
-        expect([...circuitResistors(circuit)]).toEqual(['load']);
+        expect([...circuitNodes(circuit)]).toEqual(['input', 'switch_node', 'ground', 'rail']);
       }),
   );
 });

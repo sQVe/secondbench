@@ -1,45 +1,116 @@
 import { groundNode } from '../../src/core/circuit.ts';
 import type { Circuit, CircuitElement } from '../../src/core/circuit.ts';
 
-export const formatNumber = (value: number): string => value.toExponential();
+type BuckOutput = Extract<CircuitElement, { _tag: 'buckOutput' }>;
 
-const nodeName = (node: string): string => (node === groundNode ? '0' : `n_${node}`);
+type TwoTerminal = Exclude<CircuitElement, BuckOutput>;
 
-export const nodeVoltageVector = (node: string): string => `v(${nodeName(node)})`;
+const formatNumber = (value: number): string => value.toExponential();
 
-export const resistorDevice = (name: string): string => `r_${name}`;
+const nodePrefix = 'n_';
 
-const buckOutputLines = (
-  element: Extract<CircuitElement, { _tag: 'buckOutput' }>,
-): readonly string[] => {
-  const setpointNode = nodeName(`${element.name}__setpoint`);
+export const nodeName = (node: string): string =>
+  node === groundNode ? '0' : `${nodePrefix}${node}`;
+
+// The inverse of nodeName, for names ngspice reports back. A name without the prefix is ngspice's
+// own and stays as it is.
+export const circuitNodeName = (name: string): string => {
+  if (name === '0') {
+    return groundNode;
+  }
+
+  return name.startsWith(nodePrefix) ? name.slice(nodePrefix.length) : name;
+};
+
+// The constants of the buck template are all `estimated`. The lockout width, in volts, sets how
+// softly the output turns on around the lockout threshold. It has no hysteresis, so an input that
+// sits at the threshold holds a partial output that a real converter would not. The input floor
+// only keeps the input draw finite when the input sits at 0 V, where the output is already off. The
+// maximum duty cycle is a typical one for a small buck and keeps the output below its input. The
+// dropout width sets how softly the setpoint turns from the target to the input-limited value. The
+// power direction width sets how softly the input turns from drawing the output power over the
+// efficiency to returning sunk power times the efficiency.
+const lockoutWidthVolts = 0.1;
+const inputFloorVoltsSquared = 0.01;
+const maximumDutyCycle = 0.98;
+const dropoutWidthVoltsSquared = 0.01;
+const powerDirectionWidthWatts = 0.1;
+const halfStep = 0.5;
+
+// The output follows a setpoint node through a current-limited transconductance. The setpoint is a
+// smooth minimum of the target and the input at the maximum duty cycle. A smooth undervoltage
+// lockout on the input scales both the setpoint and the output current, so the buck carries no
+// current once its input is a few lockout widths below the threshold; inside that band it passes
+// part of its limit. The setpoint is a node rather than a constant in the output expression, so
+// Newton solves it together with the output and stays in the limiter's linear range. The input
+// draws the output power over the efficiency. When another source drives the output above its
+// setpoint, the output sinks current and the input returns that power times the efficiency, so the
+// converter never gives back more than it takes. A quiescent resistance also gives the input node a
+// DC path when nothing else drives it.
+const buckOutputLines = (element: BuckOutput): readonly string[] => {
+  const input = nodeName(element.input);
   const output = nodeName(element.output);
+  const ground = nodeName(element.ground);
+  const setpoint = nodeName(`${element.name}__setpoint`);
+  const power = nodeName(`${element.name}__power`);
+  const inputVolts = `v(${input},${ground})`;
+  const outputVolts = `v(${output},${ground})`;
   const limit = formatNumber(element.currentLimitAmps);
   const gain = formatNumber(element.regulationSiemens);
-  const current = `${limit}*tanh(${gain}*v(${setpointNode},${output})/${limit})`;
+  const lockout = formatNumber(element.undervoltageLockoutVolts);
+  const width = formatNumber(lockoutWidthVolts);
+  const enable = `${formatNumber(halfStep)}*(1+tanh((${inputVolts}-${lockout})/${width}))`;
+  const setpointVolts = formatNumber(element.setpointVolts);
+  const inputLimit = `${formatNumber(maximumDutyCycle)}*${inputVolts}`;
+  const gap = `sqrt((${setpointVolts}-${inputLimit})^2+${formatNumber(dropoutWidthVoltsSquared)})`;
+  const target = `${formatNumber(halfStep)}*(${setpointVolts}+${inputLimit}-${gap})`;
+  const current = `${enable}*${limit}*tanh(${gain}*v(${setpoint},${output})/${limit})`;
+  const inputMagnitude = `sqrt(${inputVolts}^2+${formatNumber(inputFloorVoltsSquared)})`;
+  const drawnPerWatt = 1 / element.efficiency;
+  const returnedPerWatt = element.efficiency;
+  const average = formatNumber(halfStep * (drawnPerWatt + returnedPerWatt));
+  const spread = formatNumber(halfStep * (drawnPerWatt - returnedPerWatt));
+  const powerWatts = `v(${power},${ground})`;
+  const direction = `tanh(${powerWatts}/${formatNumber(powerDirectionWidthWatts)})`;
+  const draw = `${powerWatts}*(${average}+${spread}*${direction})/${inputMagnitude}`;
 
   return [
-    `v_${element.name}__setpoint ${setpointNode} 0 dc ${formatNumber(element.setpointVolts)}`,
-    `b_${element.name}__limit ${setpointNode} ${output} i={${current}}`,
+    `r_${element.name}__quiescent ${input} ${ground} ${formatNumber(element.quiescentOhms)}`,
+    `b_${element.name}__setpoint ${setpoint} ${ground} v={${target}*${enable}}`,
+    `b_${element.name}__output ${setpoint} ${output} i={${current}}`,
+    `b_${element.name}__power ${power} ${ground} v={${outputVolts}*${current}}`,
+    `b_${element.name}__input ${input} ${ground} i={${draw}}`,
   ];
 };
 
-const twoTerminalLine = (element: Exclude<CircuitElement, { _tag: 'buckOutput' }>): string => {
-  const nodes = `${nodeName(element.positive)} ${nodeName(element.negative)}`;
+const devicePrefixes = {
+  resistor: 'r',
+  capacitor: 'c',
+  inductor: 'l',
+  voltageSource: 'v',
+} as const satisfies Record<TwoTerminal['_tag'], string>;
 
+const deviceName = (element: TwoTerminal): string =>
+  `${devicePrefixes[element._tag]}_${element.name}`;
+
+const valueOf = (element: TwoTerminal): number => {
   if (element._tag === 'resistor') {
-    return `${resistorDevice(element.name)} ${nodes} ${formatNumber(element.ohms)}`;
+    return element.ohms;
   }
 
   if (element._tag === 'capacitor') {
-    return `c_${element.name} ${nodes} ${formatNumber(element.farads)}`;
+    return element.farads;
   }
 
-  if (element._tag === 'inductor') {
-    return `l_${element.name} ${nodes} ${formatNumber(element.henries)}`;
-  }
+  return element._tag === 'inductor' ? element.henries : element.volts;
+};
 
-  return `v_${element.name} ${nodes} dc ${formatNumber(element.volts)}`;
+const twoTerminalLine = (element: TwoTerminal): string => {
+  const nodes = `${nodeName(element.positive)} ${nodeName(element.negative)}`;
+  const value = formatNumber(valueOf(element));
+  const sourceValue = element._tag === 'voltageSource' ? `dc ${value}` : value;
+
+  return `${deviceName(element)} ${nodes} ${sourceValue}`;
 };
 
 const elementLines = (element: CircuitElement): readonly string[] =>
@@ -54,4 +125,53 @@ export const buildDeck = (circuit: Circuit): string => {
   ];
 
   return lines.join('\n');
+};
+
+const isSameTopology = (loaded: TwoTerminal, target: TwoTerminal): boolean =>
+  deviceName(loaded) === deviceName(target) &&
+  loaded.positive === target.positive &&
+  loaded.negative === target.negative;
+
+// The alter for one element, `[]` when its value is unchanged, or undefined when the loaded deck
+// cannot reach the target element by alter.
+const elementAlters = (
+  loaded: CircuitElement,
+  target: CircuitElement,
+): readonly string[] | undefined => {
+  if (loaded._tag === 'buckOutput' || target._tag === 'buckOutput') {
+    return JSON.stringify(loaded) === JSON.stringify(target) ? [] : undefined;
+  }
+
+  if (!isSameTopology(loaded, target)) {
+    return undefined;
+  }
+
+  const value = valueOf(target);
+
+  return valueOf(loaded) === value ? [] : [`alter ${deviceName(target)} = ${formatNumber(value)}`];
+};
+
+// The alters that turn the loaded deck into the target circuit, or undefined when the target needs
+// a new deck. Each alter starts from the deck's own values, never from an earlier alter.
+export const alterCommands = (loaded: Circuit, target: Circuit): readonly string[] | undefined => {
+  if (loaded.elements.length !== target.elements.length) {
+    return undefined;
+  }
+
+  const commands: string[] = [];
+
+  for (const [index, targetElement] of target.elements.entries()) {
+    const loadedElement = loaded.elements[index];
+
+    const alters =
+      loadedElement === undefined ? undefined : elementAlters(loadedElement, targetElement);
+
+    if (alters === undefined) {
+      return undefined;
+    }
+
+    commands.push(...alters);
+  }
+
+  return commands;
 };

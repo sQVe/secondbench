@@ -36,7 +36,15 @@ export default defineConfig({
       'eslint/no-underscore-dangle': ['error', { allow: ['_tag'] }],
       'vitest/no-standalone-expect': [
         'error',
-        { additionalTestBlockFunctions: ['it.effect', 'it.effect.each', 'it.live', 'it.prop'] },
+        {
+          additionalTestBlockFunctions: [
+            'it.effect',
+            'it.effect.each',
+            'it.effect.prop',
+            'it.live',
+            'it.prop',
+          ],
+        },
       ],
     },
     overrides: [
@@ -71,6 +79,6 @@ export default defineConfig({
     ignorePatterns: ['pnpm-lock.yaml', 'package.json', 'AGENTS.md', 'docs/stomme/**', 'dist/**'],
   },
   test: {
-    include: ['{src,server}/**/*.test.ts'],
+    include: ['{src,server,tests}/**/*.test.ts'],
   },
 });

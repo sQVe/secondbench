@@ -34,9 +34,29 @@ behind an engine-neutral circuit description.
   state share one entry. The owner CLI precomputes common probes per case.
 - Sessions run with no network, no secrets, no database access and no writes outside a temp folder.
   Work is bounded per account and across the server.
-- Behavioral templates stay smooth. A lint rule bans `min`, `max`, `abs` and `if` in template
+- Behavioral templates stay smooth. A deck test bans `min`, `max`, `abs` and `if` in template
   expressions. Smooth templates alone do not stop gmin stepping on a large board.
 - IC state machines, sequencing and thermal run in TypeScript between solves, outside the engine.
+
+### The Simulation port
+
+The engine serves the `Simulation` port that ADR 0011 names. A solve takes the whole circuit state
+and returns every node voltage with the solver's notes, so callers never see alters, reloads or
+seeds, and later speed work stays behind the port.
+
+- A solve answers as a fresh session would for the same circuit. ngspice starts an operating point
+  from the state the last one left, so the same circuit can solve to another answer after a
+  different one. The engine therefore resets a loaded deck before it alters the changed values, and
+  loads a new deck when elements or terminals change. A property test compares warm solves with
+  fresh ones.
+- Every solve returns its notes, such as a singular matrix or a convergence aid like gmin stepping
+  or a transient operating point, because ngspice can return a voltage for a node with no DC path.
+- One bridge request returns every vector of the solve, because one request per net costs more than
+  ten times as long on a 3,000-part deck.
+- A session that fails in an unknown state is dropped, and the next solve opens a new one. Session
+  state is a pure fold of events, so nothing needs recovery.
+- A seeded solve must give the answer an unseeded solve gives, and seeds come only from the folded
+  state, because a `.nodeset` can move a circuit with two stable states to the other one.
 
 ## Consequences
 

@@ -1,0 +1,60 @@
+{
+  "id": "buck_rail_voltmeter",
+  "faultClass": "A buck converter rail that is shorted to ground, or whose converter has lost its input supply.",
+  "instrument": "voltmeter",
+  "leads": { "red": "rail", "black": "ground" },
+  "preconditions": [
+    "The board is powered and the buck converter is enabled.",
+    "The meter reads DC volts with the black lead on board ground."
+  ],
+  "competingExplanation": "A converter that is not enabled, or a blown fuse or open load switch ahead of it, also leaves the rail near 0 V. The buck input tells them apart: a short or a missing enable leaves the input at its supply voltage, while a lost supply takes the input to 0 V too. With power off, a shorted rail reads a low resistance to ground.",
+  "cueMoves": "A short that draws less than the converter's current limit leaves the rail in regulation, so the voltmeter reads a healthy rail. The cue then moves to the supply current and to heat at the shorted part.",
+  "sources": [
+    {
+      "title": "Short on motherboard's 12v rail (All About Circuits forum, Technical Repair)",
+      "url": "https://forum.allaboutcircuits.com/threads/short-on-motherboards-12v-rail.139163/post-1168583",
+      "paraphrase": "Repairers in the thread note that a supply driving a shorted rail through a resistance or a current limit leaves only about a volt or less on the board. They find the shorted part by forcing a limited current into the rail and following the falling millivolt readings, or by looking for the part that heats."
+    },
+    {
+      "title": "How to Test For a Short Circuit on a PCB (Altium)",
+      "url": "https://resources.altium.com/pcb-design-blog/if-all-else-fails-how-to-locate-short-circuits-on-a-pcb",
+      "paraphrase": "With power off, a short shows as a low resistance between conductors that should be apart, measured with a sensitive meter against a common ground. Capacitors, MOSFETs and diodes are common parts to fail short, and a thermal camera at a low current finds the hot spot."
+    },
+    {
+      "title": "TPS563300 data sheet, section 7.3.9 Overcurrent and Undervoltage Protection (Texas Instruments, SLUSES9)",
+      "url": "https://www.ti.com/document-viewer/TPS563300/datasheet/GUID-98FF5A2B-5691-45A2-B75D-919F940DC919",
+      "paraphrase": "The output stays in regulation as the load rises until the peak current limit is reached. A short that holds the feedback below 65% of its reference while the converter is in current limit makes it stop switching for an off time and then retry soft start, again and again while the short lasts."
+    },
+    {
+      "title": "Understanding Undervoltage Lockout in Power Devices (Texas Instruments, SLVA769A)",
+      "url": "https://www.ti.com/lit/pdf/SLVA769",
+      "paraphrase": "Many power ICs include an undervoltage lockout that disables the device while its supply voltage is too low."
+    }
+  ],
+  "cases": [
+    {
+      "state": "healthy",
+      "condition": "The rail is in regulation at its nominal 3.3 V, inside a 5% rail tolerance.",
+      "minVolts": 3.135,
+      "maxVolts": 3.465
+    },
+    {
+      "state": "shorted_load",
+      "condition": "A part on the rail has failed short, to about a tenth of an ohm or less. The converter sits in current limit or hiccup, and the meter reads the rail well under a volt.",
+      "minVolts": 0,
+      "maxVolts": 0.5
+    },
+    {
+      "state": "soft_short",
+      "condition": "A leaky part draws more than the rated load but less than the current limit, so the rail stays in regulation and the voltmeter cue disappears.",
+      "minVolts": 3.135,
+      "maxVolts": 3.465
+    },
+    {
+      "state": "no_input_supply",
+      "condition": "The converter's input supply is absent, so undervoltage lockout keeps it off and the rail reads 0 V.",
+      "minVolts": 0,
+      "maxVolts": 0.05
+    }
+  ]
+}

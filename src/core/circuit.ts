@@ -1,7 +1,13 @@
 import { Schema } from 'effect';
 
 // The engine joins names with "__" to make its own internal names, so a name may not contain one.
-const identifier = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z](?:_?[a-z\d])*$/)));
+// ngspice copies each command into a fixed buffer of 1,024 bytes and overflows it on a longer one,
+// so a name stays short enough for the longest deck line and alter command to fit.
+export const maximumNameLength = 64;
+
+const identifier = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z](?:_?[a-z\d])*$/), Schema.isMaxLength(maximumNameLength)),
+);
 
 export const groundNode = 'ground';
 
@@ -9,7 +15,13 @@ const positive = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
 
 const terminals = { name: identifier, positive: identifier, negative: identifier };
 
-const resistor = Schema.TaggedStruct('resistor', { ...terminals, ohms: positive });
+// ngspice raises a smaller resistance to this floor with only a warning, so the solve would use a
+// value other than the circuit's.
+const minimumOhms = 1e-12;
+
+const resistance = Schema.Finite.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(minimumOhms)));
+
+const resistor = Schema.TaggedStruct('resistor', { ...terminals, ohms: resistance });
 
 const capacitor = Schema.TaggedStruct('capacitor', { ...terminals, farads: positive });
 
@@ -33,13 +45,34 @@ const voltageSource = Schema.TaggedStruct('voltageSource', {
   volts: Schema.Finite,
 }).pipe(Schema.check(distinctTerminals));
 
+const fraction = positive.pipe(Schema.check(Schema.isLessThanOrEqualTo(1)));
+
+const hasSeparatePins = (item: {
+  readonly input: string;
+  readonly output: string;
+  readonly ground: string;
+}): boolean => {
+  const pins = [item.input, item.output, item.ground];
+
+  return new Set(pins).size === pins.length;
+};
+
+const separatePins = Schema.makeFilter(hasSeparatePins, {
+  message: 'A buck output needs separate input, output and ground nodes.',
+});
+
 const buckOutput = Schema.TaggedStruct('buckOutput', {
   name: identifier,
+  input: identifier,
   output: identifier,
+  ground: identifier,
   setpointVolts: positive,
   currentLimitAmps: positive,
   regulationSiemens: positive,
-});
+  undervoltageLockoutVolts: positive,
+  efficiency: fraction,
+  quiescentOhms: resistance,
+}).pipe(Schema.check(separatePins));
 
 const element = Schema.Union([resistor, capacitor, inductor, voltageSource, buckOutput]);
 
@@ -49,7 +82,9 @@ const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean
 const uniqueNames = Schema.makeFilter(hasUniqueNames, { message: 'Element names must be unique.' });
 
 const terminalsOf = (item: CircuitElement): readonly string[] =>
-  item._tag === 'buckOutput' ? [item.output] : [item.positive, item.negative];
+  item._tag === 'buckOutput'
+    ? [item.input, item.output, item.ground]
+    : [item.positive, item.negative];
 
 const hasNodeBesidesGround = (elements: readonly CircuitElement[]): boolean =>
   elements.flatMap(terminalsOf).some((node) => node !== groundNode);
@@ -58,9 +93,7 @@ const nodeBesidesGround = Schema.makeFilter(hasNodeBesidesGround, {
   message: 'A circuit needs a node other than ground.',
 });
 
-// A buck output drives its setpoint from ground inside the deck, so it is a ground reference too.
-const isGroundReference = (item: CircuitElement): boolean =>
-  item._tag === 'buckOutput' || terminalsOf(item).includes(groundNode);
+const isGroundReference = (item: CircuitElement): boolean => terminalsOf(item).includes(groundNode);
 
 const hasGroundReference = (elements: readonly CircuitElement[]): boolean =>
   elements.some(isGroundReference);
@@ -88,13 +121,5 @@ export type CircuitElement = typeof element.Type;
 
 export const parseCircuit = Schema.decodeUnknownEffect(circuit);
 
-export const isPositiveValue = Schema.is(positive);
-
 export const circuitNodes = (target: Circuit): ReadonlySet<string> =>
   new Set(target.elements.flatMap(terminalsOf));
-
-export const circuitResistors = (target: Circuit): ReadonlySet<string> => {
-  const resistors = target.elements.filter((item) => item._tag === 'resistor');
-
-  return new Set(resistors.map((item) => item.name));
-};

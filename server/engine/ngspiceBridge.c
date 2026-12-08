@@ -2,7 +2,8 @@
  * Runs libngspice in its own process and answers one request per stdin line:
  *
  *   command <ngspice command>   runs the command and answers "done" with its status
- *   vector <vector name>        answers "vector" with the real values when they exist, then "done"
+ *   vectors                     answers one "vector" frame with the name and values of each real
+ *                               vector in the current plot, then "done"
  *
  * Every answer is a frame on the original stdout: a 4-byte little-endian payload length, a
  * 1-byte kind, then the payload. libngspice may print to stdout itself, so fd 1 is pointed at
@@ -87,18 +88,28 @@ static int on_exit(int status, NG_BOOL unload, NG_BOOL quit, int identifier, voi
     _exit(status == 0 ? 0 : 1);
 }
 
-static void answer_vector(const char *name) {
-    pvector_info vector = ngGet_Vec_Info((char *)name);
-    bool is_real = vector != NULL && vector->v_realdata != NULL;
+static void write_vector_frame(const char *name, const double *values, uint32_t count) {
+    uint32_t name_length = (uint32_t)strlen(name);
 
-    if (is_real) {
-        uint32_t count = (uint32_t)vector->v_length;
+    write_frame_header(frame_vector, 4 + name_length + 4 + count * 8);
+    write_u32(name_length);
+    fwrite(name, 1, name_length, frames);
+    write_u32(count);
 
-        write_frame_header(frame_vector, 4 + count * 8);
-        write_u32(count);
+    for (uint32_t index = 0; index < count; index += 1) {
+        write_f64(values[index]);
+    }
+}
 
-        for (uint32_t index = 0; index < count; index += 1) {
-            write_f64(vector->v_realdata[index]);
+static void answer_vectors(void) {
+    char *plot = ngSpice_CurPlot();
+    char **names = plot == NULL ? NULL : ngSpice_AllVecs(plot);
+
+    for (size_t index = 0; names != NULL && names[index] != NULL; index += 1) {
+        pvector_info vector = ngGet_Vec_Info(names[index]);
+
+        if (vector != NULL && vector->v_realdata != NULL) {
+            write_vector_frame(names[index], vector->v_realdata, (uint32_t)vector->v_length);
         }
     }
 
@@ -107,12 +118,11 @@ static void answer_vector(const char *name) {
 
 static void answer_request(char *line) {
     static const char command_prefix[] = "command ";
-    static const char vector_prefix[] = "vector ";
 
     if (strncmp(line, command_prefix, sizeof command_prefix - 1) == 0) {
         write_status_frame(frame_done, ngSpice_Command(line + sizeof command_prefix - 1));
-    } else if (strncmp(line, vector_prefix, sizeof vector_prefix - 1) == 0) {
-        answer_vector(line + sizeof vector_prefix - 1);
+    } else if (strcmp(line, "vectors") == 0) {
+        answer_vectors();
     } else {
         write_status_frame(frame_done, -1);
     }

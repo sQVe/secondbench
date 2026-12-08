@@ -1,42 +1,20 @@
-import { Data, Effect } from 'effect';
+import { Effect } from 'effect';
 
-import {
-  circuitNodes,
-  circuitResistors,
-  groundNode,
-  isPositiveValue,
-} from '../../src/core/circuit.ts';
+import { circuitNodes, groundNode } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
-import { connectBridge, deckFile, diagnosticsOf, EngineProtocolError } from './bridgeConnection.ts';
+import { OperatingPointFailed } from '../../src/core/simulation.ts';
+import type { Solution } from '../../src/core/simulation.ts';
+import { connectBridge, deckFile, EngineProtocolError } from './bridgeConnection.ts';
 import type { BridgeSettings, EngineFailure } from './bridgeConnection.ts';
-import { formatNumber, nodeVoltageVector, resistorDevice } from './deck.ts';
+import { alterCommands, buildDeck, nodeName } from './deck.ts';
+import { readSolverNotes } from './solverNotes.ts';
 
 export interface EngineSession {
-  readonly engineVersion: string;
-  readonly solveOperatingPoint: (
-    nodes: readonly string[],
-  ) => Effect.Effect<
-    ReadonlyMap<string, number>,
-    EngineFailure | OperatingPointFailed | UnknownNode
-  >;
-  readonly setResistance: (
-    name: string,
-    ohms: number,
-  ) => Effect.Effect<void, EngineFailure | UnknownResistor>;
+  readonly isEnded: Effect.Effect<boolean>;
+  readonly solve: (
+    circuit: Circuit,
+  ) => Effect.Effect<Solution, EngineFailure | OperatingPointFailed>;
 }
-
-class OperatingPointFailed extends Data.TaggedError('OperatingPointFailed')<{
-  readonly diagnostics: string;
-}> {}
-
-class UnknownNode extends Data.TaggedError('UnknownNode')<{ readonly node: string }> {}
-
-class UnknownResistor extends Data.TaggedError('UnknownResistor')<{
-  readonly name: string;
-}> {}
-
-const finiteOrUndefined = (value: number | undefined): number | undefined =>
-  value !== undefined && Number.isFinite(value) ? value : undefined;
 
 const parseEngineVersion = (output: readonly string[]): string | undefined => {
   const text = output.join('\n');
@@ -46,15 +24,50 @@ const parseEngineVersion = (output: readonly string[]): string | undefined => {
   return release === undefined || created === undefined ? undefined : `${release} (${created})`;
 };
 
-export const startSession = Effect.fn('Engine.openSession')(function* (
+const nodeVoltage = (
+  vectors: ReadonlyMap<string, Float64Array>,
+  node: string,
+): number | undefined => {
+  if (node === groundNode) {
+    return 0;
+  }
+
+  const values = vectors.get(nodeName(node));
+  const value = values?.length === 1 ? values[0] : undefined;
+
+  return value !== undefined && Number.isFinite(value) ? value : undefined;
+};
+
+// ngspice reports success for a failed solve and then holds empty vectors, so a solve counts only
+// when every node of the circuit has one finite voltage.
+const readSolution = (
   circuit: Circuit,
+  solveOutput: readonly string[],
+  vectors: ReadonlyMap<string, Float64Array>,
+) => {
+  const notes = readSolverNotes(solveOutput);
+  const nodeVolts = new Map<string, number>();
+
+  for (const node of circuitNodes(circuit)) {
+    const voltage = nodeVoltage(vectors, node);
+
+    if (voltage === undefined) {
+      return Effect.fail(new OperatingPointFailed({ notes }));
+    }
+
+    nodeVolts.set(node, voltage);
+  }
+
+  return Effect.succeed({ nodeVolts, notes } satisfies Solution);
+};
+
+export const startSession = Effect.fn('Simulation.startSession')(function* (
   settings: BridgeSettings,
 ) {
-  const { request, exclusive } = yield* connectBridge(circuit, settings);
+  const { request, stopOnInterrupt, writeDeck, isEnded } = yield* connectBridge(settings);
   const runCommand = (command: string) => request(`command ${command}`);
-  const readVector = (name: string) => request(`vector ${name}`);
 
-  const startEngine = Effect.gen(function* () {
+  const checkVersion = Effect.gen(function* () {
     const versionReply = yield* runCommand('version -s');
     const version = parseEngineVersion(versionReply.output);
 
@@ -62,77 +75,54 @@ export const startSession = Effect.fn('Engine.openSession')(function* (
       return yield* new EngineProtocolError({ reason: 'The engine did not report its version.' });
     }
 
-    yield* runCommand(`source ${deckFile}`);
-
-    return version;
+    return undefined;
   });
 
-  const engineVersion = yield* exclusive(startEngine);
+  yield* stopOnInterrupt(checkVersion);
+  let loaded: Circuit | undefined;
 
-  const nodes = circuitNodes(circuit);
-  const resistors = circuitResistors(circuit);
-
-  // ngspice reports success for a failed solve and then holds no vectors, so every solve reads at
-  // least one node that is not ground to judge it.
-  const witnessNode = [...nodes].find((node) => node !== groundNode);
-
-  const readNodeVoltage = (node: string) =>
-    node === groundNode
-      ? Effect.succeed(0)
-      : readVector(nodeVoltageVector(node)).pipe(
-          Effect.map((reply) => finiteOrUndefined(reply.vector?.[0])),
-        );
-
-  const solveOperatingPoint: EngineSession['solveOperatingPoint'] = (requested) =>
+  const loadDeck = (circuit: Circuit) =>
     Effect.gen(function* () {
-      const unknown = requested.find((node) => node !== groundNode && !nodes.has(node));
-
-      if (unknown !== undefined) {
-        return yield* new UnknownNode({ node: unknown });
+      if (loaded !== undefined) {
+        loaded = undefined;
+        yield* runCommand('remcirc');
       }
 
-      const unique = [...new Set(requested)];
-      const solve = yield* runCommand('op');
-      const voltages = new Map<string, number>();
+      yield* writeDeck(buildDeck(circuit));
+      yield* runCommand(`source ${deckFile}`);
+      loaded = circuit;
+    });
 
-      for (const node of unique) {
-        const voltage = yield* readNodeVoltage(node);
-
-        if (voltage !== undefined) {
-          voltages.set(node, voltage);
-        }
-      }
-
-      const witnessVoltage =
-        witnessNode === undefined || voltages.has(witnessNode)
-          ? 0
-          : yield* readNodeVoltage(witnessNode);
-
-      yield* runCommand('destroy all');
-
-      const isSolved = voltages.size === unique.length && witnessVoltage !== undefined;
-
-      if (!isSolved) {
-        return yield* new OperatingPointFailed({ diagnostics: diagnosticsOf(solve.output) });
-      }
-
-      return voltages;
-    }).pipe(exclusive);
-
-  const setResistance: EngineSession['setResistance'] = (name, ohms) =>
+  // An operating point in ngspice starts from the state the previous one left, so a reused deck is
+  // reset before its alters. Every solve then matches a solve of a freshly loaded deck.
+  const prepare = (circuit: Circuit) =>
     Effect.gen(function* () {
-      if (!resistors.has(name)) {
-        return yield* new UnknownResistor({ name });
+      const alters = loaded === undefined ? undefined : alterCommands(loaded, circuit);
+
+      if (alters === undefined) {
+        return yield* loadDeck(circuit);
       }
 
-      if (!isPositiveValue(ohms)) {
-        return yield* Effect.die(new RangeError('A resistance must be positive and finite.'));
-      }
+      yield* runCommand('reset');
 
-      yield* exclusive(runCommand(`alter ${resistorDevice(name)} = ${formatNumber(ohms)}`));
+      for (const command of alters) {
+        yield* runCommand(command);
+      }
 
       return undefined;
     });
 
-  return { engineVersion, solveOperatingPoint, setResistance } satisfies EngineSession;
+  const solve: EngineSession['solve'] = (circuit) =>
+    Effect.gen(function* () {
+      yield* prepare(circuit);
+
+      const solved = yield* runCommand('op');
+      const reply = yield* request('vectors');
+
+      yield* runCommand('destroy all');
+
+      return yield* readSolution(circuit, solved.output, reply.vectors);
+    }).pipe(stopOnInterrupt);
+
+  return { isEnded, solve } satisfies EngineSession;
 });
