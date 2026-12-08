@@ -62,6 +62,8 @@ three.js.
   us.
 - Every `effect` upgrade for `core` or `server` also brings Effect UI changes.
 - No stomme framework layer covers Effect UI, so views get only the general TypeScript rules.
+- Some shared style rules clash with Effect conventions, such as PascalCase Schema and component
+  names, so the code uses camelCase names instead.
 - 2D drawing in three.js needs more setup than a canvas library.
 
 ## Alternatives considered
