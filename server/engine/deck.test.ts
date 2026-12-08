@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
-import { parseCircuit } from '../../src/core/circuit.ts';
+import { maximumNameLength, parseCircuit } from '../../src/core/circuit.ts';
 import type { CircuitElement } from '../../src/core/circuit.ts';
 import { alterCommands, buildDeck } from './deck.ts';
 
@@ -55,10 +55,9 @@ it('buildDeck prefixes every name, maps ground to node 0 and formats each number
   ]);
 });
 
-const longestNameLength = 64;
 const commandBufferBytes = 1024;
 
-const longest = (letter: string) => letter.repeat(longestNameLength);
+const longest = (letter: string) => letter.repeat(maximumNameLength);
 
 const withLongestNames = (item: CircuitElement): CircuitElement =>
   item._tag === 'buckOutput'
@@ -86,9 +85,11 @@ it('keeps every deck line and alter command inside the ngspice command buffer at
   const renamed = elements.map(withLongestNames);
   const loaded = circuitOf(renamed);
   const target = circuitOf(renamed.map(withNewValue));
-  const lines = [...buildDeck(loaded).split('\n'), ...(alterCommands(loaded, target) ?? [])];
+  const alters = alterCommands(loaded, target) ?? [];
+  const lines = [...buildDeck(loaded).split('\n'), ...alters];
   const longestCommand = Math.max(...lines.map((line) => `command ${line}`.length));
 
+  expect(alters.length).toBeGreaterThan(0);
   expect(longestCommand).toBeLessThan(commandBufferBytes);
 });
 

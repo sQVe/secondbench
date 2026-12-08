@@ -2,16 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Effect, Layer } from 'effect';
+import { Effect } from 'effect';
 
-import { ngspiceSimulation } from '../server/engine/engine.ts';
 import { parseSignature } from '../src/core/signature.ts';
-import { Simulation } from '../src/core/simulation.ts';
 import { readVoltmeter } from '../src/core/voltmeter.ts';
 import { buckStageCircuit, buckStageValues, healthyState } from './buckStage.ts';
 import type { BuckStageState } from './buckStage.ts';
+import { solveOnce } from './simulation.ts';
 
 interface Binding {
   readonly nodes: Readonly<Record<string, string>>;
@@ -48,16 +46,24 @@ const signatures = readdirSync(signaturesFolder)
   .map((file) => {
     const input: unknown = JSON.parse(readFileSync(join(signaturesFolder, file), 'utf8'));
 
-    return { file, signature: Effect.runSync(parseSignature(input)) };
+    const parsed = parseSignature(input).pipe(
+      Effect.mapError((error) => new Error(`${file}: ${error.message}`)),
+    );
+
+    return { file, signature: Effect.runSync(parsed) };
   });
 
 const cases = signatures.flatMap(({ file, signature }) =>
   signature.cases.map((item) => ({ file, signature, item })),
 );
 
-const simulationLayer = ngspiceSimulation({}).pipe(Layer.provide(NodeServices.layer));
-
 describe('behavior signatures', () => {
+  it('gives every signature its own id', () => {
+    const ids = signatures.map(({ signature }) => signature.id);
+
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('gives every signature a case for each state its binding names', () => {
     const missing = signatures.flatMap(({ file, signature }) => {
       const states = new Set(signature.cases.map((item) => item.state));
@@ -89,8 +95,7 @@ describe('behavior signatures', () => {
     Effect.gen(function* () {
       const binding = bound(bindings, signature.id);
       const state = bound(binding.states, item.state);
-      const simulation = yield* Simulation;
-      const solution = yield* simulation.solve(buckStageCircuit(state));
+      const solution = yield* solveOnce(buckStageCircuit(state));
 
       const leads = {
         red: bound(binding.nodes, signature.leads.red),
@@ -98,9 +103,12 @@ describe('behavior signatures', () => {
       };
 
       const volts = readVoltmeter(solution, leads);
+      const missingLead = `${leads.red} or ${leads.black} is not a node of the solution`;
 
+      expect(solution.notes).toEqual([]);
+      expect(volts, missingLead).toBeDefined();
       expect(volts).toBeGreaterThanOrEqual(item.minVolts);
       expect(volts).toBeLessThanOrEqual(item.maxVolts);
-    }).pipe(Effect.provide(simulationLayer)),
+    }),
   );
 });

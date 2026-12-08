@@ -3,20 +3,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Context, Effect, Fiber, Layer, Schema } from 'effect';
+import { Effect, Fiber, Schema } from 'effect';
 
-import { circuitNodes, parseCircuit } from '../../src/core/circuit.ts';
+import { circuitNodes, maximumNameLength, parseCircuit } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
-import { Simulation } from '../../src/core/simulation.ts';
+import type { Simulation } from '../../src/core/simulation.ts';
 import {
   buckStage,
   buckStageCircuit,
   buckStageValues,
   healthyState,
+  isNearSetpoint,
 } from '../../tests/buckStage.ts';
-import { ngspiceSimulation } from './engine.ts';
+import { buildSimulation, solveOnce } from '../../tests/simulation.ts';
 import type { EngineOptions } from './engine.ts';
 
 type FakeBridgeMode =
@@ -62,8 +62,6 @@ const capacitorOnlyNode = (volts: number, farads = 1e-6) =>
     }),
   );
 
-const longestNameLength = 64;
-
 const longNameDivider = (ohms: number) =>
   Effect.runSync(
     parseCircuit({
@@ -72,7 +70,7 @@ const longNameDivider = (ohms: number) =>
         { _tag: 'voltageSource', name: 'supply', positive: 'input', negative: 'ground', volts: 12 },
         {
           _tag: 'resistor',
-          name: 'a'.repeat(longestNameLength),
+          name: 'a'.repeat(maximumNameLength),
           positive: 'input',
           negative: 'middle',
           ohms,
@@ -82,22 +80,11 @@ const longNameDivider = (ohms: number) =>
     }),
   );
 
-const setpointVolts = buckStageValues.setpointVolts.value;
 const supplyVolts = buckStageValues.supplyVolts.value;
 const shortedLoadOhms = buckStageValues.shortedLoadOhms.value;
 const shortedBuckStage = buckStageCircuit({ ...healthyState, loadOhms: shortedLoadOhms });
 const shortedRailLimitVolts = 0.2;
-
-const buildSimulation = (options: EngineOptions = {}) => {
-  const simulationLayer = ngspiceSimulation(options).pipe(Layer.provide(NodeServices.layer));
-
-  return Layer.build(simulationLayer).pipe(
-    Effect.map((services) => Context.get(services, Simulation)),
-  );
-};
-
-const solveOnce = (circuit: Circuit, options: EngineOptions = {}) =>
-  buildSimulation(options).pipe(Effect.flatMap((simulation) => simulation.solve(circuit)));
+const lockedOutSupplyVolts = 3;
 
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 
@@ -217,7 +204,11 @@ const fakeBridge = (folder: string, mode: FakeBridgeMode) => {
 };
 
 const readLines = (file: string): readonly string[] =>
-  existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [];
+  existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => line !== '')
+    : [];
 
 const readRequests = (folder: string): readonly string[] => readLines(join(folder, 'requests'));
 
@@ -271,9 +262,6 @@ const waitForRecordedProcess = (record: string) =>
     ),
   );
 
-const isNearSetpoint = (volts: number | undefined): boolean =>
-  volts !== undefined && Math.abs(volts - setpointVolts) / setpointVolts < 0.01;
-
 const isShorted = (volts: number | undefined): boolean =>
   volts !== undefined && volts > 0 && volts < shortedRailLimitVolts;
 
@@ -292,12 +280,22 @@ const states: readonly Circuit[] = [
   shortedBuckStage,
   buckStageCircuit({ ...healthyState, loadOhms: buckStageValues.softShortOhms.value }),
   buckStageCircuit({ ...healthyState, supplyVolts: undefined }),
-  buckStageCircuit({ ...healthyState, supplyVolts: 3 }),
+  buckStageCircuit({ ...healthyState, supplyVolts: lockedOutSupplyVolts }),
   capacitorOnlyNode(5),
   capacitorOnlyNode(8),
   capacitorOnlyNode(5, 10e-6),
   fightingSources,
 ];
+
+const stateAt = (index: number): Circuit => {
+  const circuit = states[index];
+
+  if (circuit === undefined) {
+    throw new Error(`No state has index ${index}.`);
+  }
+
+  return circuit;
+};
 
 const outcomeOf = (simulation: Simulation['Service'], circuit: Circuit) =>
   simulation.solve(circuit).pipe(
@@ -317,7 +315,7 @@ const freshOutcome = (index: number) =>
       return cached;
     }
 
-    const circuit = states[index] ?? buckStage;
+    const circuit = stateAt(index);
 
     const solveFresh = buildSimulation().pipe(
       Effect.flatMap((simulation) => outcomeOf(simulation, circuit)),
@@ -334,7 +332,9 @@ const stateIndex = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 0, maximum: states.length - 1 })),
 );
 
-const stateOrder = Schema.Array(stateIndex).pipe(Schema.check(Schema.isMaxLength(8)));
+const stateOrder = Schema.NonEmptyArray(stateIndex).pipe(
+  Schema.check(Schema.isMaxLength(states.length)),
+);
 
 describe('ngspice simulation', () => {
   it.effect('solves every node of a loaded buck stage in one solve', () =>
@@ -382,7 +382,7 @@ describe('ngspice simulation', () => {
         const simulation = yield* buildSimulation();
 
         for (const index of order) {
-          const warm = yield* outcomeOf(simulation, states[index] ?? buckStage);
+          const warm = yield* outcomeOf(simulation, stateAt(index));
           const fresh = yield* freshOutcome(index);
 
           expect({ state: index, outcome: warm }).toEqual({ state: index, outcome: fresh });
@@ -415,6 +415,21 @@ describe('ngspice simulation', () => {
 
       expect(freshLarge).not.toEqual(freshSmall);
       expect(warmLarge).toEqual(freshLarge);
+    }),
+  );
+
+  it.effect('solves a changed supply voltage as a fresh simulation does', () =>
+    Effect.gen(function* () {
+      const lockedOut = buckStageCircuit({ ...healthyState, supplyVolts: lockedOutSupplyVolts });
+      const freshHealthy = yield* Effect.scoped(solveOnce(buckStage));
+      const freshLockedOut = yield* Effect.scoped(solveOnce(lockedOut));
+      const simulation = yield* buildSimulation();
+
+      yield* simulation.solve(buckStage);
+      const warmLockedOut = yield* simulation.solve(lockedOut);
+
+      expect(freshLockedOut).not.toEqual(freshHealthy);
+      expect(warmLockedOut).toEqual(freshLockedOut);
     }),
   );
 

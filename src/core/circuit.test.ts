@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
-import { circuitNodes, parseCircuit } from './circuit.ts';
+import { circuitNodes, maximumNameLength, parseCircuit } from './circuit.ts';
 
 const buckStage = {
   title: 'buck_stage',
@@ -81,7 +81,7 @@ describe('parseCircuit', () => {
 
   it.effect('rejects a name longer than 64 characters and accepts one of 64', () =>
     Effect.gen(function* () {
-      const longestName = 'a'.repeat(64);
+      const longestName = 'a'.repeat(maximumNameLength);
 
       const error = yield* Effect.flip(
         parseCircuit(withElement(resistor({ name: `${longestName}b` }))),

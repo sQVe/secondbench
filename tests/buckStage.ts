@@ -155,3 +155,11 @@ export const buckStageCircuit = (state: BuckStageState): Circuit =>
   );
 
 export const buckStage = buckStageCircuit(healthyState);
+
+const setpointTolerance = 0.01;
+
+export const isNearSetpoint = (volts: number | undefined): boolean => {
+  const setpointVolts = value('setpointVolts');
+
+  return volts !== undefined && Math.abs(volts - setpointVolts) / setpointVolts < setpointTolerance;
+};

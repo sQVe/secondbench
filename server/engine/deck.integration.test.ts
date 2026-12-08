@@ -1,30 +1,16 @@
-import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Context, Effect, Layer } from 'effect';
+import { Effect } from 'effect';
 
 import { parseCircuit } from '../../src/core/circuit.ts';
-import type { Circuit, CircuitElement } from '../../src/core/circuit.ts';
-import { Simulation } from '../../src/core/simulation.ts';
+import type { CircuitElement } from '../../src/core/circuit.ts';
 import {
   buckStage,
   buckStageCircuit,
   buckStageValues,
   healthyState,
+  isNearSetpoint,
 } from '../../tests/buckStage.ts';
-import { ngspiceSimulation } from './engine.ts';
-
-const setpointVolts = buckStageValues.setpointVolts.value;
-
-const solveOnce = (circuit: Circuit) => {
-  const simulationLayer = ngspiceSimulation({}).pipe(Layer.provide(NodeServices.layer));
-
-  return Layer.build(simulationLayer).pipe(
-    Effect.flatMap((services) => Context.get(services, Simulation).solve(circuit)),
-  );
-};
-
-const isNearSetpoint = (volts: number): boolean =>
-  Math.abs(volts - setpointVolts) / setpointVolts < 0.01;
+import { solveOnce } from '../../tests/simulation.ts';
 
 const sourceOhms = 1;
 
@@ -64,6 +50,10 @@ const railHeldInLockout = Effect.runSync(
 
 const raisedSetpointVolts = 5;
 const inputBelowSetpointVolts = 4.5;
+
+// A rail that follows the input-limited setpoint sits within a tenth of the input, which tells it
+// apart from a buck that turned off.
+const dropoutFloor = 0.9;
 
 const withRaisedSetpoint = (element: CircuitElement): CircuitElement =>
   element._tag === 'buckOutput' ? { ...element, setpointVolts: raisedSetpointVolts } : element;
@@ -121,8 +111,10 @@ describe('buck output template', () => {
   it.effect('keeps the rail below its input when the setpoint is above the input', () =>
     Effect.gen(function* () {
       const solution = yield* solveOnce(buckWithSetpointAboveInput);
+      const railVolts = solution.nodeVolts.get('rail_sense');
 
-      expect(solution.nodeVolts.get('rail_sense')).toBeLessThan(inputBelowSetpointVolts);
+      expect(railVolts).toBeLessThan(inputBelowSetpointVolts);
+      expect(railVolts).toBeGreaterThan(inputBelowSetpointVolts * dropoutFloor);
       expect(solution.notes).toEqual([]);
     }),
   );
