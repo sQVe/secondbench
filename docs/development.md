@@ -5,7 +5,7 @@
 1. Install [mise](https://mise.jdx.dev).
 2. Run `mise trust mise.toml` after you open `mise.toml` and check the tools it pins. The command
    marks the file as trusted, so mise reads it.
-3. Run `mise install`. It installs the `stomme` binary, Node, and pnpm that `mise.toml` pins.
+3. Run `mise install`. It installs the Node and pnpm that `mise.toml` pins.
 4. Activate mise in your shell, so the pinned tools are on `PATH`. Follow
    [mise activation](https://mise.jdx.dev/getting-started.html#activate-mise), or prefix each
    command with `mise exec --`.
@@ -25,7 +25,7 @@ pnpm run check
 The check runs the static steps in parallel, then the tests, then the build:
 
 1. `pnpm run "/^check:static:/"`: typecheck of the app, of `server/` and of `tests/`,
-   `stomme-ts-style`, `vp fmt --check`, `vp lint`, knip and `stomme check`
+   `stomme-style`, `vp fmt --check`, `vp lint`, knip and `stomme check`
 2. `pnpm test`
 3. `pnpm build`
 

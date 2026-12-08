@@ -1,7 +1,6 @@
 schema = 1
-version = "0.2.14"
-language = "typescript"
-layers = []
+full_check = ["pnpm", "run", "check"]
+layers = ["effect"]
 
 [roles]
 core = "src/core"
@@ -10,42 +9,34 @@ app = "src/app"
 cli = "src/cli"
 kit = "src/kit"
 
+[modules.ui]
+path = "src/ui/bench.ts"
+imports = []
+
 [modules.app]
-entry = "src/app/main.ts"
-public = []
+path = "src/app/main.ts"
 imports = ["ui"]
 
+[modules.server]
+path = "server"
+imports = []
+
 [modules.circuit]
-entry = "src/core/circuit.ts"
-public = []
+path = "src/core/circuit.ts"
 imports = []
 
 [modules.engine]
-entry = "server/engine/engine.ts"
-public = []
+path = "server/engine"
 imports = ["circuit", "simulation"]
 
-[modules.server]
-entry = "server/server.ts"
-public = []
-imports = []
-
-[modules.ui]
-entry = "src/ui/bench.ts"
-public = []
-imports = []
-
 [modules.signature]
-entry = "src/core/signature.ts"
-public = []
+path = "src/core/signature.ts"
 imports = []
 
 [modules.simulation]
-entry = "src/core/simulation.ts"
-public = []
+path = "src/core/simulation.ts"
 imports = ["circuit"]
 
 [modules.voltmeter]
-entry = "src/core/voltmeter.ts"
-public = []
+path = "src/core/voltmeter.ts"
 imports = ["simulation"]

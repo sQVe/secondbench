@@ -61,5 +61,6 @@ holds the module table.
 - Document decisions, not features. See [ADR 0001](docs/stomme/shared/adr/0001-documentation-scope.md).
 - Read [the general guide](docs/stomme/shared/coding.md).
 - Read [the TypeScript guide](docs/stomme/languages/typescript/guide.md).
+- Read [the effect guide](docs/stomme/layers/effect/guide.md).
 <!-- stomme:end -->
 <!-- prettier-ignore-end -->
