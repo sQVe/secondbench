@@ -28,7 +28,8 @@ type FakeBridgeMode =
   | 'truncated'
   | 'nonFiniteVoltage'
   | 'failedCommand'
-  | 'unknownVersion';
+  | 'unknownVersion'
+  | 'multiLineNotes';
 
 const fightingSources = Effect.runSync(
   parseCircuit({
@@ -189,6 +190,9 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     for (const node of ['input', 'switch_node', 'rail', 'rail_sense']) {
       vector('n_' + node, node === 'rail_sense' ? Number.NaN : 1);
     }
+  }
+  if (mode === 'multiLineNotes' && line === 'command op') {
+    frame(1, Buffer.from('stderr Warning: singular matrix:  check node n_rail\\nstderr Note: Starting true gmin stepping\\n'));
   }
   if (mode === 'failedCommand' && line.startsWith('command source')) {
     frame(4, Buffer.from([1, 0, 0, 0]));
@@ -626,6 +630,21 @@ describe('ngspice simulation', () => {
       const afterAlter = countVectorRequests();
 
       expect([afterLoad, afterAlter]).toEqual([1, 2]);
+    }),
+  );
+
+  it.effect('reads each note of an output frame that holds several lines', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+
+      const error = yield* Effect.flip(
+        solveOnce(buckStage, { command: fakeBridge(folder, 'multiLineNotes') }),
+      );
+
+      expect(error._tag === 'OperatingPointFailed' && error.notes).toEqual([
+        { _tag: 'singularMatrix', node: 'rail' },
+        { _tag: 'convergenceAid', aid: 'trueGmin' },
+      ]);
     }),
   );
 

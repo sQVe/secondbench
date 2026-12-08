@@ -47,10 +47,16 @@ class EngineCommandFailed extends Data.TaggedError('EngineCommandFailed')<{
 }> {}
 
 export const deckFile = 'circuit.cir';
+
+export const errorPrefix = 'stderr ';
+
 const forceKillAfter = '1 second';
-const errorPrefix = 'stderr ';
 const processOutputLimit = 16_384;
 const encoder = new TextEncoder();
+
+// An output frame may hold several lines, so a reply keeps one entry per line.
+const outputLines = (text: string): readonly string[] =>
+  text.split('\n').filter((line) => line !== '');
 
 const diagnosticsOf = (output: readonly string[]): string =>
   output
@@ -125,7 +131,7 @@ const awaitReply = (frames: Frames) =>
 
       switch (frame._tag) {
         case 'output': {
-          output.push(frame.text);
+          output.push(...outputLines(frame.text));
 
           break;
         }

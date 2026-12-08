@@ -1,7 +1,6 @@
 import type { ConvergenceAid, SolverNote } from '../../src/core/simulation.ts';
+import { errorPrefix } from './bridgeConnection.ts';
 import { circuitNodeName } from './deck.ts';
-
-const errorPrefix = 'stderr ';
 
 const singularMatrix = /^Warning: singular matrix:\s+check node (\S+)$/;
 
