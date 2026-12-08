@@ -48,6 +48,27 @@ const railHeldInLockout = Effect.runSync(
   }),
 );
 
+// Another source holds the powered rail above its setpoint through a known resistance, so the buck
+// output sinks current.
+const railHeldAboveSetpoint = Effect.runSync(
+  parseCircuit({
+    ...buckStage,
+    elements: [
+      { _tag: 'voltageSource', name: 'bench', positive: 'bench', negative: 'ground', volts: 12 },
+      { _tag: 'resistor', name: 'source', positive: 'bench', negative: 'input', ohms: sourceOhms },
+      { _tag: 'voltageSource', name: 'hold', positive: 'hold', negative: 'ground', volts: 5 },
+      {
+        _tag: 'resistor',
+        name: 'hold_path',
+        positive: 'hold',
+        negative: 'rail_sense',
+        ohms: sourceOhms,
+      },
+      ...buckStage.elements.filter((element) => element.name !== 'supply'),
+    ],
+  }),
+);
+
 const raisedSetpointVolts = 5;
 const inputBelowSetpointVolts = 4.5;
 
@@ -106,6 +127,22 @@ describe('buck output template', () => {
         expect(heldAmps).toBeCloseTo(loadAmps, 4);
         expect(inputAmps).toBeCloseTo(0, 4);
       }),
+  );
+
+  it.effect('returns the power its output sinks to its input less its efficiency', () =>
+    Effect.gen(function* () {
+      const solution = yield* solveOnce(railHeldAboveSetpoint);
+      const volts = (node: string) => solution.nodeVolts.get(node) ?? Number.NaN;
+      const heldAmps = (volts('hold') - volts('rail_sense')) / sourceOhms;
+      const loadAmps = volts('rail_sense') / buckStageValues.loadOhms.value;
+      const sunkWatts = volts('switch_node') * (heldAmps - loadAmps);
+      const inputAmps = (volts('bench') - volts('input')) / sourceOhms;
+      const quiescentAmps = volts('input') / buckStageValues.quiescentOhms.value;
+      const drawnWatts = volts('input') * (inputAmps - quiescentAmps);
+
+      expect(sunkWatts).toBeGreaterThan(1);
+      expect(drawnWatts).toBeCloseTo(-sunkWatts * buckStageValues.efficiency.value, 3);
+    }),
   );
 
   it.effect('keeps the rail below its input when the setpoint is above the input', () =>

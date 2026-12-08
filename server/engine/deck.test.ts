@@ -39,6 +39,9 @@ it('buildDeck prefixes every name, maps ground to node 0 and formats each number
   const inputLimit = '9.8e-1*v(n_input,n_power_ground)';
   const target = `5e-1*(3.3e+0+${inputLimit}-sqrt((3.3e+0-${inputLimit})^2+1e-2))`;
   const current = `${enable}*3e+0*tanh(1e+2*v(n_buck__setpoint,n_switch_node)/3e+0)`;
+  const power = 'v(n_buck__power,n_power_ground)';
+  const average = (0.5 * (1 / 0.9 + 0.9)).toExponential();
+  const spread = (0.5 * (1 / 0.9 - 0.9)).toExponential();
 
   expect(lines).toEqual([
     'secondbench every_element',
@@ -46,7 +49,8 @@ it('buildDeck prefixes every name, maps ground to node 0 and formats each number
     'r_buck__quiescent n_input n_power_ground 1e+5',
     `b_buck__setpoint n_buck__setpoint n_power_ground v={${target}*${enable}}`,
     `b_buck__output n_buck__setpoint n_switch_node i={${current}}`,
-    `b_buck__input n_input n_power_ground i={v(n_switch_node,n_power_ground)*${current}/(9e-1*sqrt(v(n_input,n_power_ground)^2+1e-2))}`,
+    `b_buck__power n_buck__power n_power_ground v={v(n_switch_node,n_power_ground)*${current}}`,
+    `b_buck__input n_input n_power_ground i={${power}*(${average}+${spread}*tanh(${power}/1e-1))/sqrt(v(n_input,n_power_ground)^2+1e-2)}`,
     'l_coil n_switch_node n_rail 2.2e-6',
     'c_bulk n_rail 0 2.2e-5',
     'r_load n_rail 0 5e-2',

@@ -22,15 +22,19 @@ export const circuitNodeName = (name: string): string => {
   return name.startsWith(nodePrefix) ? name.slice(nodePrefix.length) : name;
 };
 
-// The constants of the buck template are all `estimated`. The lockout width, in volts, stands for
-// the hysteresis of a typical lockout comparator. The input floor only keeps the input draw finite
-// when the input sits at 0 V, where the output is already off. The maximum duty cycle is a typical
-// one for a small buck and keeps the output below its input. The dropout width sets how softly the
-// setpoint turns from the target to the input-limited value.
+// The constants of the buck template are all `estimated`. The lockout width, in volts, sets how
+// softly the output turns on around the lockout threshold. It has no hysteresis, so an input that
+// sits at the threshold holds a partial output that a real converter would not. The input floor
+// only keeps the input draw finite when the input sits at 0 V, where the output is already off. The
+// maximum duty cycle is a typical one for a small buck and keeps the output below its input. The
+// dropout width sets how softly the setpoint turns from the target to the input-limited value. The
+// power direction width sets how softly the input turns from drawing the output power over the
+// efficiency to returning sunk power times the efficiency.
 const lockoutWidthVolts = 0.1;
 const inputFloorVoltsSquared = 0.01;
 const maximumDutyCycle = 0.98;
 const dropoutWidthVoltsSquared = 0.01;
+const powerDirectionWidthWatts = 0.1;
 const halfStep = 0.5;
 
 // The output follows a setpoint node through a current-limited transconductance. The setpoint is a
@@ -38,13 +42,17 @@ const halfStep = 0.5;
 // lockout on the input scales both the setpoint and the output current, so the buck carries no
 // current once its input is a few lockout widths below the threshold; inside that band it passes
 // part of its limit. The setpoint is a node rather than a constant in the output expression, so
-// Newton solves it together with the output and stays in the limiter's linear range. The input draws the output power over the efficiency, plus a quiescent
-// resistance that also gives the input node a DC path when nothing else drives it.
+// Newton solves it together with the output and stays in the limiter's linear range. The input
+// draws the output power over the efficiency. When another source drives the output above its
+// setpoint, the output sinks current and the input returns that power times the efficiency, so the
+// converter never gives back more than it takes. A quiescent resistance also gives the input node a
+// DC path when nothing else drives it.
 const buckOutputLines = (element: BuckOutput): readonly string[] => {
   const input = nodeName(element.input);
   const output = nodeName(element.output);
   const ground = nodeName(element.ground);
   const setpoint = nodeName(`${element.name}__setpoint`);
+  const power = nodeName(`${element.name}__power`);
   const inputVolts = `v(${input},${ground})`;
   const outputVolts = `v(${output},${ground})`;
   const limit = formatNumber(element.currentLimitAmps);
@@ -58,12 +66,19 @@ const buckOutputLines = (element: BuckOutput): readonly string[] => {
   const target = `${formatNumber(halfStep)}*(${setpointVolts}+${inputLimit}-${gap})`;
   const current = `${enable}*${limit}*tanh(${gain}*v(${setpoint},${output})/${limit})`;
   const inputMagnitude = `sqrt(${inputVolts}^2+${formatNumber(inputFloorVoltsSquared)})`;
-  const draw = `${outputVolts}*${current}/(${formatNumber(element.efficiency)}*${inputMagnitude})`;
+  const drawnPerWatt = 1 / element.efficiency;
+  const returnedPerWatt = element.efficiency;
+  const average = formatNumber(halfStep * (drawnPerWatt + returnedPerWatt));
+  const spread = formatNumber(halfStep * (drawnPerWatt - returnedPerWatt));
+  const powerWatts = `v(${power},${ground})`;
+  const direction = `tanh(${powerWatts}/${formatNumber(powerDirectionWidthWatts)})`;
+  const draw = `${powerWatts}*(${average}+${spread}*${direction})/${inputMagnitude}`;
 
   return [
     `r_${element.name}__quiescent ${input} ${ground} ${formatNumber(element.quiescentOhms)}`,
     `b_${element.name}__setpoint ${setpoint} ${ground} v={${target}*${enable}}`,
     `b_${element.name}__output ${setpoint} ${output} i={${current}}`,
+    `b_${element.name}__power ${power} ${ground} v={${outputVolts}*${current}}`,
     `b_${element.name}__input ${input} ${ground} i={${draw}}`,
   ];
 };
