@@ -2,8 +2,7 @@
 
 **Date**: 2026-12-06\
 **Status**: Accepted\
-**Related**: [ADR 0010 (Effect 4 for errors and services)](./0010-effect-for-errors-and-services.md),
-[ADR 0011 (The server owns each bench session)](./0011-server-owns-the-bench-session.md)
+**Related**: [ADR 0011 (The server owns each bench session)](./0011-server-owns-the-bench-session.md)
 
 ## Context
 
