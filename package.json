@@ -16,7 +16,7 @@
     "check:static:stomme": "stomme check",
     "check:static:style": "pnpm style:check",
     "check:static:typecheck": "pnpm typecheck",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p tests",
+    "typecheck": "effect-tsgo tsc --noEmit && effect-tsgo tsc --noEmit -p server && effect-tsgo tsc --noEmit -p tests",
     "lint": "vp lint --deny-warnings",
     "fix": "vp lint --fix && vp fmt",
     "format": "vp fmt",
@@ -28,6 +28,7 @@
   },
   "packageManager": "pnpm@12.3.4",
   "devDependencies": {
+    "@effect/tsgo": "0.74.1",
     "@effect/vitest": "4.2.0",
     "@sqve/stomme": "0.6.0",
     "@sqve/stomme-style": "5.0.0",

@@ -47,7 +47,7 @@ const signatures = readdirSync(signaturesFolder)
     const input: unknown = JSON.parse(readFileSync(join(signaturesFolder, file), 'utf8'));
 
     const parsed = parseSignature(input).pipe(
-      Effect.mapError((error) => new Error(`${file}: ${error.message}`)),
+      Effect.catch((error) => Effect.die(new Error(`${file}: ${error.message}`))),
     );
 
     return { file, signature: Effect.runSync(parsed) };
