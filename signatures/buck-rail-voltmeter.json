@@ -40,7 +40,7 @@
     },
     {
       "state": "shorted_load",
-      "condition": "A part on the rail has failed short. The converter sits in current limit or hiccup, and the meter reads the rail well under a volt.",
+      "condition": "A part on the rail has failed short, to about a tenth of an ohm or less. The converter sits in current limit or hiccup, and the meter reads the rail well under a volt.",
       "minVolts": 0,
       "maxVolts": 0.5
     },
