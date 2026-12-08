@@ -61,7 +61,9 @@ const readSolution = (
   return Effect.succeed({ nodeVolts, notes } satisfies Solution);
 };
 
-export const startSession = Effect.fn('Engine.startSession')(function* (settings: BridgeSettings) {
+export const startSession = Effect.fn('Simulation.startSession')(function* (
+  settings: BridgeSettings,
+) {
   const { request, stopOnInterrupt, writeDeck, isEnded } = yield* connectBridge(settings);
   const runCommand = (command: string) => request(`command ${command}`);
 
