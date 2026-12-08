@@ -33,13 +33,22 @@ const uniqueStates = Schema.makeFilter(hasUniqueStates, {
 
 const signatureCases = Schema.NonEmptyArray(signatureCase).pipe(Schema.check(uniqueStates));
 
+const hasDistinctLeads = (leads: { readonly red: string; readonly black: string }): boolean =>
+  leads.red !== leads.black;
+
+const distinctLeads = Schema.makeFilter(hasDistinctLeads, {
+  message: 'The two leads need different roles.',
+});
+
+const leads = Schema.Struct({ red: name, black: name }).pipe(Schema.check(distinctLeads));
+
 // A signature names the roles its leads touch, such as `rail`, and each board binds a role to its
 // own node, so one signature serves every board with that fault class.
 const signature = Schema.Struct({
   id: name,
   faultClass: text,
   instrument: Schema.Literal('voltmeter'),
-  leads: Schema.Struct({ red: name, black: name }),
+  leads,
   preconditions: Schema.NonEmptyArray(text),
   competingExplanation: text,
   cueMoves: text,

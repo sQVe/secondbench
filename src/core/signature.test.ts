@@ -61,6 +61,11 @@ describe('parseSignature', () => {
       'A case range needs its minimum at or below its maximum.',
     ],
     ['an instrument it does not know', withField({ instrument: 'scope' }), 'Expected "voltmeter"'],
+    [
+      'both leads on one role',
+      withField({ leads: { red: 'rail', black: 'rail' } }),
+      'The two leads need different roles.',
+    ],
   ] as const)('rejects a signature with %s', ([, input, reason]) =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(parseSignature(input));
