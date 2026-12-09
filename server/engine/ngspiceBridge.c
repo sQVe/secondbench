@@ -155,7 +155,13 @@ int main(void) {
     for (;;) {
         ssize_t length = getline(&line, &capacity, stdin);
 
-        if (length <= 0) {
+        if (length < 0) {
+            if (ferror(stdin)) {
+                perror("ngspice-bridge: cannot read stdin");
+                free(line);
+                return 2;
+            }
+
             break;
         }
 
