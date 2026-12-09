@@ -1,12 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import {
-  constants as fsConstants,
-  closeSync,
-  mkdtempSync,
-  openSync,
-  rmSync,
-  writeSync,
-} from 'node:fs';
+import { closeSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,13 +49,11 @@ it('reports a stdin read error and exits unsuccessfully', () => {
 
 it('rejects a partial request when stdin fails before the line ends', () => {
   const folder = mkdtempSync(join(tmpdir(), 'secondbench-bridge-test-'));
-  const inputPath = join(folder, 'stdin');
-  const launcherPath = join(folder, 'nonblocking-stdin');
-  let inputDescriptor: number | undefined;
+  const launcherPath = join(folder, 'partial-read-failure');
 
   try {
     const launcherSourcePath = fileURLToPath(
-      new URL('./fixtures/nonblockingStdin.c', import.meta.url),
+      new URL('./fixtures/partialReadFailure.c', import.meta.url),
     );
     const compileLauncher = spawnSync(
       'cc',
@@ -72,25 +63,12 @@ it('rejects a partial request when stdin fails before the line ends', () => {
 
     expect(compileLauncher.status).toBe(0);
 
-    const fifo = spawnSync('mkfifo', [inputPath]);
-
-    expect(fifo.status).toBe(0);
-
-    inputDescriptor = openSync(inputPath, fsConstants.O_RDWR);
-    writeSync(inputDescriptor, 'command quit');
-
-    const result = spawnSync(launcherPath, [bridgePath], {
-      stdio: [inputDescriptor, 'pipe', 'pipe'],
-    });
+    const result = spawnSync(launcherPath, [bridgePath]);
 
     expect(result.status).toBeGreaterThan(0);
     expect(result.stderr.toString()).toMatch(/ngspice-bridge: cannot read stdin:/);
     expect(frameKinds(result.stdout)).not.toContain(5);
   } finally {
-    if (inputDescriptor !== undefined) {
-      closeSync(inputDescriptor);
-    }
-
     rmSync(folder, { recursive: true, force: true });
   }
 });
