@@ -154,14 +154,20 @@ int main(void) {
     size_t capacity = 0;
     for (;;) {
         ssize_t length = getline(&line, &capacity, stdin);
+        bool input_read_failed = ferror(stdin);
+        bool reached_end_of_input = length < 0 && feof(stdin);
 
-        if (length < 0) {
-            if (ferror(stdin)) {
-                perror("ngspice-bridge: cannot read stdin");
-                free(line);
-                return 2;
-            }
+        if (length < 0 && !reached_end_of_input) {
+            input_read_failed = true;
+        }
 
+        if (input_read_failed) {
+            perror("ngspice-bridge: cannot read stdin");
+            free(line);
+            return 2;
+        }
+
+        if (reached_end_of_input) {
             break;
         }
 
