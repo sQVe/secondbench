@@ -6,20 +6,22 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, it } from '@effect/vitest';
 
+import { readBridgeFrames } from '../server/engine/bridgeFrame.ts';
+
 const bridgePath = fileURLToPath(new URL('../build/ngspice-bridge', import.meta.url));
 
-const frameKinds = (frames: Buffer): number[] => {
-  const kinds: number[] = [];
-  let offset = 0;
+const completeBridgeFrames = (bytes: Uint8Array) => {
+  const result = readBridgeFrames(bytes);
 
-  while (offset < frames.length) {
-    const payloadLength = frames.readUInt32LE(offset);
-
-    kinds.push(frames.readUInt8(offset + 4));
-    offset += 5 + payloadLength;
+  if (result._tag === 'malformed') {
+    throw new Error(result.reason);
   }
 
-  return kinds;
+  if (result.rest.length > 0) {
+    throw new Error('The bridge ended inside a frame.');
+  }
+
+  return result.frames;
 };
 
 it('answers a final request and exits successfully at normal end of input', () => {
@@ -28,7 +30,12 @@ it('answers a final request and exits successfully at normal end of input', () =
   });
 
   expect(result.status).toBe(0);
-  expect(frameKinds(result.stdout)).toContain(4);
+
+  const responseFrames = completeBridgeFrames(result.stdout).filter(
+    (frame) => frame._tag === 'done' || frame._tag === 'exit',
+  );
+
+  expect(responseFrames).toEqual([{ _tag: 'done', status: 0 }]);
 });
 
 it('reports a stdin read error and exits unsuccessfully', () => {
@@ -58,7 +65,16 @@ it('rejects a partial request when stdin fails before the line ends', () => {
 
     const compileLauncher = spawnSync(
       'cc',
-      ['-std=c11', '-Wall', '-Wextra', '-Werror', '-o', launcherPath, launcherSourcePath],
+      [
+        '-std=c11',
+        '-D_POSIX_C_SOURCE=200809L',
+        '-Wall',
+        '-Wextra',
+        '-Werror',
+        '-o',
+        launcherPath,
+        launcherSourcePath,
+      ],
       { encoding: 'utf8' },
     );
 
@@ -66,9 +82,14 @@ it('rejects a partial request when stdin fails before the line ends', () => {
 
     const result = spawnSync(launcherPath, [bridgePath]);
 
-    expect(result.status).toBeGreaterThan(0);
+    expect(result.status).toBe(2);
     expect(result.stderr.toString()).toMatch(/ngspice-bridge: cannot read stdin:/);
-    expect(frameKinds(result.stdout)).not.toContain(5);
+
+    const responseFrames = completeBridgeFrames(result.stdout).filter(
+      (frame) => frame._tag === 'done' || frame._tag === 'exit',
+    );
+
+    expect(responseFrames).toEqual([]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
