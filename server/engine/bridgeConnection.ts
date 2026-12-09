@@ -1,4 +1,4 @@
-import { Cause, Data, Effect, FileSystem, Path, Queue, Ref, Stream } from 'effect';
+import { Cause, Effect, FileSystem, Path, Queue, Ref, Schema, Stream } from 'effect';
 import type { Duration } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
@@ -25,26 +25,30 @@ interface Reply {
 
 type Frames = Queue.Queue<BridgeFrame, EngineProtocolError | Cause.Done>;
 
-class EngineExited extends Data.TaggedError('EngineExited')<{
-  readonly diagnostics: string;
-}> {}
+export class EngineExited extends Schema.TaggedError<
+  EngineExited,
+  { readonly brand: unique symbol }
+>()('EngineExited', { diagnostics: Schema.String }) {}
 
-class EngineUnavailable extends Data.TaggedError('EngineUnavailable')<{
-  readonly reason: string;
-}> {}
+export class EngineUnavailable extends Schema.TaggedError<
+  EngineUnavailable,
+  { readonly brand: unique symbol }
+>()('EngineUnavailable', { reason: Schema.String }) {}
 
-class EngineTimeout extends Data.TaggedError('EngineTimeout')<{
-  readonly diagnostics: string;
-}> {}
+export class EngineTimeout extends Schema.TaggedError<
+  EngineTimeout,
+  { readonly brand: unique symbol }
+>()('EngineTimeout', { diagnostics: Schema.String }) {}
 
-export class EngineProtocolError extends Data.TaggedError('EngineProtocolError')<{
-  readonly reason: string;
-}> {}
+export class EngineProtocolError extends Schema.TaggedError<
+  EngineProtocolError,
+  { readonly brand: unique symbol }
+>()('EngineProtocolError', { reason: Schema.String }) {}
 
-class EngineCommandFailed extends Data.TaggedError('EngineCommandFailed')<{
-  readonly status: number;
-  readonly diagnostics: string;
-}> {}
+export class EngineCommandFailed extends Schema.TaggedError<
+  EngineCommandFailed,
+  { readonly brand: unique symbol }
+>()('EngineCommandFailed', { status: Schema.Finite, diagnostics: Schema.String }) {}
 
 export const deckFile = 'circuit.cir';
 
