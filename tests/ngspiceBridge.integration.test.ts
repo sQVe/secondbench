@@ -55,6 +55,7 @@ it('rejects a partial request when stdin fails before the line ends', () => {
     const launcherSourcePath = fileURLToPath(
       new URL('./fixtures/partialReadFailure.c', import.meta.url),
     );
+
     const compileLauncher = spawnSync(
       'cc',
       ['-std=c11', '-Wall', '-Wextra', '-Werror', '-o', launcherPath, launcherSourcePath],
