@@ -1,5 +1,4 @@
-import { Clock, Effect, FileSystem, Path } from 'effect';
-import type { Scope } from 'effect';
+import { Clock, Effect, Exit, FileSystem, Path, Scope } from 'effect';
 
 import type { BridgeServices } from '../../server/engine/bridgeConnection.ts';
 import { readBridgeFrames } from '../../server/engine/bridgeFrame.ts';
@@ -26,15 +25,21 @@ interface SampleBudget {
   readonly samples: number;
 }
 
+type TimedIteration = (iteration: number) => Effect.Effect<number, unknown, BenchmarkServices>;
+
 export interface BenchmarkCase {
   readonly suite: string;
   readonly name: string;
   readonly budget: SampleBudget;
-  readonly setup: Effect.Effect<
-    (iteration: number) => Effect.Effect<unknown, unknown, BenchmarkServices>,
-    unknown,
-    BenchmarkServices | Scope.Scope
-  >;
+  readonly setup: Effect.Effect<TimedIteration, unknown, BenchmarkServices | Scope.Scope>;
+}
+
+interface WarmEngineSpec {
+  readonly name: string;
+  readonly base: Circuit;
+  readonly first: Circuit;
+  readonly second: Circuit;
+  readonly budget: SampleBudget;
 }
 
 const budgets = {
@@ -53,6 +58,19 @@ const budgets = {
   engineColdLarge: { warmup: 1, samples: 8 },
 } as const satisfies Record<string, SampleBudget>;
 
+const timedOperation = (
+  operation: (iteration: number) => Effect.Effect<unknown, unknown, BenchmarkServices>,
+): TimedIteration =>
+  Effect.fn('Benchmarks.timedOperation')(function* (iteration: number) {
+    const started = yield* Clock.monotonicTimeNanos;
+
+    yield* operation(iteration);
+
+    const finished = yield* Clock.monotonicTimeNanos;
+
+    return nanosecondsToMilliseconds(finished - started);
+  });
+
 const syncBenchmark = (
   suite: string,
   name: string,
@@ -62,17 +80,19 @@ const syncBenchmark = (
   suite,
   name,
   budget,
-  setup: Effect.succeed((iteration) => Effect.sync(() => operation(iteration))),
+  setup: Effect.succeed(timedOperation((iteration) => Effect.sync(() => operation(iteration)))),
 });
 
-const changedLoadOhms = 3.4;
+const firstAlteredLoadOhms = 3.4;
+const secondAlteredLoadOhms = 3.5;
 
 const mediumBoardSpec = { railCount: 5, passivePairsPerRail: 30 } as const;
 const largeBoardSpec = { railCount: 10, passivePairsPerRail: 50 } as const;
 const fullBoardSpec = { railCount: 20, passivePairsPerRail: 70 } as const;
 
 const buckHealthy = buckStageCircuit(healthyState);
-const buckChangedLoad = buckStageCircuit({ ...healthyState, loadOhms: changedLoadOhms });
+const buckAlteredA = buckStageCircuit({ ...healthyState, loadOhms: firstAlteredLoadOhms });
+const buckAlteredB = buckStageCircuit({ ...healthyState, loadOhms: secondAlteredLoadOhms });
 const buckNoSupply = buckStageCircuit({ ...healthyState, supplyVolts: undefined });
 
 const buckHealthyInput = {
@@ -84,29 +104,44 @@ const mediumBoardInput = syntheticBoardInput(mediumBoardSpec);
 const largeBoardInput = syntheticBoardInput(largeBoardSpec);
 const fullBoardInput = syntheticBoardInput(fullBoardSpec);
 
-const mediumBoardA = syntheticBoardCircuit(mediumBoardSpec);
+const mediumBoardBase = syntheticBoardCircuit(mediumBoardSpec);
+
+const mediumBoardA = syntheticBoardCircuit({
+  ...mediumBoardSpec,
+  primaryLoadOhms: firstAlteredLoadOhms,
+});
 
 const mediumBoardB = syntheticBoardCircuit({
   ...mediumBoardSpec,
-  primaryLoadOhms: changedLoadOhms,
+  primaryLoadOhms: secondAlteredLoadOhms,
 });
 
-const largeBoardA = syntheticBoardCircuit(largeBoardSpec);
+const largeBoardBase = syntheticBoardCircuit(largeBoardSpec);
+
+const largeBoardA = syntheticBoardCircuit({
+  ...largeBoardSpec,
+  primaryLoadOhms: firstAlteredLoadOhms,
+});
 
 const largeBoardB = syntheticBoardCircuit({
   ...largeBoardSpec,
-  primaryLoadOhms: changedLoadOhms,
+  primaryLoadOhms: secondAlteredLoadOhms,
 });
 
-const fullBoardA = syntheticBoardCircuit(fullBoardSpec);
+const fullBoardBase = syntheticBoardCircuit(fullBoardSpec);
+
+const fullBoardA = syntheticBoardCircuit({
+  ...fullBoardSpec,
+  primaryLoadOhms: firstAlteredLoadOhms,
+});
 
 const fullBoardB = syntheticBoardCircuit({
   ...fullBoardSpec,
-  primaryLoadOhms: changedLoadOhms,
+  primaryLoadOhms: secondAlteredLoadOhms,
 });
 
-const largeBoardVectorNames = [...circuitNodes(largeBoardA)].map(nodeName);
-const fullBoardVectorNames = [...circuitNodes(fullBoardA)].map(nodeName);
+const largeBoardVectorNames = [...circuitNodes(largeBoardBase)].map(nodeName);
+const fullBoardVectorNames = [...circuitNodes(fullBoardBase)].map(nodeName);
 
 const largeBoardReplyBytes = encodeVectorsReplyBytes(largeBoardVectorNames);
 const fullBoardReplyBytes = encodeVectorsReplyBytes(fullBoardVectorNames);
@@ -131,28 +166,28 @@ const coreSuite = (): readonly BenchmarkCase[] => [
     suite: 'core',
     name: 'parseCircuit (8 elements)',
     budget: budgets.fast,
-    setup: Effect.succeed(() => parseCircuit(buckHealthyInput)),
+    setup: Effect.succeed(timedOperation(() => parseCircuit(buckHealthyInput))),
   },
   {
     suite: 'core',
     name: 'parseCircuit (322 elements)',
     budget: budgets.heavy,
-    setup: Effect.succeed(() => parseCircuit(mediumBoardInput)),
+    setup: Effect.succeed(timedOperation(() => parseCircuit(mediumBoardInput))),
   },
   {
     suite: 'core',
     name: 'parseCircuit (1042 elements)',
     budget: budgets.largeParse,
-    setup: Effect.succeed(() => parseCircuit(largeBoardInput)),
+    setup: Effect.succeed(timedOperation(() => parseCircuit(largeBoardInput))),
   },
   {
     suite: 'core',
     name: 'parseCircuit (2882 elements)',
     budget: budgets.fullParse,
-    setup: Effect.succeed(() => parseCircuit(fullBoardInput)),
+    setup: Effect.succeed(timedOperation(() => parseCircuit(fullBoardInput))),
   },
   syncBenchmark('core', 'circuitNodes (2882 elements)', budgets.fast, () =>
-    circuitNodes(fullBoardA),
+    circuitNodes(fullBoardBase),
   ),
   {
     suite: 'core',
@@ -169,20 +204,22 @@ const coreSuite = (): readonly BenchmarkCase[] => [
       const contents = yield* fileSystem.readFileString(filePath);
       const parsed: unknown = JSON.parse(contents);
 
-      return () => parseSignature(parsed);
+      return timedOperation(() => parseSignature(parsed));
     }),
   },
 ];
 
 const deckSuite = (): readonly BenchmarkCase[] => [
   syncBenchmark('deck', 'buildDeck (8 elements)', budgets.micro, () => buildDeck(buckHealthy)),
-  syncBenchmark('deck', 'buildDeck (1042 elements)', budgets.medium, () => buildDeck(largeBoardA)),
-  syncBenchmark('deck', 'buildDeck (2882 elements)', budgets.heavy, () => buildDeck(fullBoardA)),
+  syncBenchmark('deck', 'buildDeck (1042 elements)', budgets.medium, () =>
+    buildDeck(largeBoardBase),
+  ),
+  syncBenchmark('deck', 'buildDeck (2882 elements)', budgets.heavy, () => buildDeck(fullBoardBase)),
   syncBenchmark('deck', 'alterCommands (1042 elements, 1 change)', budgets.medium, () =>
-    alterCommands(largeBoardA, largeBoardB),
+    alterCommands(largeBoardBase, largeBoardA),
   ),
   syncBenchmark('deck', 'alterCommands (2882 elements, 1 change)', budgets.moderate, () =>
-    alterCommands(fullBoardA, fullBoardB),
+    alterCommands(fullBoardBase, fullBoardA),
   ),
   syncBenchmark('deck', 'readBridgeFrames (532 vectors)', budgets.medium, () =>
     readBridgeFrames(largeBoardReplyBytes),
@@ -195,77 +232,89 @@ const deckSuite = (): readonly BenchmarkCase[] => [
   ),
 ];
 
-const warmAlternatingEngineCase = (
-  name: string,
-  firstCircuit: Circuit,
-  secondCircuit: Circuit,
-  budget: SampleBudget,
-): BenchmarkCase => ({
+const coldEngineCase = (name: string, circuit: Circuit, budget: SampleBudget): BenchmarkCase => ({
   suite: 'engine',
   name,
   budget,
+  setup: Effect.succeed(() =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make();
+
+      return yield* Effect.gen(function* () {
+        const started = yield* Clock.monotonicTimeNanos;
+
+        yield* solveOnce(circuit).pipe(Scope.provide(scope));
+
+        const finished = yield* Clock.monotonicTimeNanos;
+
+        return nanosecondsToMilliseconds(finished - started);
+      }).pipe(Effect.ensuring(Scope.close(scope, Exit.void)));
+    }),
+  ),
+});
+
+const warmEngineCase = (spec: WarmEngineSpec): BenchmarkCase => ({
+  suite: 'engine',
+  name: spec.name,
+  budget: spec.budget,
   setup: Effect.gen(function* () {
     const simulation = yield* buildSimulation();
 
-    yield* simulation.solve(firstCircuit);
+    yield* simulation.solve(spec.base);
 
-    return (iteration: number) => {
-      const circuit = iteration % 2 === 0 ? secondCircuit : firstCircuit;
+    return timedOperation((iteration: number) => {
+      const circuit = iteration % 2 === 0 ? spec.first : spec.second;
 
       return simulation.solve(circuit);
-    };
+    });
   }),
 });
 
 const engineSuite = (): readonly BenchmarkCase[] => [
-  {
-    suite: 'engine',
-    name: 'cold solve (8 elements)',
-    budget: budgets.engineColdSmall,
-    setup: Effect.succeed(() => Effect.scoped(solveOnce(buckHealthy))),
-  },
-  warmAlternatingEngineCase(
-    'warm solve unchanged (8 elements)',
-    buckHealthy,
-    buckHealthy,
-    budgets.engineWarmFast,
-  ),
-  warmAlternatingEngineCase(
-    'warm solve alter (8 elements)',
-    buckHealthy,
-    buckChangedLoad,
-    budgets.engineWarmFast,
-  ),
-  warmAlternatingEngineCase(
-    'warm solve topology reload (8 elements)',
-    buckHealthy,
-    buckNoSupply,
-    budgets.engineWarmMedium,
-  ),
-  warmAlternatingEngineCase(
-    'warm solve alter (322 elements)',
-    mediumBoardA,
-    mediumBoardB,
-    budgets.engineWarmMedium,
-  ),
-  warmAlternatingEngineCase(
-    'warm solve alter (1042 elements)',
-    largeBoardA,
-    largeBoardB,
-    budgets.engineWarmLarge,
-  ),
-  {
-    suite: 'engine',
-    name: 'cold solve (1042 elements)',
-    budget: budgets.engineColdLarge,
-    setup: Effect.succeed(() => Effect.scoped(solveOnce(largeBoardA))),
-  },
-  warmAlternatingEngineCase(
-    'warm solve alter (2882 elements)',
-    fullBoardA,
-    fullBoardB,
-    budgets.engineWarmFull,
-  ),
+  coldEngineCase('cold solve (8 elements)', buckHealthy, budgets.engineColdSmall),
+  warmEngineCase({
+    name: 'warm solve unchanged (8 elements)',
+    base: buckHealthy,
+    first: buckHealthy,
+    second: buckHealthy,
+    budget: budgets.engineWarmFast,
+  }),
+  warmEngineCase({
+    name: 'warm solve alter (8 elements)',
+    base: buckHealthy,
+    first: buckAlteredA,
+    second: buckAlteredB,
+    budget: budgets.engineWarmFast,
+  }),
+  warmEngineCase({
+    name: 'warm solve topology reload (8 elements)',
+    base: buckHealthy,
+    first: buckNoSupply,
+    second: buckHealthy,
+    budget: budgets.engineWarmMedium,
+  }),
+  warmEngineCase({
+    name: 'warm solve alter (322 elements)',
+    base: mediumBoardBase,
+    first: mediumBoardA,
+    second: mediumBoardB,
+    budget: budgets.engineWarmMedium,
+  }),
+  warmEngineCase({
+    name: 'warm solve alter (1042 elements)',
+    base: largeBoardBase,
+    first: largeBoardA,
+    second: largeBoardB,
+    budget: budgets.engineWarmLarge,
+  }),
+  coldEngineCase('cold solve (1042 elements)', largeBoardBase, budgets.engineColdLarge),
+  warmEngineCase({
+    name: 'warm solve alter (2882 elements)',
+    base: fullBoardBase,
+    first: fullBoardA,
+    second: fullBoardB,
+    budget: budgets.engineWarmFull,
+  }),
 ];
 
 const listenLocalServer = (): Promise<ReturnType<typeof createSecondbenchServer>> =>
@@ -313,7 +362,7 @@ const serverSuite = (): readonly BenchmarkCase[] => [
 
       const url = `http://127.0.0.1:${address.port}/health`;
 
-      return () => Effect.promise(() => fetchHealth(url));
+      return timedOperation(() => Effect.promise(() => fetchHealth(url)));
     }),
   },
 ];
@@ -339,13 +388,9 @@ export const runBenchmarkCase = Effect.fn('Benchmarks.runCase')(function* (
       const durations: number[] = [];
 
       for (let index = 0; index < benchmark.budget.samples; index += 1) {
-        const started = yield* Clock.monotonicTimeNanos;
+        const elapsed = yield* runIteration(benchmark.budget.warmup + index);
 
-        yield* runIteration(benchmark.budget.warmup + index);
-
-        const finished = yield* Clock.monotonicTimeNanos;
-
-        durations.push(nanosecondsToMilliseconds(finished - started));
+        durations.push(elapsed);
       }
 
       return summarizeDurations(benchmark.suite, benchmark.name, durations);
