@@ -1,7 +1,10 @@
 import { describe, expect, it } from '@effect/vitest';
+import { Effect } from 'effect';
 
 import {
   compareReports,
+  decodeBenchmarkReport,
+  environmentMismatches,
   formatReportTable,
   nanosecondsToMilliseconds,
   summarizeDurations,
@@ -19,9 +22,15 @@ describe('benchmark statistics', () => {
       samples: 10,
       minMilliseconds: 1,
       meanMilliseconds: 5.5,
-      medianMilliseconds: 6,
+      medianMilliseconds: 5.5,
       p95Milliseconds: 10,
     });
+
+    const twentySamples = Array.from({ length: 20 }, (_, index) => index + 1);
+    const twentySummary = summarizeDurations('engine', 'twenty', twentySamples);
+
+    expect(twentySummary.medianMilliseconds).toBe(10.5);
+    expect(twentySummary.p95Milliseconds).toBe(19);
   });
 
   it('rejects an empty sample list', () => {
@@ -83,5 +92,77 @@ describe('benchmark statistics', () => {
 
     expect(table).toContain('vs baseline');
     expect(table).toContain('-60.0% (2.50x)');
+    expect(table).not.toContain('Warning:');
   });
+
+  it('warns when comparing reports from different environments', () => {
+    const baseline: BenchmarkReport = {
+      version: 1,
+      nodeVersion: 'v22.0.0',
+      platform: 'darwin',
+      architecture: 'arm64',
+      results: [
+        {
+          suite: 'engine',
+          name: 'warm solve',
+          samples: 10,
+          minMilliseconds: 1,
+          meanMilliseconds: 2,
+          medianMilliseconds: 2,
+          p95Milliseconds: 3,
+        },
+      ],
+    };
+
+    const current: BenchmarkReport = {
+      ...baseline,
+      nodeVersion: 'v24.0.0',
+      platform: 'linux',
+      architecture: 'x64',
+    };
+
+    expect(environmentMismatches(baseline, current)).toEqual([
+      'nodeVersion (v22.0.0 vs v24.0.0)',
+      'platform (darwin vs linux)',
+      'architecture (arm64 vs x64)',
+    ]);
+
+    const table = formatReportTable(current, baseline);
+
+    expect(table).toContain('Warning: baseline environment differs:');
+    expect(table).toContain('architecture (arm64 vs x64)');
+  });
+
+  it.effect('rejects baseline reports with invalid durations, zero samples or duplicate rows', () =>
+    Effect.gen(function* () {
+      const validRow = {
+        suite: 'engine',
+        name: 'warm solve',
+        samples: 10,
+        minMilliseconds: 1,
+        meanMilliseconds: 2,
+        medianMilliseconds: 2,
+        p95Milliseconds: 3,
+      };
+
+      const base = {
+        version: 1,
+        nodeVersion: 'v24.0.0',
+        platform: 'linux',
+        architecture: 'x64',
+      };
+
+      const invalidCases = [
+        { ...base, results: [{ ...validRow, samples: 0 }] },
+        { ...base, results: [{ ...validRow, minMilliseconds: -0.1 }] },
+        { ...base, results: [validRow, { ...validRow, medianMilliseconds: 4 }] },
+      ];
+
+      for (const candidate of invalidCases) {
+        const result = yield* Effect.result(decodeBenchmarkReport(candidate));
+
+        expect(result._tag).toBe('Failure');
+      }
+    }),
+  );
 });

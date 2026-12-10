@@ -9,38 +9,81 @@ export interface BenchmarkComparison {
   readonly speedup: number;
 }
 
+const positiveSampleCount = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
+const nonNegativeMilliseconds = Schema.Finite.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+
 const benchmarkResultSchema = Schema.Struct({
   suite: Schema.String,
   name: Schema.String,
-  samples: Schema.Int,
-  minMilliseconds: Schema.Finite,
-  meanMilliseconds: Schema.Finite,
-  medianMilliseconds: Schema.Finite,
-  p95Milliseconds: Schema.Finite,
+  samples: positiveSampleCount,
+  minMilliseconds: nonNegativeMilliseconds,
+  meanMilliseconds: nonNegativeMilliseconds,
+  medianMilliseconds: nonNegativeMilliseconds,
+  p95Milliseconds: nonNegativeMilliseconds,
 });
 
 export type BenchmarkResult = typeof benchmarkResultSchema.Type;
+
+const resultKey = (suite: string, name: string): string => `${suite}\0${name}`;
+
+const hasUniqueResults = (results: readonly BenchmarkResult[]): boolean => {
+  const seen = new Set<string>();
+
+  for (const item of results) {
+    const key = resultKey(item.suite, item.name);
+
+    if (seen.has(key)) {
+      return false;
+    }
+
+    seen.add(key);
+  }
+
+  return true;
+};
+
+const uniqueResults = Schema.makeFilter(hasUniqueResults, {
+  message: 'Benchmark report contains duplicate suite and name entries.',
+});
+
+const benchmarkResultsSchema = Schema.Array(benchmarkResultSchema).pipe(
+  Schema.check(uniqueResults),
+);
 
 const benchmarkReportSchema = Schema.Struct({
   version: Schema.Literal(1),
   nodeVersion: Schema.String,
   platform: Schema.String,
   architecture: Schema.String,
-  results: Schema.Array(benchmarkResultSchema),
+  results: benchmarkResultsSchema,
 });
 
 export type BenchmarkReport = typeof benchmarkReportSchema.Type;
 
-const medianFraction = 0.5;
 const highFraction = 0.95;
+const midpointDivisor = 2;
 const shownDigits = 3;
 const percentScale = 100;
 const nanosecondsPerMillisecond = 1e6;
 
-const percentile = (sorted: readonly number[], fraction: number): number => {
-  const index = Math.min(sorted.length - 1, Math.floor(sorted.length * fraction));
+const nearestRankPercentile = (sorted: readonly number[], fraction: number): number => {
+  const rank = Math.ceil(sorted.length * fraction) - 1;
+  const index = Math.max(0, Math.min(sorted.length - 1, rank));
 
   return sorted[index] ?? Number.NaN;
+};
+
+const computeMedian = (sorted: readonly number[]): number => {
+  const middle = Math.floor(sorted.length / midpointDivisor);
+
+  if (sorted.length % midpointDivisor === 1) {
+    return sorted[middle] ?? Number.NaN;
+  }
+
+  const lower = sorted[middle - 1] ?? Number.NaN;
+  const upper = sorted[middle] ?? Number.NaN;
+
+  return (lower + upper) / midpointDivisor;
 };
 
 export const nanosecondsToMilliseconds = (nanoseconds: bigint): number =>
@@ -64,12 +107,31 @@ export const summarizeDurations = (
     samples: sorted.length,
     minMilliseconds: sorted[0] ?? Number.NaN,
     meanMilliseconds: total / sorted.length,
-    medianMilliseconds: percentile(sorted, medianFraction),
-    p95Milliseconds: percentile(sorted, highFraction),
+    medianMilliseconds: computeMedian(sorted),
+    p95Milliseconds: nearestRankPercentile(sorted, highFraction),
   };
 };
 
-const resultKey = (suite: string, name: string): string => `${suite}\0${name}`;
+export const environmentMismatches = (
+  baseline: BenchmarkReport,
+  current: BenchmarkReport,
+): readonly string[] => {
+  const mismatches: string[] = [];
+
+  if (baseline.nodeVersion !== current.nodeVersion) {
+    mismatches.push(`nodeVersion (${baseline.nodeVersion} vs ${current.nodeVersion})`);
+  }
+
+  if (baseline.platform !== current.platform) {
+    mismatches.push(`platform (${baseline.platform} vs ${current.platform})`);
+  }
+
+  if (baseline.architecture !== current.architecture) {
+    mismatches.push(`architecture (${baseline.architecture} vs ${current.architecture})`);
+  }
+
+  return mismatches;
+};
 
 export const compareReports = (
   baseline: BenchmarkReport,
@@ -123,6 +185,7 @@ const formatDelta = (comparison: BenchmarkComparison | undefined): string => {
 
 export const formatReportTable = (report: BenchmarkReport, baseline?: BenchmarkReport): string => {
   const comparisonsByKey = new Map<string, BenchmarkComparison>();
+  const mismatches = baseline === undefined ? [] : environmentMismatches(baseline, report);
 
   if (baseline !== undefined) {
     for (const entry of compareReports(baseline, report)) {
@@ -178,7 +241,13 @@ export const formatReportTable = (report: BenchmarkReport, baseline?: BenchmarkR
       .join('  ');
 
   const divider = widths.map((width) => '-'.repeat(width)).join('  ');
-  const lines = [formatRow(headers), divider, ...rows.map(formatRow)];
+  const lines: string[] = [];
+
+  if (mismatches.length > 0) {
+    lines.push(`Warning: baseline environment differs: ${mismatches.join(', ')}`);
+  }
+
+  lines.push(formatRow(headers), divider, ...rows.map(formatRow));
 
   return lines.join('\n');
 };
