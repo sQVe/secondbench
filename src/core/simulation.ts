@@ -1,18 +1,7 @@
-import { Context, Data } from 'effect';
+import { Context, Schema } from 'effect';
 import type { Effect } from 'effect';
 
 import type { Circuit } from './circuit.ts';
-
-export type ConvergenceAid =
-  | 'dynamicGmin'
-  | 'trueGmin'
-  | 'sourceStepping'
-  | 'transientOperatingPoint';
-
-export type SolverNote =
-  | { readonly _tag: 'singularMatrix'; readonly node: string }
-  | { readonly _tag: 'convergenceAid'; readonly aid: ConvergenceAid }
-  | { readonly _tag: 'message'; readonly text: string };
 
 export interface Solution {
   readonly nodeVolts: ReadonlyMap<string, number>;
@@ -21,14 +10,32 @@ export interface Solution {
 
 export type SimulationFailure = OperatingPointFailed | SimulationUnavailable;
 
-export class OperatingPointFailed extends Data.TaggedError('OperatingPointFailed')<{
-  readonly notes: readonly SolverNote[];
-}> {}
+const convergenceAid = Schema.Literals([
+  'dynamicGmin',
+  'trueGmin',
+  'sourceStepping',
+  'transientOperatingPoint',
+]);
 
-export class SimulationUnavailable extends Data.TaggedError('SimulationUnavailable')<{
-  readonly cause: unknown;
-  readonly diagnostics: string;
-}> {}
+const solverNote = Schema.Union([
+  Schema.TaggedStruct('singularMatrix', { node: Schema.String }),
+  Schema.TaggedStruct('convergenceAid', { aid: convergenceAid }),
+  Schema.TaggedStruct('message', { text: Schema.String }),
+]);
+
+export type ConvergenceAid = typeof convergenceAid.Type;
+
+export type SolverNote = typeof solverNote.Type;
+
+export class OperatingPointFailed extends Schema.TaggedError<
+  OperatingPointFailed,
+  { readonly brand: unique symbol }
+>()('OperatingPointFailed', { notes: Schema.Array(solverNote) }) {}
+
+export class SimulationUnavailable extends Schema.TaggedError<
+  SimulationUnavailable,
+  { readonly brand: unique symbol }
+>()('SimulationUnavailable', { cause: Schema.Defect(), diagnostics: Schema.String }) {}
 
 // A solve depends only on the circuit it is given, never on earlier solves, so a failed simulation
 // needs no recovery: the next solve of the same circuit gives the same answer.
