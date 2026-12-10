@@ -5,12 +5,9 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { readBridgeFrames } from './bridgeFrame.ts';
 import type { BridgeFrame } from './bridgeFrame.ts';
 
-export type EngineFailure =
-  | EngineExited
-  | EngineTimeout
-  | EngineProtocolError
-  | EngineUnavailable
-  | EngineCommandFailed;
+type ReplyFailure = EngineExited | EngineProtocolError | EngineCommandFailed;
+
+export type EngineFailure = ReplyFailure | EngineTimeout | EngineUnavailable;
 
 export interface BridgeSettings {
   readonly command: readonly [string, ...(readonly string[])];
@@ -36,8 +33,6 @@ interface BridgeConnection {
   readonly writeDeck: (deck: string) => Effect.Effect<void, EngineUnavailable>;
   readonly isEnded: Effect.Effect<boolean>;
 }
-
-type ReplyFailure = EngineProtocolError | EngineExited | EngineCommandFailed | Cause.Done;
 
 type Frames = Queue.Queue<BridgeFrame, EngineProtocolError | Cause.Done>;
 
@@ -143,7 +138,7 @@ const collectProcessOutput = (
 
 const awaitReply = Effect.fn('Engine.awaitReply')(function* (
   frames: Frames,
-): Effect.fn.Return<Reply, ReplyFailure> {
+): Effect.fn.Return<Reply, ReplyFailure | Cause.Done> {
   const output: string[] = [];
   const vectors = new Map<string, Float64Array>();
 
@@ -246,8 +241,10 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
     );
 
-  const send = Effect.fn('Engine.send')(
-    function* (line: string): Effect.fn.Return<Reply, ReplyFailure> {
+  const send: (line: string) => Effect.Effect<Reply, ReplyFailure | EngineTimeout> = Effect.fn(
+    'Engine.send',
+  )(
+    function* (line: string) {
       yield* Queue.offer(input, encoder.encode(`${line}\n`));
 
       return yield* awaitReply(frames);
