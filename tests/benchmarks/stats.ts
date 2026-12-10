@@ -14,16 +14,14 @@ const nonNegativeMilliseconds = Schema.Finite.pipe(Schema.check(Schema.isGreater
 
 const isOrderedSummary = (item: {
   readonly minMilliseconds: number;
-  readonly meanMilliseconds: number;
   readonly medianMilliseconds: number;
   readonly p95Milliseconds: number;
 }): boolean =>
   item.minMilliseconds <= item.medianMilliseconds &&
-  item.medianMilliseconds <= item.p95Milliseconds &&
-  item.minMilliseconds <= item.meanMilliseconds;
+  item.medianMilliseconds <= item.p95Milliseconds;
 
 const orderedSummary = Schema.makeFilter(isOrderedSummary, {
-  message: 'Benchmark result summary metrics must satisfy min <= median <= p95 and min <= mean.',
+  message: 'Benchmark result summary metrics must satisfy min <= median <= p95.',
 });
 
 const benchmarkResultSchema = Schema.Struct({
@@ -115,13 +113,16 @@ export const summarizeDurations = (
 
   const sorted = durationsMilliseconds.toSorted((left, right) => left - right);
   const total = sorted.reduce((sum, value) => sum + value, 0);
+  const minimum = sorted[0] ?? Number.NaN;
+  const maximum = sorted.at(-1) ?? Number.NaN;
+  const mean = Math.max(minimum, Math.min(maximum, total / sorted.length));
 
   return {
     suite,
     name,
     samples: sorted.length,
-    minMilliseconds: sorted[0] ?? Number.NaN,
-    meanMilliseconds: total / sorted.length,
+    minMilliseconds: minimum,
+    meanMilliseconds: mean,
     medianMilliseconds: computeMedian(sorted),
     p95Milliseconds: nearestRankPercentile(sorted, highFraction),
   };

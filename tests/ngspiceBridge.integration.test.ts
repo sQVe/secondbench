@@ -41,9 +41,24 @@ it('answers a final request and exits successfully at normal end of input', () =
 it('reassembles a valid request split across multiple stdin writes', async () => {
   const child = spawn(bridgePath, [], { stdio: ['pipe', 'pipe', 'pipe'] });
   const chunks: Buffer[] = [];
+  let sawHandshake = false;
+  let resolveHandshake: (() => void) | undefined;
+
+  const handshakeDone = new Promise<void>((resolve) => {
+    resolveHandshake = resolve;
+  });
 
   child.stdout.on('data', (chunk: Buffer) => {
     chunks.push(chunk);
+
+    if (!sawHandshake) {
+      const read = readBridgeFrames(Buffer.concat(chunks));
+
+      if (read._tag === 'read' && read.frames.some((frame) => frame._tag === 'done')) {
+        sawHandshake = true;
+        resolveHandshake?.();
+      }
+    }
   });
 
   const exited = new Promise<number | null>((resolve, reject) => {
@@ -51,7 +66,20 @@ it('reassembles a valid request split across multiple stdin writes', async () =>
     child.once('close', resolve);
   });
 
-  // Exceeds the bridge's 4096-byte stdin buffer so the line must span multiple read() calls.
+  child.stdin.write('command version -s\n');
+  await handshakeDone;
+
+  const splitDelayMilliseconds = 30;
+
+  child.stdin.write('command ver');
+
+  await new Promise((resolve) => {
+    setTimeout(resolve, splitDelayMilliseconds);
+  });
+
+  child.stdin.write('sion -s\n');
+
+  // Exceeds the bridge's 4096-byte stdin buffer so the line spans multiple read() calls.
   const longUnknownRequest = `noop ${'a'.repeat(5000)}\n`;
 
   child.stdin.write(longUnknownRequest);
@@ -66,6 +94,8 @@ it('reassembles a valid request split across multiple stdin writes', async () =>
   expect(status).toBe(0);
 
   expect(responseFrames).toEqual([
+    { _tag: 'done', status: 0 },
+    { _tag: 'done', status: 0 },
     { _tag: 'done', status: -1 },
     { _tag: 'done', status: 0 },
   ]);

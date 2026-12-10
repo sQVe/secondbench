@@ -208,8 +208,9 @@ describe('benchmark statistics', () => {
       const invalidCases = [
         { ...base, results: [{ ...validRow, samples: 0 }] },
         { ...base, results: [{ ...validRow, minMilliseconds: -0.1 }] },
-        { ...base, results: [{ ...validRow, minMilliseconds: 50, p95Milliseconds: 1 }] },
-        { ...base, results: [validRow, { ...validRow, medianMilliseconds: 4 }] },
+        { ...base, results: [{ ...validRow, minMilliseconds: 2.5, medianMilliseconds: 2 }] },
+        { ...base, results: [{ ...validRow, medianMilliseconds: 4, p95Milliseconds: 3 }] },
+        { ...base, results: [validRow, { ...validRow, medianMilliseconds: 2.5 }] },
       ];
 
       for (const candidate of invalidCases) {
@@ -217,6 +218,12 @@ describe('benchmark statistics', () => {
 
         expect(result._tag).toBe('Failure');
       }
+
+      const tenthSamples = Array.from({ length: 10 }, () => 0.1);
+      const tenthRow = summarizeDurations('core', 'tenth', tenthSamples);
+      const decoded = yield* decodeBenchmarkReport({ ...base, results: [tenthRow] });
+
+      expect(decoded.results[0]?.meanMilliseconds).toBeGreaterThanOrEqual(tenthRow.minMilliseconds);
     }),
   );
 });

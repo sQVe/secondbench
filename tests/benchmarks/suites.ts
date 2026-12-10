@@ -83,8 +83,21 @@ const syncBenchmark = (
   setup: Effect.succeed(timedOperation((iteration) => Effect.sync(() => operation(iteration)))),
 });
 
-const firstAlteredLoadOhms = 3.4;
-const secondAlteredLoadOhms = 3.5;
+const alteredLoadValues = {
+  firstOhms: {
+    value: 3.4,
+    provenance: 'estimated',
+    basis: 'A small load shift from 3.3 ohms for warm alter benchmarks.',
+  },
+  secondOhms: {
+    value: 3.5,
+    provenance: 'estimated',
+    basis: 'A second load shift from 3.3 ohms so alternating warm solves always alter.',
+  },
+} as const;
+
+const firstAlteredLoadOhms = alteredLoadValues.firstOhms.value;
+const secondAlteredLoadOhms = alteredLoadValues.secondOhms.value;
 
 const mediumBoardSpec = { railCount: 5, passivePairsPerRail: 30 } as const;
 const largeBoardSpec = { railCount: 10, passivePairsPerRail: 50 } as const;
