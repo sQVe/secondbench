@@ -1,3 +1,4 @@
+import { cpus } from 'node:os';
 import { arch, argv, platform, version } from 'node:process';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
@@ -5,12 +6,7 @@ import { Console, Effect, FileSystem } from 'effect';
 
 import { parseCliOptions } from './cli.ts';
 import type { CliOptions } from './cli.ts';
-import {
-  compareReports,
-  decodeBenchmarkReport,
-  environmentMismatches,
-  formatReportTable,
-} from './stats.ts';
+import { decodeBenchmarkReport, formatJsonReport, formatReportTable } from './stats.ts';
 import type { BenchmarkReport, BenchmarkResult } from './stats.ts';
 import { allBenchmarks, runBenchmarkCase } from './suites.ts';
 import type { BenchmarkCase } from './suites.ts';
@@ -36,20 +32,6 @@ const loadBaselineReport = Effect.fn('Benchmarks.loadBaseline')(function* (fileP
 
   return yield* decodeBenchmarkReport(parsed);
 });
-
-const formatJsonOutput = (report: BenchmarkReport, baseline?: BenchmarkReport): string => {
-  if (baseline === undefined) {
-    return JSON.stringify(report, null, 2);
-  }
-
-  const payload = {
-    ...report,
-    comparisons: compareReports(baseline, report),
-    environmentMismatches: environmentMismatches(baseline, report),
-  };
-
-  return JSON.stringify(payload, null, 2);
-};
 
 const run = Effect.gen(function* () {
   const benchmarks = allBenchmarks();
@@ -77,11 +59,12 @@ const run = Effect.gen(function* () {
     nodeVersion: version,
     platform,
     architecture: arch,
+    cpuModel: cpus()[0]?.model ?? 'unknown',
     results,
   };
 
   if (options.json) {
-    yield* Console.log(formatJsonOutput(report, baseline));
+    yield* Console.log(formatJsonReport(report, baseline));
   } else {
     yield* Console.log(formatReportTable(report, baseline));
   }

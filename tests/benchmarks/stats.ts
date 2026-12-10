@@ -6,11 +6,25 @@ export interface BenchmarkComparison {
   readonly baselineMedianMilliseconds: number;
   readonly currentMedianMilliseconds: number;
   readonly deltaPercent: number;
-  readonly speedup: number;
+  readonly speedup: number | null;
 }
 
 const positiveSampleCount = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 const nonNegativeMilliseconds = Schema.Finite.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+
+const isOrderedSummary = (item: {
+  readonly minMilliseconds: number;
+  readonly meanMilliseconds: number;
+  readonly medianMilliseconds: number;
+  readonly p95Milliseconds: number;
+}): boolean =>
+  item.minMilliseconds <= item.medianMilliseconds &&
+  item.medianMilliseconds <= item.p95Milliseconds &&
+  item.minMilliseconds <= item.meanMilliseconds;
+
+const orderedSummary = Schema.makeFilter(isOrderedSummary, {
+  message: 'Benchmark result summary metrics must satisfy min <= median <= p95 and min <= mean.',
+});
 
 const benchmarkResultSchema = Schema.Struct({
   suite: Schema.String,
@@ -20,7 +34,7 @@ const benchmarkResultSchema = Schema.Struct({
   meanMilliseconds: nonNegativeMilliseconds,
   medianMilliseconds: nonNegativeMilliseconds,
   p95Milliseconds: nonNegativeMilliseconds,
-});
+}).pipe(Schema.check(orderedSummary));
 
 export type BenchmarkResult = typeof benchmarkResultSchema.Type;
 
@@ -55,6 +69,7 @@ const benchmarkReportSchema = Schema.Struct({
   nodeVersion: Schema.String,
   platform: Schema.String,
   architecture: Schema.String,
+  cpuModel: Schema.String,
   results: benchmarkResultsSchema,
 });
 
@@ -130,6 +145,10 @@ export const environmentMismatches = (
     mismatches.push(`architecture (${baseline.architecture} vs ${current.architecture})`);
   }
 
+  if (baseline.cpuModel !== current.cpuModel) {
+    mismatches.push(`cpuModel (${baseline.cpuModel} vs ${current.cpuModel})`);
+  }
+
   return mismatches;
 };
 
@@ -153,7 +172,7 @@ export const compareReports = (
       const deltaPercent = (ratio - 1) * percentScale;
 
       const speedup =
-        item.medianMilliseconds > 0 ? previous.medianMilliseconds / item.medianMilliseconds : 0;
+        item.medianMilliseconds > 0 ? previous.medianMilliseconds / item.medianMilliseconds : null;
 
       comparisons.push({
         suite: item.suite,
@@ -178,9 +197,26 @@ const formatDelta = (comparison: BenchmarkComparison | undefined): string => {
 
   const sign = comparison.deltaPercent >= 0 ? '+' : '';
   const percent = `${sign}${comparison.deltaPercent.toFixed(1)}%`;
-  const factor = `${comparison.speedup.toFixed(2)}x`;
 
-  return `${percent} (${factor})`;
+  if (comparison.speedup === null) {
+    return percent;
+  }
+
+  return `${percent} (${comparison.speedup.toFixed(2)}x)`;
+};
+
+export const formatJsonReport = (report: BenchmarkReport, baseline?: BenchmarkReport): string => {
+  if (baseline === undefined) {
+    return JSON.stringify(report, null, 2);
+  }
+
+  const payload = {
+    ...report,
+    comparisons: compareReports(baseline, report),
+    environmentMismatches: environmentMismatches(baseline, report),
+  };
+
+  return JSON.stringify(payload, null, 2);
 };
 
 export const formatReportTable = (report: BenchmarkReport, baseline?: BenchmarkReport): string => {

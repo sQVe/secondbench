@@ -5,6 +5,7 @@ import {
   compareReports,
   decodeBenchmarkReport,
   environmentMismatches,
+  formatJsonReport,
   formatReportTable,
   nanosecondsToMilliseconds,
   summarizeDurations,
@@ -47,6 +48,7 @@ describe('benchmark statistics', () => {
       nodeVersion: 'v24.0.0',
       platform: 'linux',
       architecture: 'x64',
+      cpuModel: 'Test CPU',
       results: [
         {
           suite: 'engine',
@@ -93,6 +95,53 @@ describe('benchmark statistics', () => {
     expect(table).toContain('vs baseline');
     expect(table).toContain('-60.0% (2.50x)');
     expect(table).not.toContain('Warning:');
+
+    const jsonOutput = JSON.parse(formatJsonReport(current, baseline)) as {
+      readonly comparisons: readonly unknown[];
+      readonly environmentMismatches: readonly string[];
+    };
+
+    expect(jsonOutput.comparisons).toEqual(comparisons);
+    expect(jsonOutput.environmentMismatches).toEqual([]);
+  });
+
+  it('omits speedup factor when current median is zero', () => {
+    const baseline: BenchmarkReport = {
+      version: 1,
+      nodeVersion: 'v24.0.0',
+      platform: 'linux',
+      architecture: 'x64',
+      cpuModel: 'Test CPU',
+      results: [
+        {
+          suite: 'deck',
+          name: 'fast op',
+          samples: 10,
+          minMilliseconds: 1,
+          meanMilliseconds: 2,
+          medianMilliseconds: 2,
+          p95Milliseconds: 3,
+        },
+      ],
+    };
+
+    const current: BenchmarkReport = {
+      ...baseline,
+      results: [
+        {
+          suite: 'deck',
+          name: 'fast op',
+          samples: 10,
+          minMilliseconds: 0,
+          meanMilliseconds: 0,
+          medianMilliseconds: 0,
+          p95Milliseconds: 0,
+        },
+      ],
+    };
+
+    expect(compareReports(baseline, current)[0]?.speedup).toBeNull();
+    expect(formatReportTable(current, baseline)).not.toContain('0.00x');
   });
 
   it('warns when comparing reports from different environments', () => {
@@ -101,6 +150,7 @@ describe('benchmark statistics', () => {
       nodeVersion: 'v22.0.0',
       platform: 'darwin',
       architecture: 'arm64',
+      cpuModel: 'Apple M3',
       results: [
         {
           suite: 'engine',
@@ -119,18 +169,20 @@ describe('benchmark statistics', () => {
       nodeVersion: 'v24.0.0',
       platform: 'linux',
       architecture: 'x64',
+      cpuModel: 'Ryzen 9',
     };
 
     expect(environmentMismatches(baseline, current)).toEqual([
       'nodeVersion (v22.0.0 vs v24.0.0)',
       'platform (darwin vs linux)',
       'architecture (arm64 vs x64)',
+      'cpuModel (Apple M3 vs Ryzen 9)',
     ]);
 
     const table = formatReportTable(current, baseline);
 
     expect(table).toContain('Warning: baseline environment differs:');
-    expect(table).toContain('architecture (arm64 vs x64)');
+    expect(table).toContain('cpuModel (Apple M3 vs Ryzen 9)');
   });
 
   it.effect('rejects baseline reports with invalid durations, zero samples or duplicate rows', () =>
@@ -150,11 +202,13 @@ describe('benchmark statistics', () => {
         nodeVersion: 'v24.0.0',
         platform: 'linux',
         architecture: 'x64',
+        cpuModel: 'Test CPU',
       };
 
       const invalidCases = [
         { ...base, results: [{ ...validRow, samples: 0 }] },
         { ...base, results: [{ ...validRow, minMilliseconds: -0.1 }] },
+        { ...base, results: [{ ...validRow, minMilliseconds: 50, p95Milliseconds: 1 }] },
         { ...base, results: [validRow, { ...validRow, medianMilliseconds: 4 }] },
       ];
 
