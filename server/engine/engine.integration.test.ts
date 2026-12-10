@@ -309,9 +309,9 @@ const stateAt = (index: number): Circuit => {
 
 const outcomeOf = (simulation: Simulation['Service'], circuit: Circuit) =>
   simulation.solve(circuit).pipe(
-    Effect.map((solution) => ({ _tag: 'solved', solution }) as const),
+    Effect.map((solution) => ({ _tag: 'solved', solution }) satisfies SolveOutcome),
     Effect.catchTag('OperatingPointFailed', (failure) =>
-      Effect.succeed({ _tag: 'failed', notes: failure.notes } as const),
+      Effect.succeed({ _tag: 'failed', notes: failure.notes } satisfies SolveOutcome),
     ),
   );
 

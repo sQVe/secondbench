@@ -260,7 +260,7 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
     Effect.flatMap(Ref.get(ended), (isEnded) => (isEnded ? exited() : send(line)));
 
-  const stopOnInterrupt = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+  const stopOnInterrupt: BridgeConnection['stopOnInterrupt'] = (operation) =>
     operation.pipe(Effect.onInterrupt(() => stopBridge));
 
   return { request, stopOnInterrupt, writeDeck, isEnded: Ref.get(ended) };
