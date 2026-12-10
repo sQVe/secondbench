@@ -37,6 +37,13 @@ const dropoutWidthVoltsSquared = 0.01;
 const powerDirectionWidthWatts = 0.1;
 const halfStep = 0.5;
 
+const lockoutWidthText = formatNumber(lockoutWidthVolts);
+const inputFloorText = formatNumber(inputFloorVoltsSquared);
+const maximumDutyCycleText = formatNumber(maximumDutyCycle);
+const dropoutWidthText = formatNumber(dropoutWidthVoltsSquared);
+const powerDirectionWidthText = formatNumber(powerDirectionWidthWatts);
+const halfStepText = formatNumber(halfStep);
+
 // The output follows a setpoint node through a current-limited transconductance. The setpoint is a
 // smooth minimum of the target and the input at the maximum duty cycle. A smooth undervoltage
 // lockout on the input scales both the setpoint and the output current, so the buck carries no
@@ -47,7 +54,7 @@ const halfStep = 0.5;
 // setpoint, the output sinks current and the input returns that power times the efficiency, so the
 // converter never gives back more than it takes. A quiescent resistance also gives the input node a
 // DC path when nothing else drives it.
-const buckOutputLines = (element: BuckOutput): readonly string[] => {
+const pushBuckOutputLines = (lines: string[], element: BuckOutput): void => {
   const input = nodeName(element.input);
   const output = nodeName(element.output);
   const ground = nodeName(element.ground);
@@ -58,29 +65,28 @@ const buckOutputLines = (element: BuckOutput): readonly string[] => {
   const limit = formatNumber(element.currentLimitAmps);
   const gain = formatNumber(element.regulationSiemens);
   const lockout = formatNumber(element.undervoltageLockoutVolts);
-  const width = formatNumber(lockoutWidthVolts);
-  const enable = `${formatNumber(halfStep)}*(1+tanh((${inputVolts}-${lockout})/${width}))`;
+  const enable = `${halfStepText}*(1+tanh((${inputVolts}-${lockout})/${lockoutWidthText}))`;
   const setpointVolts = formatNumber(element.setpointVolts);
-  const inputLimit = `${formatNumber(maximumDutyCycle)}*${inputVolts}`;
-  const gap = `sqrt((${setpointVolts}-${inputLimit})^2+${formatNumber(dropoutWidthVoltsSquared)})`;
-  const target = `${formatNumber(halfStep)}*(${setpointVolts}+${inputLimit}-${gap})`;
+  const inputLimit = `${maximumDutyCycleText}*${inputVolts}`;
+  const gap = `sqrt((${setpointVolts}-${inputLimit})^2+${dropoutWidthText})`;
+  const target = `${halfStepText}*(${setpointVolts}+${inputLimit}-${gap})`;
   const current = `${enable}*${limit}*tanh(${gain}*v(${setpoint},${output})/${limit})`;
-  const inputMagnitude = `sqrt(${inputVolts}^2+${formatNumber(inputFloorVoltsSquared)})`;
+  const inputMagnitude = `sqrt(${inputVolts}^2+${inputFloorText})`;
   const drawnPerWatt = 1 / element.efficiency;
   const returnedPerWatt = element.efficiency;
   const average = formatNumber(halfStep * (drawnPerWatt + returnedPerWatt));
   const spread = formatNumber(halfStep * (drawnPerWatt - returnedPerWatt));
   const powerWatts = `v(${power},${ground})`;
-  const direction = `tanh(${powerWatts}/${formatNumber(powerDirectionWidthWatts)})`;
+  const direction = `tanh(${powerWatts}/${powerDirectionWidthText})`;
   const draw = `${powerWatts}*(${average}+${spread}*${direction})/${inputMagnitude}`;
 
-  return [
+  lines.push(
     `r_${element.name}__quiescent ${input} ${ground} ${formatNumber(element.quiescentOhms)}`,
     `b_${element.name}__setpoint ${setpoint} ${ground} v={${target}*${enable}}`,
     `b_${element.name}__output ${setpoint} ${output} i={${current}}`,
     `b_${element.name}__power ${power} ${ground} v={${outputVolts}*${current}}`,
     `b_${element.name}__input ${input} ${ground} i={${draw}}`,
-  ];
+  );
 };
 
 const devicePrefixes = {
@@ -106,40 +112,82 @@ const valueOf = (element: TwoTerminal): number => {
 };
 
 const twoTerminalLine = (element: TwoTerminal): string => {
-  const nodes = `${nodeName(element.positive)} ${nodeName(element.negative)}`;
+  const positive = nodeName(element.positive);
+  const negative = nodeName(element.negative);
   const value = formatNumber(valueOf(element));
   const sourceValue = element._tag === 'voltageSource' ? `dc ${value}` : value;
 
-  return `${deviceName(element)} ${nodes} ${sourceValue}`;
+  return `${deviceName(element)} ${positive} ${negative} ${sourceValue}`;
 };
 
-const elementLines = (element: CircuitElement): readonly string[] =>
-  element._tag === 'buckOutput' ? buckOutputLines(element) : [twoTerminalLine(element)];
-
 export const buildDeck = (circuit: Circuit): string => {
-  const lines = [
-    `secondbench ${circuit.title}`,
-    ...circuit.elements.flatMap(elementLines),
-    '.end',
-    '',
-  ];
+  const lines: string[] = [`secondbench ${circuit.title}`];
+
+  for (const element of circuit.elements) {
+    if (element._tag === 'buckOutput') {
+      pushBuckOutputLines(lines, element);
+    } else {
+      lines.push(twoTerminalLine(element));
+    }
+  }
+
+  lines.push('.end', '');
 
   return lines.join('\n');
 };
 
+const hasSameBuckPins = (loaded: BuckOutput, target: BuckOutput): boolean =>
+  loaded.input === target.input &&
+  loaded.output === target.output &&
+  loaded.ground === target.ground;
+
+const hasSameBuckLimits = (loaded: BuckOutput, target: BuckOutput): boolean =>
+  loaded.setpointVolts === target.setpointVolts &&
+  loaded.currentLimitAmps === target.currentLimitAmps &&
+  loaded.regulationSiemens === target.regulationSiemens;
+
+const hasSameBuckSupply = (loaded: BuckOutput, target: BuckOutput): boolean =>
+  loaded.undervoltageLockoutVolts === target.undervoltageLockoutVolts &&
+  loaded.efficiency === target.efficiency &&
+  loaded.quiescentOhms === target.quiescentOhms;
+
+const isSameBuckOutput = (loaded: BuckOutput, target: BuckOutput): boolean => {
+  if (loaded === target) {
+    return true;
+  }
+
+  if (loaded.name !== target.name) {
+    return false;
+  }
+
+  return (
+    hasSameBuckPins(loaded, target) &&
+    hasSameBuckLimits(loaded, target) &&
+    hasSameBuckSupply(loaded, target)
+  );
+};
+
+const isSameIdentity = (loaded: TwoTerminal, target: TwoTerminal): boolean =>
+  loaded._tag === target._tag && loaded.name === target.name;
+
 const isSameTopology = (loaded: TwoTerminal, target: TwoTerminal): boolean =>
-  deviceName(loaded) === deviceName(target) &&
+  isSameIdentity(loaded, target) &&
   loaded.positive === target.positive &&
   loaded.negative === target.negative;
 
-// The alter for one element, `[]` when its value is unchanged, or undefined when the loaded deck
-// cannot reach the target element by alter.
-const elementAlters = (
-  loaded: CircuitElement,
-  target: CircuitElement,
-): readonly string[] | undefined => {
+// Returns an alter command, an empty string when unchanged, or undefined when a new deck is needed.
+const elementAlter = (loaded: CircuitElement, target: CircuitElement): string | undefined => {
+  if (loaded === target) {
+    return '';
+  }
+
   if (loaded._tag === 'buckOutput' || target._tag === 'buckOutput') {
-    return JSON.stringify(loaded) === JSON.stringify(target) ? [] : undefined;
+    const sameBuck =
+      loaded._tag === 'buckOutput' &&
+      target._tag === 'buckOutput' &&
+      isSameBuckOutput(loaded, target);
+
+    return sameBuck ? '' : undefined;
   }
 
   if (!isSameTopology(loaded, target)) {
@@ -148,29 +196,42 @@ const elementAlters = (
 
   const value = valueOf(target);
 
-  return valueOf(loaded) === value ? [] : [`alter ${deviceName(target)} = ${formatNumber(value)}`];
+  return valueOf(loaded) === value ? '' : `alter ${deviceName(target)} = ${formatNumber(value)}`;
 };
 
 // The alters that turn the loaded deck into the target circuit, or undefined when the target needs
 // a new deck. Each alter starts from the deck's own values, never from an earlier alter.
 export const alterCommands = (loaded: Circuit, target: Circuit): readonly string[] | undefined => {
-  if (loaded.elements.length !== target.elements.length) {
+  if (loaded === target) {
+    return [];
+  }
+
+  const loadedElements = loaded.elements;
+  const targetElements = target.elements;
+
+  if (loadedElements.length !== targetElements.length) {
     return undefined;
   }
 
   const commands: string[] = [];
 
-  for (const [index, targetElement] of target.elements.entries()) {
-    const loadedElement = loaded.elements[index];
+  for (let index = 0; index < targetElements.length; index += 1) {
+    const loadedElement = loadedElements[index];
+    const targetElement = targetElements[index];
 
-    const alters =
-      loadedElement === undefined ? undefined : elementAlters(loadedElement, targetElement);
-
-    if (alters === undefined) {
+    if (loadedElement === undefined || targetElement === undefined) {
       return undefined;
     }
 
-    commands.push(...alters);
+    const alter = elementAlter(loadedElement, targetElement);
+
+    if (alter === undefined) {
+      return undefined;
+    }
+
+    if (alter !== '') {
+      commands.push(alter);
+    }
   }
 
   return commands;

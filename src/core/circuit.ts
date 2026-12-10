@@ -52,11 +52,8 @@ const hasSeparatePins = (item: {
   readonly input: string;
   readonly output: string;
   readonly ground: string;
-}): boolean => {
-  const pins = [item.input, item.output, item.ground];
-
-  return new Set(pins).size === pins.length;
-};
+}): boolean =>
+  item.input !== item.output && item.input !== item.ground && item.output !== item.ground;
 
 const separatePins = Schema.makeFilter(hasSeparatePins, {
   message: 'A buck output needs separate input, output and ground nodes.',
@@ -77,27 +74,61 @@ const buckOutput = Schema.TaggedStruct('buckOutput', {
 
 const element = Schema.Union([resistor, capacitor, inductor, voltageSource, buckOutput]);
 
-const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean =>
-  new Set(elements.map((item) => item.name)).size === elements.length;
+const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean => {
+  const seen = new Set<string>();
+
+  for (const item of elements) {
+    if (seen.has(item.name)) {
+      return false;
+    }
+
+    seen.add(item.name);
+  }
+
+  return true;
+};
 
 const uniqueNames = Schema.makeFilter(hasUniqueNames, { message: 'Element names must be unique.' });
 
-const terminalsOf = (item: CircuitElement): readonly string[] =>
-  item._tag === 'buckOutput'
-    ? [item.input, item.output, item.ground]
-    : [item.positive, item.negative];
+const elementHasNonGround = (item: CircuitElement): boolean => {
+  if (item._tag === 'buckOutput') {
+    return item.input !== groundNode || item.output !== groundNode || item.ground !== groundNode;
+  }
 
-const hasNodeBesidesGround = (elements: readonly CircuitElement[]): boolean =>
-  elements.flatMap(terminalsOf).some((node) => node !== groundNode);
+  return item.positive !== groundNode || item.negative !== groundNode;
+};
+
+const hasNodeBesidesGround = (elements: readonly CircuitElement[]): boolean => {
+  for (const item of elements) {
+    if (elementHasNonGround(item)) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const nodeBesidesGround = Schema.makeFilter(hasNodeBesidesGround, {
   message: 'A circuit needs a node other than ground.',
 });
 
-const isGroundReference = (item: CircuitElement): boolean => terminalsOf(item).includes(groundNode);
+const isGroundReference = (item: CircuitElement): boolean => {
+  if (item._tag === 'buckOutput') {
+    return item.input === groundNode || item.output === groundNode || item.ground === groundNode;
+  }
 
-const hasGroundReference = (elements: readonly CircuitElement[]): boolean =>
-  elements.some(isGroundReference);
+  return item.positive === groundNode || item.negative === groundNode;
+};
+
+const hasGroundReference = (elements: readonly CircuitElement[]): boolean => {
+  for (const item of elements) {
+    if (isGroundReference(item)) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const groundReference = Schema.makeFilter(hasGroundReference, {
   message: 'A circuit needs a ground reference.',
@@ -125,5 +156,19 @@ export const parseCircuit: (
   options?: SchemaAST.ParseOptions,
 ) => Effect.Effect<Circuit, Schema.SchemaError> = Schema.decodeUnknownEffect(circuit);
 
-export const circuitNodes = (target: Circuit): ReadonlySet<string> =>
-  new Set(target.elements.flatMap(terminalsOf));
+export const circuitNodes = (target: Circuit): ReadonlySet<string> => {
+  const nodes = new Set<string>();
+
+  for (const item of target.elements) {
+    if (item._tag === 'buckOutput') {
+      nodes.add(item.input);
+      nodes.add(item.output);
+      nodes.add(item.ground);
+    } else {
+      nodes.add(item.positive);
+      nodes.add(item.negative);
+    }
+  }
+
+  return nodes;
+};

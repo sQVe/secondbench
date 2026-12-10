@@ -36,20 +36,33 @@ const readNote = (text: string): SolverNote | undefined => {
   return aidOutcomes.has(text) ? undefined : { _tag: 'message', text };
 };
 
-const noteKey = (note: SolverNote): string => JSON.stringify(note);
+const noteKey = (note: SolverNote): string => {
+  if (note._tag === 'singularMatrix') {
+    return `s:${note.node}`;
+  }
+
+  if (note._tag === 'convergenceAid') {
+    return `a:${note.aid}`;
+  }
+
+  return `m:${note.text}`;
+};
 
 export const readSolverNotes = (output: readonly string[]): readonly SolverNote[] => {
-  const notes = new Map<string, SolverNote>();
+  let notes: Map<string, SolverNote> | undefined;
 
   for (const line of output) {
-    const note = line.startsWith(errorPrefix)
-      ? readNote(line.slice(errorPrefix.length))
-      : undefined;
+    if (!line.startsWith(errorPrefix)) {
+      continue;
+    }
+
+    const note = readNote(line.slice(errorPrefix.length));
 
     if (note !== undefined) {
+      notes ??= new Map<string, SolverNote>();
       notes.set(noteKey(note), note);
     }
   }
 
-  return [...notes.values()];
+  return notes === undefined ? [] : [...notes.values()];
 };
