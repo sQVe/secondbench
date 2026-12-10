@@ -1,3 +1,4 @@
+import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
@@ -96,7 +97,7 @@ describe('buck output template', () => {
       expect(solution.nodeVolts.get('rail_sense')).toBeGreaterThanOrEqual(0);
       expect(solution.nodeVolts.get('rail_sense')).toBeLessThan(0.01);
       expect(solution.notes).toEqual([]);
-    }),
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect('draws the output power over its efficiency from its input', () =>
@@ -111,7 +112,7 @@ describe('buck output template', () => {
 
       expect(isNearSetpoint(volts('rail_sense'))).toBe(true);
       expect(inputAmps).toBeCloseTo(expectedAmps + quiescentAmps, 4);
-    }),
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect(
@@ -126,7 +127,7 @@ describe('buck output template', () => {
 
         expect(heldAmps).toBeCloseTo(loadAmps, 4);
         expect(inputAmps).toBeCloseTo(0, 4);
-      }),
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect('returns the power its output sinks to its input less its efficiency', () =>
@@ -142,7 +143,7 @@ describe('buck output template', () => {
 
       expect(sunkWatts).toBeGreaterThan(1);
       expect(drawnWatts).toBeCloseTo(-sunkWatts * buckStageValues.efficiency.value, 3);
-    }),
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect('keeps the rail below its input when the setpoint is above the input', () =>
@@ -153,6 +154,6 @@ describe('buck output template', () => {
       expect(railVolts).toBeLessThan(inputBelowSetpointVolts);
       expect(railVolts).toBeGreaterThan(inputBelowSetpointVolts * dropoutFloor);
       expect(solution.notes).toEqual([]);
-    }),
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

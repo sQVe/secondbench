@@ -28,6 +28,16 @@ const serverOnlyCoreImports = {
   message: 'Browser code must not import fault state or simulation modules.',
 };
 
+const standaloneExpectRule = vitest.rules?.['vitest/no-standalone-expect'];
+
+const effectTestBlocks = Array.isArray(standaloneExpectRule)
+  ? standaloneExpectRule[1]?.additionalTestBlockFunctions
+  : undefined;
+
+if (!Array.isArray(effectTestBlocks) || effectTestBlocks.length === 0) {
+  throw new Error('The stomme-style Vitest preset must configure additional test block functions.');
+}
+
 export default defineConfig({
   lint: {
     extends: [lint, vitest],
@@ -37,13 +47,7 @@ export default defineConfig({
       'vitest/no-standalone-expect': [
         'error',
         {
-          additionalTestBlockFunctions: [
-            'it.effect',
-            'it.effect.each',
-            'it.effect.prop',
-            'it.live',
-            'it.prop',
-          ],
+          additionalTestBlockFunctions: [...effectTestBlocks, 'it.prop'],
         },
       ],
     },
