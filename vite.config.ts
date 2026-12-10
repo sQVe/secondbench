@@ -28,6 +28,13 @@ const serverOnlyCoreImports = {
   message: 'Browser code must not import fault state or simulation modules.',
 };
 
+const standaloneExpectRule = vitest.rules?.['vitest/no-standalone-expect'];
+
+const effectTestBlocks =
+  typeof standaloneExpectRule === 'object'
+    ? standaloneExpectRule[1]?.additionalTestBlockFunctions
+    : undefined;
+
 export default defineConfig({
   lint: {
     extends: [lint, vitest],
@@ -37,13 +44,7 @@ export default defineConfig({
       'vitest/no-standalone-expect': [
         'error',
         {
-          additionalTestBlockFunctions: [
-            'it.effect',
-            'it.effect.each',
-            'it.effect.prop',
-            'it.live',
-            'it.prop',
-          ],
+          additionalTestBlockFunctions: [...(effectTestBlocks ?? []), 'it.prop'],
         },
       ],
     },

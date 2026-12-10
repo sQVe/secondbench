@@ -1,9 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
+import { NodeFileSystem, NodePath, NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, FileSystem, Layer, Path } from 'effect';
 
 import { parseSignature } from '../src/core/signature.ts';
 import { readVoltmeter } from '../src/core/voltmeter.ts';
@@ -15,8 +12,6 @@ interface Binding {
   readonly nodes: Readonly<Record<string, string>>;
   readonly states: Readonly<Record<string, BuckStageState>>;
 }
-
-const signaturesFolder = fileURLToPath(new URL('../signatures/', import.meta.url));
 
 // Each signature names roles and states; a binding maps them onto the buck stage fixture.
 const bindings: Readonly<Record<string, Binding>> = {
@@ -41,17 +36,30 @@ const bound = <A>(record: Readonly<Record<string, A>>, key: string): A => {
   return value;
 };
 
-const signatures = readdirSync(signaturesFolder)
-  .filter((file) => file.endsWith('.json'))
-  .map((file) => {
-    const input: unknown = JSON.parse(readFileSync(join(signaturesFolder, file), 'utf8'));
+const readSignatures = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const folder = yield* path.fromFileUrl(new URL('../signatures/', import.meta.url));
+  const entries = yield* fileSystem.readDirectory(folder);
+  const files = entries.filter((file) => file.endsWith('.json'));
 
-    const parsed = parseSignature(input).pipe(
-      Effect.catch((error) => Effect.die(new Error(`${file}: ${error.message}`))),
-    );
+  return yield* Effect.forEach(files, (file) =>
+    Effect.gen(function* () {
+      const contents = yield* fileSystem.readFileString(path.join(folder, file));
+      const input: unknown = JSON.parse(contents);
 
-    return { file, signature: Effect.runSync(parsed) };
-  });
+      const signature = yield* parseSignature(input).pipe(
+        Effect.catch((error) => Effect.die(new Error(`${file}: ${error.message}`))),
+      );
+
+      return { file, signature };
+    }),
+  );
+});
+
+// Vitest needs the shipped cases during collection to give each case its own test.
+const signatureFiles = Layer.merge(NodeFileSystem.layer, NodePath.layer);
+const signatures = await Effect.runPromise(readSignatures.pipe(Effect.provide(signatureFiles)));
 
 const cases = signatures.flatMap(({ file, signature }) =>
   signature.cases.map((item) => ({ file, signature, item })),
@@ -109,6 +117,6 @@ describe('behavior signatures', () => {
       expect(volts, missingLead).toBeDefined();
       expect(volts).toBeGreaterThanOrEqual(item.minVolts);
       expect(volts).toBeLessThanOrEqual(item.maxVolts);
-    }),
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });
