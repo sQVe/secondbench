@@ -5,10 +5,16 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Fiber, Schema } from 'effect';
+import type { Config } from 'effect';
 
 import { circuitNodes, maximumNameLength, parseCircuit } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
-import type { Simulation } from '../../src/core/simulation.ts';
+import type {
+  Simulation,
+  SimulationUnavailable,
+  Solution,
+  SolverNote,
+} from '../../src/core/simulation.ts';
 import {
   buckStage,
   buckStageCircuit,
@@ -30,6 +36,10 @@ type FakeBridgeMode =
   | 'failedCommand'
   | 'unknownVersion'
   | 'multiLineNotes';
+
+type SolveOutcome =
+  | { readonly _tag: 'solved'; readonly solution: Solution }
+  | { readonly _tag: 'failed'; readonly notes: readonly SolverNote[] };
 
 const fightingSources = Effect.runSync(
   parseCircuit({
@@ -217,20 +227,21 @@ const readProcessIdentifiers = (folder: string): readonly number[] =>
 
 const waitAttempts = 50;
 
-const waitFor = <A>(read: () => A | undefined) =>
-  Effect.gen(function* () {
-    for (let attempt = 0; attempt < waitAttempts; attempt += 1) {
-      const value = read();
+const waitFor = Effect.fn('waitFor')(function* <Value>(
+  read: () => Value | undefined,
+): Effect.fn.Return<Value | undefined> {
+  for (let attempt = 0; attempt < waitAttempts; attempt += 1) {
+    const value = read();
 
-      if (value !== undefined) {
-        return value;
-      }
-
-      yield* Effect.sleep('50 millis');
+    if (value !== undefined) {
+      return value;
     }
 
-    return undefined;
-  });
+    yield* Effect.sleep('50 millis');
+  }
+
+  return undefined;
+});
 
 // The stop runs beside the failed request, so a test waits for the exit instead of reading it once.
 const hasExited = (processIdentifier: number) => {
@@ -304,28 +315,29 @@ const outcomeOf = (simulation: Simulation['Service'], circuit: Circuit) =>
     ),
   );
 
-const freshOutcomes = new Map<number, unknown>();
+const freshOutcomes = new Map<number, SolveOutcome>();
 
-const freshOutcome = (index: number) =>
-  Effect.gen(function* () {
-    const cached = freshOutcomes.get(index);
+const freshOutcome = Effect.fn('freshOutcome')(function* (
+  index: number,
+): Effect.fn.Return<SolveOutcome, SimulationUnavailable | Config.ConfigError> {
+  const cached = freshOutcomes.get(index);
 
-    if (cached !== undefined) {
-      return cached;
-    }
+  if (cached !== undefined) {
+    return cached;
+  }
 
-    const circuit = stateAt(index);
+  const circuit = stateAt(index);
 
-    const solveFresh = buildSimulation().pipe(
-      Effect.flatMap((simulation) => outcomeOf(simulation, circuit)),
-    );
+  const solveFresh = buildSimulation().pipe(
+    Effect.flatMap((simulation) => outcomeOf(simulation, circuit)),
+  );
 
-    const outcome = yield* Effect.scoped(solveFresh);
+  const outcome = yield* Effect.scoped(solveFresh);
 
-    freshOutcomes.set(index, outcome);
+  freshOutcomes.set(index, outcome);
 
-    return outcome;
-  });
+  return outcome;
+});
 
 const stateIndex = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 0, maximum: states.length - 1 })),

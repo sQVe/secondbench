@@ -18,7 +18,7 @@ import { ChildProcessSpawner } from 'effect/process';
 
 import type { Circuit } from '../../src/core/circuit.ts';
 import { Simulation, SimulationUnavailable } from '../../src/core/simulation.ts';
-import type { BridgeSettings, EngineFailure } from './bridgeConnection.ts';
+import type { BridgeServices, BridgeSettings, EngineFailure } from './bridgeConnection.ts';
 import { startSession } from './session.ts';
 import type { EngineSession } from './session.ts';
 
@@ -32,8 +32,6 @@ interface OpenSession {
   readonly scope: Scope.Closeable;
 }
 
-type PlatformServices = ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path;
-
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 
 const toUnavailable = (failure: EngineFailure): SimulationUnavailable => {
@@ -44,17 +42,19 @@ const toUnavailable = (failure: EngineFailure): SimulationUnavailable => {
 
 // Each session lives in its own scope inside the layer's, so a failed or replaced session stops its
 // bridge and removes its folder while the layer stays open.
-const openSession = (layerScope: Scope.Scope, settings: BridgeSettings) =>
-  Effect.gen(function* () {
-    const scope = yield* Scope.fork(layerScope);
+const openSession = Effect.fn('Simulation.openSession')(function* (
+  layerScope: Scope.Scope,
+  settings: BridgeSettings,
+): Effect.fn.Return<OpenSession, EngineFailure, BridgeServices> {
+  const scope = yield* Scope.fork(layerScope);
 
-    const session = yield* startSession(settings).pipe(
-      Scope.provide(scope),
-      Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
-    );
+  const session = yield* startSession(settings).pipe(
+    Scope.provide(scope),
+    Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+  );
 
-    return { session, scope } satisfies OpenSession;
-  });
+  return { session, scope };
+});
 
 const keepsSession = (cause: Cause.Cause<{ readonly _tag: string }>): boolean => {
   const error = Cause.findErrorOption(cause);
@@ -65,12 +65,12 @@ const keepsSession = (cause: Cause.Cause<{ readonly _tag: string }>): boolean =>
 
 export const ngspiceSimulation = (
   options: EngineOptions,
-): Layer.Layer<Simulation, Config.ConfigError, PlatformServices> =>
+): Layer.Layer<Simulation, Config.ConfigError, BridgeServices> =>
   Layer.effect(
     Simulation,
     Effect.gen(function* () {
       // The layer's own context also holds the layer's Scope, so only the three services are kept.
-      const layerContext = yield* Effect.context<PlatformServices>();
+      const layerContext = yield* Effect.context<BridgeServices>();
 
       const services = Context.pick(
         ChildProcessSpawner.ChildProcessSpawner,
