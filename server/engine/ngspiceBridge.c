@@ -80,6 +80,10 @@ static void write_frame_header(enum frame_kind kind, uint32_t payload_length) {
 static void write_status_frame(enum frame_kind kind, int status) {
     write_frame_header(kind, 4);
     write_u32((uint32_t)(int32_t)status);
+
+    if (status != 0) {
+        fflush(frames);
+    }
 }
 
 static int on_output(char *text, int identifier, void *user) {
