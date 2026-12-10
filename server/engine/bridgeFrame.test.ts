@@ -63,6 +63,14 @@ describe('readBridgeFrames', () => {
     ]);
   });
 
+  it('decodes a vector with a non-ASCII UTF-8 name', () => {
+    const read = readBridgeFrames(frame(2, vectorPayload('n_café', [3.3])));
+
+    expect(read._tag === 'read' && plain(read.frames)).toEqual([
+      { _tag: 'vector', name: 'n_café', values: [3.3] },
+    ]);
+  });
+
   it.each([
     ['an unknown kind', frame(3, new Uint8Array()), 'unknown kind 3'],
     [
