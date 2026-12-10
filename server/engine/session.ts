@@ -6,7 +6,13 @@ import type { Circuit } from '../../src/core/circuit.ts';
 import { OperatingPointFailed } from '../../src/core/simulation.ts';
 import type { Solution } from '../../src/core/simulation.ts';
 import { connectBridge, deckFile, EngineProtocolError } from './bridgeConnection.ts';
-import type { BridgeServices, BridgeSettings, EngineFailure, Reply } from './bridgeConnection.ts';
+import type {
+  BridgeServices,
+  BridgeSettings,
+  EngineFailure,
+  NonEmptyLines,
+  Reply,
+} from './bridgeConnection.ts';
 import { alterCommands, buildDeck, nodeName } from './deck.ts';
 import { readSolverNotes } from './solverNotes.ts';
 
@@ -21,6 +27,13 @@ interface NodeVectorEntry {
   readonly node: string;
   readonly vectorName: string;
 }
+
+interface LoadedDeck {
+  readonly circuit: Circuit;
+  readonly nodeEntries: readonly NodeVectorEntry[];
+}
+
+const command = (text: string): string => `command ${text}`;
 
 const parseEngineVersion = (output: readonly string[]): string | undefined => {
   const text = output.join('\n');
@@ -77,22 +90,6 @@ const readSolution = (
   return Effect.succeed({ nodeVolts, notes } satisfies Solution);
 };
 
-const opReplyOffsetFromEnd = 3;
-const vectorsReplyOffsetFromEnd = 2;
-
-const extractSolveReplies = (
-  replies: readonly Reply[],
-): { readonly solved: Reply; readonly vectors: Reply } => {
-  const solved = replies[replies.length - opReplyOffsetFromEnd];
-  const vectors = replies[replies.length - vectorsReplyOffsetFromEnd];
-
-  if (solved === undefined || vectors === undefined) {
-    throw new Error('Bridge solve batch returned fewer replies than requested.');
-  }
-
-  return { solved, vectors };
-};
-
 export const startSession = Effect.fn('Simulation.startSession')(function* (
   settings: BridgeSettings,
 ): Effect.fn.Return<EngineSession, EngineFailure, BridgeServices | Scope.Scope> {
@@ -100,7 +97,7 @@ export const startSession = Effect.fn('Simulation.startSession')(function* (
     yield* connectBridge(settings);
 
   const checkVersion = Effect.gen(function* () {
-    const versionReply = yield* request('command version -s');
+    const versionReply = yield* request(command('version -s'));
     const version = parseEngineVersion(versionReply.output);
 
     if (version === undefined) {
@@ -112,8 +109,28 @@ export const startSession = Effect.fn('Simulation.startSession')(function* (
 
   yield* stopOnInterrupt(checkVersion);
 
-  let loaded: Circuit | undefined;
-  let loadedNodes: readonly NodeVectorEntry[] = [];
+  let loaded: LoadedDeck | undefined;
+
+  const runSolveBatch = Effect.fn('Simulation.runSolveBatch')(function* (
+    setupCommands: NonEmptyLines,
+  ): Effect.fn.Return<{ readonly solved: Reply; readonly vectors: Reply }, EngineFailure> {
+    const commands: NonEmptyLines = [
+      ...setupCommands,
+      command('op'),
+      'vectors',
+      command('destroy all'),
+    ];
+
+    const replies = yield* requestBatch(commands);
+    const solved = replies[setupCommands.length];
+    const vectors = replies[setupCommands.length + 1];
+
+    if (solved === undefined || vectors === undefined) {
+      return yield* Effect.die(new Error('Bridge solve batch returned fewer replies than sent.'));
+    }
+
+    return { solved, vectors };
+  });
 
   const solveFreshDeck = Effect.fn('Simulation.solveFreshDeck')(function* (
     circuit: Circuit,
@@ -121,24 +138,18 @@ export const startSession = Effect.fn('Simulation.startSession')(function* (
     const hadLoaded = loaded !== undefined;
 
     loaded = undefined;
-    loadedNodes = [];
     yield* writeDeck(buildDeck(circuit));
 
-    const commands: string[] = [];
+    const sourceCommand = command(`source ${deckFile}`);
 
-    if (hadLoaded) {
-      commands.push('command remcirc');
-    }
+    const setupCommands: NonEmptyLines = hadLoaded
+      ? [command('remcirc'), sourceCommand]
+      : [sourceCommand];
 
-    commands.push(`command source ${deckFile}`, 'command op', 'vectors', 'command destroy all');
-
-    const replies = yield* requestBatch(commands);
+    const { solved, vectors } = yield* runSolveBatch(setupCommands);
     const nodeEntries = buildNodeEntries(circuit);
 
-    loaded = circuit;
-    loadedNodes = nodeEntries;
-
-    const { solved, vectors } = extractSolveReplies(replies);
+    loaded = { circuit, nodeEntries };
 
     return yield* readSolution(nodeEntries, solved.output, vectors.vectors);
   });
@@ -149,16 +160,8 @@ export const startSession = Effect.fn('Simulation.startSession')(function* (
     alters: readonly string[],
     nodeEntries: readonly NodeVectorEntry[],
   ): Effect.fn.Return<Solution, EngineFailure | OperatingPointFailed> {
-    const commands: string[] = ['command reset'];
-
-    for (const alter of alters) {
-      commands.push(`command ${alter}`);
-    }
-
-    commands.push('command op', 'vectors', 'command destroy all');
-
-    const replies = yield* requestBatch(commands);
-    const { solved, vectors } = extractSolveReplies(replies);
+    const setupCommands: NonEmptyLines = [command('reset'), ...alters.map(command)];
+    const { solved, vectors } = yield* runSolveBatch(setupCommands);
 
     return yield* readSolution(nodeEntries, solved.output, vectors.vectors);
   });
@@ -166,13 +169,14 @@ export const startSession = Effect.fn('Simulation.startSession')(function* (
   const solve = Effect.fn('Simulation.solve')(function* (
     circuit: Circuit,
   ): Effect.fn.Return<Solution, EngineFailure | OperatingPointFailed> {
-    const alters = loaded === undefined ? undefined : alterCommands(loaded, circuit);
+    const current = loaded;
+    const alters = current === undefined ? undefined : alterCommands(current.circuit, circuit);
 
-    if (alters === undefined) {
+    if (current === undefined || alters === undefined) {
       return yield* solveFreshDeck(circuit);
     }
 
-    return yield* solveWarmDeck(alters, loadedNodes);
+    return yield* solveWarmDeck(alters, current.nodeEntries);
   }, stopOnInterrupt);
 
   return { isEnded, solve };

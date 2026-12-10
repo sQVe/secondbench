@@ -8,6 +8,8 @@ type ReplyFailure = EngineExited | EngineProtocolError | EngineCommandFailed;
 
 export type EngineFailure = ReplyFailure | EngineTimeout | EngineUnavailable;
 
+export type NonEmptyLines = readonly [string, ...(readonly string[])];
+
 export interface BridgeSettings {
   readonly command: readonly [string, ...(readonly string[])];
   readonly timeout: Duration.Input;
@@ -27,8 +29,8 @@ export interface Reply {
 interface BridgeConnection {
   readonly request: (line: string) => Effect.Effect<Reply, EngineFailure>;
   readonly requestBatch: (
-    lines: readonly string[],
-  ) => Effect.Effect<readonly Reply[], EngineFailure>;
+    lines: NonEmptyLines,
+  ) => Effect.Effect<readonly [Reply, ...(readonly Reply[])], EngineFailure>;
   readonly stopOnInterrupt: <Value, Failure>(
     operation: Effect.Effect<Value, Failure>,
   ) => Effect.Effect<Value, Failure>;
@@ -77,14 +79,6 @@ const encoder = new TextEncoder();
 
 // An output frame may hold several lines, so a reply keeps one entry per line.
 const pushOutputLines = (output: string[], text: string): void => {
-  if (!text.includes('\n')) {
-    if (text !== '') {
-      output.push(text);
-    }
-
-    return;
-  }
-
   for (const line of text.split('\n')) {
     if (line !== '') {
       output.push(line);
@@ -209,14 +203,23 @@ const collectProcessOutput = (
   return text.pipe(Stream.decodeText, Stream.runForEach(append), Effect.ignore);
 };
 
+const takeReply = Effect.fn('Engine.takeReply')(function* (
+  replies: Replies,
+): Effect.fn.Return<Reply, ReplyFailure | Cause.Done> {
+  const item = yield* Queue.take(replies);
+
+  return item._tag === 'failed' ? yield* item.failure : item.reply;
+});
+
 const awaitReplies = Effect.fn('Engine.awaitReplies')(function* (
   replies: Replies,
   count: number,
-): Effect.fn.Return<readonly Reply[], ReplyFailure | Cause.Done> {
-  const collected: Reply[] = [];
+): Effect.fn.Return<readonly [Reply, ...(readonly Reply[])], ReplyFailure | Cause.Done> {
+  const first = yield* takeReply(replies);
+  const rest: Reply[] = [];
 
-  while (collected.length < count) {
-    const remaining = count - collected.length;
+  while (rest.length + 1 < count) {
+    const remaining = count - rest.length - 1;
     const chunk = yield* Queue.takeBetween(replies, 1, remaining);
 
     for (const item of chunk) {
@@ -224,11 +227,11 @@ const awaitReplies = Effect.fn('Engine.awaitReplies')(function* (
         return yield* item.failure;
       }
 
-      collected.push(item.reply);
+      rest.push(item.reply);
     }
   }
 
-  return collected;
+  return [first, ...rest];
 });
 
 const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeSettings) {
@@ -302,39 +305,28 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
     );
 
   const sendBatch: (
-    lines: readonly string[],
-  ) => Effect.Effect<readonly Reply[], ReplyFailure | EngineTimeout> = Effect.fn(
-    'Engine.sendBatch',
-  )(
-    function* (lines: readonly string[]) {
-      if (lines.length === 0) {
-        return [];
-      }
+    lines: NonEmptyLines,
+  ) => Effect.Effect<readonly [Reply, ...(readonly Reply[])], ReplyFailure | EngineTimeout> =
+    Effect.fn('Engine.sendBatch')(
+      function* (lines: NonEmptyLines) {
+        const payload = encoder.encode(`${lines.join('\n')}\n`);
 
-      const payload = encoder.encode(`${lines.join('\n')}\n`);
+        yield* Queue.offer(input, payload);
 
-      yield* Queue.offer(input, payload);
+        return yield* awaitReplies(replies, lines.length);
+      },
+      Effect.tapError(() => endSession),
+      Effect.catchIf(Cause.isDone, exited),
+      Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
+    );
 
-      return yield* awaitReplies(replies, lines.length);
-    },
-    Effect.tapError(() => endSession),
-    Effect.catchIf(Cause.isDone, exited),
-    Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
-  );
-
-  const requestBatch = (lines: readonly string[]): Effect.Effect<readonly Reply[], EngineFailure> =>
+  const requestBatch = (
+    lines: NonEmptyLines,
+  ): Effect.Effect<readonly [Reply, ...(readonly Reply[])], EngineFailure> =>
     Effect.flatMap(Ref.get(ended), (isEnded) => (isEnded ? exited() : sendBatch(lines)));
 
   const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
-    requestBatch([line]).pipe(
-      Effect.flatMap((batch) => {
-        const first = batch[0];
-
-        return first === undefined
-          ? Effect.die(new Error('Expected one reply for a single bridge request.'))
-          : Effect.succeed(first);
-      }),
-    );
+    requestBatch([line]).pipe(Effect.map(([first]) => first));
 
   const stopOnInterrupt: BridgeConnection['stopOnInterrupt'] = (operation) =>
     operation.pipe(Effect.onInterrupt(() => stopBridge));
