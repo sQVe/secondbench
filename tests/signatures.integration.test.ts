@@ -1,6 +1,6 @@
-import { NodeFileSystem, NodePath, NodeServices } from '@effect/platform-node';
+import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Effect, FileSystem, Layer, Path } from 'effect';
+import { Effect, FileSystem, Path } from 'effect';
 
 import { parseSignature } from '../src/core/signature.ts';
 import { readVoltmeter } from '../src/core/voltmeter.ts';
@@ -58,8 +58,7 @@ const readSignatures = Effect.gen(function* () {
 });
 
 // Vitest needs the shipped cases during collection to give each case its own test.
-const signatureFiles = Layer.merge(NodeFileSystem.layer, NodePath.layer);
-const signatures = await Effect.runPromise(readSignatures.pipe(Effect.provide(signatureFiles)));
+const signatures = await Effect.runPromise(readSignatures.pipe(Effect.provide(NodeServices.layer)));
 
 const cases = signatures.flatMap(({ file, signature }) =>
   signature.cases.map((item) => ({ file, signature, item })),

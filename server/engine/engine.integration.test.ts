@@ -24,18 +24,7 @@ import {
 import { buildSimulation, solveOnce } from '../../tests/simulation.ts';
 import type { BridgeServices } from './bridgeConnection.ts';
 import type { EngineOptions } from './engine.ts';
-
-type FakeBridgeMode =
-  | 'quiet'
-  | 'malformed'
-  | 'malformedIgnoringTerm'
-  | 'malformedWhileIdle'
-  | 'exitWhileIdle'
-  | 'truncated'
-  | 'nonFiniteVoltage'
-  | 'failedCommand'
-  | 'unknownVersion'
-  | 'multiLineNotes';
+import type { FakeBridgeMode } from './fixtures/fakeBridge.ts';
 
 type SolveOutcome =
   | { readonly _tag: 'solved'; readonly solution: Solution }
@@ -98,6 +87,7 @@ const lockedOutSupplyVolts = 3;
 
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 
+const fakeBridgeScript = fileURLToPath(new URL('./fixtures/fakeBridge.ts', import.meta.url));
 const recordBridgeScript = fileURLToPath(new URL('./fixtures/recordBridge.sh', import.meta.url));
 
 const isProcessAlive = (processIdentifier: number): boolean => {
@@ -122,77 +112,8 @@ const withSessionRoot = (directory: string) =>
       fileSystem.makeTempDirectoryScoped({ ...options, directory }),
   }));
 
-// A stand-in bridge that records each process ID and every request line, and answers each request
-// with the frames its mode names.
-const fakeBridgeSource = `
-const { appendFileSync } = require('node:fs');
-const [mode, folder] = process.argv.slice(2);
-if (mode === 'malformedIgnoringTerm') {
-  process.on('SIGTERM', () => {});
-  setInterval(() => {}, 1000);
-}
-const frame = (kind, payload) => {
-  const header = Buffer.alloc(5);
-  header.writeUInt32LE(payload.length, 0);
-  header[4] = kind;
-  process.stdout.write(Buffer.concat([header, payload]));
-};
-const vector = (name, value) => {
-  const nameBytes = Buffer.from(name);
-  const payload = Buffer.alloc(16 + nameBytes.length);
-  payload.writeUInt32LE(nameBytes.length, 0);
-  nameBytes.copy(payload, 4);
-  payload.writeUInt32LE(1, 4 + nameBytes.length);
-  payload.writeDoubleLE(value, 8 + nameBytes.length);
-  frame(2, payload);
-};
-const done = () => frame(4, Buffer.from([0, 0, 0, 0]));
-let requests = 0;
-appendFileSync(folder + '/pids', process.pid + '\\n');
-require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
-  appendFileSync(folder + '/requests', line + '\\n');
-  requests += 1;
-  if (mode !== 'unknownVersion' && line === 'command version -s') {
-    frame(1, Buffer.from('stdout ** ngspice-47 shared library\\nstdout ** Creation Date: today'));
-  }
-  if (mode.startsWith('malformed') && mode !== 'malformedWhileIdle' && requests > 2) {
-    frame(9, Buffer.alloc(0));
-    return;
-  }
-  if (mode === 'truncated' && requests > 2) {
-    process.stdout.write(Buffer.from([4, 0]), () => process.exit(0));
-    return;
-  }
-  if (mode === 'nonFiniteVoltage' && line === 'vectors') {
-    for (const node of ['input', 'switch_node', 'rail', 'rail_sense']) {
-      vector('n_' + node, node === 'rail_sense' ? Number.NaN : 1);
-    }
-  }
-  if (mode === 'multiLineNotes' && line === 'command op') {
-    frame(1, Buffer.from('stderr Warning: singular matrix:  check node n_rail\\nstderr Note: Starting true gmin stepping\\n'));
-  }
-  if (mode === 'failedCommand' && line.startsWith('command source')) {
-    frame(4, Buffer.from([1, 0, 0, 0]));
-    return;
-  }
-  done();
-  if (mode === 'exitWhileIdle' && line === 'command destroy all') {
-    setTimeout(() => process.exit(0), 50);
-  }
-  if (mode === 'malformedWhileIdle' && line === 'command destroy all') {
-    setTimeout(() => frame(9, Buffer.alloc(0)), 50);
-  }
-});
-`;
-
-const fakeBridge = Effect.fn('fakeBridge')(function* (folder: string, mode: FakeBridgeMode) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const script = join(folder, 'fakeBridge.cjs');
-
-  yield* fileSystem.writeFileString(script, fakeBridgeSource);
-
-  return [process.execPath, script, mode, folder] as const;
-});
+const fakeBridge = (folder: string, mode: FakeBridgeMode) =>
+  [process.execPath, fakeBridgeScript, mode, folder] as const;
 
 const readLines = Effect.fn('readLines')(function* (file: string) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -237,8 +158,8 @@ const hasExited = (processIdentifier: number) => {
   return waitFor(readExited).pipe(Effect.map((exited) => exited ?? false));
 };
 
-const readRecordedProcess = Effect.fn('readRecordedProcess')(function* (record: string) {
-  const [recordedIdentifier] = yield* readLines(record);
+const readBridgeRecord = Effect.fn('readBridgeRecord')(function* (record: string) {
+  const [recordedIdentifier, folder] = yield* readLines(record);
 
   if (recordedIdentifier === undefined) {
     return undefined;
@@ -250,15 +171,22 @@ const readRecordedProcess = Effect.fn('readRecordedProcess')(function* (record: 
     throw new Error(`${record} holds no process ID.`);
   }
 
-  return processIdentifier;
+  if (folder === undefined) {
+    throw new Error(`${record} holds no session folder.`);
+  }
+
+  return { processIdentifier, folder };
 });
 
-const waitForRecordedProcess = (record: string) =>
-  waitFor(readRecordedProcess(record)).pipe(
-    Effect.filterOrElse(
-      (processIdentifier) => processIdentifier !== undefined,
-      () => Effect.die(new Error(`The stand-in bridge never wrote ${record}.`)),
-    ),
+const requireBridgeRecord = (record: string) =>
+  Effect.map(
+    (entry: { readonly processIdentifier: number; readonly folder: string } | undefined) => {
+      if (entry === undefined) {
+        throw new Error(`The stand-in bridge never wrote ${record}.`);
+      }
+
+      return entry;
+    },
   );
 
 const isShorted = (volts: number | undefined): boolean =>
@@ -519,7 +447,11 @@ describe('ngspice simulation', () => {
       const record = join(folder, 'bridge');
       const command = ['sh', recordBridgeScript, record, '--ignore-term', 'sleep', '30'] as const;
       const solving = yield* Effect.forkChild(solveOnce(buckStage, { command }));
-      const processIdentifier = yield* waitForRecordedProcess(record);
+
+      const { processIdentifier } = yield* waitFor(readBridgeRecord(record)).pipe(
+        requireBridgeRecord(record),
+      );
+
       const started = yield* Clock.currentTimeNanos;
 
       yield* Fiber.interrupt(solving);
@@ -550,10 +482,11 @@ describe('ngspice simulation', () => {
 
       yield* Effect.scoped(solveOnce(buckStage, { command }));
 
-      const contents = yield* fileSystem.readFileString(record);
-      const [processIdentifier = '', sessionFolder = ''] = contents.split('\n');
+      const { processIdentifier, folder: sessionFolder } = yield* readBridgeRecord(record).pipe(
+        requireBridgeRecord(record),
+      );
 
-      expect(isProcessAlive(Number(processIdentifier))).toBe(false);
+      expect(isProcessAlive(processIdentifier)).toBe(false);
       expect(yield* fileSystem.exists(sessionFolder)).toBe(false);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
@@ -568,7 +501,10 @@ describe('ngspice simulation', () => {
       yield* Effect.scoped(solveOnce(buckStage, { command }));
 
       const stopped = yield* Clock.currentTimeNanos;
-      const processIdentifier = yield* waitForRecordedProcess(record);
+
+      const { processIdentifier } = yield* readBridgeRecord(record).pipe(
+        requireBridgeRecord(record),
+      );
 
       expect(stopped - started).toBeLessThan(stopLimitNanos);
       expect(isProcessAlive(processIdentifier)).toBe(false);
@@ -578,7 +514,7 @@ describe('ngspice simulation', () => {
   it.live('stops the bridge after a malformed frame and starts a new one for the next solve', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
-      const command = yield* fakeBridge(folder, 'malformed');
+      const command = fakeBridge(folder, 'malformed');
       const simulation = yield* buildSimulation({ command });
       const first = yield* Effect.flip(simulation.solve(buckStage));
       const [firstBridge = 0] = yield* readProcessIdentifiers(folder);
@@ -602,7 +538,7 @@ describe('ngspice simulation', () => {
   it.live('starts a new bridge for the solve after a malformed frame between solves', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
-      const command = yield* fakeBridge(folder, 'malformedWhileIdle');
+      const command = fakeBridge(folder, 'malformedWhileIdle');
       const simulation = yield* buildSimulation({ command });
 
       yield* Effect.flip(simulation.solve(buckStage));
@@ -624,7 +560,7 @@ describe('ngspice simulation', () => {
   it.live('starts a new bridge for the solve after the bridge exits between solves', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
-      const command = yield* fakeBridge(folder, 'exitWhileIdle');
+      const command = fakeBridge(folder, 'exitWhileIdle');
       const simulation = yield* buildSimulation({ command });
 
       yield* Effect.flip(simulation.solve(buckStage));
@@ -640,7 +576,7 @@ describe('ngspice simulation', () => {
   it.effect('reads the vectors of each solve in one request', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
-      const command = yield* fakeBridge(folder, 'quiet');
+      const command = fakeBridge(folder, 'quiet');
       const simulation = yield* buildSimulation({ command });
 
       const countVectorRequests = readRequests(folder).pipe(
@@ -660,7 +596,7 @@ describe('ngspice simulation', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
 
-      const command = yield* fakeBridge(folder, 'multiLineNotes');
+      const command = fakeBridge(folder, 'multiLineNotes');
       const error = yield* Effect.flip(solveOnce(buckStage, { command }));
 
       expect(error._tag === 'OperatingPointFailed' && error.notes).toEqual([
@@ -673,7 +609,7 @@ describe('ngspice simulation', () => {
   it.effect('keeps the bridge after a solve that does not converge', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
-      const command = yield* fakeBridge(folder, 'quiet');
+      const command = fakeBridge(folder, 'quiet');
       const simulation = yield* buildSimulation({ command });
 
       const first = yield* Effect.flip(simulation.solve(buckStage));
@@ -695,7 +631,7 @@ describe('ngspice simulation', () => {
       Effect.gen(function* () {
         const folder = yield* scratchFolder;
 
-        const command = yield* fakeBridge(folder, mode);
+        const command = fakeBridge(folder, mode);
         const error = yield* Effect.flip(solveOnce(buckStage, { command }));
 
         const [bridge = 0] = yield* readProcessIdentifiers(folder);
@@ -708,7 +644,7 @@ describe('ngspice simulation', () => {
   it.live('reports a malformed reply as a protocol error when the bridge is slow to stop', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
-      const command = yield* fakeBridge(folder, 'malformedIgnoringTerm');
+      const command = fakeBridge(folder, 'malformedIgnoringTerm');
       const error = yield* Effect.flip(solveOnce(buckStage, { command, timeout: '300 millis' }));
 
       expect(error).toMatchObject({
@@ -723,7 +659,7 @@ describe('ngspice simulation', () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const folder = yield* scratchFolder;
       const root = yield* temporaryFolder('secondbench-engine-test-root-');
-      const command = yield* fakeBridge(folder, 'unknownVersion');
+      const command = fakeBridge(folder, 'unknownVersion');
       const simulation = yield* buildSimulation({ command }).pipe(withSessionRoot(root));
 
       yield* Effect.flip(simulation.solve(buckStage));
@@ -736,7 +672,7 @@ describe('ngspice simulation', () => {
   it.effect('fails a solve whose voltage is not finite', () =>
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
-      const command = yield* fakeBridge(folder, 'nonFiniteVoltage');
+      const command = fakeBridge(folder, 'nonFiniteVoltage');
       const error = yield* Effect.flip(solveOnce(buckStage, { command }));
 
       expect(error._tag).toBe('OperatingPointFailed');
