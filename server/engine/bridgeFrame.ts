@@ -20,10 +20,11 @@ const statusLength = 4;
 const lengthLength = 4;
 const countLength = 4;
 const valueLength = 8;
+const asciiLimit = 128;
 const decoder = new TextDecoder();
 
-const asciiLimit = 128;
-
+// Vector names from ngspice are short ASCII identifiers, so avoiding TextDecoder on ASCII cuts
+// vector-reply decoding time by more than half.
 const decodeAsciiOrUtf8 = (bytes: Uint8Array, start: number, length: number): string => {
   let result = '';
 
@@ -60,12 +61,6 @@ const readVectorValues = (
 
   const values = new Float64Array(count);
   const baseOffset = payloadOffset + valuesOffset;
-
-  if (count === 1) {
-    values[0] = view.getFloat64(baseOffset, true);
-
-    return values;
-  }
 
   for (let index = 0; index < count; index += 1) {
     values[index] = view.getFloat64(baseOffset + index * valueLength, true);
@@ -118,12 +113,14 @@ const readStatusFrame = (
 };
 
 const decodeFrame = (
-  kind: number,
   view: DataView,
   bytes: Uint8Array,
-  payloadOffset: number,
+  frameOffset: number,
   payloadLength: number,
 ): BridgeFrame | string => {
+  const kind = view.getUint8(frameOffset + kindOffset);
+  const payloadOffset = frameOffset + headerLength;
+
   switch (kind) {
     case frameKind.output: {
       const textBytes = bytes.subarray(payloadOffset, payloadOffset + payloadLength);
@@ -156,20 +153,13 @@ export const readBridgeFrames = (bytes: Uint8Array): BridgeFrameRead => {
 
   while (bytes.length - offset >= headerLength) {
     const payloadLength = view.getUint32(offset, true);
-    const payloadOffset = offset + headerLength;
-    const end = payloadOffset + payloadLength;
+    const end = offset + headerLength + payloadLength;
 
     if (end > bytes.length) {
       break;
     }
 
-    const decoded = decodeFrame(
-      view.getUint8(offset + kindOffset),
-      view,
-      bytes,
-      payloadOffset,
-      payloadLength,
-    );
+    const decoded = decodeFrame(view, bytes, offset, payloadLength);
 
     if (typeof decoded === 'string') {
       return { _tag: 'malformed', reason: decoded };
