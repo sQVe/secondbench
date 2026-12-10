@@ -1,4 +1,4 @@
-import { groundNode } from '../../src/core/circuit.ts';
+import { groundNode, isSameBuckOutput } from '../../src/core/circuit.ts';
 import type { Circuit, CircuitElement } from '../../src/core/circuit.ts';
 
 type BuckOutput = Extract<CircuitElement, { _tag: 'buckOutput' }>;
@@ -134,37 +134,6 @@ export const buildDeck = (circuit: Circuit): string => {
   lines.push('.end', '');
 
   return lines.join('\n');
-};
-
-const hasSameBuckPins = (loaded: BuckOutput, target: BuckOutput): boolean =>
-  loaded.input === target.input &&
-  loaded.output === target.output &&
-  loaded.ground === target.ground;
-
-const hasSameBuckLimits = (loaded: BuckOutput, target: BuckOutput): boolean =>
-  loaded.setpointVolts === target.setpointVolts &&
-  loaded.currentLimitAmps === target.currentLimitAmps &&
-  loaded.regulationSiemens === target.regulationSiemens;
-
-const hasSameBuckSupply = (loaded: BuckOutput, target: BuckOutput): boolean =>
-  loaded.undervoltageLockoutVolts === target.undervoltageLockoutVolts &&
-  loaded.efficiency === target.efficiency &&
-  loaded.quiescentOhms === target.quiescentOhms;
-
-const isSameBuckOutput = (loaded: BuckOutput, target: BuckOutput): boolean => {
-  if (loaded === target) {
-    return true;
-  }
-
-  if (loaded.name !== target.name) {
-    return false;
-  }
-
-  return (
-    hasSameBuckPins(loaded, target) &&
-    hasSameBuckLimits(loaded, target) &&
-    hasSameBuckSupply(loaded, target)
-  );
 };
 
 const isSameIdentity = (loaded: TwoTerminal, target: TwoTerminal): boolean =>

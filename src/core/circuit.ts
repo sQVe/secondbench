@@ -72,6 +72,11 @@ const buckOutput = Schema.TaggedStruct('buckOutput', {
   quiescentOhms: resistance,
 }).pipe(Schema.check(separatePins));
 
+export const isSameBuckOutput: (
+  left: typeof buckOutput.Type,
+  right: typeof buckOutput.Type,
+) => boolean = Schema.toEquivalence(buckOutput);
+
 const element = Schema.Union([resistor, capacitor, inductor, voltageSource, buckOutput]);
 
 const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean => {
@@ -90,17 +95,27 @@ const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean
 
 const uniqueNames = Schema.makeFilter(hasUniqueNames, { message: 'Element names must be unique.' });
 
-const elementHasNonGround = (item: CircuitElement): boolean => {
+const someTerminal = (item: CircuitElement, predicate: (node: string) => boolean): boolean => {
   if (item._tag === 'buckOutput') {
-    return item.input !== groundNode || item.output !== groundNode || item.ground !== groundNode;
+    return predicate(item.input) || predicate(item.output) || predicate(item.ground);
   }
 
-  return item.positive !== groundNode || item.negative !== groundNode;
+  return predicate(item.positive) || predicate(item.negative);
 };
+
+const forEachTerminal = (item: CircuitElement, visit: (node: string) => void): void => {
+  someTerminal(item, (node) => {
+    visit(node);
+
+    return false;
+  });
+};
+
+const isNonGround = (node: string): boolean => node !== groundNode;
 
 const hasNodeBesidesGround = (elements: readonly CircuitElement[]): boolean => {
   for (const item of elements) {
-    if (elementHasNonGround(item)) {
+    if (someTerminal(item, isNonGround)) {
       return true;
     }
   }
@@ -112,17 +127,11 @@ const nodeBesidesGround = Schema.makeFilter(hasNodeBesidesGround, {
   message: 'A circuit needs a node other than ground.',
 });
 
-const isGroundReference = (item: CircuitElement): boolean => {
-  if (item._tag === 'buckOutput') {
-    return item.input === groundNode || item.output === groundNode || item.ground === groundNode;
-  }
-
-  return item.positive === groundNode || item.negative === groundNode;
-};
+const isGround = (node: string): boolean => node === groundNode;
 
 const hasGroundReference = (elements: readonly CircuitElement[]): boolean => {
   for (const item of elements) {
-    if (isGroundReference(item)) {
+    if (someTerminal(item, isGround)) {
       return true;
     }
   }
@@ -160,14 +169,9 @@ export const circuitNodes = (target: Circuit): ReadonlySet<string> => {
   const nodes = new Set<string>();
 
   for (const item of target.elements) {
-    if (item._tag === 'buckOutput') {
-      nodes.add(item.input);
-      nodes.add(item.output);
-      nodes.add(item.ground);
-    } else {
-      nodes.add(item.positive);
-      nodes.add(item.negative);
-    }
+    forEachTerminal(item, (node) => {
+      nodes.add(node);
+    });
   }
 
   return nodes;
