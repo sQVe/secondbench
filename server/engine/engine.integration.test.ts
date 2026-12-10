@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { NodeServices } from '@effect/platform-node';
@@ -452,11 +452,11 @@ describe('ngspice simulation', () => {
         requireBridgeRecord(record),
       );
 
-      const started = yield* Clock.currentTimeNanos;
+      const started = yield* Clock.monotonicTimeNanos;
 
       yield* Fiber.interrupt(solving);
 
-      const stopped = yield* Clock.currentTimeNanos;
+      const stopped = yield* Clock.monotonicTimeNanos;
 
       expect(stopped - started).toBeLessThan(stopLimitNanos);
       expect(isProcessAlive(processIdentifier)).toBe(false);
@@ -466,9 +466,15 @@ describe('ngspice simulation', () => {
   it.effect('solves when the temporary folder path has a space', () =>
     Effect.gen(function* () {
       const root = yield* temporaryFolder('secondbench space ');
-      const solution = yield* solveOnce(buckStage).pipe(withSessionRoot(root));
+      const record = join(root, 'bridge');
+      const command = ['sh', recordBridgeScript, record, bridgePath] as const;
+      const solution = yield* solveOnce(buckStage, { command }).pipe(withSessionRoot(root));
 
-      expect(root).toContain(' ');
+      const { folder: sessionFolder } = yield* readBridgeRecord(record).pipe(
+        requireBridgeRecord(record),
+      );
+
+      expect(sessionFolder).toContain(' ');
       expect(isNearSetpoint(solution.nodeVolts.get('rail_sense'))).toBe(true);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
@@ -496,11 +502,11 @@ describe('ngspice simulation', () => {
       const folder = yield* scratchFolder;
       const record = join(folder, 'bridge');
       const command = ['sh', recordBridgeScript, record, '--ignore-term', bridgePath] as const;
-      const started = yield* Clock.currentTimeNanos;
+      const started = yield* Clock.monotonicTimeNanos;
 
       yield* Effect.scoped(solveOnce(buckStage, { command }));
 
-      const stopped = yield* Clock.currentTimeNanos;
+      const stopped = yield* Clock.monotonicTimeNanos;
 
       const { processIdentifier } = yield* readBridgeRecord(record).pipe(
         requireBridgeRecord(record),
@@ -659,12 +665,25 @@ describe('ngspice simulation', () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const folder = yield* scratchFolder;
       const root = yield* temporaryFolder('secondbench-engine-test-root-');
-      const command = fakeBridge(folder, 'unknownVersion');
+      const sessionRoot = yield* fileSystem.realPath(root);
+      const record = join(folder, 'bridge');
+      const standIn = fakeBridge(folder, 'unknownVersion');
+      const command = ['sh', recordBridgeScript, record, ...standIn] as const;
       const simulation = yield* buildSimulation({ command }).pipe(withSessionRoot(root));
+      const readSession = readBridgeRecord(record).pipe(requireBridgeRecord(record));
 
       yield* Effect.flip(simulation.solve(buckStage));
+
+      const firstSession = yield* readSession;
+
       yield* Effect.flip(simulation.solve(buckStage));
 
+      const secondSession = yield* readSession;
+      const sessionFolders = [firstSession.folder, secondSession.folder];
+      const sessionRoots = sessionFolders.map((sessionFolder) => dirname(sessionFolder));
+
+      expect(firstSession.folder).not.toBe(secondSession.folder);
+      expect(sessionRoots).toEqual([sessionRoot, sessionRoot]);
       expect(yield* fileSystem.readDirectory(root)).toEqual([]);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
