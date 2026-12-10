@@ -1,11 +1,12 @@
 import { Effect } from 'effect';
+import type { Scope } from 'effect';
 
 import { circuitNodes, groundNode } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
 import { OperatingPointFailed } from '../../src/core/simulation.ts';
 import type { Solution } from '../../src/core/simulation.ts';
 import { connectBridge, deckFile, EngineProtocolError } from './bridgeConnection.ts';
-import type { BridgeSettings, EngineFailure } from './bridgeConnection.ts';
+import type { BridgeServices, BridgeSettings, EngineFailure } from './bridgeConnection.ts';
 import { alterCommands, buildDeck, nodeName } from './deck.ts';
 import { readSolverNotes } from './solverNotes.ts';
 
@@ -63,7 +64,7 @@ const readSolution = (
 
 export const startSession = Effect.fn('Simulation.startSession')(function* (
   settings: BridgeSettings,
-) {
+): Effect.fn.Return<EngineSession, EngineFailure, BridgeServices | Scope.Scope> {
   const { request, stopOnInterrupt, writeDeck, isEnded } = yield* connectBridge(settings);
   const runCommand = (command: string) => request(`command ${command}`);
 
@@ -81,48 +82,51 @@ export const startSession = Effect.fn('Simulation.startSession')(function* (
   yield* stopOnInterrupt(checkVersion);
   let loaded: Circuit | undefined;
 
-  const loadDeck = (circuit: Circuit) =>
-    Effect.gen(function* () {
-      if (loaded !== undefined) {
-        loaded = undefined;
-        yield* runCommand('remcirc');
-      }
+  const loadDeck = Effect.fn('Simulation.loadDeck')(function* (
+    circuit: Circuit,
+  ): Effect.fn.Return<void, EngineFailure> {
+    if (loaded !== undefined) {
+      loaded = undefined;
+      yield* runCommand('remcirc');
+    }
 
-      yield* writeDeck(buildDeck(circuit));
-      yield* runCommand(`source ${deckFile}`);
-      loaded = circuit;
-    });
+    yield* writeDeck(buildDeck(circuit));
+    yield* runCommand(`source ${deckFile}`);
+    loaded = circuit;
+  });
 
   // An operating point in ngspice starts from the state the previous one left, so a reused deck is
   // reset before its alters. Every solve then matches a solve of a freshly loaded deck.
-  const prepare = (circuit: Circuit) =>
-    Effect.gen(function* () {
-      const alters = loaded === undefined ? undefined : alterCommands(loaded, circuit);
+  const prepare = Effect.fn('Simulation.prepare')(function* (
+    circuit: Circuit,
+  ): Effect.fn.Return<void, EngineFailure> {
+    const alters = loaded === undefined ? undefined : alterCommands(loaded, circuit);
 
-      if (alters === undefined) {
-        return yield* loadDeck(circuit);
-      }
+    if (alters === undefined) {
+      return yield* loadDeck(circuit);
+    }
 
-      yield* runCommand('reset');
+    yield* runCommand('reset');
 
-      for (const command of alters) {
-        yield* runCommand(command);
-      }
+    for (const command of alters) {
+      yield* runCommand(command);
+    }
 
-      return undefined;
-    });
+    return undefined;
+  });
 
-  const solve: EngineSession['solve'] = (circuit) =>
-    Effect.gen(function* () {
-      yield* prepare(circuit);
+  const solve = Effect.fn('Simulation.solve')(function* (
+    circuit: Circuit,
+  ): Effect.fn.Return<Solution, EngineFailure | OperatingPointFailed> {
+    yield* prepare(circuit);
 
-      const solved = yield* runCommand('op');
-      const reply = yield* request('vectors');
+    const solved = yield* runCommand('op');
+    const reply = yield* request('vectors');
 
-      yield* runCommand('destroy all');
+    yield* runCommand('destroy all');
 
-      return yield* readSolution(circuit, solved.output, reply.vectors);
-    }).pipe(stopOnInterrupt);
+    return yield* readSolution(circuit, solved.output, reply.vectors);
+  }, stopOnInterrupt);
 
-  return { isEnded, solve } satisfies EngineSession;
+  return { isEnded, solve };
 });

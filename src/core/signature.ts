@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import type { Effect, SchemaAST } from 'effect';
 
 const text = Schema.String.pipe(Schema.check(Schema.isMinLength(1)));
 
@@ -56,4 +57,8 @@ const signature = Schema.Struct({
   cases: signatureCases,
 });
 
-export const parseSignature = Schema.decodeUnknownEffect(signature);
+export const parseSignature: (
+  input: unknown,
+  options?: SchemaAST.ParseOptions,
+) => Effect.Effect<typeof signature.Type, Schema.SchemaError> =
+  Schema.decodeUnknownEffect(signature);

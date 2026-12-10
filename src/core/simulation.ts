@@ -44,4 +44,4 @@ export class Simulation extends Context.Service<
   {
     readonly solve: (circuit: Circuit) => Effect.Effect<Solution, SimulationFailure>;
   }
->()('secondbench/Simulation') {}
+>()('secondbench/core/simulation/Simulation') {}

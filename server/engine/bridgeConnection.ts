@@ -1,16 +1,13 @@
 import { Cause, Effect, FileSystem, Path, Queue, Ref, Schema, Stream } from 'effect';
-import type { Duration } from 'effect';
+import type { Duration, Scope } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { readBridgeFrames } from './bridgeFrame.ts';
 import type { BridgeFrame } from './bridgeFrame.ts';
 
-export type EngineFailure =
-  | EngineExited
-  | EngineTimeout
-  | EngineProtocolError
-  | EngineUnavailable
-  | EngineCommandFailed;
+type ReplyFailure = EngineExited | EngineProtocolError | EngineCommandFailed;
+
+export type EngineFailure = ReplyFailure | EngineTimeout | EngineUnavailable;
 
 export interface BridgeSettings {
   readonly command: readonly [string, ...(readonly string[])];
@@ -18,9 +15,23 @@ export interface BridgeSettings {
   readonly searchPath: string;
 }
 
+export type BridgeServices =
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path;
+
 interface Reply {
   readonly output: readonly string[];
   readonly vectors: ReadonlyMap<string, Float64Array>;
+}
+
+interface BridgeConnection {
+  readonly request: (line: string) => Effect.Effect<Reply, EngineFailure>;
+  readonly stopOnInterrupt: <Value, Failure>(
+    operation: Effect.Effect<Value, Failure>,
+  ) => Effect.Effect<Value, Failure>;
+  readonly writeDeck: (deck: string) => Effect.Effect<void, EngineUnavailable>;
+  readonly isEnded: Effect.Effect<boolean>;
 }
 
 type Frames = Queue.Queue<BridgeFrame, EngineProtocolError | Cause.Done>;
@@ -125,43 +136,44 @@ const collectProcessOutput = (
   return text.pipe(Stream.decodeText, Stream.runForEach(append), Effect.ignore);
 };
 
-const awaitReply = (frames: Frames) =>
-  Effect.gen(function* () {
-    const output: string[] = [];
-    const vectors = new Map<string, Float64Array>();
+const awaitReply = Effect.fn('Engine.awaitReply')(function* (
+  frames: Frames,
+): Effect.fn.Return<Reply, ReplyFailure | Cause.Done> {
+  const output: string[] = [];
+  const vectors = new Map<string, Float64Array>();
 
-    for (;;) {
-      const frame = yield* Queue.take(frames);
+  for (;;) {
+    const frame = yield* Queue.take(frames);
 
-      switch (frame._tag) {
-        case 'output': {
-          output.push(...outputLines(frame.text));
+    switch (frame._tag) {
+      case 'output': {
+        output.push(...outputLines(frame.text));
 
-          break;
+        break;
+      }
+
+      case 'vector': {
+        vectors.set(frame.name, frame.values);
+
+        break;
+      }
+
+      case 'exit': {
+        return yield* new EngineExited({ diagnostics: diagnosticsOf(output) });
+      }
+
+      case 'done': {
+        if (frame.status !== 0) {
+          const diagnostics = diagnosticsOf(output);
+
+          return yield* new EngineCommandFailed({ status: frame.status, diagnostics });
         }
 
-        case 'vector': {
-          vectors.set(frame.name, frame.values);
-
-          break;
-        }
-
-        case 'exit': {
-          return yield* new EngineExited({ diagnostics: diagnosticsOf(output) });
-        }
-
-        case 'done': {
-          if (frame.status !== 0) {
-            const diagnostics = diagnosticsOf(output);
-
-            return yield* new EngineCommandFailed({ status: frame.status, diagnostics });
-          }
-
-          return { output, vectors } satisfies Reply;
-        }
+        return { output, vectors } satisfies Reply;
       }
     }
-  });
+  }
+});
 
 const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeSettings) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -198,7 +210,7 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeS
 // stop never runs inside a request's timeout.
 export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
   settings: BridgeSettings,
-) {
+): Effect.fn.Return<BridgeConnection, EngineUnavailable, BridgeServices | Scope.Scope> {
   const { input, handle, writeDeck } = yield* spawnBridge(settings).pipe(
     Effect.mapError((error) => new EngineUnavailable({ reason: error.message })),
   );
@@ -229,21 +241,23 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
     );
 
-  const send = (line: string) =>
-    Effect.gen(function* () {
+  const send: (line: string) => Effect.Effect<Reply, ReplyFailure | EngineTimeout> = Effect.fn(
+    'Engine.send',
+  )(
+    function* (line: string) {
       yield* Queue.offer(input, encoder.encode(`${line}\n`));
 
       return yield* awaitReply(frames);
-    }).pipe(
-      Effect.tapError(() => endSession),
-      Effect.catchIf(Cause.isDone, exited),
-      Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
-    );
+    },
+    Effect.tapError(() => endSession),
+    Effect.catchIf(Cause.isDone, exited),
+    Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
+  );
 
   const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
     Effect.flatMap(Ref.get(ended), (isEnded) => (isEnded ? exited() : send(line)));
 
-  const stopOnInterrupt = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+  const stopOnInterrupt: BridgeConnection['stopOnInterrupt'] = (operation) =>
     operation.pipe(Effect.onInterrupt(() => stopBridge));
 
   return { request, stopOnInterrupt, writeDeck, isEnded: Ref.get(ended) };

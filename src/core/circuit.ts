@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import type { Effect, SchemaAST } from 'effect';
 
 // The engine joins names with "__" to make its own internal names, so a name may not contain one.
 // ngspice copies each command into a fixed buffer of 1,024 bytes and overflows it on a longer one,
@@ -119,7 +120,10 @@ export type Circuit = typeof circuit.Type;
 
 export type CircuitElement = typeof element.Type;
 
-export const parseCircuit = Schema.decodeUnknownEffect(circuit);
+export const parseCircuit: (
+  input: unknown,
+  options?: SchemaAST.ParseOptions,
+) => Effect.Effect<Circuit, Schema.SchemaError> = Schema.decodeUnknownEffect(circuit);
 
 export const circuitNodes = (target: Circuit): ReadonlySet<string> =>
   new Set(target.elements.flatMap(terminalsOf));
