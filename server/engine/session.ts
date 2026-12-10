@@ -6,7 +6,7 @@ import type { Circuit } from '../../src/core/circuit.ts';
 import { OperatingPointFailed } from '../../src/core/simulation.ts';
 import type { Solution } from '../../src/core/simulation.ts';
 import { connectBridge, deckFile, EngineProtocolError } from './bridgeConnection.ts';
-import type { BridgeServices, BridgeSettings, EngineFailure } from './bridgeConnection.ts';
+import type { BridgeServices, BridgeSettings, EngineFailure, Reply } from './bridgeConnection.ts';
 import { alterCommands, buildDeck, nodeName } from './deck.ts';
 import { readSolverNotes } from './solverNotes.ts';
 
@@ -17,6 +17,11 @@ export interface EngineSession {
   ) => Effect.Effect<Solution, EngineFailure | OperatingPointFailed>;
 }
 
+interface NodeVectorEntry {
+  readonly node: string;
+  readonly vectorName: string;
+}
+
 const parseEngineVersion = (output: readonly string[]): string | undefined => {
   const text = output.join('\n');
   const release = /\*\* (ngspice-\S+)/.exec(text)?.[1];
@@ -25,15 +30,25 @@ const parseEngineVersion = (output: readonly string[]): string | undefined => {
   return release === undefined || created === undefined ? undefined : `${release} (${created})`;
 };
 
-const nodeVoltage = (
+const buildNodeEntries = (circuit: Circuit): readonly NodeVectorEntry[] => {
+  const entries: NodeVectorEntry[] = [];
+
+  for (const node of circuitNodes(circuit)) {
+    entries.push({ node, vectorName: nodeName(node) });
+  }
+
+  return entries;
+};
+
+const vectorVoltage = (
   vectors: ReadonlyMap<string, Float64Array>,
-  node: string,
+  entry: NodeVectorEntry,
 ): number | undefined => {
-  if (node === groundNode) {
+  if (entry.node === groundNode) {
     return 0;
   }
 
-  const values = vectors.get(nodeName(node));
+  const values = vectors.get(entry.vectorName);
   const value = values?.length === 1 ? values[0] : undefined;
 
   return value !== undefined && Number.isFinite(value) ? value : undefined;
@@ -42,34 +57,50 @@ const nodeVoltage = (
 // ngspice reports success for a failed solve and then holds empty vectors, so a solve counts only
 // when every node of the circuit has one finite voltage.
 const readSolution = (
-  circuit: Circuit,
+  nodeEntries: readonly NodeVectorEntry[],
   solveOutput: readonly string[],
   vectors: ReadonlyMap<string, Float64Array>,
 ) => {
   const notes = readSolverNotes(solveOutput);
   const nodeVolts = new Map<string, number>();
 
-  for (const node of circuitNodes(circuit)) {
-    const voltage = nodeVoltage(vectors, node);
+  for (const entry of nodeEntries) {
+    const voltage = vectorVoltage(vectors, entry);
 
     if (voltage === undefined) {
       return Effect.fail(new OperatingPointFailed({ notes }));
     }
 
-    nodeVolts.set(node, voltage);
+    nodeVolts.set(entry.node, voltage);
   }
 
   return Effect.succeed({ nodeVolts, notes } satisfies Solution);
 };
 
+const opReplyOffsetFromEnd = 3;
+const vectorsReplyOffsetFromEnd = 2;
+
+const extractSolveReplies = (
+  replies: readonly Reply[],
+): { readonly solved: Reply; readonly vectors: Reply } => {
+  const solved = replies[replies.length - opReplyOffsetFromEnd];
+  const vectors = replies[replies.length - vectorsReplyOffsetFromEnd];
+
+  if (solved === undefined || vectors === undefined) {
+    throw new Error('Bridge solve batch returned fewer replies than requested.');
+  }
+
+  return { solved, vectors };
+};
+
 export const startSession = Effect.fn('Simulation.startSession')(function* (
   settings: BridgeSettings,
 ): Effect.fn.Return<EngineSession, EngineFailure, BridgeServices | Scope.Scope> {
-  const { request, stopOnInterrupt, writeDeck, isEnded } = yield* connectBridge(settings);
-  const runCommand = (command: string) => request(`command ${command}`);
+  const { request, requestBatch, stopOnInterrupt, writeDeck, isEnded } =
+    yield* connectBridge(settings);
 
   const checkVersion = Effect.gen(function* () {
-    const versionReply = yield* runCommand('version -s');
+    const versionReply = yield* request('command version -s');
     const version = parseEngineVersion(versionReply.output);
 
     if (version === undefined) {
@@ -80,52 +111,68 @@ export const startSession = Effect.fn('Simulation.startSession')(function* (
   });
 
   yield* stopOnInterrupt(checkVersion);
-  let loaded: Circuit | undefined;
 
-  const loadDeck = Effect.fn('Simulation.loadDeck')(function* (
+  let loaded: Circuit | undefined;
+  let loadedNodes: readonly NodeVectorEntry[] = [];
+
+  const solveFreshDeck = Effect.fn('Simulation.solveFreshDeck')(function* (
     circuit: Circuit,
-  ): Effect.fn.Return<void, EngineFailure> {
-    if (loaded !== undefined) {
-      loaded = undefined;
-      yield* runCommand('remcirc');
+  ): Effect.fn.Return<Solution, EngineFailure | OperatingPointFailed> {
+    const hadLoaded = loaded !== undefined;
+
+    loaded = undefined;
+    loadedNodes = [];
+    yield* writeDeck(buildDeck(circuit));
+
+    const commands: string[] = [];
+
+    if (hadLoaded) {
+      commands.push('command remcirc');
     }
 
-    yield* writeDeck(buildDeck(circuit));
-    yield* runCommand(`source ${deckFile}`);
+    commands.push(`command source ${deckFile}`, 'command op', 'vectors', 'command destroy all');
+
+    const replies = yield* requestBatch(commands);
+    const nodeEntries = buildNodeEntries(circuit);
+
     loaded = circuit;
+    loadedNodes = nodeEntries;
+
+    const { solved, vectors } = extractSolveReplies(replies);
+
+    return yield* readSolution(nodeEntries, solved.output, vectors.vectors);
   });
 
   // An operating point in ngspice starts from the state the previous one left, so a reused deck is
   // reset before its alters. Every solve then matches a solve of a freshly loaded deck.
-  const prepare = Effect.fn('Simulation.prepare')(function* (
-    circuit: Circuit,
-  ): Effect.fn.Return<void, EngineFailure> {
-    const alters = loaded === undefined ? undefined : alterCommands(loaded, circuit);
+  const solveWarmDeck = Effect.fn('Simulation.solveWarmDeck')(function* (
+    alters: readonly string[],
+    nodeEntries: readonly NodeVectorEntry[],
+  ): Effect.fn.Return<Solution, EngineFailure | OperatingPointFailed> {
+    const commands: string[] = ['command reset'];
 
-    if (alters === undefined) {
-      return yield* loadDeck(circuit);
+    for (const alter of alters) {
+      commands.push(`command ${alter}`);
     }
 
-    yield* runCommand('reset');
+    commands.push('command op', 'vectors', 'command destroy all');
 
-    for (const command of alters) {
-      yield* runCommand(command);
-    }
+    const replies = yield* requestBatch(commands);
+    const { solved, vectors } = extractSolveReplies(replies);
 
-    return undefined;
+    return yield* readSolution(nodeEntries, solved.output, vectors.vectors);
   });
 
   const solve = Effect.fn('Simulation.solve')(function* (
     circuit: Circuit,
   ): Effect.fn.Return<Solution, EngineFailure | OperatingPointFailed> {
-    yield* prepare(circuit);
+    const alters = loaded === undefined ? undefined : alterCommands(loaded, circuit);
 
-    const solved = yield* runCommand('op');
-    const reply = yield* request('vectors');
+    if (alters === undefined) {
+      return yield* solveFreshDeck(circuit);
+    }
 
-    yield* runCommand('destroy all');
-
-    return yield* readSolution(circuit, solved.output, reply.vectors);
+    return yield* solveWarmDeck(alters, loadedNodes);
   }, stopOnInterrupt);
 
   return { isEnded, solve };

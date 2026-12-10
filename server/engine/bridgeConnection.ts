@@ -3,7 +3,6 @@ import type { Duration, Scope } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { readBridgeFrames } from './bridgeFrame.ts';
-import type { BridgeFrame } from './bridgeFrame.ts';
 
 type ReplyFailure = EngineExited | EngineProtocolError | EngineCommandFailed;
 
@@ -20,13 +19,16 @@ export type BridgeServices =
   | FileSystem.FileSystem
   | Path.Path;
 
-interface Reply {
+export interface Reply {
   readonly output: readonly string[];
   readonly vectors: ReadonlyMap<string, Float64Array>;
 }
 
 interface BridgeConnection {
   readonly request: (line: string) => Effect.Effect<Reply, EngineFailure>;
+  readonly requestBatch: (
+    lines: readonly string[],
+  ) => Effect.Effect<readonly Reply[], EngineFailure>;
   readonly stopOnInterrupt: <Value, Failure>(
     operation: Effect.Effect<Value, Failure>,
   ) => Effect.Effect<Value, Failure>;
@@ -34,7 +36,11 @@ interface BridgeConnection {
   readonly isEnded: Effect.Effect<boolean>;
 }
 
-type Frames = Queue.Queue<BridgeFrame, EngineProtocolError | Cause.Done>;
+type CompletedReply =
+  | { readonly _tag: 'reply'; readonly reply: Reply }
+  | { readonly _tag: 'failed'; readonly failure: ReplyFailure };
+
+type Replies = Queue.Queue<CompletedReply, EngineProtocolError | Cause.Done>;
 
 export class EngineExited extends Schema.TaggedError<
   EngineExited,
@@ -70,8 +76,21 @@ const processOutputLimit = 16_384;
 const encoder = new TextEncoder();
 
 // An output frame may hold several lines, so a reply keeps one entry per line.
-const outputLines = (text: string): readonly string[] =>
-  text.split('\n').filter((line) => line !== '');
+const pushOutputLines = (output: string[], text: string): void => {
+  if (!text.includes('\n')) {
+    if (text !== '') {
+      output.push(text);
+    }
+
+    return;
+  }
+
+  for (const line of text.split('\n')) {
+    if (line !== '') {
+      output.push(line);
+    }
+  }
+};
 
 const diagnosticsOf = (output: readonly string[]): string =>
   output
@@ -79,7 +98,11 @@ const diagnosticsOf = (output: readonly string[]): string =>
     .map((line) => line.slice(errorPrefix.length))
     .join('\n');
 
-const concatBytes = (first: Uint8Array, second: Uint8Array): Uint8Array => {
+const mergeBytes = (first: Uint8Array, second: Uint8Array): Uint8Array => {
+  if (first.length === 0) {
+    return second;
+  }
+
   const bytes = new Uint8Array(first.length + second.length);
 
   bytes.set(first);
@@ -88,41 +111,91 @@ const concatBytes = (first: Uint8Array, second: Uint8Array): Uint8Array => {
   return bytes;
 };
 
-const collectFrames = (
+const collectReplies = (
   data: Stream.Stream<Uint8Array, unknown>,
-  frames: Frames,
+  replies: Replies,
   stopBridge: Effect.Effect<void>,
   endSession: Effect.Effect<void>,
 ) => {
   let pending: Uint8Array = new Uint8Array();
+  let output: string[] = [];
+  let vectors = new Map<string, Float64Array>();
 
   const receive = (chunk: Uint8Array) => {
-    const read = readBridgeFrames(concatBytes(pending, chunk));
+    const read = readBridgeFrames(mergeBytes(pending, chunk));
 
     if (read._tag === 'malformed') {
       const error = new EngineProtocolError({ reason: read.reason });
 
-      return Queue.fail(frames, error).pipe(Effect.andThen(stopBridge));
+      return Queue.fail(replies, error).pipe(Effect.andThen(stopBridge));
     }
 
     pending = read.rest;
 
-    return Queue.offerAll(frames, read.frames).pipe(Effect.asVoid);
+    const completed: CompletedReply[] = [];
+
+    for (const frame of read.frames) {
+      switch (frame._tag) {
+        case 'output': {
+          pushOutputLines(output, frame.text);
+
+          break;
+        }
+
+        case 'vector': {
+          vectors.set(frame.name, frame.values);
+
+          break;
+        }
+
+        case 'exit': {
+          const failure = new EngineExited({ diagnostics: diagnosticsOf(output) });
+
+          completed.push({ _tag: 'failed', failure });
+          output = [];
+          vectors = new Map();
+
+          break;
+        }
+
+        case 'done': {
+          if (frame.status === 0) {
+            completed.push({ _tag: 'reply', reply: { output, vectors } });
+          } else {
+            const diagnostics = diagnosticsOf(output);
+            const failure = new EngineCommandFailed({ status: frame.status, diagnostics });
+
+            completed.push({ _tag: 'failed', failure });
+          }
+
+          output = [];
+          vectors = new Map();
+
+          break;
+        }
+      }
+    }
+
+    if (completed.length === 0) {
+      return Effect.void;
+    }
+
+    return Queue.offerAll(replies, completed).pipe(Effect.asVoid);
   };
 
   const truncated = new EngineProtocolError({ reason: 'The bridge ended inside a frame.' });
 
   const checkEnd = Effect.suspend(() =>
-    pending.length === 0 ? Effect.void : Queue.fail(frames, truncated).pipe(Effect.asVoid),
+    pending.length === 0 ? Effect.void : Queue.fail(replies, truncated).pipe(Effect.asVoid),
   );
 
-  const endFrames = Queue.end(frames).pipe(Effect.andThen(endSession));
+  const endReplies = Queue.end(replies).pipe(Effect.andThen(endSession));
 
   return data.pipe(
     Stream.runForEach(receive),
     Effect.ignore,
     Effect.andThen(checkEnd),
-    Effect.ensuring(endFrames),
+    Effect.ensuring(endReplies),
   );
 };
 
@@ -136,43 +209,26 @@ const collectProcessOutput = (
   return text.pipe(Stream.decodeText, Stream.runForEach(append), Effect.ignore);
 };
 
-const awaitReply = Effect.fn('Engine.awaitReply')(function* (
-  frames: Frames,
-): Effect.fn.Return<Reply, ReplyFailure | Cause.Done> {
-  const output: string[] = [];
-  const vectors = new Map<string, Float64Array>();
+const awaitReplies = Effect.fn('Engine.awaitReplies')(function* (
+  replies: Replies,
+  count: number,
+): Effect.fn.Return<readonly Reply[], ReplyFailure | Cause.Done> {
+  const collected: Reply[] = [];
 
-  for (;;) {
-    const frame = yield* Queue.take(frames);
+  while (collected.length < count) {
+    const remaining = count - collected.length;
+    const chunk = yield* Queue.takeBetween(replies, 1, remaining);
 
-    switch (frame._tag) {
-      case 'output': {
-        output.push(...outputLines(frame.text));
-
-        break;
+    for (const item of chunk) {
+      if (item._tag === 'failed') {
+        return yield* item.failure;
       }
 
-      case 'vector': {
-        vectors.set(frame.name, frame.values);
-
-        break;
-      }
-
-      case 'exit': {
-        return yield* new EngineExited({ diagnostics: diagnosticsOf(output) });
-      }
-
-      case 'done': {
-        if (frame.status !== 0) {
-          const diagnostics = diagnosticsOf(output);
-
-          return yield* new EngineCommandFailed({ status: frame.status, diagnostics });
-        }
-
-        return { output, vectors } satisfies Reply;
-      }
+      collected.push(item.reply);
     }
   }
+
+  return collected;
 });
 
 const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeSettings) {
@@ -203,9 +259,9 @@ const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeS
   return { input, handle, writeDeck };
 });
 
-// The bridge answers one request at a time, and the simulation layer runs one solve at a time. A
+// The bridge answers requests in order, and the simulation layer runs one solve at a time. A
 // failed request, an interruption or the end of the frame stream ends the session, because the
-// frames queue may still hold the reply to a request it abandoned. An ended session sends no more
+// replies queue may still hold the reply to a request it abandoned. An ended session sends no more
 // requests. The frame reader stops the bridge on a malformed frame, also between requests, so the
 // stop never runs inside a request's timeout.
 export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
@@ -215,7 +271,11 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
     Effect.mapError((error) => new EngineUnavailable({ reason: error.message })),
   );
 
-  const frames: Frames = yield* Queue.unbounded<BridgeFrame, EngineProtocolError | Cause.Done>();
+  const replies: Replies = yield* Queue.unbounded<
+    CompletedReply,
+    EngineProtocolError | Cause.Done
+  >();
+
   const processOutput = yield* Ref.make('');
   const ended = yield* Ref.make(false);
 
@@ -226,7 +286,7 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
     Effect.ignore,
   );
 
-  yield* Effect.forkScoped(collectFrames(handle.stdout, frames, stopBridge, endSession));
+  yield* Effect.forkScoped(collectReplies(handle.stdout, replies, stopBridge, endSession));
   yield* Effect.forkScoped(collectProcessOutput(handle.stderr, processOutput));
 
   const exited = () =>
@@ -241,24 +301,43 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
     );
 
-  const send: (line: string) => Effect.Effect<Reply, ReplyFailure | EngineTimeout> = Effect.fn(
-    'Engine.send',
+  const sendBatch: (
+    lines: readonly string[],
+  ) => Effect.Effect<readonly Reply[], ReplyFailure | EngineTimeout> = Effect.fn(
+    'Engine.sendBatch',
   )(
-    function* (line: string) {
-      yield* Queue.offer(input, encoder.encode(`${line}\n`));
+    function* (lines: readonly string[]) {
+      if (lines.length === 0) {
+        return [];
+      }
 
-      return yield* awaitReply(frames);
+      const payload = encoder.encode(`${lines.join('\n')}\n`);
+
+      yield* Queue.offer(input, payload);
+
+      return yield* awaitReplies(replies, lines.length);
     },
     Effect.tapError(() => endSession),
     Effect.catchIf(Cause.isDone, exited),
     Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
   );
 
+  const requestBatch = (lines: readonly string[]): Effect.Effect<readonly Reply[], EngineFailure> =>
+    Effect.flatMap(Ref.get(ended), (isEnded) => (isEnded ? exited() : sendBatch(lines)));
+
   const request = (line: string): Effect.Effect<Reply, EngineFailure> =>
-    Effect.flatMap(Ref.get(ended), (isEnded) => (isEnded ? exited() : send(line)));
+    requestBatch([line]).pipe(
+      Effect.flatMap((batch) => {
+        const first = batch[0];
+
+        return first === undefined
+          ? Effect.die(new Error('Expected one reply for a single bridge request.'))
+          : Effect.succeed(first);
+      }),
+    );
 
   const stopOnInterrupt: BridgeConnection['stopOnInterrupt'] = (operation) =>
     operation.pipe(Effect.onInterrupt(() => stopBridge));
 
-  return { request, stopOnInterrupt, writeDeck, isEnded: Ref.get(ended) };
+  return { request, requestBatch, stopOnInterrupt, writeDeck, isEnded: Ref.get(ended) };
 });

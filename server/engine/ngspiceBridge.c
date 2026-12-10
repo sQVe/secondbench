@@ -10,6 +10,7 @@
  * stderr and frames go to a private copy of the original stdout.
  */
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -26,43 +27,53 @@ enum frame_kind {
     frame_exit = 5,
 };
 
+enum {
+    frames_buffer_bytes = 65536,
+    stdin_buffer_bytes = 4096,
+    frame_header_bytes = 5,
+    status_frame_bytes = 9,
+    inline_vector_buffer_bytes = 512,
+};
+
 static FILE *frames;
+static char frames_buffer[frames_buffer_bytes];
 
-static void write_u32(uint32_t value) {
-    uint8_t bytes[4] = {
-        (uint8_t)value,
-        (uint8_t)(value >> 8),
-        (uint8_t)(value >> 16),
-        (uint8_t)(value >> 24),
-    };
-
-    fwrite(bytes, 1, sizeof bytes, frames);
+static void pack_u32(uint8_t *destination, uint32_t value) {
+    destination[0] = (uint8_t)value;
+    destination[1] = (uint8_t)(value >> 8);
+    destination[2] = (uint8_t)(value >> 16);
+    destination[3] = (uint8_t)(value >> 24);
 }
 
-static void write_f64(double value) {
+static void pack_f64(uint8_t *destination, double value) {
     uint64_t bits;
-    uint8_t bytes[8];
 
     memcpy(&bits, &value, sizeof bits);
 
     for (int index = 0; index < 8; index += 1) {
-        bytes[index] = (uint8_t)(bits >> (8 * index));
+        destination[index] = (uint8_t)(bits >> (8 * index));
     }
-
-    fwrite(bytes, 1, sizeof bytes, frames);
 }
 
 static void write_frame_header(enum frame_kind kind, uint32_t payload_length) {
-    uint8_t kind_byte = (uint8_t)kind;
+    uint8_t header[frame_header_bytes];
 
-    write_u32(payload_length);
-    fwrite(&kind_byte, 1, 1, frames);
+    pack_u32(header, payload_length);
+    header[4] = (uint8_t)kind;
+    fwrite(header, 1, sizeof header, frames);
 }
 
-static void write_status_frame(enum frame_kind kind, int status) {
-    write_frame_header(kind, 4);
-    write_u32((uint32_t)(int32_t)status);
-    fflush(frames);
+static void write_status_frame(enum frame_kind kind, int status, bool flush) {
+    uint8_t frame[status_frame_bytes];
+
+    pack_u32(frame, 4);
+    frame[4] = (uint8_t)kind;
+    pack_u32(frame + frame_header_bytes, (uint32_t)(int32_t)status);
+    fwrite(frame, 1, sizeof frame, frames);
+
+    if (flush || status != 0) {
+        fflush(frames);
+    }
 }
 
 static int on_output(char *text, int identifier, void *user) {
@@ -84,24 +95,61 @@ static int on_exit(int status, NG_BOOL unload, NG_BOOL quit, int identifier, voi
     (void)identifier;
     (void)user;
 
-    write_status_frame(frame_exit, status);
+    write_status_frame(frame_exit, status, true);
     _exit(status == 0 ? 0 : 1);
 }
 
 static void write_vector_frame(const char *name, const double *values, uint32_t count) {
     uint32_t name_length = (uint32_t)strlen(name);
+    uint32_t payload_length = 4 + name_length + 4 + count * 8;
+    uint32_t total_length = frame_header_bytes + payload_length;
 
-    write_frame_header(frame_vector, 4 + name_length + 4 + count * 8);
-    write_u32(name_length);
+    if (total_length <= inline_vector_buffer_bytes) {
+        uint8_t buffer[inline_vector_buffer_bytes];
+        uint32_t offset = 0;
+
+        pack_u32(buffer + offset, payload_length);
+        buffer[offset + 4] = (uint8_t)frame_vector;
+        offset += frame_header_bytes;
+
+        pack_u32(buffer + offset, name_length);
+        offset += 4;
+
+        memcpy(buffer + offset, name, name_length);
+        offset += name_length;
+
+        pack_u32(buffer + offset, count);
+        offset += 4;
+
+        for (uint32_t index = 0; index < count; index += 1) {
+            pack_f64(buffer + offset, values[index]);
+            offset += 8;
+        }
+
+        fwrite(buffer, 1, offset, frames);
+        return;
+    }
+
+    uint8_t prefix[frame_header_bytes + 4];
+    uint8_t count_bytes[4];
+    uint8_t value_bytes[8];
+
+    pack_u32(prefix, payload_length);
+    prefix[4] = (uint8_t)frame_vector;
+    pack_u32(prefix + frame_header_bytes, name_length);
+    fwrite(prefix, 1, sizeof prefix, frames);
     fwrite(name, 1, name_length, frames);
-    write_u32(count);
+
+    pack_u32(count_bytes, count);
+    fwrite(count_bytes, 1, sizeof count_bytes, frames);
 
     for (uint32_t index = 0; index < count; index += 1) {
-        write_f64(values[index]);
+        pack_f64(value_bytes, values[index]);
+        fwrite(value_bytes, 1, sizeof value_bytes, frames);
     }
 }
 
-static void answer_vectors(void) {
+static void answer_vectors(bool flush) {
     char *plot = ngSpice_CurPlot();
     char **names = plot == NULL ? NULL : ngSpice_AllVecs(plot);
 
@@ -113,19 +161,46 @@ static void answer_vectors(void) {
         }
     }
 
-    write_status_frame(frame_done, 0);
+    write_status_frame(frame_done, 0, flush);
 }
 
-static void answer_request(char *line) {
+static void answer_request(char *line, bool flush) {
     static const char command_prefix[] = "command ";
 
     if (strncmp(line, command_prefix, sizeof command_prefix - 1) == 0) {
-        write_status_frame(frame_done, ngSpice_Command(line + sizeof command_prefix - 1));
+        write_status_frame(frame_done, ngSpice_Command(line + sizeof command_prefix - 1), flush);
     } else if (strcmp(line, "vectors") == 0) {
-        answer_vectors();
+        answer_vectors(flush);
     } else {
-        write_status_frame(frame_done, -1);
+        write_status_frame(frame_done, -1, true);
     }
+}
+
+static bool append_line_bytes(char **line, size_t *length, size_t *capacity, const char *chunk, size_t count) {
+    size_t needed = *length + count + 1;
+
+    if (needed > *capacity) {
+        size_t next_capacity = *capacity == 0 ? 256 : *capacity * 2;
+
+        while (next_capacity < needed) {
+            next_capacity *= 2;
+        }
+
+        char *resized = realloc(*line, next_capacity);
+
+        if (resized == NULL) {
+            return false;
+        }
+
+        *line = resized;
+        *capacity = next_capacity;
+    }
+
+    memcpy(*line + *length, chunk, count);
+    *length += count;
+    (*line)[*length] = '\0';
+
+    return true;
 }
 
 int main(void) {
@@ -148,36 +223,72 @@ int main(void) {
         return 2;
     }
 
+    setvbuf(frames, frames_buffer, _IOFBF, sizeof frames_buffer);
+
     ngSpice_Init(on_output, NULL, on_exit, NULL, NULL, NULL, NULL);
 
+    char read_buffer[stdin_buffer_bytes];
     char *line = NULL;
-    size_t capacity = 0;
+    size_t line_length = 0;
+    size_t line_capacity = 0;
+
     for (;;) {
-        ssize_t length = getline(&line, &capacity, stdin);
-        bool input_read_failed = ferror(stdin);
-        bool reached_end_of_input = length < 0 && feof(stdin);
+        ssize_t bytes_read = read(STDIN_FILENO, read_buffer, sizeof read_buffer);
 
-        if (length < 0 && !reached_end_of_input) {
-            input_read_failed = true;
-        }
+        if (bytes_read < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
 
-        if (input_read_failed) {
             perror("ngspice-bridge: cannot read stdin");
             free(line);
             return 2;
         }
 
-        if (reached_end_of_input) {
+        if (bytes_read == 0) {
+            if (line_length > 0) {
+                answer_request(line, true);
+            }
+
             break;
         }
 
-        if (line[length - 1] == '\n') {
-            line[length - 1] = '\0';
-        }
+        size_t position = 0;
+        size_t available = (size_t)bytes_read;
 
-        answer_request(line);
+        while (position < available) {
+            char *newline = memchr(read_buffer + position, '\n', available - position);
+
+            if (newline == NULL) {
+                if (!append_line_bytes(&line, &line_length, &line_capacity, read_buffer + position, available - position)) {
+                    perror("ngspice-bridge: cannot grow input line");
+                    free(line);
+                    return 2;
+                }
+
+                position = available;
+                break;
+            }
+
+            size_t piece_length = (size_t)(newline - (read_buffer + position));
+
+            if (!append_line_bytes(&line, &line_length, &line_capacity, read_buffer + position, piece_length)) {
+                perror("ngspice-bridge: cannot grow input line");
+                free(line);
+                return 2;
+            }
+
+            position += piece_length + 1;
+
+            bool has_more_complete_lines =
+                position < available && memchr(read_buffer + position, '\n', available - position) != NULL;
+
+            answer_request(line, !has_more_complete_lines);
+            line_length = 0;
+        }
     }
 
+    fflush(frames);
     free(line);
 
     return 0;
