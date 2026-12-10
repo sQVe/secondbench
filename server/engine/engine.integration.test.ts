@@ -24,7 +24,18 @@ import {
 import { buildSimulation, solveOnce } from '../../tests/simulation.ts';
 import type { BridgeServices } from './bridgeConnection.ts';
 import type { EngineOptions } from './engine.ts';
-import type { FakeBridgeMode } from './fixtures/fakeBridge.ts';
+
+type FakeBridgeMode =
+  | 'quiet'
+  | 'malformed'
+  | 'malformedIgnoringTerm'
+  | 'malformedWhileIdle'
+  | 'exitWhileIdle'
+  | 'truncated'
+  | 'nonFiniteVoltage'
+  | 'failedCommand'
+  | 'unknownVersion'
+  | 'multiLineNotes';
 
 type SolveOutcome =
   | { readonly _tag: 'solved'; readonly solution: Solution }
@@ -87,7 +98,7 @@ const lockedOutSupplyVolts = 3;
 
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
 
-const fakeBridgeScript = fileURLToPath(new URL('./fixtures/fakeBridge.ts', import.meta.url));
+const fakeBridgeScript = fileURLToPath(new URL('./fixtures/fakeBridge.mjs', import.meta.url));
 const recordBridgeScript = fileURLToPath(new URL('./fixtures/recordBridge.sh', import.meta.url));
 
 const isProcessAlive = (processIdentifier: number): boolean => {

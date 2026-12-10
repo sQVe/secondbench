@@ -1,18 +1,8 @@
+import { Buffer } from 'node:buffer';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import process from 'node:process';
 import { createInterface } from 'node:readline';
-
-export type FakeBridgeMode =
-  | 'quiet'
-  | 'malformed'
-  | 'malformedIgnoringTerm'
-  | 'malformedWhileIdle'
-  | 'exitWhileIdle'
-  | 'truncated'
-  | 'nonFiniteVoltage'
-  | 'failedCommand'
-  | 'unknownVersion'
-  | 'multiLineNotes';
 
 const [mode, folder] = process.argv.slice(2);
 
@@ -38,7 +28,11 @@ if (mode === 'malformedIgnoringTerm') {
   }, 1000);
 }
 
-const frame = (kind: number, payload: Buffer) => {
+/**
+ * @param {number} kind
+ * @param {Buffer} payload
+ */
+const frame = (kind, payload) => {
   const header = Buffer.alloc(5);
 
   header.writeUInt32LE(payload.length, 0);
@@ -46,7 +40,11 @@ const frame = (kind: number, payload: Buffer) => {
   process.stdout.write(Buffer.concat([header, payload]));
 };
 
-const vector = (name: string, value: number) => {
+/**
+ * @param {string} name
+ * @param {number} value
+ */
+const vector = (name, value) => {
   const nameBytes = Buffer.from(name);
   const payload = Buffer.alloc(16 + nameBytes.length);
 
