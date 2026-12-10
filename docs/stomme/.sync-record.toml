@@ -1,5 +1,5 @@
 schema = 2
-version = "0.6.0"
+version = "0.7.0"
 agents = "0d37a47183691c7aa445d9438c2f9d46d3779083b31a5b4ab7adf1b6c15757fc"
 
 [files]
@@ -16,11 +16,11 @@ agents = "0d37a47183691c7aa445d9438c2f9d46d3779083b31a5b4ab7adf1b6c15757fc"
 "shared/adr/0007-test-placement-and-fakes.md" = "331ccccd421f87869ce243546e868b9316025e9f63fe055808938400a05343f1"
 "shared/adr/0008-backwards-compatibility.md" = "26bbc0123ebe39f342b51141c5c35edcac5cf0a10142a0e4bea1d07efd68df13"
 "shared/adr/0009-advisory-review-signals.md" = "bcb3b1e7e68a4104ceaaa897752afaa78068e7f7dcf1d7c938364133b179a5cb"
-"shared/adr/0010-recorded-violations.md" = "0e07604d94bc0eba280f20a3323b72995c4557d4aabcb16d964efdb222b74def"
-"shared/adr/0011-weakened-test-ratchet.md" = "051f7b647d8e9fdba22a1f4e71ce2b97e101dbd3006c658762d24bfd92958d03"
+"shared/adr/0010-recorded-violations.md" = "5550e99eb41f1cfd2bd6f52f3266f631e08cf6c50f74554f034211fa952e2973"
+"shared/adr/0011-weakened-test-ratchet.md" = "901ac1973dac1f95ce1e416bb6d79997d4104c001d2002ea47d6eb715bc4a8d3"
 "shared/adr/0012-effect-mechanism.md" = "c8c04841df40236c58006c1d5ce63535ca9efb0ac37b78d33bccf9eb9ef66ab9"
 "shared/adr/README.md" = "fd72fd538c6c1c7324c5649d5345ee9895da975ad17a7e43d60776edb8fa06c1"
 "shared/adr/TEMPLATE.md" = "7a7cfaaff820de36b149faa94638b0374102c5bf3c7fbb10932619418c825cf5"
 "shared/coding.md" = "8f8513081b6f141057cbe0a9f2fbe2da22219261bd89e17e080863990746a6ba"
-"shared/ratchet.md" = "57c81239e8470278f9b97f96e13c2081358bbd5e3252f959048a335d30821a0f"
-"shared/rules.md" = "0ddcfebb31895a5adf0bbd373ea5c3c5d975b2cec8673263bc15f02790c1e85a"
+"shared/ratchet.md" = "e93a2d1694ee7dcf47d5d1247b51ca89564e71e97de99da47385ca9c771b0009"
+"shared/rules.md" = "bbc8fe04e40df1c1443c593bb2ad60cac5d0d916a8c113ae572caec116de72cd"

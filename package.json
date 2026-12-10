@@ -30,8 +30,8 @@
   "devDependencies": {
     "@effect/tsgo": "0.74.1",
     "@effect/vitest": "4.2.0",
-    "@sqve/stomme": "0.6.0",
-    "@sqve/stomme-style": "5.0.0",
+    "@sqve/stomme": "0.7.0",
+    "@sqve/stomme-style": "5.0.1",
     "@types/node": "24.13.3",
     "knip": "6.37.0",
     "typescript": "7.0.2",

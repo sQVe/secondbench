@@ -24,6 +24,10 @@ Run the full check before you finish a change:
 pnpm run check
 ```
 
+For a local run, `stomme check` needs `origin/main` and enough Git history to find its merge base
+with `HEAD`. Fetch `origin` before running the check if the ref is missing. See the
+[weakened-test guide](stomme/shared/ratchet.md#when-the-target-does-not-resolve).
+
 The check runs the static steps in parallel, then the tests, then the build:
 
 1. `pnpm run "/^check:static:/"`: `effect-tsgo` typecheck of the app, of `server/` and of `tests/`,
