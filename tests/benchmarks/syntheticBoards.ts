@@ -2,6 +2,13 @@ import { Effect } from 'effect';
 
 import { parseCircuit } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
+import {
+  bridgeFrameKind,
+  concatBridgeBytes,
+  encodeBridgeFrame,
+  encodeInt32Payload,
+  encodeVectorPayload,
+} from '../bridgeFrameEncoding.ts';
 import { buckStageValues } from '../buckStage.ts';
 
 export interface SyntheticBoardSpec {
@@ -111,54 +118,17 @@ export const syntheticBoardInput = (spec: SyntheticBoardSpec): unknown => {
 export const syntheticBoardCircuit = (spec: SyntheticBoardSpec): Circuit =>
   Effect.runSync(parseCircuit(syntheticBoardInput(spec)));
 
-const frameHeaderBytes = 5;
-const vectorKind = 2;
-const doneKind = 4;
-const uint32Bytes = 4;
-const float64Bytes = 8;
 const sampleVoltageSteps = 12;
 const sampleVoltageIncrement = 0.25;
-const textEncoder = new TextEncoder();
 
 export const encodeVectorsReplyBytes = (nodeNames: readonly string[]): Uint8Array => {
-  const encodedNames = nodeNames.map((name) => textEncoder.encode(name));
-  let totalBytes = frameHeaderBytes + uint32Bytes;
-
-  for (const nameBytes of encodedNames) {
-    const payloadBytes = uint32Bytes + nameBytes.length + uint32Bytes + float64Bytes;
-
-    totalBytes += frameHeaderBytes + payloadBytes;
-  }
-
-  const bytes = new Uint8Array(totalBytes);
-  const view = new DataView(bytes.buffer);
-  let offset = 0;
-
-  for (const [index, nameBytes] of encodedNames.entries()) {
-    const payloadBytes = uint32Bytes + nameBytes.length + uint32Bytes + float64Bytes;
-
-    view.setUint32(offset, payloadBytes, true);
-    view.setUint8(offset + uint32Bytes, vectorKind);
-    offset += frameHeaderBytes;
-
-    view.setUint32(offset, nameBytes.length, true);
-    offset += uint32Bytes;
-
-    bytes.set(nameBytes, offset);
-    offset += nameBytes.length;
-
-    view.setUint32(offset, 1, true);
-    offset += uint32Bytes;
-
+  const frames = nodeNames.map((name, index) => {
     const voltage = (index % sampleVoltageSteps) * sampleVoltageIncrement;
 
-    view.setFloat64(offset, voltage, true);
-    offset += float64Bytes;
-  }
+    return encodeBridgeFrame(bridgeFrameKind.vector, encodeVectorPayload(name, [voltage]));
+  });
 
-  view.setUint32(offset, uint32Bytes, true);
-  view.setUint8(offset + uint32Bytes, doneKind);
-  view.setInt32(offset + frameHeaderBytes, 0, true);
+  frames.push(encodeBridgeFrame(bridgeFrameKind.done, encodeInt32Payload(0)));
 
-  return bytes;
+  return concatBridgeBytes(...frames);
 };

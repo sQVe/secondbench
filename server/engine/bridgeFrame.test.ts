@@ -1,56 +1,19 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Schema } from 'effect';
 
+import {
+  concatBridgeBytes,
+  encodeBridgeFrame,
+  encodeInt32Payload,
+  encodeVectorPayload,
+} from '../../tests/bridgeFrameEncoding.ts';
 import { readBridgeFrames } from './bridgeFrame.ts';
 import type { BridgeFrame } from './bridgeFrame.ts';
 
-const frame = (kind: number, payload: Uint8Array): Uint8Array => {
-  const bytes = new Uint8Array(5 + payload.length);
-  const view = new DataView(bytes.buffer);
-
-  view.setUint32(0, payload.length, true);
-  view.setUint8(4, kind);
-  bytes.set(payload, 5);
-
-  return bytes;
-};
-
-const int32 = (value: number): Uint8Array => {
-  const bytes = new Uint8Array(4);
-
-  new DataView(bytes.buffer).setInt32(0, value, true);
-
-  return bytes;
-};
-
-const vectorPayload = (name: string, values: readonly number[]): Uint8Array => {
-  const nameBytes = new TextEncoder().encode(name);
-  const valuesOffset = 8 + nameBytes.length;
-  const bytes = new Uint8Array(valuesOffset + values.length * 8);
-  const view = new DataView(bytes.buffer);
-
-  view.setUint32(0, nameBytes.length, true);
-  bytes.set(nameBytes, 4);
-  view.setUint32(4 + nameBytes.length, values.length, true);
-
-  for (const [index, value] of values.entries()) {
-    view.setFloat64(valuesOffset + index * 8, value, true);
-  }
-
-  return bytes;
-};
-
-const concat = (...parts: readonly Uint8Array[]): Uint8Array => {
-  const bytes = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-
-  for (const part of parts) {
-    bytes.set(part, offset);
-    offset += part.length;
-  }
-
-  return bytes;
-};
+const frame = encodeBridgeFrame;
+const int32 = encodeInt32Payload;
+const vectorPayload = encodeVectorPayload;
+const concat = concatBridgeBytes;
 
 const plain = (frames: readonly BridgeFrame[]) =>
   frames.map((item) => (item._tag === 'vector' ? { ...item, values: [...item.values] } : item));
