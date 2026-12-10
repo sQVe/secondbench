@@ -51,15 +51,11 @@ it('reassembles a valid request split across multiple stdin writes', async () =>
     child.once('close', resolve);
   });
 
-  const splitDelayMilliseconds = 20;
+  // Exceeds the bridge's 4096-byte stdin buffer so the line must span multiple read() calls.
+  const longUnknownRequest = `noop ${'a'.repeat(5000)}\n`;
 
-  child.stdin.write('command ver');
-
-  await new Promise((resolve) => {
-    setTimeout(resolve, splitDelayMilliseconds);
-  });
-
-  child.stdin.end('sion -s\n');
+  child.stdin.write(longUnknownRequest);
+  child.stdin.end('command version -s\n');
 
   const status = await exited;
 
@@ -68,7 +64,11 @@ it('reassembles a valid request split across multiple stdin writes', async () =>
   );
 
   expect(status).toBe(0);
-  expect(responseFrames).toEqual([{ _tag: 'done', status: 0 }]);
+
+  expect(responseFrames).toEqual([
+    { _tag: 'done', status: -1 },
+    { _tag: 'done', status: 0 },
+  ]);
 });
 
 it('reports a stdin read error and exits unsuccessfully', () => {

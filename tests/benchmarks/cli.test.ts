@@ -7,7 +7,18 @@ const knownSuites = new Set(['core', 'deck', 'engine', 'server']);
 describe('benchmark CLI options', () => {
   it('parses suites, filter, json, save and compare flags', () => {
     const options = parseCliOptions(
-      ['--', '--suite', 'core,engine', '--filter', 'Alter', '--json', '--save', 'a.json'],
+      [
+        '--',
+        '--suite',
+        'core,engine',
+        '--filter',
+        'Alter',
+        '--json',
+        '--save',
+        'a.json',
+        '--compare',
+        'b.json',
+      ],
       knownSuites,
     );
 
@@ -16,7 +27,7 @@ describe('benchmark CLI options', () => {
       filter: 'alter',
       json: true,
       savePath: 'a.json',
-      comparePath: undefined,
+      comparePath: 'b.json',
     });
   });
 

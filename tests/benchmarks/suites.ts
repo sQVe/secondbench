@@ -287,7 +287,7 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     budget: budgets.engineWarmFast,
   }),
   warmEngineCase({
-    name: 'warm solve topology reload (8 elements)',
+    name: 'warm solve topology reload (7-8 elements)',
     base: buckHealthy,
     first: buckNoSupply,
     second: buckHealthy,

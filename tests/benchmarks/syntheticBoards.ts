@@ -11,17 +11,45 @@ import {
 } from '../bridgeFrameEncoding.ts';
 import { buckStageValues } from '../buckStage.ts';
 
+type Provenance = 'datasheet' | 'ibis' | 'measured' | 'estimated' | 'vendor-reference';
+
+interface ModelValue {
+  readonly value: number;
+  readonly provenance: Provenance;
+  readonly basis: string;
+}
+
 export interface SyntheticBoardSpec {
   readonly railCount: number;
   readonly passivePairsPerRail: number;
   readonly primaryLoadOhms?: number;
 }
 
-const baseSetpointVolts = 1.2;
-const setpointStepVolts = 0.7;
+// Synthetic multi-rail scaling values used only for benchmarks; every value is `estimated`.
+const syntheticBoardValues = {
+  baseSetpointVolts: {
+    value: 1.2,
+    provenance: 'estimated',
+    basis: 'A common low-voltage logic rail.',
+  },
+  setpointStepVolts: {
+    value: 0.7,
+    provenance: 'estimated',
+    basis: 'Steps across typical 1.2 V to 3.3 V board rails.',
+  },
+  filterBaseOhms: {
+    value: 1000,
+    provenance: 'estimated',
+    basis: 'A representative passive RC branch resistance.',
+  },
+  filterFarads: {
+    value: 100e-9,
+    provenance: 'estimated',
+    basis: 'A typical decoupling MLCC.',
+  },
+} as const satisfies Record<string, ModelValue>;
+
 const setpointVariants = 4;
-const filterBaseOhms = 1000;
-const filterFarads = 100e-9;
 
 export const syntheticBoardInput = (spec: SyntheticBoardSpec): unknown => {
   const primaryLoadOhms = spec.primaryLoadOhms ?? buckStageValues.loadOhms.value;
@@ -47,7 +75,11 @@ export const syntheticBoardInput = (spec: SyntheticBoardSpec): unknown => {
     const switchNode = `switch_${rail}`;
     const coilNode = `coil_${rail}`;
     const railNode = `rail_${rail}`;
-    const setpointVolts = baseSetpointVolts + (rail % setpointVariants) * setpointStepVolts;
+
+    const setpointVolts =
+      syntheticBoardValues.baseSetpointVolts.value +
+      (rail % setpointVariants) * syntheticBoardValues.setpointStepVolts.value;
+
     const loadOhms = rail === 0 ? primaryLoadOhms : buckStageValues.loadOhms.value;
 
     elements.push(
@@ -96,14 +128,14 @@ export const syntheticBoardInput = (spec: SyntheticBoardSpec): unknown => {
           name: `filter_r_${rail}_${index}`,
           positive: railNode,
           negative: tapNode,
-          ohms: filterBaseOhms + index,
+          ohms: syntheticBoardValues.filterBaseOhms.value + index,
         },
         {
           _tag: 'capacitor',
           name: `filter_c_${rail}_${index}`,
           positive: tapNode,
           negative: 'ground',
-          farads: filterFarads,
+          farads: syntheticBoardValues.filterFarads.value,
         },
       );
     }
