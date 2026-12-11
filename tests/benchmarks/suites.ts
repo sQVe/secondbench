@@ -34,11 +34,14 @@ export interface BenchmarkCase {
   readonly setup: Effect.Effect<TimedIteration, unknown, BenchmarkServices | Scope.Scope>;
 }
 
+type WarmEnginePath = 'unchanged' | 'alter' | 'reload';
+
 interface WarmEngineSpec {
   readonly name: string;
   readonly base: Circuit;
   readonly first: Circuit;
   readonly second: Circuit;
+  readonly expectedPath: WarmEnginePath;
   readonly budget: SampleBudget;
 }
 
@@ -76,11 +79,16 @@ const syncBenchmark = (
   name: string,
   budget: SampleBudget,
   operation: (iteration: number) => unknown,
+  validate?: () => void,
 ): BenchmarkCase => ({
   suite,
   name,
   budget,
-  setup: Effect.succeed(timedOperation((iteration) => Effect.sync(() => operation(iteration)))),
+  setup: Effect.sync(() => {
+    validate?.();
+
+    return timedOperation((iteration) => Effect.sync(() => operation(iteration)));
+  }),
 });
 
 const alteredLoadValues = {
@@ -222,26 +230,111 @@ const coreSuite = (): readonly BenchmarkCase[] => [
   },
 ];
 
+const assertSingleAlter = (label: string, loaded: Circuit, target: Circuit): void => {
+  const alters = alterCommands(loaded, target);
+
+  if (alters?.length !== 1) {
+    throw new Error(`${label}: expected exactly 1 alter command.`);
+  }
+};
+
+const assertVectorsReply = (
+  label: string,
+  bytes: Uint8Array,
+  expectedVectorCount: number,
+): void => {
+  const decoded = readBridgeFrames(bytes);
+  const expectedFrameCount = expectedVectorCount + 1;
+
+  if (decoded._tag !== 'read') {
+    throw new Error(`${label}: fixture failed to decode (${decoded.reason}).`);
+  }
+
+  if (decoded.rest.length > 0 || decoded.frames.length !== expectedFrameCount) {
+    throw new Error(`${label}: expected ${expectedFrameCount} complete frames.`);
+  }
+};
+
+const hasAlters = (alters: readonly string[] | undefined): boolean => (alters?.length ?? 0) > 0;
+
+const warmPathValidators: Record<WarmEnginePath, (spec: WarmEngineSpec) => boolean> = {
+  unchanged: (spec) =>
+    alterCommands(spec.base, spec.first)?.length === 0 &&
+    alterCommands(spec.base, spec.second)?.length === 0,
+  alter: (spec) =>
+    hasAlters(alterCommands(spec.base, spec.first)) &&
+    hasAlters(alterCommands(spec.base, spec.second)),
+  reload: (spec) =>
+    alterCommands(spec.base, spec.first) === undefined &&
+    alterCommands(spec.first, spec.second) === undefined,
+};
+
+const assertWarmPath = (spec: WarmEngineSpec): void => {
+  if (!warmPathValidators[spec.expectedPath](spec)) {
+    throw new Error(`${spec.name}: fixtures do not exercise the ${spec.expectedPath} warm path.`);
+  }
+};
+
 const deckSuite = (): readonly BenchmarkCase[] => [
   syncBenchmark('deck', 'buildDeck (8 elements)', budgets.micro, () => buildDeck(buckHealthy)),
   syncBenchmark('deck', 'buildDeck (1042 elements)', budgets.medium, () =>
     buildDeck(largeBoardBase),
   ),
   syncBenchmark('deck', 'buildDeck (2882 elements)', budgets.heavy, () => buildDeck(fullBoardBase)),
-  syncBenchmark('deck', 'alterCommands (1042 elements, 1 change)', budgets.medium, () =>
-    alterCommands(largeBoardBase, largeBoardA),
+  syncBenchmark(
+    'deck',
+    'alterCommands (1042 elements, 1 change)',
+    budgets.medium,
+    () => alterCommands(largeBoardBase, largeBoardA),
+    () => {
+      assertSingleAlter('alterCommands (1042 elements, 1 change)', largeBoardBase, largeBoardA);
+    },
   ),
-  syncBenchmark('deck', 'alterCommands (2882 elements, 1 change)', budgets.moderate, () =>
-    alterCommands(fullBoardBase, fullBoardA),
+  syncBenchmark(
+    'deck',
+    'alterCommands (2882 elements, 1 change)',
+    budgets.moderate,
+    () => alterCommands(fullBoardBase, fullBoardA),
+    () => {
+      assertSingleAlter('alterCommands (2882 elements, 1 change)', fullBoardBase, fullBoardA);
+    },
   ),
-  syncBenchmark('deck', 'readBridgeFrames (532 vectors)', budgets.medium, () =>
-    readBridgeFrames(largeBoardReplyBytes),
+  syncBenchmark(
+    'deck',
+    'readBridgeFrames (532 vectors)',
+    budgets.medium,
+    () => readBridgeFrames(largeBoardReplyBytes),
+    () => {
+      assertVectorsReply(
+        'readBridgeFrames (532 vectors)',
+        largeBoardReplyBytes,
+        largeBoardVectorNames.length,
+      );
+    },
   ),
-  syncBenchmark('deck', 'readBridgeFrames (1462 vectors)', budgets.moderate, () =>
-    readBridgeFrames(fullBoardReplyBytes),
+  syncBenchmark(
+    'deck',
+    'readBridgeFrames (1462 vectors)',
+    budgets.moderate,
+    () => readBridgeFrames(fullBoardReplyBytes),
+    () => {
+      assertVectorsReply(
+        'readBridgeFrames (1462 vectors)',
+        fullBoardReplyBytes,
+        fullBoardVectorNames.length,
+      );
+    },
   ),
-  syncBenchmark('deck', 'readSolverNotes (12 lines)', budgets.micro, () =>
-    readSolverNotes(sampleSolverOutput),
+  syncBenchmark(
+    'deck',
+    'readSolverNotes (12 lines)',
+    budgets.micro,
+    () => readSolverNotes(sampleSolverOutput),
+    () => {
+      if (readSolverNotes(sampleSolverOutput).length === 0) {
+        throw new Error('readSolverNotes (12 lines): expected sample output to produce notes.');
+      }
+    },
   ),
 ];
 
@@ -271,6 +364,8 @@ const warmEngineCase = (spec: WarmEngineSpec): BenchmarkCase => ({
   name: spec.name,
   budget: spec.budget,
   setup: Effect.gen(function* () {
+    assertWarmPath(spec);
+
     const simulation = yield* buildSimulation();
 
     yield* simulation.solve(spec.base);
@@ -290,6 +385,7 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     base: buckHealthy,
     first: buckHealthy,
     second: buckHealthy,
+    expectedPath: 'unchanged',
     budget: budgets.engineWarmFast,
   }),
   warmEngineCase({
@@ -297,6 +393,7 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     base: buckHealthy,
     first: buckAlteredA,
     second: buckAlteredB,
+    expectedPath: 'alter',
     budget: budgets.engineWarmFast,
   }),
   warmEngineCase({
@@ -304,6 +401,7 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     base: buckHealthy,
     first: buckNoSupply,
     second: buckHealthy,
+    expectedPath: 'reload',
     budget: budgets.engineWarmMedium,
   }),
   warmEngineCase({
@@ -311,6 +409,7 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     base: mediumBoardBase,
     first: mediumBoardA,
     second: mediumBoardB,
+    expectedPath: 'alter',
     budget: budgets.engineWarmMedium,
   }),
   warmEngineCase({
@@ -318,6 +417,7 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     base: largeBoardBase,
     first: largeBoardA,
     second: largeBoardB,
+    expectedPath: 'alter',
     budget: budgets.engineWarmLarge,
   }),
   coldEngineCase('cold solve (1042 elements)', largeBoardBase, budgets.engineColdLarge),
@@ -326,6 +426,7 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     base: fullBoardBase,
     first: fullBoardA,
     second: fullBoardB,
+    expectedPath: 'alter',
     budget: budgets.engineWarmFull,
   }),
 ];
