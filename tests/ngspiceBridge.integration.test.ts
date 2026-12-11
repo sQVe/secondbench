@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +36,69 @@ it('answers a final request and exits successfully at normal end of input', () =
   );
 
   expect(responseFrames).toEqual([{ _tag: 'done', status: 0 }]);
+});
+
+it('reassembles a valid request split across multiple stdin writes', async () => {
+  const child = spawn(bridgePath, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const chunks: Buffer[] = [];
+  let sawHandshake = false;
+  let resolveHandshake: (() => void) | undefined;
+
+  const handshakeDone = new Promise<void>((resolve) => {
+    resolveHandshake = resolve;
+  });
+
+  child.stdout.on('data', (chunk: Buffer) => {
+    chunks.push(chunk);
+
+    if (!sawHandshake) {
+      const read = readBridgeFrames(Buffer.concat(chunks));
+
+      if (read._tag === 'read' && read.frames.some((frame) => frame._tag === 'done')) {
+        sawHandshake = true;
+        resolveHandshake?.();
+      }
+    }
+  });
+
+  const exited = new Promise<number | null>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+
+  child.stdin.write('command version -s\n');
+  await handshakeDone;
+
+  const splitDelayMilliseconds = 30;
+
+  child.stdin.write('command ver');
+
+  await new Promise((resolve) => {
+    setTimeout(resolve, splitDelayMilliseconds);
+  });
+
+  child.stdin.write('sion -s\n');
+
+  // Exceeds the bridge's 4096-byte stdin buffer so the line spans multiple read() calls.
+  const longUnknownRequest = `noop ${'a'.repeat(5000)}\n`;
+
+  child.stdin.write(longUnknownRequest);
+  child.stdin.end('command version -s\n');
+
+  const status = await exited;
+
+  const responseFrames = completeBridgeFrames(Buffer.concat(chunks)).filter(
+    (frame) => frame._tag === 'done' || frame._tag === 'exit',
+  );
+
+  expect(status).toBe(0);
+
+  expect(responseFrames).toEqual([
+    { _tag: 'done', status: 0 },
+    { _tag: 'done', status: 0 },
+    { _tag: 'done', status: -1 },
+    { _tag: 'done', status: 0 },
+  ]);
 });
 
 it('reports a stdin read error and exits unsuccessfully', () => {

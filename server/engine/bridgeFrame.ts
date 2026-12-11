@@ -20,78 +20,124 @@ const statusLength = 4;
 const lengthLength = 4;
 const countLength = 4;
 const valueLength = 8;
+const asciiLimit = 128;
 const decoder = new TextDecoder();
 
-const readStatus = (payload: DataView): number | string =>
-  payload.byteLength === statusLength
-    ? payload.getInt32(0, true)
-    : `A status frame holds ${payload.byteLength} bytes, not ${statusLength}.`;
+// Vector names from ngspice are short ASCII identifiers, so avoiding TextDecoder on ASCII cuts
+// vector-reply decoding time by more than half.
+const decodeAsciiOrUtf8 = (bytes: Uint8Array, start: number, length: number): string => {
+  let result = '';
 
-const readVectorValues = (payload: DataView, offset: number): Float64Array | string => {
-  const count = payload.getUint32(offset, true);
-  const valuesOffset = offset + countLength;
+  for (let index = 0; index < length; index += 1) {
+    const code = bytes[start + index] ?? asciiLimit;
 
-  if (payload.byteLength !== valuesOffset + count * valueLength) {
-    return `A vector frame holds ${payload.byteLength} bytes, which does not match its count.`;
+    if (code >= asciiLimit) {
+      return decoder.decode(bytes.subarray(start, start + length));
+    }
+
+    result += String.fromCharCode(code);
+  }
+
+  return result;
+};
+
+const readStatus = (view: DataView, offset: number, length: number): number | string =>
+  length === statusLength
+    ? view.getInt32(offset, true)
+    : `A status frame holds ${length} bytes, not ${statusLength}.`;
+
+const readVectorValues = (
+  view: DataView,
+  payloadOffset: number,
+  payloadLength: number,
+  countOffset: number,
+): Float64Array | string => {
+  const count = view.getUint32(payloadOffset + countOffset, true);
+  const valuesOffset = countOffset + countLength;
+
+  if (payloadLength !== valuesOffset + count * valueLength) {
+    return `A vector frame holds ${payloadLength} bytes, which does not match its count.`;
   }
 
   const values = new Float64Array(count);
+  const baseOffset = payloadOffset + valuesOffset;
 
   for (let index = 0; index < count; index += 1) {
-    values[index] = payload.getFloat64(valuesOffset + index * valueLength, true);
+    values[index] = view.getFloat64(baseOffset + index * valueLength, true);
   }
 
   return values;
 };
 
-const readVector = (payload: DataView): BridgeFrame | string => {
-  if (payload.byteLength < lengthLength) {
+const readVector = (
+  view: DataView,
+  bytes: Uint8Array,
+  payloadOffset: number,
+  payloadLength: number,
+): BridgeFrame | string => {
+  if (payloadLength < lengthLength) {
     return 'A vector frame holds too few bytes for its name length.';
   }
 
-  const nameLength = payload.getUint32(0, true);
+  const nameLength = view.getUint32(payloadOffset, true);
   const countOffset = lengthLength + nameLength;
 
-  if (payload.byteLength < countOffset) {
+  if (payloadLength < countOffset) {
     return 'A vector frame name runs past its payload.';
   }
 
-  if (payload.byteLength < countOffset + countLength) {
+  if (payloadLength < countOffset + countLength) {
     return 'A vector frame leaves no room for its count.';
   }
 
-  const nameBytes = new Uint8Array(payload.buffer, payload.byteOffset + lengthLength, nameLength);
-  const values = readVectorValues(payload, countOffset);
+  const values = readVectorValues(view, payloadOffset, payloadLength, countOffset);
 
   if (typeof values === 'string') {
     return values;
   }
 
-  return { _tag: 'vector', name: decoder.decode(nameBytes), values };
+  const nameStart = payloadOffset + lengthLength;
+
+  return { _tag: 'vector', name: decodeAsciiOrUtf8(bytes, nameStart, nameLength), values };
 };
 
-const readStatusFrame = (tag: 'done' | 'exit', payload: DataView): BridgeFrame | string => {
-  const status = readStatus(payload);
+const readStatusFrame = (
+  tag: 'done' | 'exit',
+  view: DataView,
+  payloadOffset: number,
+  payloadLength: number,
+): BridgeFrame | string => {
+  const status = readStatus(view, payloadOffset, payloadLength);
 
   return typeof status === 'string' ? status : { _tag: tag, status };
 };
 
-const decodeFrame = (kind: number, payload: DataView): BridgeFrame | string => {
+const decodeFrame = (
+  view: DataView,
+  bytes: Uint8Array,
+  frameOffset: number,
+  payloadLength: number,
+): BridgeFrame | string => {
+  const kind = view.getUint8(frameOffset + kindOffset);
+  const payloadOffset = frameOffset + headerLength;
+
   switch (kind) {
     case frameKind.output: {
-      return { _tag: 'output', text: decoder.decode(payload) };
+      const textBytes = bytes.subarray(payloadOffset, payloadOffset + payloadLength);
+
+      return { _tag: 'output', text: decoder.decode(textBytes) };
     }
 
     case frameKind.vector: {
-      return readVector(payload);
+      return readVector(view, bytes, payloadOffset, payloadLength);
     }
 
     case frameKind.done: {
-      return readStatusFrame('done', payload);
+      return readStatusFrame('done', view, payloadOffset, payloadLength);
     }
 
     case frameKind.exit: {
-      return readStatusFrame('exit', payload);
+      return readStatusFrame('exit', view, payloadOffset, payloadLength);
     }
 
     default: {
@@ -113,13 +159,7 @@ export const readBridgeFrames = (bytes: Uint8Array): BridgeFrameRead => {
       break;
     }
 
-    const payload = new DataView(
-      bytes.buffer,
-      bytes.byteOffset + offset + headerLength,
-      payloadLength,
-    );
-
-    const decoded = decodeFrame(view.getUint8(offset + kindOffset), payload);
+    const decoded = decodeFrame(view, bytes, offset, payloadLength);
 
     if (typeof decoded === 'string') {
       return { _tag: 'malformed', reason: decoded };
