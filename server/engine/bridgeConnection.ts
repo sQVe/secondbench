@@ -1,5 +1,5 @@
-import { Cause, Effect, FileSystem, Path, Queue, Ref, Schema, Stream } from 'effect';
-import type { Duration, Scope } from 'effect';
+import { Cause, Duration, Effect, FileSystem, Path, Queue, Ref, Schema, Stream } from 'effect';
+import type { Scope } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { readBridgeFrames } from './bridgeFrame.ts';
@@ -304,21 +304,22 @@ export const connectBridge = Effect.fn('Engine.connectBridge')(function* (
       Effect.flatMap((text) => new EngineTimeout({ diagnostics: text })),
     );
 
+  const commandTimeout = Duration.fromInputUnsafe(settings.timeout);
+
   const sendBatch: (
     lines: NonEmptyLines,
   ) => Effect.Effect<readonly [Reply, ...(readonly Reply[])], ReplyFailure | EngineTimeout> =
-    Effect.fn('Engine.sendBatch')(
-      function* (lines: NonEmptyLines) {
-        const payload = encoder.encode(`${lines.join('\n')}\n`);
+    Effect.fn('Engine.sendBatch')(function* (lines: NonEmptyLines) {
+      const payload = encoder.encode(`${lines.join('\n')}\n`);
+      const batchTimeout = Duration.times(commandTimeout, lines.length);
 
-        yield* Queue.offer(input, payload);
-
-        return yield* awaitReplies(replies, lines.length);
-      },
-      Effect.tapError(() => endSession),
-      Effect.catchIf(Cause.isDone, exited),
-      Effect.timeoutOrElse({ duration: settings.timeout, orElse: timedOut }),
-    );
+      return yield* Queue.offer(input, payload).pipe(
+        Effect.andThen(awaitReplies(replies, lines.length)),
+        Effect.tapError(() => endSession),
+        Effect.catchIf(Cause.isDone, exited),
+        Effect.timeoutOrElse({ duration: batchTimeout, orElse: timedOut }),
+      );
+    });
 
   const requestBatch = (
     lines: NonEmptyLines,
