@@ -7,6 +7,7 @@ const bridgeTarget = '/ngspice-bridge';
 
 // The host writes decks into the session folder, so the bridge sees it read-only: a bridge that
 // could write there could swap the deck for a link or a FIFO that the host's next write follows.
+// bwrap's own root and `/dev` are tmpfs mounts with no size limit, so both are remounted read-only.
 // The bridge writes only to a size-limited tmpfs that the host never touches.
 const workFolder = '/work';
 const scratchFolder = '/tmp';
@@ -18,8 +19,8 @@ const scratchBytes = String(scratchMebibytes * bytesPerMebibyte);
 // with one user and no host accounts.
 const passwordText = `bridge:x:${sandboxUser}:${sandboxUser}::${scratchFolder}:/nonexistent\n`;
 
-// Only library and ngspice data paths are mounted, and none holds `/bin/sh`, so a deck's shell
-// command has nothing to run. On NixOS the whole store is mounted, so programs exist there, but
+// Only library and ngspice data paths are mounted, none holds `/bin/sh`, and the read-only root
+// stops anything from creating one, so a deck's shell command has nothing to run. On NixOS the whole store is mounted, so programs exist there, but
 // the namespaces, not missing programs, keep a compromised bridge from the host's files and
 // network. Absent paths are skipped, so one list serves NixOS and FHS distributions.
 const systemPaths = [
@@ -67,6 +68,10 @@ const sandboxArguments = (
   scratchBytes,
   '--tmpfs',
   scratchFolder,
+  '--remount-ro',
+  '/',
+  '--remount-ro',
+  '/dev',
   '--chdir',
   workFolder,
   '--clearenv',

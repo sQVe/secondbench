@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +10,10 @@ import { connectBridge } from './bridgeConnection.ts';
 import type { BridgeSettings } from './bridgeConnection.ts';
 
 const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
+
+// A system library folder the sandbox mounts on this host: `/usr/lib` on FHS distributions, the
+// store on NixOS.
+const systemFolder = ['/usr/lib', '/nix/store'].find((folder) => existsSync(folder)) ?? '/usr/lib';
 
 const outsideDeck = ['outside', 'Vsupply top 0 5', 'Rload top 0 1k', '.end', ''].join('\n');
 
@@ -65,7 +70,7 @@ describe('the bridge sandbox', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect.each(['/work/scratch.raw', '/lib64/scratch.raw'])(
+  it.effect.each(['/work', systemFolder, '/', '/dev'].map((folder) => join(folder, 'scratch.raw')))(
     'stops a sandboxed bridge from writing to %s',
     (target) =>
       Effect.gen(function* () {
