@@ -10,7 +10,9 @@ const bridgeTarget = '/ngspice-bridge';
 // The bridge writes only to a size-limited tmpfs that the host never touches.
 const workFolder = '/work';
 const scratchFolder = '/tmp';
-const scratchBytes = String(64 * 1024 * 1024);
+const scratchMebibytes = 64;
+const bytesPerMebibyte = 1_048_576;
+const scratchBytes = String(scratchMebibytes * bytesPerMebibyte);
 
 // libngspice crashes when the current user has no passwd entry, so the sandbox gets a passwd file
 // with one user and no host accounts.
