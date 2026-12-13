@@ -7,7 +7,8 @@ const bridgeTarget = '/ngspice-bridge';
 
 // The host writes decks into the session folder, so the bridge sees it read-only: a bridge that
 // could write there could swap the deck for a link or a FIFO that the host's next write follows.
-// bwrap's own root and `/dev` are tmpfs mounts with no size limit, so both are remounted read-only.
+// bwrap's own root and `/dev` are tmpfs mounts with no size limit, so both are remounted read-only,
+// and nested user namespaces are disabled, so the bridge cannot mount a writable tmpfs of its own.
 // The bridge writes only to a size-limited tmpfs that the host never touches.
 const workFolder = '/work';
 const scratchFolder = '/tmp';
@@ -44,6 +45,8 @@ const sandboxArguments = (
   passwordFile: string,
 ): string[] => [
   '--unshare-all',
+  '--unshare-user',
+  '--disable-userns',
   '--die-with-parent',
   '--new-session',
   '--uid',
