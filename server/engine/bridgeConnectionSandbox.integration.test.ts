@@ -13,7 +13,8 @@ const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.me
 
 // A system library folder the sandbox mounts on this host: `/usr/lib` on FHS distributions, the
 // store on NixOS.
-const systemFolder = ['/usr/lib', '/nix/store'].find((folder) => existsSync(folder)) ?? '/usr/lib';
+const systemFolder =
+  ['/usr/lib', '/nix/store', '/lib64', '/lib'].find((folder) => existsSync(folder)) ?? '/usr/lib';
 
 const outsideDeck = ['outside', 'Vsupply top 0 5', 'Rload top 0 1k', '.end', ''].join('\n');
 
