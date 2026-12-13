@@ -1,4 +1,5 @@
 import { Effect, FileSystem, Path } from 'effect';
+import type { PlatformError } from 'effect';
 
 const sandboxProgram = 'bwrap';
 const passwordFileName = 'passwd';
@@ -94,7 +95,11 @@ const sandboxArguments = (
 export const sandboxedInvocation = Effect.fn('Engine.sandboxedInvocation')(function* (
   command: readonly [string, ...(readonly string[])],
   sessionFolder: string,
-) {
+): Effect.fn.Return<
+  { readonly executable: string; readonly args: readonly string[] },
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const [bridge, ...bridgeArguments] = command;
