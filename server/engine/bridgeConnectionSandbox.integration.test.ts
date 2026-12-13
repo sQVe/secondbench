@@ -1,0 +1,61 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { NodeServices } from '@effect/platform-node';
+import { describe, expect, it } from '@effect/vitest';
+import { Effect, FileSystem } from 'effect';
+
+import { connectBridge } from './bridgeConnection.ts';
+import type { BridgeSettings } from './bridgeConnection.ts';
+
+const bridgePath = fileURLToPath(new URL('../../build/ngspice-bridge', import.meta.url));
+
+const outsideDeck = ['outside', 'Vsupply top 0 5', 'Rload top 0 1k', '.end', ''].join('\n');
+
+const bridgeSettings = (sandbox: boolean): BridgeSettings => ({
+  command: [bridgePath],
+  timeout: '10 seconds',
+  searchPath: process.env['PATH'] ?? '/usr/bin:/bin',
+  sandbox,
+});
+
+const writeOutsideDeck = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'secondbench-outside-' });
+  const file = join(folder, 'outside.cir');
+
+  yield* fileSystem.writeFileString(file, outsideDeck);
+
+  return file;
+});
+
+const sourceOutsideDeck = (sandbox: boolean) =>
+  Effect.gen(function* () {
+    const file = yield* writeOutsideDeck;
+    const bridge = yield* connectBridge(bridgeSettings(sandbox));
+
+    return yield* bridge.request(`command source ${file}`);
+  });
+
+describe('the bridge sandbox', () => {
+  it.effect('lets an unsandboxed bridge read a deck outside its session folder', () =>
+    Effect.gen(function* () {
+      const reply = yield* sourceOutsideDeck(false);
+
+      expect(reply.output.join('\n')).toContain('outside');
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect('stops a sandboxed bridge from reading a deck outside its session folder', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(sourceOutsideDeck(true));
+
+      expect(error).toMatchObject({ _tag: 'EngineExited' });
+
+      expect(error).toHaveProperty(
+        'diagnostics',
+        expect.stringContaining('outside.cir: No such file or directory'),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+});

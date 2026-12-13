@@ -432,7 +432,7 @@ describe('ngspice simulation', () => {
     'fails with SimulationUnavailable caused by %s when the bridge cannot serve',
     ([cause, command]) =>
       Effect.gen(function* () {
-        const error = yield* Effect.flip(solveOnce(buckStage, { command }));
+        const error = yield* Effect.flip(solveOnce(buckStage, { command, sandbox: false }));
 
         expect(error).toMatchObject({ _tag: 'SimulationUnavailable', cause: { _tag: cause } });
       }).pipe(Effect.provide(NodeServices.layer)),
@@ -442,7 +442,12 @@ describe('ngspice simulation', () => {
     'fails with SimulationUnavailable caused by EngineTimeout when the bridge does not answer in time',
     () =>
       Effect.gen(function* () {
-        const options: EngineOptions = { command: ['sleep', '5'], timeout: '200 millis' };
+        const options: EngineOptions = {
+          command: ['sleep', '5'],
+          timeout: '200 millis',
+          sandbox: false,
+        };
+
         const error = yield* Effect.flip(solveOnce(buckStage, options));
 
         expect(error).toMatchObject({
@@ -457,7 +462,7 @@ describe('ngspice simulation', () => {
       const folder = yield* scratchFolder;
       const record = join(folder, 'bridge');
       const command = ['sh', recordBridgeScript, record, '--ignore-term', 'sleep', '30'] as const;
-      const solving = yield* Effect.forkChild(solveOnce(buckStage, { command }));
+      const solving = yield* Effect.forkChild(solveOnce(buckStage, { command, sandbox: false }));
 
       const { processIdentifier } = yield* waitFor(readBridgeRecord(record)).pipe(
         requireBridgeRecord(record),
@@ -479,13 +484,25 @@ describe('ngspice simulation', () => {
       const root = yield* temporaryFolder('secondbench space ');
       const record = join(root, 'bridge');
       const command = ['sh', recordBridgeScript, record, bridgePath] as const;
-      const solution = yield* solveOnce(buckStage, { command }).pipe(withSessionRoot(root));
+
+      const solution = yield* solveOnce(buckStage, { command, sandbox: false }).pipe(
+        withSessionRoot(root),
+      );
 
       const { folder: sessionFolder } = yield* readBridgeRecord(record).pipe(
         requireBridgeRecord(record),
       );
 
       expect(sessionFolder).toContain(' ');
+      expect(isNearSetpoint(solution.nodeVolts.get('rail_sense'))).toBe(true);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect('solves in the sandbox when the temporary folder path has a space', () =>
+    Effect.gen(function* () {
+      const root = yield* temporaryFolder('secondbench space ');
+      const solution = yield* solveOnce(buckStage).pipe(withSessionRoot(root));
+
       expect(isNearSetpoint(solution.nodeVolts.get('rail_sense'))).toBe(true);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
@@ -497,7 +514,7 @@ describe('ngspice simulation', () => {
       const record = join(folder, 'bridge');
       const command = ['sh', recordBridgeScript, record, bridgePath] as const;
 
-      yield* Effect.scoped(solveOnce(buckStage, { command }));
+      yield* Effect.scoped(solveOnce(buckStage, { command, sandbox: false }));
 
       const { processIdentifier, folder: sessionFolder } = yield* readBridgeRecord(record).pipe(
         requireBridgeRecord(record),
@@ -515,7 +532,7 @@ describe('ngspice simulation', () => {
       const command = ['sh', recordBridgeScript, record, '--ignore-term', bridgePath] as const;
       const started = yield* Clock.monotonicTimeNanos;
 
-      yield* Effect.scoped(solveOnce(buckStage, { command }));
+      yield* Effect.scoped(solveOnce(buckStage, { command, sandbox: false }));
 
       const stopped = yield* Clock.monotonicTimeNanos;
 
@@ -532,7 +549,7 @@ describe('ngspice simulation', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'malformed');
-      const simulation = yield* buildSimulation({ command });
+      const simulation = yield* buildSimulation({ command, sandbox: false });
       const first = yield* Effect.flip(simulation.solve(buckStage));
       const [firstBridge = 0] = yield* readProcessIdentifiers(folder);
       const second = yield* Effect.flip(simulation.solve(buckStage));
@@ -556,7 +573,7 @@ describe('ngspice simulation', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'malformedWhileIdle');
-      const simulation = yield* buildSimulation({ command });
+      const simulation = yield* buildSimulation({ command, sandbox: false });
 
       yield* Effect.flip(simulation.solve(buckStage));
       yield* Effect.sleep('300 millis');
@@ -578,7 +595,7 @@ describe('ngspice simulation', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'exitWhileIdle');
-      const simulation = yield* buildSimulation({ command });
+      const simulation = yield* buildSimulation({ command, sandbox: false });
 
       yield* Effect.flip(simulation.solve(buckStage));
       yield* Effect.sleep('300 millis');
@@ -594,7 +611,7 @@ describe('ngspice simulation', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'quiet');
-      const simulation = yield* buildSimulation({ command });
+      const simulation = yield* buildSimulation({ command, sandbox: false });
 
       const countVectorRequests = readRequests(folder).pipe(
         Effect.map((requests) => requests.filter((line) => line === 'vectors').length),
@@ -614,7 +631,7 @@ describe('ngspice simulation', () => {
       const folder = yield* scratchFolder;
 
       const command = fakeBridge(folder, 'multiLineNotes');
-      const error = yield* Effect.flip(solveOnce(buckStage, { command }));
+      const error = yield* Effect.flip(solveOnce(buckStage, { command, sandbox: false }));
 
       expect(error._tag === 'OperatingPointFailed' && error.notes).toEqual([
         { _tag: 'singularMatrix', node: 'rail' },
@@ -627,7 +644,7 @@ describe('ngspice simulation', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'quiet');
-      const simulation = yield* buildSimulation({ command });
+      const simulation = yield* buildSimulation({ command, sandbox: false });
 
       const first = yield* Effect.flip(simulation.solve(buckStage));
       const second = yield* Effect.flip(simulation.solve(buckStage));
@@ -649,7 +666,7 @@ describe('ngspice simulation', () => {
         const folder = yield* scratchFolder;
 
         const command = fakeBridge(folder, mode);
-        const error = yield* Effect.flip(solveOnce(buckStage, { command }));
+        const error = yield* Effect.flip(solveOnce(buckStage, { command, sandbox: false }));
 
         const [bridge = 0] = yield* readProcessIdentifiers(folder);
 
@@ -662,7 +679,10 @@ describe('ngspice simulation', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'malformedIgnoringTerm');
-      const error = yield* Effect.flip(solveOnce(buckStage, { command, timeout: '300 millis' }));
+
+      const error = yield* Effect.flip(
+        solveOnce(buckStage, { command, timeout: '300 millis', sandbox: false }),
+      );
 
       expect(error).toMatchObject({
         _tag: 'SimulationUnavailable',
@@ -680,7 +700,11 @@ describe('ngspice simulation', () => {
       const record = join(folder, 'bridge');
       const standIn = fakeBridge(folder, 'unknownVersion');
       const command = ['sh', recordBridgeScript, record, ...standIn] as const;
-      const simulation = yield* buildSimulation({ command }).pipe(withSessionRoot(root));
+
+      const simulation = yield* buildSimulation({ command, sandbox: false }).pipe(
+        withSessionRoot(root),
+      );
+
       const readSession = readBridgeRecord(record).pipe(requireBridgeRecord(record));
 
       yield* Effect.flip(simulation.solve(buckStage));
@@ -703,7 +727,7 @@ describe('ngspice simulation', () => {
     Effect.gen(function* () {
       const folder = yield* scratchFolder;
       const command = fakeBridge(folder, 'nonFiniteVoltage');
-      const error = yield* Effect.flip(solveOnce(buckStage, { command }));
+      const error = yield* Effect.flip(solveOnce(buckStage, { command, sandbox: false }));
 
       expect(error._tag).toBe('OperatingPointFailed');
     }).pipe(Effect.provide(NodeServices.layer)),

@@ -3,6 +3,12 @@ import type { Scope } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { readBridgeFrames } from './bridgeFrame.ts';
+import {
+  sandboxArguments,
+  sandboxPasswordFile,
+  sandboxPasswordText,
+  sandboxProgram,
+} from './sandbox.ts';
 
 type ReplyFailure = EngineExited | EngineProtocolError | EngineCommandFailed;
 
@@ -14,6 +20,7 @@ export interface BridgeSettings {
   readonly command: readonly [string, ...(readonly string[])];
   readonly timeout: Duration.Input;
   readonly searchPath: string;
+  readonly sandbox: boolean;
 }
 
 export type BridgeServices =
@@ -234,13 +241,35 @@ const awaitReplies = Effect.fn('Engine.awaitReplies')(function* (
   return [first, ...rest];
 });
 
+const bridgeInvocation = Effect.fn('Engine.bridgeInvocation')(function* (
+  settings: BridgeSettings,
+  directory: string,
+) {
+  const [executable, ...args] = settings.command;
+
+  if (!settings.sandbox) {
+    return { executable, args };
+  }
+
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const passwordFile = path.join(directory, sandboxPasswordFile);
+
+  yield* fileSystem.writeFileString(passwordFile, sandboxPasswordText);
+
+  return {
+    executable: sandboxProgram,
+    args: sandboxArguments(path.resolve(executable), args, directory, passwordFile),
+  };
+});
+
 const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeSettings) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'secondbench-engine-' });
   const input = yield* Queue.unbounded<Uint8Array, Cause.Done>();
-  const [executable, ...args] = settings.command;
+  const { executable, args } = yield* bridgeInvocation(settings, directory);
 
   const handle = yield* spawner.spawn(
     ChildProcess.make(executable, args, {

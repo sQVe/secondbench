@@ -25,6 +25,7 @@ import type { EngineSession } from './session.ts';
 export interface EngineOptions {
   readonly command?: readonly [string, ...(readonly string[])];
   readonly timeout?: Duration.Input;
+  readonly sandbox?: boolean;
 }
 
 interface OpenSession {
@@ -87,6 +88,7 @@ export const ngspiceSimulation = (
         command: options.command ?? [bridgePath],
         timeout: options.timeout ?? '10 seconds',
         searchPath,
+        sandbox: options.sandbox ?? true,
       };
 
       const dropSession = Effect.suspend(() => {

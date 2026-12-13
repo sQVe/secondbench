@@ -12,8 +12,13 @@
 5. Install a C compiler and the ngspice shared library with its headers. The tests build the engine
    bridge from them. On Debian or Ubuntu, install `build-essential` and `libngspice0-dev`; on Arch,
    install `base-devel` and `ngspice`.
-6. Run `pnpm install`.
-7. Set your editor to start `pnpm exec effect-tsgo tsc --lsp --stdio` as its only TypeScript
+6. Install [bubblewrap](https://github.com/containers/bubblewrap), so `bwrap` is on `PATH`. The
+   engine runs each ngspice bridge inside it. Install `bubblewrap` on Debian, Ubuntu or Arch, and
+   `pkgs.bubblewrap` on NixOS. On Ubuntu 24.04, AppArmor blocks the user namespaces that `bwrap`
+   needs unless a profile allows it; see the [CI workflow](../.github/workflows/ci.yml) for the
+   setting it uses.
+7. Run `pnpm install`.
+8. Set your editor to start `pnpm exec effect-tsgo tsc --lsp --stdio` as its only TypeScript
    language server, so it shows the same Effect diagnostics as the check.
 
 ## Run the full check
