@@ -3,12 +3,7 @@ import type { Scope } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { readBridgeFrames } from './bridgeFrame.ts';
-import {
-  sandboxArguments,
-  sandboxPasswordFile,
-  sandboxPasswordText,
-  sandboxProgram,
-} from './sandbox.ts';
+import { sandboxedInvocation } from './sandbox.ts';
 
 type ReplyFailure = EngineExited | EngineProtocolError | EngineCommandFailed;
 
@@ -241,27 +236,13 @@ const awaitReplies = Effect.fn('Engine.awaitReplies')(function* (
   return [first, ...rest];
 });
 
-const bridgeInvocation = Effect.fn('Engine.bridgeInvocation')(function* (
-  settings: BridgeSettings,
-  directory: string,
-) {
+const bridgeInvocation = (settings: BridgeSettings, directory: string) => {
   const [executable, ...args] = settings.command;
 
-  if (!settings.sandbox) {
-    return { executable, args };
-  }
-
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const passwordFile = path.join(directory, sandboxPasswordFile);
-
-  yield* fileSystem.writeFileString(passwordFile, sandboxPasswordText);
-
-  return {
-    executable: sandboxProgram,
-    args: sandboxArguments(path.resolve(executable), args, directory, passwordFile),
-  };
-});
+  return settings.sandbox
+    ? sandboxedInvocation(settings.command, directory)
+    : Effect.succeed({ executable, args });
+};
 
 const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeSettings) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;

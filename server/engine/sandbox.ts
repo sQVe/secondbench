@@ -1,14 +1,14 @@
-export const sandboxProgram = 'bwrap';
+import { Effect, FileSystem, Path } from 'effect';
 
-export const sandboxPasswordFile = 'passwd';
-
+const sandboxProgram = 'bwrap';
+const passwordFileName = 'passwd';
 const sandboxUser = '1000';
 const workFolder = '/work';
 const bridgeTarget = '/ngspice-bridge';
 
 // libngspice crashes when the current user has no passwd entry, so the sandbox gets a passwd file
 // with one user and no host accounts.
-export const sandboxPasswordText = `bridge:x:${sandboxUser}:${sandboxUser}::${workFolder}:/nonexistent\n`;
+const passwordText = `bridge:x:${sandboxUser}:${sandboxUser}::${workFolder}:/nonexistent\n`;
 
 // Only library and ngspice data paths are mounted. No shell or other program exists inside, so a
 // deck's shell command has nothing to run. Absent paths are skipped, so one list serves NixOS and
@@ -27,7 +27,7 @@ const systemPaths = [
 
 const readOnlyMounts = (): string[] => systemPaths.flatMap((path) => ['--ro-bind-try', path, path]);
 
-export const sandboxArguments = (
+const sandboxArguments = (
   bridge: string,
   bridgeArguments: readonly string[],
   sessionFolder: string,
@@ -67,3 +67,22 @@ export const sandboxArguments = (
   bridgeTarget,
   ...bridgeArguments,
 ];
+
+// bwrap binds host paths, so the bridge path must be absolute. The passwd file sits in the session
+// folder, so it goes away with the session.
+export const sandboxedInvocation = Effect.fn('Engine.sandboxedInvocation')(function* (
+  command: readonly [string, ...(readonly string[])],
+  sessionFolder: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const [bridge, ...bridgeArguments] = command;
+  const passwordFile = path.join(sessionFolder, passwordFileName);
+
+  yield* fileSystem.writeFileString(passwordFile, passwordText);
+
+  return {
+    executable: sandboxProgram,
+    args: sandboxArguments(path.resolve(bridge), bridgeArguments, sessionFolder, passwordFile),
+  };
+});
