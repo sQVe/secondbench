@@ -36,10 +36,11 @@ behind an engine-neutral circuit description.
   Work is bounded per account and across the server.
 - Each bridge runs inside bubblewrap, because libngspice parses deck text and can run shell commands
   from control blocks, so a parser or libngspice bug must not reach the server's files. The sandbox
-  mounts only library and ngspice data paths read-only, and its session folder writable. It has no
-  network and no shell. The sandbox is on by default; only tests with stand-in bridges and the bench
-  baseline turn it off. It costs a few milliseconds at session start and nothing measurable per
-  solve, so a pool of warm bridges is not needed.
+  mounts only library and ngspice data paths and its session folder, all read-only, because the
+  host writes decks into that folder and must never follow a link the bridge planted. The bridge
+  writes only to a 64 MiB tmpfs. It has no network and no `/bin/sh`. The sandbox is on by default;
+  only tests with stand-in bridges and the bench baseline turn it off. It costs a few milliseconds
+  at session start and nothing measurable per solve, so a pool of warm bridges is not needed.
 - Behavioral templates stay smooth. A deck test bans `min`, `max`, `abs` and `if` in template
   expressions. Smooth templates alone do not stop gmin stepping on a large board.
 - IC state machines, sequencing and thermal run in TypeScript between solves, outside the engine.

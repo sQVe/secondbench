@@ -3,16 +3,23 @@ import { Effect, FileSystem, Path } from 'effect';
 const sandboxProgram = 'bwrap';
 const passwordFileName = 'passwd';
 const sandboxUser = '1000';
-const workFolder = '/work';
 const bridgeTarget = '/ngspice-bridge';
+
+// The host writes decks into the session folder, so the bridge sees it read-only: a bridge that
+// could write there could swap the deck for a link or a FIFO that the host's next write follows.
+// The bridge writes only to a size-limited tmpfs that the host never touches.
+const workFolder = '/work';
+const scratchFolder = '/tmp';
+const scratchBytes = String(64 * 1024 * 1024);
 
 // libngspice crashes when the current user has no passwd entry, so the sandbox gets a passwd file
 // with one user and no host accounts.
-const passwordText = `bridge:x:${sandboxUser}:${sandboxUser}::${workFolder}:/nonexistent\n`;
+const passwordText = `bridge:x:${sandboxUser}:${sandboxUser}::${scratchFolder}:/nonexistent\n`;
 
-// Only library and ngspice data paths are mounted. No shell or other program exists inside, so a
-// deck's shell command has nothing to run. Absent paths are skipped, so one list serves NixOS and
-// FHS distributions.
+// Only library and ngspice data paths are mounted, and none holds `/bin/sh`, so a deck's shell
+// command has nothing to run. On NixOS the whole store is mounted, so programs exist there, but
+// the namespaces, not missing programs, keep a compromised bridge from the host's files and
+// network. Absent paths are skipped, so one list serves NixOS and FHS distributions.
 const systemPaths = [
   '/usr/lib',
   '/usr/lib64',
@@ -48,21 +55,25 @@ const sandboxArguments = (
   '--ro-bind',
   bridge,
   bridgeTarget,
-  '--bind',
+  '--ro-bind',
   sessionFolder,
   workFolder,
   '--ro-bind',
   passwordFile,
   '/etc/passwd',
+  '--size',
+  scratchBytes,
+  '--tmpfs',
+  scratchFolder,
   '--chdir',
   workFolder,
   '--clearenv',
   '--setenv',
   'HOME',
-  workFolder,
+  scratchFolder,
   '--setenv',
   'TMPDIR',
-  workFolder,
+  scratchFolder,
   '--',
   bridgeTarget,
   ...bridgeArguments,

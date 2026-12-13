@@ -37,7 +37,37 @@ const sourceOutsideDeck = (sandbox: boolean) =>
     return yield* bridge.request(`command source ${file}`);
   });
 
+// ngspice's `write` command saves the current plot, so it shows where a sandboxed bridge may write.
+const writeRawFile = (target: string) =>
+  Effect.gen(function* () {
+    const bridge = yield* connectBridge(bridgeSettings(true));
+
+    yield* bridge.writeDeck(outsideDeck);
+    yield* bridge.request('command source circuit.cir');
+    yield* bridge.request('command op');
+
+    return yield* bridge.request(`command write ${target}`);
+  });
+
 describe('the bridge sandbox', () => {
+  it.effect('lets a sandboxed bridge write scratch files to its own temp folder', () =>
+    Effect.gen(function* () {
+      const reply = yield* writeRawFile('/tmp/scratch.raw');
+
+      expect(reply.output.join('\n')).toContain('binary raw file "/tmp/scratch.raw"');
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect.each(['/work/scratch.raw', '/lib64/scratch.raw'])(
+    'stops a sandboxed bridge from writing to %s',
+    (target) =>
+      Effect.gen(function* () {
+        const reply = yield* writeRawFile(target);
+
+        expect(reply.output).toContain(`stderr ${target}: Read-only file system`);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect('lets an unsandboxed bridge read a deck outside its session folder', () =>
     Effect.gen(function* () {
       const reply = yield* sourceOutsideDeck(false);
