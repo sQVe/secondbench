@@ -399,6 +399,24 @@ const warmEngineCase = (
   }),
 });
 
+const buckAlterSpec: WarmEngineSpec = {
+  name: 'warm solve alter (8 elements)',
+  base: buckHealthy,
+  first: buckAlteredA,
+  second: buckAlteredB,
+  expectedPath: 'alter',
+  budget: budgets.engineWarmFast,
+};
+
+const buckReloadSpec: WarmEngineSpec = {
+  name: 'warm solve topology reload (7-8 elements)',
+  base: buckHealthy,
+  first: buckNoSupply,
+  second: buckHealthy,
+  expectedPath: 'reload',
+  budget: budgets.engineWarmMedium,
+};
+
 const engineSuite = (): readonly BenchmarkCase[] => [
   coldEngineCase('cold solve (8 elements)', buckHealthy, budgets.engineColdSmall),
   warmEngineCase({
@@ -409,22 +427,8 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     expectedPath: 'unchanged',
     budget: budgets.engineWarmFast,
   }),
-  warmEngineCase({
-    name: 'warm solve alter (8 elements)',
-    base: buckHealthy,
-    first: buckAlteredA,
-    second: buckAlteredB,
-    expectedPath: 'alter',
-    budget: budgets.engineWarmFast,
-  }),
-  warmEngineCase({
-    name: 'warm solve topology reload (7-8 elements)',
-    base: buckHealthy,
-    first: buckNoSupply,
-    second: buckHealthy,
-    expectedPath: 'reload',
-    budget: budgets.engineWarmMedium,
-  }),
+  warmEngineCase(buckAlterSpec),
+  warmEngineCase(buckReloadSpec),
   warmEngineCase({
     name: 'warm solve alter (322 elements)',
     base: mediumBoardBase,
@@ -502,37 +506,23 @@ const serverSuite = (): readonly BenchmarkCase[] => [
   },
 ];
 
-const sandboxVariants: readonly EngineVariant[] = [
-  { suite: 'sandbox', label: 'sandboxed', options: { sandbox: true } },
-  { suite: 'sandbox', label: 'unsandboxed', options: { sandbox: false } },
-];
+const sandboxModes = [
+  ['sandboxed', true],
+  ['unsandboxed', false],
+] as const;
+
+const sandboxVariants: readonly EngineVariant[] = sandboxModes.map(([label, sandbox]) => ({
+  suite: 'sandbox',
+  label,
+  options: { sandbox },
+}));
 
 // Both variants run in one process, so they see the same machine state.
 const sandboxSuite = (): readonly BenchmarkCase[] =>
   sandboxVariants.flatMap((variant) => [
     coldEngineCase('cold solve (8 elements)', buckHealthy, budgets.sandboxCold, variant),
-    warmEngineCase(
-      {
-        name: 'warm solve alter (8 elements)',
-        base: buckHealthy,
-        first: buckAlteredA,
-        second: buckAlteredB,
-        expectedPath: 'alter',
-        budget: budgets.engineWarmFast,
-      },
-      variant,
-    ),
-    warmEngineCase(
-      {
-        name: 'warm solve topology reload (7-8 elements)',
-        base: buckHealthy,
-        first: buckNoSupply,
-        second: buckHealthy,
-        expectedPath: 'reload',
-        budget: budgets.heavy,
-      },
-      variant,
-    ),
+    warmEngineCase(buckAlterSpec, variant),
+    warmEngineCase(buckReloadSpec, variant),
   ]);
 
 export const allBenchmarks = (): readonly BenchmarkCase[] => [
