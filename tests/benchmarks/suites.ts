@@ -506,16 +506,13 @@ const serverSuite = (): readonly BenchmarkCase[] => [
   },
 ];
 
-const sandboxModes = [
-  ['sandboxed', true],
-  ['unsandboxed', false],
-] as const;
+const sandboxVariant = (sandbox: boolean): EngineVariant => {
+  const label = sandbox ? 'sandboxed' : 'unsandboxed';
 
-const sandboxVariants: readonly EngineVariant[] = sandboxModes.map(([label, sandbox]) => ({
-  suite: 'sandbox',
-  label,
-  options: { sandbox },
-}));
+  return { suite: 'sandbox', label, options: { sandbox } };
+};
+
+const sandboxVariants = [true, false].map(sandboxVariant);
 
 // Both variants run in one process, so they see the same machine state.
 const sandboxSuite = (): readonly BenchmarkCase[] =>
