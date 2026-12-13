@@ -19,9 +19,16 @@ const bridgeSettings = (sandbox: boolean): BridgeSettings => ({
   sandbox,
 });
 
+// ngspice splits a `source` path at spaces and does not strip quotes, so the outside deck goes
+// under `/tmp` instead of a TMPDIR that may hold a space.
 const writeOutsideDeck = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
-  const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'secondbench-outside-' });
+
+  const folder = yield* fileSystem.makeTempDirectoryScoped({
+    directory: '/tmp',
+    prefix: 'secondbench-outside-',
+  });
+
   const file = join(folder, 'outside.cir');
 
   yield* fileSystem.writeFileString(file, outsideDeck);
