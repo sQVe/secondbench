@@ -507,6 +507,20 @@ describe('ngspice simulation', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  // The sandbox holds no `sh`, so the recording script runs only when the command runs on the host.
+  it.effect('runs the bridge command in the sandbox when the options do not say otherwise', () =>
+    Effect.gen(function* () {
+      const folder = yield* scratchFolder;
+      const record = join(folder, 'bridge');
+      const command = ['sh', recordBridgeScript, record, bridgePath] as const;
+      const error = yield* Effect.flip(solveOnce(buckStage, { command }));
+      const hostRecord = yield* readLines(record);
+
+      expect(error).toMatchObject({ _tag: 'SimulationUnavailable' });
+      expect(hostRecord).toEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect('stops the bridge and removes its folder when the simulation scope closes', () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
