@@ -3,6 +3,7 @@ import type { Scope } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { readBridgeFrames } from './bridgeFrame.ts';
+import { sandboxedInvocation } from './sandbox.ts';
 
 type ReplyFailure = EngineExited | EngineProtocolError | EngineCommandFailed;
 
@@ -14,6 +15,7 @@ export interface BridgeSettings {
   readonly command: readonly [string, ...(readonly string[])];
   readonly timeout: Duration.Input;
   readonly searchPath: string;
+  readonly sandbox: boolean;
 }
 
 export type BridgeServices =
@@ -234,13 +236,21 @@ const awaitReplies = Effect.fn('Engine.awaitReplies')(function* (
   return [first, ...rest];
 });
 
+const bridgeInvocation = (settings: BridgeSettings, directory: string) => {
+  const [executable, ...args] = settings.command;
+
+  return settings.sandbox
+    ? sandboxedInvocation(settings.command, directory)
+    : Effect.succeed({ executable, args });
+};
+
 const spawnBridge = Effect.fn('Engine.spawnBridge')(function* (settings: BridgeSettings) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'secondbench-engine-' });
   const input = yield* Queue.unbounded<Uint8Array, Cause.Done>();
-  const [executable, ...args] = settings.command;
+  const { executable, args } = yield* bridgeInvocation(settings, directory);
 
   const handle = yield* spawner.spawn(
     ChildProcess.make(executable, args, {

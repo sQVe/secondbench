@@ -3,6 +3,7 @@ import { Clock, Effect, Exit, FileSystem, Path, Scope } from 'effect';
 import type { BridgeServices } from '../../server/engine/bridgeConnection.ts';
 import { readBridgeFrames } from '../../server/engine/bridgeFrame.ts';
 import { alterCommands, buildDeck, nodeName } from '../../server/engine/deck.ts';
+import type { EngineOptions } from '../../server/engine/engine.ts';
 import { readSolverNotes } from '../../server/engine/solverNotes.ts';
 import { createSecondbenchServer } from '../../server/server.ts';
 import { circuitNodes, parseCircuit } from '../../src/core/circuit.ts';
@@ -36,6 +37,12 @@ export interface BenchmarkCase {
 
 type WarmEnginePath = 'unchanged' | 'alter' | 'reload';
 
+interface EngineVariant {
+  readonly suite: string;
+  readonly label: string | undefined;
+  readonly options: EngineOptions;
+}
+
 interface WarmEngineSpec {
   readonly name: string;
   readonly base: Circuit;
@@ -59,6 +66,7 @@ const budgets = {
   engineWarmFull: { warmup: 2, samples: 10 },
   engineColdSmall: { warmup: 2, samples: 15 },
   engineColdLarge: { warmup: 1, samples: 8 },
+  sandboxCold: { warmup: 5, samples: 30 },
 } as const satisfies Record<string, SampleBudget>;
 
 const timedOperation = (
@@ -338,9 +346,19 @@ const deckSuite = (): readonly BenchmarkCase[] => [
   ),
 ];
 
-const coldEngineCase = (name: string, circuit: Circuit, budget: SampleBudget): BenchmarkCase => ({
-  suite: 'engine',
-  name,
+const defaultEngine: EngineVariant = { suite: 'engine', label: undefined, options: {} };
+
+const variantName = (name: string, variant: EngineVariant): string =>
+  variant.label === undefined ? name : `${name}, ${variant.label}`;
+
+const coldEngineCase = (
+  name: string,
+  circuit: Circuit,
+  budget: SampleBudget,
+  variant: EngineVariant = defaultEngine,
+): BenchmarkCase => ({
+  suite: variant.suite,
+  name: variantName(name, variant),
   budget,
   setup: Effect.succeed(() =>
     Effect.gen(function* () {
@@ -349,7 +367,7 @@ const coldEngineCase = (name: string, circuit: Circuit, budget: SampleBudget): B
       return yield* Effect.gen(function* () {
         const started = yield* Clock.monotonicTimeNanos;
 
-        yield* solveOnce(circuit).pipe(Scope.provide(scope));
+        yield* solveOnce(circuit, variant.options).pipe(Scope.provide(scope));
 
         const finished = yield* Clock.monotonicTimeNanos;
 
@@ -359,14 +377,17 @@ const coldEngineCase = (name: string, circuit: Circuit, budget: SampleBudget): B
   ),
 });
 
-const warmEngineCase = (spec: WarmEngineSpec): BenchmarkCase => ({
-  suite: 'engine',
-  name: spec.name,
+const warmEngineCase = (
+  spec: WarmEngineSpec,
+  variant: EngineVariant = defaultEngine,
+): BenchmarkCase => ({
+  suite: variant.suite,
+  name: variantName(spec.name, variant),
   budget: spec.budget,
   setup: Effect.gen(function* () {
     assertWarmPath(spec);
 
-    const simulation = yield* buildSimulation();
+    const simulation = yield* buildSimulation(variant.options);
 
     yield* simulation.solve(spec.base);
 
@@ -378,6 +399,24 @@ const warmEngineCase = (spec: WarmEngineSpec): BenchmarkCase => ({
   }),
 });
 
+const buckAlterSpec: WarmEngineSpec = {
+  name: 'warm solve alter (8 elements)',
+  base: buckHealthy,
+  first: buckAlteredA,
+  second: buckAlteredB,
+  expectedPath: 'alter',
+  budget: budgets.engineWarmFast,
+};
+
+const buckReloadSpec: WarmEngineSpec = {
+  name: 'warm solve topology reload (7-8 elements)',
+  base: buckHealthy,
+  first: buckNoSupply,
+  second: buckHealthy,
+  expectedPath: 'reload',
+  budget: budgets.engineWarmMedium,
+};
+
 const engineSuite = (): readonly BenchmarkCase[] => [
   coldEngineCase('cold solve (8 elements)', buckHealthy, budgets.engineColdSmall),
   warmEngineCase({
@@ -388,22 +427,8 @@ const engineSuite = (): readonly BenchmarkCase[] => [
     expectedPath: 'unchanged',
     budget: budgets.engineWarmFast,
   }),
-  warmEngineCase({
-    name: 'warm solve alter (8 elements)',
-    base: buckHealthy,
-    first: buckAlteredA,
-    second: buckAlteredB,
-    expectedPath: 'alter',
-    budget: budgets.engineWarmFast,
-  }),
-  warmEngineCase({
-    name: 'warm solve topology reload (7-8 elements)',
-    base: buckHealthy,
-    first: buckNoSupply,
-    second: buckHealthy,
-    expectedPath: 'reload',
-    budget: budgets.engineWarmMedium,
-  }),
+  warmEngineCase(buckAlterSpec),
+  warmEngineCase(buckReloadSpec),
   warmEngineCase({
     name: 'warm solve alter (322 elements)',
     base: mediumBoardBase,
@@ -481,10 +506,27 @@ const serverSuite = (): readonly BenchmarkCase[] => [
   },
 ];
 
+const sandboxVariant = (sandbox: boolean): EngineVariant => {
+  const label = sandbox ? 'sandboxed' : 'unsandboxed';
+
+  return { suite: 'sandbox', label, options: { sandbox } };
+};
+
+const sandboxVariants = [true, false].map(sandboxVariant);
+
+// Both variants run in one process, so they see the same machine state.
+const sandboxSuite = (): readonly BenchmarkCase[] =>
+  sandboxVariants.flatMap((variant) => [
+    coldEngineCase('cold solve (8 elements)', buckHealthy, budgets.sandboxCold, variant),
+    warmEngineCase(buckAlterSpec, variant),
+    warmEngineCase(buckReloadSpec, variant),
+  ]);
+
 export const allBenchmarks = (): readonly BenchmarkCase[] => [
   ...coreSuite(),
   ...deckSuite(),
   ...engineSuite(),
+  ...sandboxSuite(),
   ...serverSuite(),
 ];
 
