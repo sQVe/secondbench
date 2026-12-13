@@ -222,37 +222,64 @@ describe('parseCircuit', () => {
     }),
   );
 
+  const groundReferenceCases = {
+    acceptsBuckGroundPin: {
+      input: {
+        ...buckStage,
+        elements: buckStage.elements.filter((item) => item._tag !== 'resistor'),
+      },
+      expectedElements: ['buck', 'output_inductor'],
+    },
+    rejectsBuckGroundPinOnSeparateNet: {
+      input: {
+        ...buckStage,
+        elements: [
+          { ...buckStage.elements[0], ground: 'power_ground' },
+          ...buckStage.elements.filter((item) => item._tag !== 'resistor').slice(1),
+        ],
+      },
+      reason: 'A circuit needs a ground reference.',
+    },
+    rejectsMissingGroundReference: {
+      input: {
+        title: 'floating',
+        elements: [{ _tag: 'resistor', name: 'load', positive: 'a', negative: 'b', ohms: 1 }],
+      },
+      reason: 'A circuit needs a ground reference.',
+    },
+  } as const;
+
   it.effect('accepts a circuit whose only ground reference is a buck ground pin', () =>
     Effect.gen(function* () {
-      const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
-      const circuit = yield* parseCircuit({ ...buckStage, elements: groundFree });
+      const circuit = yield* parseCircuit(groundReferenceCases.acceptsBuckGroundPin.input);
 
-      expect(circuit.elements.map((element) => element.name)).toEqual(['buck', 'output_inductor']);
+      expect(circuit.elements.map((element) => element.name)).toEqual(
+        groundReferenceCases.acceptsBuckGroundPin.expectedElements,
+      );
+
       expect(circuitNodes(circuit)).toContain('ground');
     }),
   );
 
   it.effect('rejects a circuit whose buck ground pin sits on a net apart from ground', () =>
     Effect.gen(function* () {
-      const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
-      const [buck, ...rest] = groundFree;
-      const elements = [{ ...buck, ground: 'power_ground' }, ...rest];
-      const error = yield* Effect.flip(parseCircuit({ ...buckStage, elements }));
+      const error = yield* Effect.flip(
+        parseCircuit(groundReferenceCases.rejectsBuckGroundPinOnSeparateNet.input),
+      );
 
-      expect(error.message).toContain('A circuit needs a ground reference.');
+      expect(error.message).toContain(
+        groundReferenceCases.rejectsBuckGroundPinOnSeparateNet.reason,
+      );
     }),
   );
 
   it.effect('rejects a circuit with no ground reference', () =>
     Effect.gen(function* () {
-      const floating = {
-        title: 'floating',
-        elements: [{ _tag: 'resistor', name: 'load', positive: 'a', negative: 'b', ohms: 1 }],
-      };
+      const error = yield* Effect.flip(
+        parseCircuit(groundReferenceCases.rejectsMissingGroundReference.input),
+      );
 
-      const error = yield* Effect.flip(parseCircuit(floating));
-
-      expect(error.message).toContain('A circuit needs a ground reference.');
+      expect(error.message).toContain(groundReferenceCases.rejectsMissingGroundReference.reason);
     }),
   );
 });

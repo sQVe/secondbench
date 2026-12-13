@@ -89,7 +89,7 @@ describe('behavior signatures', () => {
       const missingRoles = roles.filter((role) => binding?.nodes[role] === undefined);
       const isStateBound = binding?.states[item.state] !== undefined;
 
-      return [...missingRoles, ...(isStateBound ? [] : [item.state])].map(
+      return [...missingRoles, ...(!isStateBound ? [item.state] : [])].map(
         (missing) => `${file}: ${missing}`,
       );
     });
