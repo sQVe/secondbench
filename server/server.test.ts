@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { connect } from 'node:net';
 
 import { it, expect } from '@effect/vitest';
-import { Effect, Exit, Fiber, Layer, Scope } from 'effect';
+import { Deferred, Effect, Exit, Fiber, Layer, Scope } from 'effect';
 import { TestClock } from 'effect/testing';
 
 import { localServer, localServerUrl } from '../tests/localServer.ts';
@@ -292,28 +292,37 @@ it.effect('shutdown stops waiting for incomplete headers at 20 seconds', () =>
   }),
 );
 
-it.effect('interrupting the test scope destroys the client before server cleanup', () =>
+it.effect('interrupting a waiting test destroys the client before server cleanup', () =>
   Effect.gen(function* () {
-    const parent = yield* Effect.scope;
-    const testScope = yield* Scope.fork(parent);
-    const { scope, socket, closed } = yield* openScopedConnection().pipe(Scope.provide(testScope));
+    const responseStarted = yield* Deferred.make<undefined>();
     let clientDestroyed = false;
 
-    yield* Scope.addFinalizer(
-      scope,
-      Effect.sync(() => {
-        clientDestroyed = socket.destroyed;
-        // Let the server drain even if the client finalizer is missing.
-        socket.destroy();
-      }),
-    );
+    const pendingRequest = Effect.gen(function* () {
+      const { scope, socket, closed } = yield* openScopedConnection();
 
-    socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\n');
-    yield* Effect.tryPromise(() => once(socket, 'data'));
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          clientDestroyed = socket.destroyed;
+          // Let the server drain even if the client finalizer is missing.
+          socket.destroy();
+        }),
+      );
 
-    yield* Scope.close(testScope, Exit.interrupt());
-    yield* Fiber.join(closed);
+      socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\n');
+      yield* Effect.tryPromise(() => once(socket, 'data'));
+      yield* Deferred.succeed(responseStarted, undefined);
+      yield* Fiber.join(closed);
+    });
 
+    const waiting = yield* Effect.forkChild(Effect.scoped(pendingRequest));
+
+    yield* Effect.raceFirst(Deferred.await(responseStarted), Fiber.join(waiting));
+    yield* Fiber.interrupt(waiting);
+
+    const exit = yield* Fiber.await(waiting);
+
+    expect(Exit.hasInterrupts(exit)).toBe(true);
     expect(clientDestroyed).toBe(true);
   }),
 );
