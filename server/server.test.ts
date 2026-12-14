@@ -3,7 +3,6 @@ import { connect } from 'node:net';
 
 import { it, expect } from '@effect/vitest';
 import { Effect, Exit, Fiber, Layer, Scope } from 'effect';
-import { TestClock } from 'effect/testing';
 
 import { localServer, localServerUrl } from '../tests/localServer.ts';
 import { secondbenchServer } from './server.ts';
@@ -217,21 +216,25 @@ it.effect('a request completed after shutdown gets a final unavailable response'
     const chunks: Buffer[] = [];
 
     socket.on('data', (chunk: Buffer) => chunks.push(chunk));
-    socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\n');
-    yield* Effect.tryPromise(() => once(socket, 'connect'));
+
+    // Hold the last body byte so the connection stays active when shutdown starts.
+    socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\n');
+    yield* Effect.tryPromise(() => once(socket, 'data'));
 
     const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void), {
       startImmediately: true,
     });
 
-    // Advance past the platform's 20-second grace period before finishing the headers.
-    yield* TestClock.adjust('21 seconds');
-    socket.end('Connection: close\r\n\r\n');
+    socket.end(
+      'xGET /health HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n',
+    );
+
     yield* Effect.tryPromise(() => once(socket, 'end'));
     yield* Fiber.join(closing);
 
     const reply = Buffer.concat(chunks).toString();
 
-    expect(reply).toMatch(/^HTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 503/);
+    expect(reply).toMatch(/^HTTP\/1\.1 200/);
+    expect(reply).toMatch(/okHTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 503/);
   }),
 );
