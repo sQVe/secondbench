@@ -6,10 +6,6 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 permissions:
   contents: read
 
@@ -17,6 +13,9 @@ jobs:
   check:
     name: Check
     runs-on: ubuntu-latest
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,9 +44,12 @@ jobs:
 
   mutation:
     name: Mutation
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: mutation-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - *checkout
       - *installEngineDependencies
@@ -57,9 +59,10 @@ jobs:
       - *installDependencies
       - name: Mutation-test changed lines
         id: mutation
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: pnpm --silent mutation changed "$BASE_SHA" > "$RUNNER_TEMP/mutation.json"
+        run: |
+          # The event's base SHA can lag the base of the checked-out merge commit.
+          base=$(git rev-parse HEAD^1)
+          pnpm --silent mutation changed "$base" > "$RUNNER_TEMP/mutation.json"
       - name: Report mutation results
         if: ${{ !cancelled() && steps.mutation.outcome != 'skipped' }}
         run: pnpm exec mutation report "$RUNNER_TEMP/mutation.json" --markdown "$GITHUB_STEP_SUMMARY"
