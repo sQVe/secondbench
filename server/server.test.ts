@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { connect } from 'node:net';
+import type { Socket } from 'node:net';
 
 import { it, expect } from '@effect/vitest';
 import { Deferred, Effect, Exit, Fiber, Layer, Scope } from 'effect';
@@ -14,25 +15,35 @@ const openConnection = (baseUrl: string) => {
   return connect(Number(url.port), url.hostname);
 };
 
-const sendRawRequest = async (
-  baseUrl: string,
-  target: string,
-  headers = '',
-  body = '',
-): Promise<string> => {
-  const socket = openConnection(baseUrl);
-  const chunks: Buffer[] = [];
-  const request = `GET ${target} HTTP/1.1\r\nHost: localhost\r\n${headers}Connection: close\r\n\r\n${body}`;
+const acquireClient = (baseUrl: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => openConnection(baseUrl)),
+    (client) =>
+      Effect.sync(() => {
+        client.destroy();
+      }),
+  );
 
-  socket.on('data', (chunk: Buffer) => chunks.push(chunk));
-  socket.write(request);
-  await once(socket, 'end');
+const withClient = Effect.fn('withClient')(function* <A>(exchange: (socket: Socket) => Promise<A>) {
+  const baseUrl = yield* localServerUrl;
+  const socket = yield* acquireClient(baseUrl);
 
-  return Buffer.concat(chunks).toString();
-};
+  return yield* Effect.tryPromise(() => exchange(socket));
+}, Effect.scoped);
 
-const sendBodyAndNextRequest = async (baseUrl: string): Promise<string> => {
-  const socket = openConnection(baseUrl);
+const sendRawRequest = (target: string, headers = '', body = '') =>
+  withClient(async (socket) => {
+    const chunks: Buffer[] = [];
+    const request = `GET ${target} HTTP/1.1\r\nHost: localhost\r\n${headers}Connection: close\r\n\r\n${body}`;
+
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+    socket.write(request);
+    await once(socket, 'end');
+
+    return Buffer.concat(chunks).toString();
+  });
+
+const sendBodyAndNextRequest = withClient(async (socket) => {
   const headers = 'Expect: 100-continue\r\nContent-Length: 1';
   const nextRequest = 'GET /missing HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n';
   let reply = '';
@@ -51,7 +62,7 @@ const sendBodyAndNextRequest = async (baseUrl: string): Promise<string> => {
   await once(socket, 'end');
 
   return reply;
-};
+});
 
 const openScopedConnection = Effect.fn('openScopedConnection')(function* () {
   const parent = yield* Effect.scope;
@@ -59,14 +70,7 @@ const openScopedConnection = Effect.fn('openScopedConnection')(function* () {
   const services = yield* Layer.buildWithScope(localServer, scope);
   const baseUrl = yield* Effect.provide(localServerUrl, services);
 
-  const socket = yield* Effect.acquireRelease(
-    Effect.sync(() => openConnection(baseUrl)),
-    (client) =>
-      Effect.sync(() => {
-        client.destroy();
-      }),
-  );
-
+  const socket = yield* acquireClient(baseUrl);
   const waitForClose = Effect.tryPromise(() => once(socket, 'close'));
   const closed = yield* Effect.forkChild(waitForClose, { startImmediately: true });
 
@@ -129,8 +133,7 @@ it.effect('health refuses other methods', () =>
 
 it.effect('a request target that is not a valid URL answers not found', () =>
   Effect.gen(function* () {
-    const baseUrl = yield* localServerUrl;
-    const reply = yield* Effect.tryPromise(() => sendRawRequest(baseUrl, '//evil:abc/health'));
+    const reply = yield* sendRawRequest('//evil:abc/health');
 
     expect(reply).toMatch(/^HTTP\/1\.1 404/);
   }).pipe(Effect.provide(localServer)),
@@ -138,11 +141,7 @@ it.effect('a request target that is not a valid URL answers not found', () =>
 
 it.effect('health answers an absolute-form request target', () =>
   Effect.gen(function* () {
-    const baseUrl = yield* localServerUrl;
-
-    const reply = yield* Effect.tryPromise(() =>
-      sendRawRequest(baseUrl, 'http://localhost/health?probe=1'),
-    );
+    const reply = yield* sendRawRequest('http://localhost/health?probe=1');
 
     expect(reply).toMatch(/^HTTP\/1\.1 200/);
   }).pipe(Effect.provide(localServer)),
@@ -150,11 +149,7 @@ it.effect('health answers an absolute-form request target', () =>
 
 it.effect('an absolute target with dot segments is not the health path', () =>
   Effect.gen(function* () {
-    const baseUrl = yield* localServerUrl;
-
-    const reply = yield* Effect.tryPromise(() =>
-      sendRawRequest(baseUrl, 'http://localhost/missing/../health'),
-    );
+    const reply = yield* sendRawRequest('http://localhost/missing/../health');
 
     expect(reply).toMatch(/^HTTP\/1\.1 404/);
   }).pipe(Effect.provide(localServer)),
@@ -162,10 +157,9 @@ it.effect('an absolute target with dot segments is not the health path', () =>
 
 it.effect('health acknowledges a request body before the final response', () =>
   Effect.gen(function* () {
-    const baseUrl = yield* localServerUrl;
     const headers = 'Expect: 100-continue\r\nContent-Length: 1\r\n';
 
-    const reply = yield* Effect.tryPromise(() => sendRawRequest(baseUrl, '/health', headers));
+    const reply = yield* sendRawRequest('/health', headers);
 
     expect(reply).toMatch(/^HTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 200/);
     expect(reply).toMatch(/ok$/);
@@ -182,11 +176,7 @@ it.effect('health rejects a longer path with the same prefix', () =>
 
 it.effect('health accepts an uppercase absolute scheme', () =>
   Effect.gen(function* () {
-    const baseUrl = yield* localServerUrl;
-
-    const reply = yield* Effect.tryPromise(() =>
-      sendRawRequest(baseUrl, 'HTTP://localhost/health'),
-    );
+    const reply = yield* sendRawRequest('HTTP://localhost/health');
 
     expect(reply).toMatch(/^HTTP\/1\.1 200/);
   }).pipe(Effect.provide(localServer)),
@@ -212,12 +202,9 @@ it.effect('each listener serves health in a shared layer memo map', () =>
 
 it.effect('health handles a chunked request with an unsupported upgrade', () =>
   Effect.gen(function* () {
-    const baseUrl = yield* localServerUrl;
     const headers = 'Connection: Upgrade\r\nUpgrade: example\r\nTransfer-Encoding: chunked\r\n';
 
-    const reply = yield* Effect.tryPromise(() =>
-      sendRawRequest(baseUrl, '/health', headers, '0\r\n\r\n'),
-    );
+    const reply = yield* sendRawRequest('/health', headers, '0\r\n\r\n');
 
     expect(reply).toMatch(/^HTTP\/1\.1 200/);
     expect(reply).toMatch(/ok$/);
@@ -226,8 +213,7 @@ it.effect('health handles a chunked request with an unsupported upgrade', () =>
 
 it.effect('health keeps the connection usable after 100 Continue', () =>
   Effect.gen(function* () {
-    const baseUrl = yield* localServerUrl;
-    const reply = yield* Effect.tryPromise(() => sendBodyAndNextRequest(baseUrl));
+    const reply = yield* sendBodyAndNextRequest;
 
     expect(reply).toMatch(/^HTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 200/);
     expect(reply).toContain('okHTTP/1.1 404');
@@ -325,4 +311,34 @@ it.effect('interrupting a waiting test destroys the client before server cleanup
     expect(Exit.hasInterrupts(exit)).toBe(true);
     expect(clientDestroyed).toBe(true);
   }),
+);
+
+it.effect('interrupting a raw request closes the client before any reply', () =>
+  Effect.gen(function* () {
+    const started = Promise.withResolvers<Socket>();
+
+    const pending = withClient(async (socket) => {
+      socket.write('GET /health HTTP/1.1\r\n');
+      await once(socket, 'connect');
+      started.resolve(socket);
+      await once(socket, 'close');
+
+      return socket;
+    });
+
+    const waiting = yield* Effect.forkChild(pending);
+
+    const socket = yield* Effect.raceFirst(
+      Effect.promise(() => started.promise),
+      Fiber.join(waiting),
+    );
+
+    yield* Fiber.interrupt(waiting);
+    const exit = yield* Fiber.await(waiting);
+    const destroyed = socket.destroyed;
+
+    socket.destroy();
+    expect(Exit.hasInterrupts(exit)).toBe(true);
+    expect(destroyed).toBe(true);
+  }).pipe(Effect.provide(localServer)),
 );
