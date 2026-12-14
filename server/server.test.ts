@@ -1,7 +1,10 @@
 import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import { connect } from 'node:net';
 import type { Socket } from 'node:net';
 
+import { NodeHttpServer } from '@effect/platform-node';
 import { it, expect } from '@effect/vitest';
 import { Deferred, Effect, Exit, Fiber, Layer, Scope } from 'effect';
 import { TestClock } from 'effect/testing';
@@ -24,7 +27,9 @@ const acquireClient = (baseUrl: string) =>
       }),
   );
 
-const withClient = Effect.fn('withClient')(function* <A>(exchange: (socket: Socket) => Promise<A>) {
+const withClient = Effect.fn('withClient')(function* (
+  exchange: (socket: Socket) => Promise<string>,
+) {
   const baseUrl = yield* localServerUrl;
   const socket = yield* acquireClient(baseUrl);
 
@@ -313,32 +318,57 @@ it.effect('interrupting a waiting test destroys the client before server cleanup
   }),
 );
 
-it.effect('interrupting a raw request closes the client before any reply', () =>
-  Effect.gen(function* () {
-    const started = Promise.withResolvers<Socket>();
+for (const [name, pending] of [
+  ['a raw request', sendRawRequest('/health')],
+  ['a request waiting for 100 Continue', sendBodyAndNextRequest],
+] as const) {
+  it.effect(`interrupting ${name} closes the client before any reply`, () => {
+    const received = Promise.withResolvers<Socket>();
 
-    const pending = withClient(async (socket) => {
-      socket.write('GET /health HTTP/1.1\r\n');
-      await once(socket, 'connect');
-      started.resolve(socket);
-      await once(socket, 'close');
+    const withholdReply = (incoming: IncomingMessage) => {
+      received.resolve(incoming.socket);
+    };
 
-      return socket;
-    });
+    const listener = createServer(withholdReply);
 
-    const waiting = yield* Effect.forkChild(pending);
+    listener.on('checkContinue', withholdReply);
 
-    const socket = yield* Effect.raceFirst(
-      Effect.promise(() => started.promise),
-      Fiber.join(waiting),
+    const server = NodeHttpServer.layerServer(() => listener, { host: '127.0.0.1', port: 0 });
+
+    return Effect.gen(function* () {
+      const waiting = yield* Effect.forkChild(pending);
+
+      const peer = yield* Effect.raceFirst(
+        Effect.promise(() => received.promise),
+        Effect.andThen(Fiber.join(waiting), Effect.die('Unexpected reply')),
+      );
+
+      const closed = new Promise<void>((resolve) => {
+        peer.once('close', () => {
+          resolve();
+        });
+      });
+
+      yield* Fiber.interrupt(waiting);
+      const exit = yield* Fiber.await(waiting);
+
+      const peerCloseTimeoutMilliseconds = 1000;
+
+      peer.setTimeout(peerCloseTimeoutMilliseconds, () => {
+        peer.destroy();
+      });
+
+      yield* Effect.promise(() => closed);
+
+      expect(Exit.hasInterrupts(exit)).toBe(true);
+      expect(peer.readableEnded).toBe(true);
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          listener.closeAllConnections();
+        }),
+      ),
+      Effect.provide(server),
     );
-
-    yield* Fiber.interrupt(waiting);
-    const exit = yield* Fiber.await(waiting);
-    const destroyed = socket.destroyed;
-
-    socket.destroy();
-    expect(Exit.hasInterrupts(exit)).toBe(true);
-    expect(destroyed).toBe(true);
-  }).pipe(Effect.provide(localServer)),
-);
+  });
+}
