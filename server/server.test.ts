@@ -2,15 +2,22 @@ import { once } from 'node:events';
 import { connect } from 'node:net';
 
 import { it, expect } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Exit, Fiber, Layer, Scope } from 'effect';
+import { TestClock } from 'effect/testing';
 
 import { localServer, localServerUrl } from '../tests/localServer.ts';
+import { secondbenchServer } from './server.ts';
 
-const sendRawRequest = async (baseUrl: string, target: string, headers = ''): Promise<string> => {
+const sendRawRequest = async (
+  baseUrl: string,
+  target: string,
+  headers = '',
+  body = '',
+): Promise<string> => {
   const url = new URL(baseUrl);
   const socket = connect(Number(url.port), url.hostname);
   const chunks: Buffer[] = [];
-  const request = `GET ${target} HTTP/1.1\r\nHost: localhost\r\n${headers}Connection: close\r\n\r\n`;
+  const request = `GET ${target} HTTP/1.1\r\nHost: localhost\r\n${headers}Connection: close\r\n\r\n${body}`;
 
   socket.on('data', (chunk: Buffer) => chunks.push(chunk));
   socket.write(request);
@@ -133,4 +140,98 @@ it.effect('health accepts an uppercase absolute scheme', () =>
 
     expect(reply).toMatch(/^HTTP\/1\.1 200/);
   }).pipe(Effect.provide(localServer)),
+);
+
+it.effect('each listener serves health in a shared layer memo map', () =>
+  Effect.gen(function* () {
+    const memoMap = yield* Layer.makeMemoMap;
+    const scope = yield* Effect.scope;
+    const first = yield* Layer.buildWithMemoMap(localServer, memoMap, scope);
+    const second = yield* Layer.buildWithMemoMap(secondbenchServer('127.0.0.1', 0), memoMap, scope);
+
+    const firstResponse = yield* Effect.provide(request('/health'), first);
+    const secondResponse = yield* Effect.provide(request('/health'), second);
+
+    expect(firstResponse.status).toBe(200);
+    expect(secondResponse.status).toBe(200);
+  }),
+);
+
+it.effect('health handles a chunked request with an unsupported upgrade', () =>
+  Effect.gen(function* () {
+    const baseUrl = yield* localServerUrl;
+    const headers = 'Connection: Upgrade\r\nUpgrade: example\r\nTransfer-Encoding: chunked\r\n';
+
+    const reply = yield* Effect.tryPromise(() =>
+      sendRawRequest(baseUrl, '/health', headers, '0\r\n\r\n'),
+    );
+
+    expect(reply).toMatch(/^HTTP\/1\.1 200/);
+    expect(reply).toMatch(/ok$/);
+  }).pipe(Effect.provide(localServer)),
+);
+
+const sendBodyAndNextRequest = async (baseUrl: string): Promise<string> => {
+  const url = new URL(baseUrl);
+  const socket = connect(Number(url.port), url.hostname);
+  const headers = 'Expect: 100-continue\r\nContent-Length: 1';
+  const nextRequest = 'GET /missing HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n';
+  let reply = '';
+  let sent = false;
+
+  socket.on('data', (chunk: Buffer) => {
+    reply += chunk.toString();
+
+    if (!sent && reply.includes('100 Continue\r\n\r\n')) {
+      sent = true;
+      socket.write(`x${nextRequest}`);
+    }
+  });
+
+  socket.write(`GET /health HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`);
+  await once(socket, 'end');
+
+  return reply;
+};
+
+it.effect('health keeps the connection usable after 100 Continue', () =>
+  Effect.gen(function* () {
+    const baseUrl = yield* localServerUrl;
+    const reply = yield* Effect.tryPromise(() => sendBodyAndNextRequest(baseUrl));
+
+    expect(reply).toMatch(/^HTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 200/);
+    expect(reply).toContain('okHTTP/1.1 404');
+    expect(reply).toMatch(/not found$/);
+  }).pipe(Effect.provide(localServer)),
+);
+
+it.effect('a request completed after shutdown gets a final unavailable response', () =>
+  Effect.gen(function* () {
+    const parent = yield* Effect.scope;
+    const scope = yield* Scope.fork(parent);
+    const services = yield* Layer.buildWithScope(localServer, scope);
+    const baseUrl = yield* Effect.provide(localServerUrl, services);
+    const url = new URL(baseUrl);
+
+    const socket = connect(Number(url.port), url.hostname);
+    const chunks: Buffer[] = [];
+
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+    socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\n');
+    yield* Effect.tryPromise(() => once(socket, 'connect'));
+
+    const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void), {
+      startImmediately: true,
+    });
+
+    // Advance past the platform's 20-second grace period before finishing the headers.
+    yield* TestClock.adjust('21 seconds');
+    socket.end('Connection: close\r\n\r\n');
+    yield* Effect.tryPromise(() => once(socket, 'end'));
+    yield* Fiber.join(closing);
+
+    const reply = Buffer.concat(chunks).toString();
+
+    expect(reply).toMatch(/^HTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 503/);
+  }),
 );
