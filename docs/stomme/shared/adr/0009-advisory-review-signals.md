@@ -50,8 +50,8 @@ step on its own.
 
 ### Size
 
-- Review a file over 500 lines, a function over 60 lines, a function with more than four parameters,
-  and a test file over 1,000 lines.
+- Review test files over 1,000 lines and other files over 500 lines. Review functions over
+  60 lines or with more than four parameters.
 - Split by responsibility, not to meet a count. Do not split an exhaustive `switch` only to meet a
   limit.
 - No check fails on these limits.
@@ -92,8 +92,8 @@ step on its own.
 
 ### Mutate the whole repository on every change
 
-Rejected because the run takes too long to repeat, and it reports survivors in code that the change
-did not touch.
+Run Stryker across every source file on each change instead of only changed lines. Rejected because
+the run takes too long to repeat, and it reports survivors in untouched code.
 
 ### Survivors as a gate
 

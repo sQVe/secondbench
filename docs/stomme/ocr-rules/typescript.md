@@ -40,7 +40,8 @@ Follow [ADR 0008](../shared/adr/0008-backwards-compatibility.md) for compatibili
 Follow [ADR 0009](../shared/adr/0009-advisory-review-signals.md) for size review signals.
 
 - One function, one job. Split anything that does two.
-- Review functions over 60 lines, files over 500 lines, and functions with more than 4 parameters.
+- Review test files over 1,000 lines and other files over 500 lines.
+- Review functions over 60 lines or with more than 4 parameters.
 - Keep related control flow and state together when splitting hurts traceability.
 - Do not add inheritance or parameter objects only to meet a size threshold.
 - Extract a phase or callback when its name and boundary make the caller clearer.
@@ -92,9 +93,9 @@ Follow [ADR 0007](../shared/adr/0007-test-placement-and-fakes.md) for test place
 - When code must refuse, assert the error and that nothing else changed.
 - Do not assert inside a fake or callback whose errors the production code may catch. Record the
   value and assert after the call.
-- Before refactoring, reuse useful coverage or add a characterization test or equivalence check of
-  observable behavior that passes before and after. Do not force a failing test. For a rename, also
-  check strings, docs, and serialized names.
+- Before refactoring, reuse existing coverage or add a characterization test of observable behavior
+  that passes before and after. Do not force a failing test. For a rename, also check strings,
+  docs, and serialized names.
 
 ## Decide when a module gets a property test
 
@@ -126,7 +127,11 @@ Follow [ADR 0005](../shared/adr/0005-results-and-parse-once.md) for results, err
 - Infer types from the repository's schema library, such as TypeBox `Static<typeof Schema>`, before
   you write a type guard by hand.
 - A type guard must check every claim its type makes.
-- Brand a primitive only when a concrete signature shows a real risk of mixing values up.
+- Brand a non-identifier primitive only when a concrete signature shows a real risk of mixing
+  values up.
+- Validate every identifier at its boundary and pass the validated value inward. Give it its own
+  type only when a concrete signature shows a real risk of mixing values up. Construct that type
+  only through a validating function at the boundary.
 - Use `satisfies` instead of `as` to check a literal without widening it.
 - Let TypeScript infer return types for internal functions. Annotate a return type only when
   inference fails or when you can point to a caller that needs the annotated type.
@@ -143,87 +148,102 @@ File: docs/stomme/layers/effect/guide.md
 # Effect guide
 
 Apply these rules with the [TypeScript coding guide](../languages/typescript/guide.md) to every
-package whose source imports `effect` or an `effect/*` module. Other packages of the project keep
-the default mechanisms. Each rule starts with its ID in the [rules table](../shared/rules.md).
+package whose source imports `effect` or an `effect/*` module. Other packages keep the default
+mechanisms. Each rule starts with its ID in the [rules table](../shared/rules.md).
 
-These rules replace the default mechanism of
-[ADR 0005](../shared/adr/0005-results-and-parse-once.md) and of
-[ADR 0006](../shared/adr/0006-side-effect-records.md). The principles of both ADRs still apply.
-[ADR 0012](../shared/adr/0012-effect-mechanism.md) gives the reasons.
+These rules replace the default mechanisms of
+[ADR 0005](../shared/adr/0005-results-and-parse-once.md) and
+[ADR 0006](../shared/adr/0006-side-effect-records.md), while keeping their principles. See
+[ADR 0012](../shared/adr/0012-effect-mechanism.md) for the reasons.
 
-The `effect` package ships its own docs for agents: `node_modules/effect/AGENTS.md` and the examples
-in `node_modules/effect/ai-docs/`. Read them at the version the project pins, not on the web. Where
-they differ from this guide, this guide wins. They share a layer across a suite with `layer()` and
-fake whole services with `layerTest`, which `effect-test-run` replaces.
+Read the version-matched agent docs shipped inside `node_modules/effect/AGENTS.md` and
+`node_modules/effect/ai-docs/` rather than web docs. Where they differ from this guide, this guide
+wins (for example, `effect-test-run` forbids `layer()` and whole-service `layerTest` fakes).
 
-## Version
+## Version and diagnostics
 
 - `effect-pin`: Pin `effect` and every `@effect/*` package that releases with it to one exact
-  version, and change them together. Treat every Effect upgrade, a minor one too, as a breaking
-  upgrade: an API marked `@stability unstable`, such as `FileSystem`, may break in a minor
-  release.
-- `effect-diagnostics`: Type-check each Effect package with `effect-tsgo tsc` from `@effect/tsgo`,
-  in the project's check. Turn on the plugin `@effect/language-service` in `tsconfig.json` with
-  `unstableApiUsage` off, because `effect-pin` already decides when an unstable API changes. Set
-  `ignoreEffectSuggestionsInTscExitCode` to `false`, so a suggestion fails the check too. Pin
-  `@effect/tsgo` exactly. Upgrade `typescript` only to a version that the pinned `@effect/tsgo`
-  ships, because `effect-tsgo tsc` otherwise checks with an older compiler without saying so. The
-  layer's starter sets the `typecheck` script to `effect-tsgo tsc --noEmit`, so the check
-  type-checks once. Set the editor to start `effect-tsgo tsc --lsp` as its only TypeScript language
-  server, so it shows the same diagnostics. In a workspace with several packages, also install
-  `@effect/tsgo` and `typescript` at the workspace root, at the packages' pins, because the editor
-  starts the server there and it falls back to its own compiler when no `typescript` is installed.
+  version, and upgrade them together. Treat every upgrade (including minor releases) as breaking,
+  because APIs marked `@stability unstable` such as `FileSystem` may break in minor versions.
+- `effect-diagnostics`: Typecheck each Effect package with `effect-tsgo tsc --noEmit` from
+  `@effect/tsgo`.
+  - Enable `@effect/language-service` in `tsconfig.json` with `unstableApiUsage` off (version pins
+    handle unstable APIs) and `ignoreEffectSuggestionsInTscExitCode: false` so suggestions fail CI.
+  - Pin `@effect/tsgo` to an exact version. Upgrade `typescript` only to a version the pinned
+    `@effect/tsgo` ships, or `effect-tsgo tsc` silently falls back to an older compiler.
+  - Configure editors to run `effect-tsgo tsc --lsp` as the only TypeScript language server.
+  - In multi-package workspaces, also install `@effect/tsgo` and `typescript` at the workspace root
+    at the same pins so editors use the pinned compiler.
 
 ## Where Effect applies
 
 - `effect-pure-code`: Keep domain calculations as plain functions that return plain values and run
-  without an Effect runtime. A synchronous decoder at a boundary may use `Schema` and return a plain
-  value.
-- `effect-signature`: Write out the full type of an exported function that returns an `Effect`.
-  Define a function whose body is a generator with `Effect.fn("name")`, named after the function,
-  and give the generator an `Effect.fn.Return<Value, Error, Services>` return type. When a step
-  passed to `Effect.fn` changes the success or error type, such as `Effect.catchTag` that removes an
-  error, annotate the exported constant with the function type instead. Annotate any other function
-  with `Effect.Effect<Value, Error, Services>`. Use `Effect.gen` only inline, never as the whole
-  body of a function.
-- `effect-run-edge`: Run an `Effect` only in an entry point or a test. Other code returns it. A
-  process entry runs it with `runMain` from the platform package, such as `NodeRuntime.runMain`. A
-  framework that calls Effect code runs it through a `ManagedRuntime` that the framework's adapter
-  creates and disposes.
+  without an Effect runtime.
+- `effect-signature`: Write out the full return type of every exported function that returns an
+  `Effect`.
+  - Define generator functions with `Effect.fn("name")`, named after the function, returning
+    `Effect.fn.Return<Value, Error, Services>`.
+  - When a pipe step passed to `Effect.fn` changes the success or error type (such as
+    `Effect.catchTag`), annotate the exported constant with its function type instead.
+  - Annotate non-generator Effect functions with `Effect.Effect<Value, Error, Services>`.
+  - Pass pipe steps after the generator argument to `Effect.fn`. Each step receives the previous
+    result and original arguments; wrap steps that accept extra arguments as
+    `(effect) => step(effect)`.
+  - Use `Effect.gen` only inline.
+- `effect-run-edge`: Run an `Effect` only in an entry point or an individual test. Other
+  Effect-producing code returns the `Effect` instead of running it.
+  - Run a process entry with the platform's `runMain` (such as `NodeRuntime.runMain`).
+  - Browser entry points may use `Effect.runFork`, owning the fiber's lifetime and reporting
+    unhandled failures.
+  - Frameworks calling Effect code run through a `ManagedRuntime` created and disposed by their
+    adapter.
+  - Never call `Effect.runSync` at module load time in test support; return setup Effects and run
+    them inside each test.
 
 ## Errors
 
-- `effect-tagged-error`: Make a failure that a caller branches on its own `Schema.TaggedError`
-  class in the error channel, so it can be encoded where it crosses a boundary. A field that holds
-  an unknown cause uses `Schema.Defect()`. Keep a failed platform operation as the platform's own
-  error, unless a caller branches on the wrapped condition.
-- `effect-defect`: Throw a bug where it happens, or use `Effect.die`. A bug never goes in the error
+- `effect-tagged-error`: Make every failure a caller branches on its own `Schema.TaggedError`
+  class in the error channel so it can cross serialization boundaries.
+  - Use `Schema.Defect()` for a field that stores an unknown cause.
+  - Keep failed platform operations as the platform's own error unless a caller branches on a
+    wrapped condition.
+- `effect-defect`: Throw a bug where it happens or call `Effect.die`. Never put a bug in the error
   channel.
-- `effect-schema-boundary`: Parse untrusted data once with Effect Schema, where it enters.
+- `effect-schema-boundary`: Parse untrusted data once at entry, using Effect Schema by default.
+  - Synchronous Schema decoders may return plain values.
+  - Binary frame boundaries may use a checked decoder that reports invalid frames as a
+    `Schema.TaggedError` in the error channel.
 
 ## Services
 
-- `effect-service`: A side effect reaches code as a service that the code yields where it uses it.
-  Use Effect's own service when one exists: `FileSystem` for files, `Clock` and `DateTime` for time,
-  `Config` for the environment, with `Config.Redacted` for secrets, `Effect.log` for diagnostics,
-  and `Console` for program output. Code outside a layer imports no I/O module, such as `node:fs`,
-  and reads neither the time nor the environment from a global, such as `Date.now` or `process.env`.
-  Define a project service as a `Context.Service` class whose identifier names its package and path,
-  such as `"myapp/db/Database"`, with its implementation in `static readonly layer`.
-- `effect-provide-entry`: The entry point provides the layers, once. A layer that requires `effect`
+- `effect-service`: Pass every side effect as a service yielded where used.
+  - Use Effect's built-in services when available: `FileSystem` for files, `Clock` and `DateTime`
+    for time, `Config` (with `Config.Redacted` for secrets) for environment variables, `Effect.log`
+    for diagnostics, and `Console` for program output.
+  - Code outside a layer must not import I/O modules (`node:fs`, etc.) or read globals (`Date.now`,
+    `process.env`).
+  - Define project services as `Context.Service` classes whose identifier names the package and
+    path (such as `"myapp/db/Database"`), with the live implementation in `static readonly layer`.
+  - When a service declares a port implemented by a separate adapter module, that adapter may
+    define and export the live layer.
+- `effect-provide-entry`: The entry point provides all layers once. A layer that requires `effect`
   may replace this rule in the `ui` and `app` roles.
 
 ## Tests
 
-- `effect-test-run`: Write a test that runs an `Effect` with `it.effect` from `@effect/vitest`, and
-  assert inside the Effect. Import `it` under its own name and call `it.effect` and `it.live` on it,
-  because the `vitest` preset knows only those names as tests. Use `it.live` only when the test
-  needs the real clock or the real `Console`, and `it.effect.prop` with schemas for a property test.
-  Provide the layers in each test with `Effect.provide`, never with `layer()`. A test that touches
-  files uses a scoped temporary directory and the real platform layer. A test fakes only the service
-  operation the real boundary cannot produce, with `Effect.updateService`. Add the `vitest` preset
-  of `@sqve/stomme-style`, which treats `it.effect` as a test and bans its focused and skipped
-  forms.
+- `effect-test-run`: Run Effect tests with `it.effect` from `@effect/vitest` and assert inside the
+  Effect.
+  - Import `it` under its own name and call `it.effect` or `it.live` directly, because the `vitest`
+    preset recognizes only those names as test blocks.
+  - Use `it.live` only when a test needs the real clock or `Console`, and `it.effect.prop` with
+    schemas for property tests.
+  - Provide layers per test with `Effect.provide`, or build them inside the test scope with
+    `Layer.build`. Never share layers across a suite with `layer()`.
+  - File tests use the real platform layer and follow
+    [ADR 0007](../shared/adr/0007-test-placement-and-fakes.md). Fake only operations the real
+    boundary cannot produce, using `Effect.updateService`.
+  - Enable the `vitest` preset from `@sqve/stomme-style` so focused and skipped Effect tests fail
+    linting.
 
 If the file path starts with src/core/, apply: `core` holds the domain: its types, rules, and the I/O that every entry point shares. It depends on
 no other role.
