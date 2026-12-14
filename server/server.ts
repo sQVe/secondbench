@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import type { Server } from 'node:http';
 
 import { NodeHttpServer, NodeHttpServerRequest } from '@effect/platform-node';
 import { Effect, Layer } from 'effect';
@@ -27,6 +28,23 @@ const route = Effect.gen(function* () {
   return isHealth ? health : missing;
 });
 
+const drain = (listener: Server) =>
+  Effect.callback<undefined>((resume) => {
+    listener.close((error) => {
+      const result = error === undefined ? Effect.undefined : Effect.die(error);
+
+      resume(result);
+    });
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: '20 seconds',
+      orElse: () =>
+        Effect.sync(() => {
+          listener.closeAllConnections();
+        }),
+    }),
+  );
+
 export const secondbenchServer = (
   host: string,
   port: number,
@@ -43,7 +61,11 @@ export const secondbenchServer = (
 
       yield* Effect.acquireRelease(
         Effect.sync(() => listener.on('request', handler)),
-        () => Effect.sync(() => listener.off('request', handler)),
+        () =>
+          Effect.andThen(
+            Effect.sync(() => listener.off('request', handler)),
+            drain(listener),
+          ),
       );
 
       return server;

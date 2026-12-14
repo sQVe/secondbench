@@ -3,6 +3,7 @@ import { connect } from 'node:net';
 
 import { it, expect } from '@effect/vitest';
 import { Effect, Exit, Fiber, Layer, Scope } from 'effect';
+import { TestClock } from 'effect/testing';
 
 import { localServer, localServerUrl } from '../tests/localServer.ts';
 import { secondbenchServer } from './server.ts';
@@ -204,15 +205,21 @@ it.effect('health keeps the connection usable after 100 Continue', () =>
   }).pipe(Effect.provide(localServer)),
 );
 
+const openScopedConnection = Effect.fn('openScopedConnection')(function* () {
+  const parent = yield* Effect.scope;
+  const scope = yield* Scope.fork(parent);
+  const services = yield* Layer.buildWithScope(localServer, scope);
+  const baseUrl = yield* Effect.provide(localServerUrl, services);
+  const url = new URL(baseUrl);
+
+  const socket = connect(Number(url.port), url.hostname);
+
+  return { scope, socket };
+});
+
 it.effect('a request completed after shutdown gets a final unavailable response', () =>
   Effect.gen(function* () {
-    const parent = yield* Effect.scope;
-    const scope = yield* Scope.fork(parent);
-    const services = yield* Layer.buildWithScope(localServer, scope);
-    const baseUrl = yield* Effect.provide(localServerUrl, services);
-    const url = new URL(baseUrl);
-
-    const socket = connect(Number(url.port), url.hostname);
+    const { scope, socket } = yield* openScopedConnection();
     const chunks: Buffer[] = [];
 
     socket.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -236,5 +243,36 @@ it.effect('a request completed after shutdown gets a final unavailable response'
 
     expect(reply).toMatch(/^HTTP\/1\.1 200/);
     expect(reply).toMatch(/okHTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 503/);
+  }),
+);
+
+it.effect('shutdown stops waiting for incomplete headers at 20 seconds', () =>
+  Effect.gen(function* () {
+    const { scope, socket } = yield* openScopedConnection();
+
+    socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\n\r\nGET /health HTTP/1.1\r\n');
+    yield* Effect.tryPromise(() => once(socket, 'data'));
+
+    const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void), {
+      startImmediately: true,
+    });
+
+    const closed = once(socket, 'close');
+
+    yield* TestClock.adjust('19 seconds');
+    const before = closing.pollUnsafe();
+
+    yield* TestClock.adjust('1 second');
+    const after = closing.pollUnsafe();
+
+    if (after === undefined) {
+      socket.destroy();
+    }
+
+    yield* Effect.tryPromise(() => closed);
+    yield* Fiber.join(closing);
+
+    expect(before).toBeUndefined();
+    expect(after).toBeDefined();
   }),
 );
