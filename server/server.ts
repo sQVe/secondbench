@@ -1,34 +1,42 @@
 import { createServer } from 'node:http';
-import type { IncomingMessage, Server } from 'node:http';
 
-const statusOk = 200;
+import { NodeHttpServer, NodeHttpServerRequest } from '@effect/platform-node';
+import { Effect, Layer } from 'effect';
+import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import type { ServeError } from 'effect/http/HttpServerError';
+
 const statusNotFound = 404;
 const readMethods = new Set(['GET', 'HEAD']);
 
-const absoluteFormPrefix = /^[a-z][\d+.a-z-]*:\/\/[^/?]*/i;
+// The platform normalizes dot segments in absolute targets. Only the literal path counts.
+const healthTarget = /^(?:[a-zA-Z][\d+.a-zA-Z-]*:\/\/[^/?]*)?\/health(?:\?|$)/;
 
-const requestPath = (request: IncomingMessage): string => {
-  const target = (request.url ?? '').replace(absoluteFormPrefix, '');
-  const queryStart = target.indexOf('?');
+const health = HttpServerResponse.text('ok', { contentType: 'text/plain' });
 
-  return queryStart === -1 ? target : target.slice(0, queryStart);
-};
+const missing = HttpServerResponse.text('not found', {
+  status: statusNotFound,
+  contentType: 'text/plain',
+});
 
-const isHealthRequest = (request: IncomingMessage): boolean => {
-  const path = requestPath(request);
+const routes = HttpServer.serve(
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const incoming = NodeHttpServerRequest.toIncomingMessage(request);
 
-  return readMethods.has(request.method ?? '') && path === '/health';
-};
+    const isHealth = readMethods.has(request.method) && healthTarget.test(incoming.url ?? '');
 
-export const createSecondbenchServer = (): Server =>
-  createServer((request, response) => {
-    if (isHealthRequest(request)) {
-      response.writeHead(statusOk, { 'content-type': 'text/plain' });
-      response.end('ok');
+    return isHealth ? health : missing;
+  }),
+);
 
-      return;
-    }
-
-    response.writeHead(statusNotFound, { 'content-type': 'text/plain' });
-    response.end('not found');
+// Effect defers 100 Continue until a body read. These routes never read the body.
+const createListener = () =>
+  createServer().on('checkContinue', (_request, response) => {
+    response.writeContinue();
   });
+
+export const secondbenchServer = (
+  host: string,
+  port: number,
+): Layer.Layer<HttpServer.HttpServer, ServeError> =>
+  routes.pipe(Layer.provideMerge(NodeHttpServer.layerServer(createListener, { host, port })));

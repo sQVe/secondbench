@@ -1,15 +1,15 @@
-import { Clock, Effect, Exit, FileSystem, Path, Scope } from 'effect';
+import { Clock, Effect, Exit, FileSystem, Layer, Path, Scope } from 'effect';
 
 import type { BridgeServices } from '../../server/engine/bridgeConnection.ts';
 import { readBridgeFrames } from '../../server/engine/bridgeFrame.ts';
 import { alterCommands, buildDeck, nodeName } from '../../server/engine/deck.ts';
 import type { EngineOptions } from '../../server/engine/engine.ts';
 import { readSolverNotes } from '../../server/engine/solverNotes.ts';
-import { createSecondbenchServer } from '../../server/server.ts';
 import { circuitNodes, parseCircuit } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
 import { parseSignature } from '../../src/core/signature.ts';
 import { buckStageCircuit, healthyState } from '../buckStage.ts';
+import { localServer, localServerUrl } from '../localServer.ts';
 import { buildSimulation, solveOnce } from '../simulation.ts';
 import { nanosecondsToMilliseconds, summarizeDurations } from './stats.ts';
 import type { BenchmarkResult } from './stats.ts';
@@ -456,24 +456,6 @@ const engineSuite = (): readonly BenchmarkCase[] => [
   }),
 ];
 
-const listenLocalServer = (): Promise<ReturnType<typeof createSecondbenchServer>> =>
-  new Promise((resolve, reject) => {
-    const instance = createSecondbenchServer();
-
-    instance.once('error', reject);
-
-    instance.listen(0, '127.0.0.1', () => {
-      resolve(instance);
-    });
-  });
-
-const closeLocalServer = (instance: ReturnType<typeof createSecondbenchServer>): Promise<void> =>
-  new Promise((resolve) => {
-    instance.close(() => {
-      resolve();
-    });
-  });
-
 const fetchHealth = async (url: string): Promise<void> => {
   const response = await fetch(url);
   const body = await response.text();
@@ -489,17 +471,9 @@ const serverSuite = (): readonly BenchmarkCase[] => [
     name: 'GET /health loopback',
     budget: budgets.medium,
     setup: Effect.gen(function* () {
-      const server = yield* Effect.acquireRelease(Effect.promise(listenLocalServer), (instance) =>
-        Effect.promise(() => closeLocalServer(instance)),
-      );
-
-      const address = server.address();
-
-      if (address === null || typeof address === 'string') {
-        throw new Error('Expected the HTTP server to bind to a TCP port.');
-      }
-
-      const url = `http://127.0.0.1:${address.port}/health`;
+      const services = yield* Layer.build(localServer);
+      const baseUrl = yield* Effect.provideContext(localServerUrl, services);
+      const url = `${baseUrl}/health`;
 
       return timedOperation(() => Effect.promise(() => fetchHealth(url)));
     }),
