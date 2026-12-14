@@ -1,4 +1,4 @@
-import { Clock, Effect, Exit, FileSystem, Path, Scope } from 'effect';
+import { Clock, Effect, Exit, FileSystem, Layer, Path, Scope } from 'effect';
 
 import type { BridgeServices } from '../../server/engine/bridgeConnection.ts';
 import { readBridgeFrames } from '../../server/engine/bridgeFrame.ts';
@@ -9,7 +9,7 @@ import { circuitNodes, parseCircuit } from '../../src/core/circuit.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
 import { parseSignature } from '../../src/core/signature.ts';
 import { buckStageCircuit, healthyState } from '../buckStage.ts';
-import { localServerUrl } from '../localServer.ts';
+import { localServer, localServerUrl } from '../localServer.ts';
 import { buildSimulation, solveOnce } from '../simulation.ts';
 import { nanosecondsToMilliseconds, summarizeDurations } from './stats.ts';
 import type { BenchmarkResult } from './stats.ts';
@@ -471,7 +471,8 @@ const serverSuite = (): readonly BenchmarkCase[] => [
     name: 'GET /health loopback',
     budget: budgets.medium,
     setup: Effect.gen(function* () {
-      const baseUrl = yield* localServerUrl;
+      const services = yield* Layer.build(localServer);
+      const baseUrl = yield* Effect.provideContext(localServerUrl, services);
       const url = `${baseUrl}/health`;
 
       return timedOperation(() => Effect.promise(() => fetchHealth(url)));

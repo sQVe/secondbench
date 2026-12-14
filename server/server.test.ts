@@ -3,12 +3,8 @@ import { connect } from 'node:net';
 
 import { it, expect } from '@effect/vitest';
 import { Effect } from 'effect';
-import { HttpServer } from 'effect/http';
 
-import { secondbenchServer } from './server.ts';
-
-const localServer = secondbenchServer('127.0.0.1', 0);
-const localServerUrl = HttpServer.addressFormattedWith(Effect.succeed);
+import { localServer, localServerUrl } from '../tests/localServer.ts';
 
 const sendRawRequest = async (baseUrl: string, target: string, headers = ''): Promise<string> => {
   const url = new URL(baseUrl);
