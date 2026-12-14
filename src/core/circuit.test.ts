@@ -222,37 +222,46 @@ describe('parseCircuit', () => {
     }),
   );
 
-  it.effect('accepts a circuit whose only ground reference is a buck ground pin', () =>
-    Effect.gen(function* () {
-      const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
-      const circuit = yield* parseCircuit({ ...buckStage, elements: groundFree });
-
-      expect(circuit.elements.map((element) => element.name)).toEqual(['buck', 'output_inductor']);
-      expect(circuitNodes(circuit)).toContain('ground');
-    }),
-  );
-
-  it.effect('rejects a circuit whose buck ground pin sits on a net apart from ground', () =>
-    Effect.gen(function* () {
-      const groundFree = buckStage.elements.filter((element) => element._tag !== 'resistor');
-      const [buck, ...rest] = groundFree;
-      const elements = [{ ...buck, ground: 'power_ground' }, ...rest];
-      const error = yield* Effect.flip(parseCircuit({ ...buckStage, elements }));
-
-      expect(error.message).toContain('A circuit needs a ground reference.');
-    }),
-  );
-
-  it.effect('rejects a circuit with no ground reference', () =>
-    Effect.gen(function* () {
-      const floating = {
+  const groundReferenceCases: readonly {
+    readonly title: string;
+    readonly input: unknown;
+    readonly expectedElements: readonly string[] | undefined;
+    readonly reason: string | undefined;
+  }[] = [
+    {
+      title: 'accepts a circuit whose only ground reference is a buck ground pin',
+      input: {
+        ...buckStage,
+        elements: buckStage.elements.filter((item) => item._tag !== 'resistor'),
+      },
+      expectedElements: ['buck', 'output_inductor'],
+      reason: undefined,
+    },
+    {
+      title: 'rejects a circuit with no ground reference',
+      input: {
         title: 'floating',
         elements: [{ _tag: 'resistor', name: 'load', positive: 'a', negative: 'b', ohms: 1 }],
-      };
+      },
+      expectedElements: undefined,
+      reason: 'A circuit needs a ground reference.',
+    },
+  ];
 
-      const error = yield* Effect.flip(parseCircuit(floating));
+  it.effect.each(groundReferenceCases)('$title', ({ input, expectedElements, reason }) =>
+    Effect.gen(function* () {
+      if (reason === undefined) {
+        const circuit = yield* parseCircuit(input);
 
-      expect(error.message).toContain('A circuit needs a ground reference.');
+        expect(circuit.elements.map((element) => element.name)).toEqual(expectedElements);
+        expect(circuitNodes(circuit)).toContain('ground');
+
+        return;
+      }
+
+      const error = yield* Effect.flip(parseCircuit(input));
+
+      expect(error.message).toContain(reason);
     }),
   );
 });

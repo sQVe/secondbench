@@ -9,18 +9,6 @@ app = "src/app"
 cli = "src/cli"
 kit = "src/kit"
 
-[modules.ui]
-path = "src/ui/bench.ts"
-imports = []
-
-[modules.app]
-path = "src/app/main.ts"
-imports = ["ui"]
-
-[modules.server]
-path = "server"
-imports = []
-
 [modules.circuit]
 path = "src/core/circuit.ts"
 imports = []
@@ -28,6 +16,10 @@ imports = []
 [modules.engine]
 path = "server/engine"
 imports = ["circuit", "simulation"]
+
+[modules.server]
+path = "server/server.ts"
+imports = []
 
 [modules.signature]
 path = "src/core/signature.ts"
@@ -40,3 +32,11 @@ imports = ["circuit"]
 [modules.voltmeter]
 path = "src/core/voltmeter.ts"
 imports = ["simulation"]
+
+[modules.ui]
+path = "src/ui/bench.ts"
+imports = []
+
+[modules.app]
+path = "src/app/main.ts"
+imports = ["ui"]

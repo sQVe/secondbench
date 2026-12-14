@@ -23,8 +23,8 @@ capability module outside them.
   `tsconfig.json` with Node types when it gets its first file.
 - `server/` is the `server` module in `stomme.toml`. It has its own `tsconfig.json` with Node types
   and no DOM, and the full check covers it.
-- `engine`, the ngspice driver, lives in `server/engine/` and is used by `server` and `cli`, so it
-  never reaches the browser bundle.
+- `engine`, the ngspice driver, lives in `server/engine/` and is used by `server` and server-side
+  tests, so it never reaches the browser bundle.
 - Data lives outside the code: `models/`, `signatures/` and `boards/<board>/`.
 
 `stomme.toml` holds the module table.
