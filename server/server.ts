@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import type { Server } from 'node:http';
 
 import { NodeHttpServer, NodeHttpServerRequest } from '@effect/platform-node';
 import { Effect, Layer } from 'effect';
@@ -18,25 +19,55 @@ const missing = HttpServerResponse.text('not found', {
   contentType: 'text/plain',
 });
 
-const routes = HttpServer.serve(
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const incoming = NodeHttpServerRequest.toIncomingMessage(request);
+const route = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const incoming = NodeHttpServerRequest.toIncomingMessage(request);
 
-    const isHealth = readMethods.has(request.method) && healthTarget.test(incoming.url ?? '');
+  const isHealth = readMethods.has(request.method) && healthTarget.test(incoming.url ?? '');
 
-    return isHealth ? health : missing;
-  }),
-);
+  return isHealth ? health : missing;
+});
 
-// Effect defers 100 Continue until a body read. These routes never read the body.
-const createListener = () =>
-  createServer().on('checkContinue', (_request, response) => {
-    response.writeContinue();
-  });
+const drain = (listener: Server) =>
+  Effect.callback<undefined>((resume) => {
+    listener.close((error) => {
+      const result = error === undefined ? Effect.undefined : Effect.die(error);
+
+      resume(result);
+    });
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: '20 seconds',
+      orElse: () =>
+        Effect.sync(() => {
+          listener.closeAllConnections();
+        }),
+    }),
+  );
 
 export const secondbenchServer = (
   host: string,
   port: number,
 ): Layer.Layer<HttpServer.HttpServer, ServeError> =>
-  routes.pipe(Layer.provideMerge(NodeHttpServer.layerServer(createListener, { host, port })));
+  Layer.effect(
+    HttpServer.HttpServer,
+    Effect.gen(function* () {
+      const listener = createServer();
+      const server = yield* NodeHttpServer.make(() => listener, { host, port });
+      const scope = yield* Effect.scope;
+
+      // Leave 100 Continue and unsupported upgrades to Node's ordinary request path.
+      const handler = yield* NodeHttpServer.makeHandler(route, { scope });
+
+      yield* Effect.acquireRelease(
+        Effect.sync(() => listener.on('request', handler)),
+        () =>
+          Effect.andThen(
+            Effect.sync(() => listener.off('request', handler)),
+            drain(listener),
+          ),
+      );
+
+      return server;
+    }),
+  );
