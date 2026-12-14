@@ -58,7 +58,14 @@ const openScopedConnection = Effect.fn('openScopedConnection')(function* () {
   const scope = yield* Scope.fork(parent);
   const services = yield* Layer.buildWithScope(localServer, scope);
   const baseUrl = yield* Effect.provide(localServerUrl, services);
-  const socket = openConnection(baseUrl);
+
+  const socket = yield* Effect.acquireRelease(
+    Effect.sync(() => openConnection(baseUrl)),
+    (client) =>
+      Effect.sync(() => {
+        client.destroy();
+      }),
+  );
 
   const waitForClose = Effect.tryPromise(() => once(socket, 'close'));
   const closed = yield* Effect.forkChild(waitForClose, { startImmediately: true });
@@ -282,5 +289,31 @@ it.effect('shutdown stops waiting for incomplete headers at 20 seconds', () =>
     expect(before).toBeUndefined();
     expect(after).toBeDefined();
     expect(socket.readableEnded).toBe(true);
+  }),
+);
+
+it.effect('interrupting the test scope destroys the client before server cleanup', () =>
+  Effect.gen(function* () {
+    const parent = yield* Effect.scope;
+    const testScope = yield* Scope.fork(parent);
+    const { scope, socket, closed } = yield* openScopedConnection().pipe(Scope.provide(testScope));
+    let clientDestroyed = false;
+
+    yield* Scope.addFinalizer(
+      scope,
+      Effect.sync(() => {
+        clientDestroyed = socket.destroyed;
+        // Let the server drain even if the client finalizer is missing.
+        socket.destroy();
+      }),
+    );
+
+    socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\n');
+    yield* Effect.tryPromise(() => once(socket, 'data'));
+
+    yield* Scope.close(testScope, Exit.interrupt());
+    yield* Fiber.join(closed);
+
+    expect(clientDestroyed).toBe(true);
   }),
 );
