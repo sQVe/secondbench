@@ -8,14 +8,19 @@ import { TestClock } from 'effect/testing';
 import { localServer, localServerUrl } from '../tests/localServer.ts';
 import { secondbenchServer } from './server.ts';
 
+const openConnection = (baseUrl: string) => {
+  const url = new URL(baseUrl);
+
+  return connect(Number(url.port), url.hostname);
+};
+
 const sendRawRequest = async (
   baseUrl: string,
   target: string,
   headers = '',
   body = '',
 ): Promise<string> => {
-  const url = new URL(baseUrl);
-  const socket = connect(Number(url.port), url.hostname);
+  const socket = openConnection(baseUrl);
   const chunks: Buffer[] = [];
   const request = `GET ${target} HTTP/1.1\r\nHost: localhost\r\n${headers}Connection: close\r\n\r\n${body}`;
 
@@ -25,6 +30,44 @@ const sendRawRequest = async (
 
   return Buffer.concat(chunks).toString();
 };
+
+const sendBodyAndNextRequest = async (baseUrl: string): Promise<string> => {
+  const socket = openConnection(baseUrl);
+  const headers = 'Expect: 100-continue\r\nContent-Length: 1';
+  const nextRequest = 'GET /missing HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n';
+  let reply = '';
+  let sent = false;
+
+  socket.on('data', (chunk: Buffer) => {
+    reply += chunk.toString();
+
+    if (!sent && reply.includes('100 Continue\r\n\r\n')) {
+      sent = true;
+      socket.write(`x${nextRequest}`);
+    }
+  });
+
+  socket.write(`GET /health HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`);
+  await once(socket, 'end');
+
+  return reply;
+};
+
+const openScopedConnection = Effect.fn('openScopedConnection')(function* () {
+  const parent = yield* Effect.scope;
+  const scope = yield* Scope.fork(parent);
+  const services = yield* Layer.buildWithScope(localServer, scope);
+  const baseUrl = yield* Effect.provide(localServerUrl, services);
+  const socket = openConnection(baseUrl);
+
+  const waitForClose = Effect.tryPromise(() => once(socket, 'close'));
+  const closed = yield* Effect.forkChild(waitForClose, { startImmediately: true });
+
+  return { scope, socket, closed };
+});
+
+const startShutdown = (scope: Scope.Closeable) =>
+  Effect.forkChild(Scope.close(scope, Exit.void), { startImmediately: true });
 
 const request = Effect.fn('request')(function* (
   path: string,
@@ -149,9 +192,12 @@ it.effect('each listener serves health in a shared layer memo map', () =>
     const first = yield* Layer.buildWithMemoMap(localServer, memoMap, scope);
     const second = yield* Layer.buildWithMemoMap(secondbenchServer('127.0.0.1', 0), memoMap, scope);
 
+    const firstUrl = yield* Effect.provide(localServerUrl, first);
+    const secondUrl = yield* Effect.provide(localServerUrl, second);
     const firstResponse = yield* Effect.provide(request('/health'), first);
     const secondResponse = yield* Effect.provide(request('/health'), second);
 
+    expect(firstUrl).not.toBe(secondUrl);
     expect(firstResponse.status).toBe(200);
     expect(secondResponse.status).toBe(200);
   }),
@@ -171,29 +217,6 @@ it.effect('health handles a chunked request with an unsupported upgrade', () =>
   }).pipe(Effect.provide(localServer)),
 );
 
-const sendBodyAndNextRequest = async (baseUrl: string): Promise<string> => {
-  const url = new URL(baseUrl);
-  const socket = connect(Number(url.port), url.hostname);
-  const headers = 'Expect: 100-continue\r\nContent-Length: 1';
-  const nextRequest = 'GET /missing HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n';
-  let reply = '';
-  let sent = false;
-
-  socket.on('data', (chunk: Buffer) => {
-    reply += chunk.toString();
-
-    if (!sent && reply.includes('100 Continue\r\n\r\n')) {
-      sent = true;
-      socket.write(`x${nextRequest}`);
-    }
-  });
-
-  socket.write(`GET /health HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`);
-  await once(socket, 'end');
-
-  return reply;
-};
-
 it.effect('health keeps the connection usable after 100 Continue', () =>
   Effect.gen(function* () {
     const baseUrl = yield* localServerUrl;
@@ -205,21 +228,9 @@ it.effect('health keeps the connection usable after 100 Continue', () =>
   }).pipe(Effect.provide(localServer)),
 );
 
-const openScopedConnection = Effect.fn('openScopedConnection')(function* () {
-  const parent = yield* Effect.scope;
-  const scope = yield* Scope.fork(parent);
-  const services = yield* Layer.buildWithScope(localServer, scope);
-  const baseUrl = yield* Effect.provide(localServerUrl, services);
-  const url = new URL(baseUrl);
-
-  const socket = connect(Number(url.port), url.hostname);
-
-  return { scope, socket };
-});
-
 it.effect('a request completed after shutdown gets a final unavailable response', () =>
   Effect.gen(function* () {
-    const { scope, socket } = yield* openScopedConnection();
+    const { scope, socket, closed } = yield* openScopedConnection();
     const chunks: Buffer[] = [];
 
     socket.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -228,15 +239,13 @@ it.effect('a request completed after shutdown gets a final unavailable response'
     socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\n');
     yield* Effect.tryPromise(() => once(socket, 'data'));
 
-    const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void), {
-      startImmediately: true,
-    });
+    const closing = yield* startShutdown(scope);
 
     socket.end(
       'xGET /health HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n',
     );
 
-    yield* Effect.tryPromise(() => once(socket, 'end'));
+    yield* Fiber.join(closed);
     yield* Fiber.join(closing);
 
     const reply = Buffer.concat(chunks).toString();
@@ -248,16 +257,12 @@ it.effect('a request completed after shutdown gets a final unavailable response'
 
 it.effect('shutdown stops waiting for incomplete headers at 20 seconds', () =>
   Effect.gen(function* () {
-    const { scope, socket } = yield* openScopedConnection();
+    const { scope, socket, closed } = yield* openScopedConnection();
 
     socket.write('GET /health HTTP/1.1\r\nHost: localhost\r\n\r\nGET /health HTTP/1.1\r\n');
     yield* Effect.tryPromise(() => once(socket, 'data'));
 
-    const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void), {
-      startImmediately: true,
-    });
-
-    const closed = once(socket, 'close');
+    const closing = yield* startShutdown(scope);
 
     yield* TestClock.adjust('19 seconds');
     const before = closing.pollUnsafe();
@@ -271,7 +276,7 @@ it.effect('shutdown stops waiting for incomplete headers at 20 seconds', () =>
       socket.destroy();
     });
 
-    yield* Effect.tryPromise(() => closed);
+    yield* Fiber.join(closed);
     yield* Fiber.join(closing);
 
     expect(before).toBeUndefined();
