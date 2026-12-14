@@ -36,3 +36,33 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+
+  mutation:
+    name: Mutation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libngspice0-dev bubblewrap
+      - run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Mutation-test changed lines
+        id: mutation
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: pnpm --silent mutation changed "$BASE_SHA" > "$RUNNER_TEMP/mutation.json"
+      - name: Report mutation results
+        if: ${{ !cancelled() && steps.mutation.outcome != 'skipped' }}
+        run: pnpm exec mutation report "$RUNNER_TEMP/mutation.json" --markdown "$GITHUB_STEP_SUMMARY"
