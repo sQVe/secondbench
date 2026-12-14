@@ -343,24 +343,25 @@ for (const [name, pending] of [
         Effect.andThen(Fiber.join(waiting), Effect.die('Unexpected reply')),
       );
 
-      const closed = new Promise<void>((resolve) => {
+      const peerCloseTimeoutMilliseconds = 1000;
+
+      const closed = new Promise<boolean>((resolve) => {
+        const timeout = setTimeout(() => {
+          resolve(false);
+        }, peerCloseTimeoutMilliseconds);
+
         peer.once('close', () => {
-          resolve();
+          clearTimeout(timeout);
+          resolve(true);
         });
       });
 
       yield* Fiber.interrupt(waiting);
       const exit = yield* Fiber.await(waiting);
-
-      const peerCloseTimeoutMilliseconds = 1000;
-
-      peer.setTimeout(peerCloseTimeoutMilliseconds, () => {
-        peer.destroy();
-      });
-
-      yield* Effect.promise(() => closed);
+      const closedInTime = yield* Effect.promise(() => closed);
 
       expect(Exit.hasInterrupts(exit)).toBe(true);
+      expect(closedInTime, 'The client did not close within one second').toBe(true);
       expect(peer.readableEnded).toBe(true);
     }).pipe(
       Effect.ensuring(
