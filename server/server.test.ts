@@ -265,14 +265,17 @@ it.effect('shutdown stops waiting for incomplete headers at 20 seconds', () =>
     yield* TestClock.adjust('1 second');
     const after = closing.pollUnsafe();
 
-    if (after === undefined) {
+    const peerCloseTimeoutMilliseconds = 1000;
+
+    socket.setTimeout(peerCloseTimeoutMilliseconds, () => {
       socket.destroy();
-    }
+    });
 
     yield* Effect.tryPromise(() => closed);
     yield* Fiber.join(closing);
 
     expect(before).toBeUndefined();
     expect(after).toBeDefined();
+    expect(socket.readableEnded).toBe(true);
   }),
 );
