@@ -1,0 +1,10 @@
+{
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "mutate": ["{src,server}/**/*.{ts,tsx}", "!**/*.test.{ts,tsx}", "!**/fixtures/**"],
+  "tsconfigFile": "stryker-no-tsconfig.json",
+  "vitest": {
+    "related": false
+  },
+  "ignorePatterns": [".stryker", "dist", "coverage", ".env.local"]
+}
