@@ -65,4 +65,11 @@ jobs:
           pnpm --silent mutation changed "$base" > "$RUNNER_TEMP/mutation.json"
       - name: Report mutation results
         if: ${{ !cancelled() && steps.mutation.outcome != 'skipped' }}
-        run: pnpm exec mutation report "$RUNNER_TEMP/mutation.json" --markdown "$GITHUB_STEP_SUMMARY"
+        env:
+          MUTATION_OUTCOME: ${{ steps.mutation.outcome }}
+        run: |
+          report="$RUNNER_TEMP/mutation.json"
+          if [ "$MUTATION_OUTCOME" = failure ] && [ ! -s "$report" ]; then
+            exit 0
+          fi
+          pnpm exec mutation report "$report" --markdown "$GITHUB_STEP_SUMMARY"
