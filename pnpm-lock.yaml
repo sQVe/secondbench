@@ -129,8 +129,8 @@ importers:
         specifier: 0.3.0
         version: 0.3.0(@stryker-mutator/api@10.1.1)(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(@stryker-mutator/instrumenter@10.1.1)(@stryker-mutator/util@10.1.1)(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(vitest@5.1.1))
       '@sqve/stomme':
-        specifier: 0.8.0
-        version: 0.8.0(redis@6.4.0)
+        specifier: 0.9.0
+        version: 0.9.0(redis@6.4.0)
       '@sqve/stomme-style':
         specifier: 5.0.3
         version: 5.0.3(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
@@ -1222,8 +1222,8 @@ packages:
     peerDependencies:
       vite-plus: 1.8.0
 
-  '@sqve/stomme@0.8.0':
-    resolution: {integrity: sha512-Ox4ZPc7txkRmWku5K5SsI4VluD193eJ8iJ1K9c2I9NUwbFQa+vxF/0PSMmwMOCXn59YS+iIb31bETrth3qBuXg==}
+  '@sqve/stomme@0.9.0':
+    resolution: {integrity: sha512-QbVdx6rAe3c6MmjBPui/HupR2kBx6dEs02hWyKN3NQQUWdbkolGn3OtOJsdVdhXcYd8jIp/NGfjW2mHDgxHx1g==}
     engines: {bun: '>=1.4.2', node: '>=24.21.0'}
     hasBin: true
 
@@ -3650,7 +3650,7 @@ snapshots:
     transitivePeerDependencies:
       - eslint
 
-  '@sqve/stomme@0.8.0(redis@6.4.0)':
+  '@sqve/stomme@0.9.0(redis@6.4.0)':
     dependencies:
       '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.4.0)
       effect: 4.2.0

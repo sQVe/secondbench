@@ -32,7 +32,7 @@
     "@effect/tsgo": "0.74.1",
     "@effect/vitest": "4.2.0",
     "@sqve/mutation": "0.3.0",
-    "@sqve/stomme": "0.8.0",
+    "@sqve/stomme": "0.9.0",
     "@sqve/stomme-style": "5.0.3",
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/core": "10.1.1",
