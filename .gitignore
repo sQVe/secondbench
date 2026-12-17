@@ -7,3 +7,4 @@ coverage/
 .env.local
 .pi/*
 !.pi/tau.json
+.linear.toml
