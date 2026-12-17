@@ -43,19 +43,3 @@ The check runs the static steps in parallel, then the tests, then the build:
 3. `pnpm build`
 
 Fix lint, style and format problems with `pnpm run fix` and `pnpm run style:fix`.
-
-## Run mutation tests
-
-Use changed mode for lines added since a base commit and audit mode for whole files:
-
-```sh
-pnpm --silent mutation changed origin/main
-pnpm --silent mutation audit src/core/voltmeter.ts server/engine/bridgeFrame.ts
-```
-
-Both modes build the ngspice bridge and use the same Vitest suite as the full check. They target
-production TypeScript under `src/` and `server/`. The command prints a version 2 JSON report.
-Survivors exit successfully. Tool errors, failing baselines and unmutated files fail the run.
-
-Stryker's config rewriter uses the TypeScript JavaScript API, which TypeScript 7 removed. The
-Stryker config points that rewriter at an absent file so Vitest can use the project config as is.

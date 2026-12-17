@@ -2,7 +2,6 @@ node_modules/
 dist/
 build/
 coverage/
-.stryker/
 *.log
 .env.local
 .pi/*
