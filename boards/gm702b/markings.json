@@ -49,9 +49,10 @@
     "text": "3R=7Y2",
     "angle": -90,
     "size": 0.65,
-    "width": 2.1,
-    "offset": 0,
-    "ink": "#b9ad91"
+    "width": 1.94,
+    "offset": -0.12,
+    "ink": "#b9ad91",
+    "pinOne": "triangle"
   },
   {
     "reference": "IC3",
@@ -60,7 +61,8 @@
     "size": 0.91,
     "width": 2.05,
     "offset": 0.36,
-    "ink": "#a09f99"
+    "ink": "#a09f99",
+    "pinOne": "dot"
   },
   {
     "reference": "U1",

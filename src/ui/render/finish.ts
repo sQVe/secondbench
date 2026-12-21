@@ -1,6 +1,5 @@
 import markings from '../../../boards/gm702b/markings.json';
-import { board, estimatedBody, estimatedJoints, coreWidth } from './geometry.ts';
-import type { Joint } from './geometry.ts';
+import { board, estimatedBody, coreWidth } from './geometry.ts';
 
 type Brush = CanvasRenderingContext2D;
 
@@ -50,11 +49,13 @@ const contacts = (brush: Brush) => {
     brush.restore();
   }
 
+  layer(brush, board.silk, '#fff7e9');
+
   for (const pad of board.parts.flatMap((part) => part.pads)) {
     brush.save();
     brush.translate(pad.x, pad.y);
 
-    const colors = pad.drill ? silver : ['#67696a', '#fff', '#acb3af', '#e3e1d9', '#595f63'];
+    const colors = pad.drill ? silver : ['#939897', '#c4cac6', '#b5bab7', '#9ea39f'];
 
     metal(brush, pad.height, colors);
     brush.beginPath();
@@ -109,61 +110,24 @@ const housing = (brush: Brush, body: NonNullable<ReturnType<typeof estimatedBody
       brush.fillRect(-width / 2, side * (height / 2 - pinWidth), width, bevel);
     }
   }
-
-  if (body.kind === 'chip') {
-    brush.translate(width / 2 - pinWidth, height / 2 - pinWidth);
-    hole(brush, pinWidth, '#111114');
-  }
 };
 
-const fillet = (brush: Brush, joint: Joint) => {
-  const { width, length } = joint;
-  const half = width / 2;
-  const inset = joint.passive ? 0 : plating;
+const pinOne = (brush: Brush, shape: string) => {
+  const radius = 0.21;
 
-  brush.save();
-  brush.translate(joint.x, joint.y);
+  brush.fillStyle = '#efe6c8';
+  brush.beginPath();
 
-  if (joint.vertical) {
-    brush.rotate(Math.PI / 2);
+  if (shape === 'triangle') {
+    brush.moveTo(-radius, radius);
+    brush.lineTo(radius, -radius);
+    brush.lineTo(radius, radius);
+    brush.closePath();
+  } else {
+    brush.arc(0, 0, radius, 0, Math.PI * 2);
   }
 
-  brush.scale(joint.direction, 1);
-  brush.beginPath();
-  brush.moveTo(-inset, -half);
-  brush.lineTo(length / 2, -half);
-  brush.bezierCurveTo(length, -half - plating, length, -half, length, 0);
-  brush.bezierCurveTo(length, half, length, half + plating, length / 2, half);
-  brush.lineTo(-inset, half);
-  brush.closePath();
-  brush.shadowColor = '#210f0b88';
-  brush.shadowBlur = 6;
-  brush.shadowOffsetY = 4;
-  const bend = brush.createLinearGradient(0, 0, length, 0);
-
-  const colors = joint.passive
-    ? ['#a8a39c', '#dedbd1', '#fffdf4', '#aaa69d', '#6d6964', '#cdcac0', '#888682']
-    : ['#545254', '#ecebe6', '#8c8987', '#545052', '#dcdad4', '#fffef7', '#959491'];
-
-  colors.forEach((color, index) => {
-    bend.addColorStop(index / (colors.length - 1), color);
-  });
-
-  brush.fillStyle = bend;
   brush.fill();
-  brush.shadowColor = 'transparent';
-
-  metal(brush, width, [
-    '#211e1cb3',
-    '#fffef970',
-    '#ffffff00',
-    '#45414030',
-    '#fffef885',
-    '#181719aa',
-  ]);
-
-  brush.fill();
-  brush.restore();
 };
 
 const packageSurface = (
@@ -222,6 +186,19 @@ const lettering = (brush: Brush) => {
 
     brush.save();
     brush.translate(part.x, part.y);
+
+    if (mark.pinOne !== undefined && part.estimatedBody) {
+      brush.save();
+
+      brush.translate(
+        part.estimatedBody.width / 2 - pinWidth,
+        part.estimatedBody.height / 2 - pinWidth,
+      );
+
+      pinOne(brush, mark.pinOne);
+      brush.restore();
+    }
+
     brush.rotate((mark.angle * Math.PI) / degrees);
     brush.font = 'bold ' + mark.size + 'px monospace';
     brush.textAlign = 'center';
@@ -240,21 +217,7 @@ const bodies = (brush: Brush) => {
       continue;
     }
 
-    const joints = estimatedJoints(part);
-
-    if (body.kind === 'chip') {
-      for (const joint of joints) {
-        fillet(brush, joint);
-      }
-    }
-
     packageSurface(brush, body, part.angle, part.estimatedBody.height);
-
-    if (body.kind !== 'chip') {
-      for (const joint of joints) {
-        fillet(brush, joint);
-      }
-    }
   }
 };
 
@@ -279,7 +242,6 @@ export const finish = (): HTMLCanvasElement => {
   light.addColorStop(1, '#4e001133');
   brush.fillStyle = light;
   brush.fillRect(0, 0, board.width, board.height);
-  layer(brush, board.silk, '#fff7e9');
   contacts(brush);
   bodies(brush);
   lettering(brush);

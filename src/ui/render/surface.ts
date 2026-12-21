@@ -5,16 +5,20 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  NeutralToneMapping,
   OrthographicCamera,
   PlaneGeometry,
+  PMREMGenerator,
   Scene,
   SRGBColorSpace,
   WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { finish } from './finish.ts';
 import { board, drills, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
+import { solderMeshes } from './solder.ts';
 
 const circleSegments = 32;
 
@@ -26,6 +30,20 @@ export const surface = (): {
 } => {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   const scene = new Scene();
+  const room = new RoomEnvironment();
+  const generator = new PMREMGenerator(renderer);
+  const environment = generator.fromScene(room, 0, undefined, undefined, { size: 64 });
+
+  generator.dispose();
+  room.dispose();
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.82;
+  renderer.toneMapping = NeutralToneMapping;
+  scene.environmentRotation.y = 0.56;
+  scene.environmentRotation.x = -0.24;
+  const solder = solderMeshes();
+
+  scene.add(...solder);
   const camera = new OrthographicCamera(0, 1, 1, 0);
 
   camera.position.z = 3;
@@ -35,7 +53,7 @@ export const surface = (): {
 
   const face = new Mesh(
     new PlaneGeometry(board.width, board.height),
-    new MeshBasicMaterial({ map: texture }),
+    new MeshBasicMaterial({ toneMapped: false, map: texture }),
   );
 
   face.position.set(board.width / 2, -board.height / 2, 0);
@@ -44,7 +62,7 @@ export const surface = (): {
 
   const holes = new InstancedMesh(
     new CircleGeometry(1, circleSegments),
-    new MeshBasicMaterial({ color: '#101416' }),
+    new MeshBasicMaterial({ toneMapped: false, color: '#101416' }),
     openings.length,
   );
 
@@ -58,7 +76,7 @@ export const surface = (): {
 
   const tip = new Mesh(
     new CircleGeometry(1, circleSegments),
-    new MeshBasicMaterial({ color: '#ff5146' }),
+    new MeshBasicMaterial({ toneMapped: false, color: '#ff5146' }),
   );
 
   scene.add(face, holes, tip);
@@ -87,6 +105,13 @@ export const surface = (): {
       renderer.render(scene, camera);
     },
     dispose() {
+      for (const mesh of solder) {
+        mesh.dispose();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+
+      environment.dispose();
       holes.dispose();
       holes.geometry.dispose();
       holes.material.dispose();

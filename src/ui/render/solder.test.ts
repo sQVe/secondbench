@@ -1,0 +1,44 @@
+import { describe, expect, it } from '@effect/vitest';
+import { Vector3 } from 'three';
+
+import { board, estimatedJoints, pick } from './geometry.ts';
+import { solderMeshes } from './solder.ts';
+
+describe('Solder geometry', () => {
+  it('raises the shoulders above the toes and keeps both above the board', () => {
+    for (const mesh of solderMeshes()) {
+      const positions = mesh.geometry.getAttribute('position');
+      const heights = Array.from({ length: positions.count }, (_, index) => positions.getZ(index));
+      const centerline = heights.filter((_, index) => positions.getY(index) === 0);
+      const shoulder = centerline.at(0);
+      const toe = centerline.at(-1);
+
+      if (shoulder === undefined || toe === undefined) {
+        throw new Error('Missing joint centerline');
+      }
+
+      expect(shoulder).toBeGreaterThan(toe);
+      expect(Math.min(...heights)).toBeGreaterThan(0);
+    }
+  });
+
+  it('lands each instance on its own physical contact, including vertical and reversed parts', () => {
+    const joints = board.parts.flatMap(estimatedJoints);
+    const pads = new Set<string>();
+
+    for (const mesh of solderMeshes()) {
+      for (let index = 0; index < mesh.count; index++) {
+        const matrix = mesh.matrix.clone();
+        mesh.getMatrixAt(index, matrix);
+        const point = new Vector3(0.25, 0, 0).applyMatrix4(matrix);
+        const hit = pick({ x: point.x, y: -point.y });
+
+        if (hit?.pad) {
+          pads.add(hit.pad.id);
+        }
+      }
+    }
+
+    expect(pads).toEqual(new Set(joints.map((joint) => joint.pad.id)));
+  });
+});
