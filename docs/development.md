@@ -19,13 +19,21 @@
    so use Ubuntu 24.04 or later. On Ubuntu 24.04, AppArmor blocks the user namespaces that `bwrap`
    needs unless a profile allows it; see the [CI workflow](../.github/workflows/ci.yml) for the
    setting it uses.
-7. Run `pnpm install`.
+7. Run `pnpm install`. It also installs the Git hooks that run the full check before each commit and
+   merge commit.
 8. Set your editor to start `pnpm exec effect-tsgo tsc --lsp --stdio` as its only TypeScript
    language server, so it shows the same Effect diagnostics as the check.
 
+## Update a branch
+
+Run `git fetch origin` and `git rebase origin/main` to bring a branch up to date. During a merge,
+`stomme check` can flag tests already removed on `main`, because Git still points to the first
+parent when the hook runs. Rebasing gives `stomme check` the updated baseline.
+
 ## Run the full check
 
-Run the full check before you finish a change:
+Run the full check before you finish a change. The pre-commit hook runs it again on the staged
+files, in a clean copy with a fresh install:
 
 ```sh
 pnpm run check

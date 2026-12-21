@@ -1,0 +1,16 @@
+set -eu
+
+# Git can pass an index path relative to the original checkout.
+GIT_INDEX_FILE=$(git rev-parse --path-format=absolute --git-path index)
+GIT_DIR=$(git rev-parse --absolute-git-dir)
+export GIT_INDEX_FILE GIT_DIR
+
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+cd "$snapshot"
+export GIT_WORK_TREE="$PWD"
+
+# The prepare script would reinstall hooks in the original repository.
+mise exec -- pnpm install --frozen-lockfile --ignore-scripts
+mise exec -- pnpm run check

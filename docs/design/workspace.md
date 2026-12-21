@@ -1,8 +1,8 @@
 # Workspace
 
-Review criteria for [ADR 0008](../adr/0008-effect-ui-and-threejs-views.md),
+Review criteria for [ADR 0008](../adr/0008-effect-ui-for-panels.md),
 [ADR 0011](../adr/0011-server-owns-the-bench-session.md) and
-[ADR 0015](../adr/0015-board-first-desktop-workspace-with-fixed-instrument-rack.md).
+[ADR 0015](../adr/0015-board-first-workspace-with-fixed-rack.md).
 
 ## Direction
 

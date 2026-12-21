@@ -1,7 +1,10 @@
 # Interactions
 
-Review criteria for [ADR 0008](../adr/0008-effect-ui-and-threejs-views.md) and
-[ADR 0012](../adr/0012-separate-selection-active-lead-and-panel-focus.md).
+Review criteria for [ADR 0008](../adr/0008-effect-ui-for-panels.md),
+[ADR 0012](../adr/0012-keep-focus-selection-and-active-lead-independent.md),
+[ADR 0031](../adr/0031-one-threejs-renderer.md),
+[ADR 0035](../adr/0035-place-leads-without-snapping.md) and
+[ADR 0036](../adr/0036-keep-power-under-explicit-control.md).
 
 ## Direction
 
@@ -29,6 +32,6 @@ in `Probe`), and 250% search zoom is a sample floor.
 
 ## Unproven
 
-[ADR 0008](../adr/0008-effect-ui-and-threejs-views.md) pad-ID picking must evolve to board-relative
+[ADR 0031](../adr/0031-one-threejs-renderer.md) pad-ID picking must evolve to board-relative
 coordinates for free placement and bridging. Mask scraping and trace cutting stay withdrawn until
 KiCad import and solver checks prove them. Dense-board zoom and non-visual access remain untested.

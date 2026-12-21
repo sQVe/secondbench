@@ -1,9 +1,14 @@
 # Repair workflow
 
 Review criteria for [ADR 0011](../adr/0011-server-owns-the-bench-session.md),
-[ADR 0013](../adr/0013-verification-evidence-independent-of-notebook-and-hints.md),
-[ADR 0014](../adr/0014-rework-by-tool-choice-with-separate-removal-and-fitting.md) and
-[ADR 0015](../adr/0015-board-first-desktop-workspace-with-fixed-instrument-rack.md).
+[ADR 0013](../adr/0013-verify-repairs-from-recorded-evidence.md),
+[ADR 0014](../adr/0014-train-rework-by-tool-choice.md),
+[ADR 0015](../adr/0015-board-first-workspace-with-fixed-rack.md),
+[ADR 0037](../adr/0037-keep-the-notebook-a-personal-aid.md),
+[ADR 0039](../adr/0039-separate-removal-from-fitting.md),
+[ADR 0040](../adr/0040-rework-controls-in-the-inspector.md),
+[ADR 0041](../adr/0041-keep-unvalidated-damage-out-of-the-attempt.md) and
+[ADR 0043](../adr/0043-open-new-repairs-on-the-ticket.md).
 
 ## Direction
 
