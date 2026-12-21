@@ -1,0 +1,3932 @@
+<!doctype html>
+<html data-bench-page lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Secondbench · Repair workspace</title>
+    <style>
+      body {
+        margin: 0;
+        color-scheme: dark;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="sbx">
+      <style>
+        #sbx.wideBench {
+          height: 100dvh;
+        }
+        @media (max-width: 610px) {
+          #sbx.wideBench {
+            height: auto;
+          }
+        }
+        #sbx {
+          font: 13px/1.4 system-ui;
+        }
+        #sbx * {
+          box-sizing: border-box;
+        }
+        #sbx .shell {
+          background: #1b1e22;
+          color: #e5e8eb;
+          font:
+            12px/1.4 Arial,
+            sans-serif;
+          border: 1px solid #474c51;
+          border-radius: 10px;
+          overflow: hidden;
+          --gold: #ffcb78;
+          --line: #40444a;
+          --sub: #b1bac1;
+        }
+        #sbx button,
+        #sbx input,
+        #sbx select {
+          font: inherit;
+          color: inherit;
+          background: #32373c;
+          border: 1px solid #4a5056;
+          padding: 7px 9px;
+          border-radius: 5px;
+          cursor: pointer;
+          min-width: 0;
+        }
+        #sbx button:hover {
+          background: #44494f;
+        }
+        #sbx button.on {
+          color: var(--gold);
+          border-color: #ab8349;
+          background: #463724;
+        }
+        #sbx button.main {
+          color: #231b10;
+          background: var(--gold);
+          border-color: #ffce85;
+          font-weight: bold;
+        }
+        #sbx button:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+        #sbx .row {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        #sbx .end {
+          margin-left: auto;
+        }
+        #sbx .bar {
+          padding: 9px 10px;
+          border-bottom: 1px solid var(--line);
+          background: #292d31;
+        }
+        #sbx .brand {
+          font: bold 16px Arial;
+          letter-spacing: -0.7px;
+        }
+        #sbx .gold {
+          color: var(--gold);
+        }
+        #sbx small {
+          font: 11px/1.45 Arial;
+          color: var(--sub);
+        }
+        #sbx .desk {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) clamp(244px, 34%, 325px);
+        }
+        #sbx .left {
+          grid-template-columns: clamp(244px, 34%, 325px) minmax(0, 1fr);
+        }
+        #sbx .left .dock {
+          order: -1;
+        }
+        #sbx .work {
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+        }
+        #sbx .dock {
+          background: #24282c;
+          border-inline: 1px solid var(--line);
+          min-height: 535px;
+          min-width: 0;
+        }
+        #sbx .tool {
+          padding: 7px;
+          background: #22262a;
+          border-bottom: 1px solid var(--line);
+        }
+        #sbx .tool button {
+          padding: 6px 8px;
+        }
+        #sbx .view {
+          flex: 1;
+          display: flex;
+          min-height: 315px;
+        }
+        #sbx .vertical {
+          flex-direction: column;
+        }
+        #sbx .surface {
+          position: relative;
+          min-width: 0;
+          flex: 1;
+          min-height: 315px;
+          background:
+            radial-gradient(#30373d 0.85px, transparent 1px) 0 0/14px 14px,
+            #12171b;
+          overflow: hidden;
+        }
+        #sbx #pcb {
+          width: 100%;
+          height: 100%;
+          position: absolute;
+          touch-action: none;
+          cursor: crosshair;
+          user-select: none;
+        }
+        #sbx .schem {
+          display: flex;
+          background: #19242a;
+          min-width: 0;
+          flex: 1;
+          border: 1px solid #435059;
+          align-items: center;
+          justify-content: center;
+          flex-direction: column;
+        }
+        #sbx .vertical .schem {
+          flex: 0 0 166px;
+        }
+        #sbx .schem svg {
+          width: 100%;
+          max-height: 136px;
+        }
+        #sbx .cap {
+          position: absolute;
+          top: 11px;
+          left: 11px;
+          font-size: 11px;
+          color: #ffdc9e;
+          background: #181c20e6;
+          padding: 4px 7px;
+          border-radius: 4px;
+          pointer-events: none;
+        }
+        #sbx .foot {
+          border-top: 1px solid var(--line);
+          padding: 8px 10px;
+          min-height: 39px;
+          background: #262b30;
+        }
+        #sbx .tabs {
+          display: flex;
+          border-bottom: 1px solid var(--line);
+          padding: 0 6px;
+        }
+        #sbx .tabs button {
+          border: 0;
+          background: transparent;
+          flex: 1;
+          padding: 12px 3px;
+          border-radius: 0;
+          color: #c6cdd2;
+        }
+        #sbx .tabs .on {
+          color: var(--gold);
+          box-shadow: inset 0 -2px var(--gold);
+        }
+        #sbx .reading {
+          border: 0;
+          width: 100%;
+          display: block;
+          text-align: left;
+          background: #262a2e;
+          border-radius: 0;
+          min-height: 64px;
+          padding: 10px 11px;
+          border-bottom: 1px solid var(--line);
+          box-shadow: inset 3px 0 transparent;
+        }
+        #sbx .chosen {
+          box-shadow: inset 3px 0 var(--gold);
+          background: #343638;
+        }
+        #sbx .num {
+          font: 600 16px monospace;
+          color: #fadd9c;
+          letter-spacing: -0.6px;
+        }
+        #sbx .smallcap {
+          font: 600 10px Arial;
+          letter-spacing: 1.2px;
+          text-transform: uppercase;
+          color: #acb6be;
+        }
+        #sbx .content {
+          padding: 12px 11px;
+          background: #1f2327;
+          border-bottom: 1px solid var(--line);
+          line-height: 1.55;
+        }
+        #sbx .content .row {
+          margin: 9px 0;
+        }
+        #sbx .grow {
+          flex: 1;
+        }
+        #sbx .jack {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: #17191b;
+          color: white;
+          border: 2px solid #141619;
+          box-shadow:
+            0 0 0 1px #929ba0,
+            inset 0 0 0 1px #ffffff38;
+          border-radius: 50%;
+          width: 17px;
+          height: 17px;
+          margin-right: 5px;
+          font-weight: bold;
+        }
+        #sbx .red {
+          background: #be342d;
+        }
+        #sbx .lead {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 8px;
+          flex: 1;
+        }
+        #sbx .divider {
+          border-top: 1px solid var(--line);
+          margin: 11px 0;
+        }
+        #sbx #message {
+          line-height: 1.4;
+          min-height: 40px;
+          padding: 10px 12px;
+          color: #ced5da;
+          background: #202529;
+          border-top: 1px solid #41474c;
+        }
+        #sbx .shade {
+          position: absolute;
+          inset: 0;
+          background: #0b0f13ad;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 12px;
+          z-index: 5;
+        }
+        #sbx .modal {
+          width: 430px;
+          max-width: 100%;
+          padding: 20px;
+          background: #272c31;
+          border: 1px solid #5b6268;
+          border-radius: 10px;
+          box-shadow: 0 18px 48px #0007;
+          font-size: 14px;
+          line-height: 1.55;
+        }
+        #sbx .modal h3 {
+          margin: 0 0 10px;
+          font-size: 17px;
+        }
+        #sbx .modal .row {
+          margin-top: 16px;
+        }
+        #sbx input[type='range'] {
+          width: 100%;
+          accent-color: var(--gold);
+        }
+        #sbx [hidden] {
+          display: none !important;
+        }
+        #sbx [data-part] {
+          cursor: pointer;
+        }
+        #sbx .shell {
+          position: relative;
+        }
+        #sbx .content {
+          max-height: 355px;
+          overflow: auto;
+        }
+        #sbx .note {
+          padding: 8px 0;
+          border-bottom: 1px solid #424950;
+        }
+        #sbx .note input {
+          width: 100%;
+          cursor: text;
+          margin-top: 5px;
+        }
+        #sbx .note small {
+          display: block;
+        }
+        #sbx .hover {
+          pointer-events: none;
+        }
+        @media (max-width: 610px) {
+          #sbx .desk,
+          #sbx .left {
+            display: flex;
+            flex-direction: column;
+          }
+          #sbx .left .dock {
+            order: 0;
+          }
+          #sbx .dock {
+            min-height: 0;
+          }
+          #sbx .surface {
+            min-height: 290px;
+          }
+          #sbx .shade {
+            align-items: flex-start;
+            padding-top: 70px;
+          }
+          #sbx .view {
+            min-height: 290px;
+          }
+        }
+
+        #sbx #fullBench {
+          font-weight: bold;
+          background: #ffca76;
+          border: 1px solid #ffca76;
+          color: #191e22;
+        }
+        #sbx.wideBench {
+          background: #16191d;
+          color: #eef2f5;
+          display: flex;
+          flex-direction: column;
+          overflow: auto;
+          --foreground: #e5e9ec;
+          --background: #21252a;
+          --border: #50565b;
+        }
+        #sbx.wideBench .credit {
+          display: none;
+        }
+        #sbx.wideBench .shell {
+          flex: auto;
+          display: flex;
+          flex-direction: column;
+          border: 0;
+          border-radius: 0;
+          font: 14px/1.45 Arial;
+        }
+        #sbx.wideBench .desk {
+          flex: 1;
+          min-height: 0;
+        }
+        #sbx.wideBench .work {
+          min-height: 0;
+        }
+        #sbx.wideBench .view {
+          min-height: 260px;
+          overflow: hidden;
+        }
+        #sbx.wideBench .surface {
+          min-height: 180px;
+        }
+        #sbx.wideBench .vertical .schem {
+          flex: 0 0 clamp(126px, 30%, 320px);
+          min-height: 0;
+          max-height: 42%;
+        }
+        #sbx.wideBench .view:not(.vertical) .schem {
+          flex: 0 0 37%;
+        }
+        #sbx .schem {
+          min-height: 0;
+          overflow: hidden;
+        }
+        #sbx .schem .sheetbar {
+          flex: none;
+        }
+        #sbx .schem .sheetDrawing {
+          position: relative;
+          width: 100%;
+          flex: 1;
+          min-height: 0;
+        }
+        #sbx .schem .sheetDrawing svg,
+        #sbx.wideBench .schem .sheetDrawing svg {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          max-width: 840px;
+          max-height: 100%;
+          margin: auto;
+        }
+        #sbx.wideBench .view.vertical .surface {
+          min-height: 0;
+        }
+        #sbx.wideBench .schem svg {
+          max-height: calc(100% - 45px);
+        }
+        #sbx.wideBench .dock {
+          min-height: 0;
+          overflow: auto;
+        }
+        #sbx.wideBench small {
+          font-size: 13px;
+        }
+        #sbx.wideBench .content {
+          max-height: none;
+          padding: 14px;
+        }
+        #sbx.wideBench .num {
+          font-size: 18px;
+        }
+        #sbx.wideBench .reading {
+          padding: 12px 15px;
+        }
+        #sbx.wideBench .cap {
+          font-size: 13px;
+        }
+        #sbx.wideBench .bar,
+        #sbx.wideBench .tool,
+        #sbx.wideBench .foot {
+          padding: 8px 14px;
+          gap: 9px;
+        }
+        #sbx.wideBench .brand {
+          font-size: 19px;
+        }
+        #sbx.wideBench #message {
+          margin-top: auto;
+        }
+        @media (min-width: 1000px) {
+          #sbx.wideBench .desk {
+            grid-template-columns: minmax(0, 1fr) clamp(315px, 24%, 390px);
+          }
+          #sbx.wideBench .desk.left {
+            grid-template-columns: clamp(315px, 24%, 390px) minmax(0, 1fr);
+          }
+        }
+        @media (max-height: 810px) {
+          #sbx.wideBench .shell {
+            font-size: 13px;
+          }
+          #sbx.wideBench .reading {
+            padding: 8px 12px;
+          }
+          #sbx.wideBench .bar,
+          #sbx.wideBench .foot,
+          #sbx.wideBench .tool {
+            padding: 5px 12px;
+          }
+          #sbx.wideBench .content {
+            padding: 8px 12px;
+          }
+        }
+        @media (max-width: 610px) {
+          #sbx.wideBench .desk {
+            min-height: auto;
+          }
+          #sbx.wideBench .surface {
+            min-height: 350px;
+          }
+          #sbx.wideBench .shell {
+            flex: none;
+          }
+        }
+        #sbx .tag {
+          cursor: grab;
+        }
+        #sbx .tag:hover .rim,
+        #sbx .leadline:hover .rim {
+          stroke: white;
+          stroke-width: 2.5;
+        }
+        #sbx .linked {
+          outline: 2px solid #ffce7e;
+          outline-offset: -2px;
+        }
+        #sbx .leadline svg {
+          flex-shrink: 0;
+        }
+        #sbx .sheetbar {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 9px;
+          width: 100%;
+          border-bottom: 1px solid #3e4e53;
+          background: #233038;
+        }
+        #sbx .sheetbar button {
+          padding: 5px 8px;
+        }
+        #sbx .schem {
+          background-color: #17232b;
+          background-image: radial-gradient(#35444a 0.8px, transparent 1px);
+          background-size: 12px 12px;
+          justify-content: flex-start;
+        }
+        #sbx .schem svg {
+          margin: auto;
+          min-height: 0;
+        }
+        #sbx .schem [data-part]:hover rect:first-child {
+          stroke: #fbc773;
+        }
+        #sbx .vertical .schem {
+          flex-basis: 186px;
+        }
+        #sbx .view:not(.vertical) .schem {
+          flex: 0.8;
+        }
+        #sbx .view:not(.vertical) .sheetbar {
+          flex-wrap: wrap;
+        }
+        #sbx .leadline {
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          padding: 7px;
+          border-radius: 6px;
+          border: 1px solid #444d54;
+          margin: 6px 0;
+        }
+        #sbx .leadline.moving {
+          background: #40352a;
+          border-color: #ffc878;
+        }
+        #sbx .leadline small {
+          display: block;
+          color: #cad2da;
+        }
+        #sbx .code {
+          display: inline-block;
+          text-align: center;
+          border-radius: 14px;
+          min-width: 32px;
+          padding: 3px 4px;
+          font: bold 13px monospace;
+          border: 1px solid #ccd3d9;
+          color: white;
+        }
+        #sbx .positive {
+          background: #aa302a;
+        }
+        #sbx .black {
+          background: #12161a;
+        }
+        #sbx .clip {
+          border-radius: 3px;
+        }
+        #sbx #aim {
+          position: absolute;
+          background: #ffca76;
+          color: #191c20;
+          font: bold 13px Arial;
+          padding: 6px 8px;
+          pointer-events: none;
+          border-radius: 5px;
+          box-shadow: 0 2px 6px #0008;
+        }
+        #sbx #pointer {
+          font-weight: bold;
+          font-size: 13px;
+        }
+        #sbx .shell,
+        #sbx.wideBench .shell {
+          font:
+            12px/1.35 'Segoe UI',
+            Arial,
+            sans-serif;
+          background: #1f2225;
+          border: 0;
+          border-radius: 0;
+          color: #d8dcde;
+          --line: #393d41;
+          --gold: #ffca76;
+        }
+        #sbx .shell button,
+        #sbx #fullBench {
+          font: inherit;
+          background: transparent;
+          color: inherit;
+          border: 1px solid transparent;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+          border-radius: 2px;
+          min-height: 24px;
+          padding: 3px 6px;
+        }
+        #sbx .shell button:hover,
+        #sbx #fullBench:hover {
+          background: #41474c;
+          color: #fff;
+        }
+        #sbx .shell button.on,
+        #sbx .shell button.current {
+          background: #493b28;
+          color: #ffca76;
+          border-color: #967340;
+        }
+        #sbx .cadTop,
+        #sbx .cadOptions,
+        #sbx .cadStatus {
+          display: flex;
+          align-items: center;
+          gap: 2px;
+          padding: 3px 6px;
+          border-bottom: 1px solid #101214;
+          background: #24272b;
+          flex-wrap: wrap;
+        }
+        #sbx .cadTop {
+          background: #191c1f;
+        }
+        #sbx .cadOptions {
+          background: #2b2e32;
+        }
+        #sbx .logo {
+          color: #f3f4f4;
+          font-weight: 600;
+          letter-spacing: -0.3px;
+          font-size: 13px;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          margin: 0 10px 0 3px;
+        }
+        #sbx .logo svg {
+          color: #ffbf59;
+        }
+        #sbx .jobText {
+          margin-left: 10px;
+          padding-left: 14px;
+          border-left: 1px solid #494d51;
+          color: #adb6bc;
+        }
+        #sbx .spacer {
+          flex: 1;
+        }
+        #sbx .cadOptions i {
+          height: 16px;
+          width: 1px;
+          background: #505457;
+          margin: 0 6px;
+        }
+        #sbx .cadTop .finish {
+          padding-inline: 13px;
+          color: #ffcb78;
+          border-color: #836b44;
+          margin-left: 4px;
+        }
+        #sbx #power {
+          color: #bac1c7;
+          font-size: 11px;
+          margin: 0 5px;
+        }
+        #sbx [data-do='output'] {
+          border-color: #50545a;
+          background: #202428;
+        }
+        #sbx #zoom {
+          min-width: 42px;
+          text-align: center;
+          font: 11px monospace;
+        }
+        #sbx .work {
+          flex-direction: row;
+        }
+        #sbx .rail {
+          flex: none;
+          padding: 4px 3px;
+          background: #25282c;
+          border-right: 1px solid #101214;
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+        #sbx .rail button {
+          width: 29px;
+          height: 29px;
+          padding: 0;
+        }
+        #sbx .rail i {
+          border-top: 1px solid #46494d;
+          margin: 3px;
+        }
+        #sbx .desk,
+        #sbx.wideBench .desk {
+          grid-template-columns: minmax(0, 1fr) 249px;
+        }
+        #sbx .desk.left,
+        #sbx.wideBench .desk.left {
+          grid-template-columns: 249px minmax(0, 1fr);
+        }
+        #sbx .desk.noDock {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #sbx .noDock .dock {
+          display: none;
+        }
+        #sbx .view {
+          min-width: 0;
+        }
+        #sbx .surface {
+          background:
+            radial-gradient(#30373c 0.7px, transparent 0.92px) 0 0/16px 16px,
+            #161a1e;
+        }
+        #sbx .dock {
+          background: #202327;
+          border-color: #101214;
+        }
+        #sbx .tabs {
+          background: #1b1e21;
+          padding: 0;
+          border-color: #0f1113;
+        }
+        #sbx .tabs button {
+          padding: 7px 3px;
+          font-size: 11.5px;
+          border: none;
+          border-radius: 0;
+        }
+        #sbx .tabs button.on {
+          background: #2d3034;
+          color: #fff;
+          box-shadow: inset 0 2px var(--gold);
+          border: none;
+        }
+        #sbx .shell .reading {
+          border: 0;
+          border-bottom: 1px solid #131619;
+          border-radius: 0;
+          text-align: left;
+          background: #272b2f;
+          display: block;
+          padding: 6px 10px;
+          min-height: 48px;
+        }
+        #sbx .shell .chosen {
+          background: #32363b;
+          box-shadow: inset 2px 0 var(--gold);
+        }
+        #sbx .shell small {
+          font-size: 11px;
+        }
+        #sbx .shell .num {
+          font-size: 14px;
+        }
+        #sbx .num svg {
+          height: 18px;
+        }
+        #sbx .shell .content {
+          padding: 7px 9px;
+          background: #222529;
+          line-height: 1.35;
+        }
+        #sbx .content .row {
+          margin: 5px 0;
+          gap: 4px;
+        }
+        #sbx .content button,
+        #sbx .modal button {
+          background: #34383c;
+          border-color: #494e53;
+        }
+        #sbx .leadline {
+          border: 0;
+          border-bottom: 1px solid var(--line);
+          border-radius: 0;
+          padding: 4px 0;
+          gap: 6px;
+          margin: 0;
+        }
+        #sbx .leadline svg {
+          width: 85px;
+          height: 24px;
+        }
+        #sbx .shell .tool {
+          padding: 4px 7px;
+          background: #25292d;
+          border-block: 1px solid #17191c;
+        }
+        #sbx .smallcap {
+          font: 600 10px Arial;
+          letter-spacing: 0.8px;
+        }
+        #sbx .shell .cap {
+          font-size: 11px;
+          background: #171a1dc9;
+          top: 6px;
+          left: 6px;
+          padding: 3px 5px;
+          color: #e3c18d;
+        }
+        #sbx .cadStatus {
+          border-top: 1px solid #45494e;
+          border-bottom: none;
+          background: #24272a;
+          color: #c3cacf;
+          gap: 12px;
+          padding: 2px 10px;
+          min-height: 23px;
+        }
+        #sbx .cadStatus #message {
+          font-size: 11px;
+          min-height: 0;
+          padding: 0;
+          border: 0;
+          background: transparent;
+          margin: 0;
+          flex: 1;
+        }
+        #sbx #coords {
+          font: 11px monospace;
+          color: #b1bac1;
+        }
+        #sbx .shell .sheetbar {
+          padding: 3px 6px;
+          font-size: 11px;
+        }
+        #sbx .modal {
+          font-size: 13px;
+          border-radius: 3px;
+        }
+        #sbx .modal button {
+          padding: 6px 10px;
+        }
+        #sbx .content .row:first-child {
+          margin-top: 0;
+        }
+        @media (min-width: 611px) {
+          #sbx:not(.wideBench) .desk {
+            height: 535px;
+          }
+          #sbx .desk .dock {
+            overflow: auto;
+            min-height: 0;
+          }
+        }
+        @media (max-width: 950px) {
+          #sbx .jobText {
+            font-size: 11px;
+            max-width: 180px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            margin-left: 3px;
+            padding-left: 6px;
+          }
+          #sbx .cadOptions button {
+            padding: 3px 4px;
+          }
+          #sbx .cadOptions i {
+            margin: 0 2px;
+          }
+        }
+        @media (max-width: 680px) {
+          #sbx .jobText {
+            order: 10;
+            min-width: 100%;
+            margin: 1px 0;
+            border: 0;
+          }
+          #sbx .view {
+            min-height: 330px;
+          }
+          #sbx #coords {
+            display: none;
+          }
+        }
+      </style>
+      <style>
+        #sbx .shell,
+        #sbx.wideBench .shell {
+          font:
+            12px/1.4 Inter,
+            'Segoe UI',
+            Arial,
+            sans-serif;
+          --line: #393e44;
+          --sub: #aab2bd;
+          --gold: #ffbf63;
+          color: #e3e7ed;
+          background: #202328;
+        }
+        #sbx .cadTop {
+          height: 34px;
+          background: #1a1d21;
+          padding: 0 10px;
+          gap: 4px;
+          box-shadow: inset 0 -1px #34383e;
+        }
+        #sbx .cadOptions {
+          background: #272b30;
+          padding: 4px 9px;
+          min-height: 34px;
+          gap: 3px;
+        }
+        #sbx .cadOptions svg,
+        #sbx .rail svg {
+          stroke-width: 1.55;
+        }
+        #sbx .logo {
+          letter-spacing: -0.4px;
+          font-size: 14px;
+          padding-right: 13px;
+          border-right: 1px solid #41464c;
+          margin-right: 3px;
+          gap: 7px;
+        }
+        #sbx .jobText {
+          border: none;
+          margin: 0 auto;
+          color: #bec6cd;
+          padding: 0 15px;
+        }
+        #sbx .cadTop .spacer {
+          flex: 0;
+        }
+        #sbx .cadTop .finish {
+          background: #f2b862;
+          color: #221c14;
+          font-weight: 600;
+          margin-left: 10px;
+          border: none;
+          padding: 2px 15px;
+          border-radius: 3px;
+        }
+        #sbx .shell .cadTop .finish:hover {
+          background: #ffd087;
+          color: #1b1710;
+        }
+        #sbx .cadOptions button {
+          color: #c6cfd7;
+        }
+        #sbx #zoom {
+          background: #1b1e22;
+          padding: 4px 7px;
+          border-radius: 3px;
+          color: #e7ebee;
+        }
+        #sbx .cadOptions i {
+          background: #464b50;
+        }
+        #sbx .cadOptions #power {
+          color: #b4bdc7;
+          padding: 0 6px;
+        }
+        #sbx [data-do='output'] {
+          border: 1px solid #505961;
+          border-radius: 3px;
+        }
+        #sbx .rail {
+          padding: 7px 4px;
+          gap: 6px;
+          background: #25292e;
+        }
+        #sbx .rail button {
+          width: 30px;
+          height: 30px;
+          color: #c7cfd5;
+          border-radius: 4px;
+        }
+        #sbx .rail button.on {
+          background: #503d25;
+          color: #ffca76;
+          border: 1px solid #956d39;
+        }
+        #sbx .surface {
+          background:
+            radial-gradient(#2c3238 0.7px, transparent 1px) 0 0/14px 14px,
+            radial-gradient(ellipse at 50% 40%, #20262b, #13171b);
+        }
+        #sbx .shell .cap {
+          background: #16191ee8;
+          border: 1px solid #3c4248;
+          font:
+            11px/1.2 'Segoe UI',
+            Arial;
+          top: 7px;
+          left: 8px;
+          padding: 4px 7px;
+          border-radius: 3px;
+        }
+        #sbx .cadStatus {
+          background: #22262a;
+          border-top: 1px solid #3b4146;
+          min-height: 24px;
+        }
+        #sbx .cadStatus .gold {
+          color: #bec6ce;
+          border-right: 1px solid #464d54;
+          padding-right: 12px;
+          font-size: 11px;
+        }
+        #sbx .cadStatus #message {
+          color: #b1bac1;
+        }
+        #sbx .dock {
+          display: flex;
+          flex-direction: column;
+          background: #202429;
+          border-color: #0e1114;
+        }
+        #sbx .tabs {
+          padding: 0 5px;
+          gap: 2px;
+          background: #1c1f23;
+          border-bottom: 1px solid #41464c;
+        }
+        #sbx .tabs button {
+          padding: 9px 3px;
+          color: #a9b1bb;
+        }
+        #sbx .tabs button.on {
+          background: transparent;
+          box-shadow: inset 0 -2px #f6be69;
+          color: #fff;
+        }
+        #sbx .shell button.reading {
+          padding: 0 12px;
+          min-height: 57px;
+          display: grid;
+          grid-template-columns: 18px 1fr auto;
+          grid-template-rows: 23px 16px;
+          align-content: center;
+          align-items: center;
+          gap: 1px 7px;
+          background: #252a30;
+          border-bottom: 1px solid #393f45;
+        }
+        #sbx .shell .reading:hover {
+          background: #31363c;
+        }
+        #sbx .shell button.chosen {
+          background: #30353a;
+          box-shadow: inset 2px 0 #f6ba62;
+        }
+        #sbx .reading .glyph {
+          color: #aab3be;
+          display: flex;
+        }
+        #sbx .chosen .glyph {
+          color: #ffcb78;
+        }
+        #sbx .reading b {
+          font-weight: 600;
+        }
+        #sbx .reading small {
+          grid-column: 2/4;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        #sbx .shell .num {
+          font:
+            500 14px/1.3 'SFMono-Regular',
+            Consolas,
+            monospace;
+          letter-spacing: -0.5px;
+          color: #ffce81;
+        }
+        #sbx .shell .num.off {
+          color: #a4aeb9;
+          letter-spacing: 0.7px;
+          font: 600 10px/1.3 Arial;
+        }
+        #sbx .num svg {
+          height: 20px;
+          vertical-align: middle;
+        }
+        #sbx .shell .content {
+          background: #202429;
+          padding: 10px 12px 14px;
+          border-bottom: 1px solid #3b4046;
+        }
+        #sbx .content .row {
+          margin: 8px 0;
+        }
+        #sbx .shell .content button {
+          border: 1px solid #494f56;
+          background: #30353b;
+          border-radius: 3px;
+          min-height: 26px;
+        }
+        #sbx .shell .content button:hover {
+          background: #414750;
+        }
+        #sbx .shell .content button.on {
+          color: #ffce85;
+          border-color: #ad8246;
+          background: #493926;
+        }
+        #sbx .content .row:first-child .end {
+          background: transparent;
+          color: #aab2bb;
+          border: 0;
+          font-size: 11px;
+          padding: 0 2px;
+        }
+        #sbx .content .smallcap {
+          color: #c3cbd3;
+          letter-spacing: 1.3px;
+        }
+        #sbx .leadgroup {
+          margin: 12px 0 10px;
+        }
+        #sbx .leadline {
+          border: 0;
+          gap: 10px;
+          padding: 4px 0;
+        }
+        #sbx .leadline svg {
+          width: 83px;
+        }
+        #sbx .leadline small {
+          font: 12px monospace;
+        }
+        #sbx .leadline button {
+          min-width: 52px;
+          font-size: 11px;
+        }
+        #sbx .content [data-do='save'] {
+          justify-content: space-between;
+          padding-inline: 10px;
+        }
+        #sbx kbd {
+          font: 11px monospace;
+          padding: 1px 4px;
+          border: 1px solid #525960;
+          background: #262a2e;
+          border-radius: 3px;
+          color: #c6cdd5;
+        }
+        #sbx .overview {
+          margin-top: auto;
+          border-top: 1px solid #40454b;
+          padding: 10px 12px;
+          background: #24282d;
+        }
+        #sbx .overview svg {
+          display: block;
+          width: 100%;
+          height: 104px;
+          cursor: crosshair;
+          margin-top: 8px;
+          background: #15191e;
+          border-radius: 3px;
+        }
+        #sbx .overview .row {
+          justify-content: space-between;
+        }
+        #sbx .overview button {
+          font: 11px monospace;
+          color: #d4dbe2;
+          padding: 0;
+          min-height: 16px;
+        }
+        #sbx .shell .sheetbar {
+          padding: 4px 9px;
+        }
+        #sbx .modal {
+          box-shadow: 0 8px 38px #0009;
+          border-color: #4c525b;
+          border-radius: 6px;
+        }
+        @media (min-width: 1000px) {
+          #sbx.wideBench .desk:not(.noDock) {
+            grid-template-columns: minmax(0, 1fr) 260px;
+          }
+          #sbx.wideBench .desk.left:not(.noDock) {
+            grid-template-columns: 260px minmax(0, 1fr);
+          }
+        }
+        @media (max-width: 950px) {
+          #sbx .cadTop {
+            height: auto;
+            min-height: 34px;
+            gap: 1px;
+            padding: 4px;
+          }
+          #sbx .cadOptions {
+            gap: 1px;
+          }
+          #sbx .jobText {
+            padding: 0 4px;
+          }
+          #sbx .overview svg {
+            height: 72px;
+          }
+          #sbx .overview {
+            padding: 6px 12px;
+          }
+        }
+        @media (max-height: 700px), (max-width: 610px) {
+          #sbx .overview {
+            display: none;
+          }
+        }
+
+        #sbx .shell .desk .dock {
+          overflow: hidden;
+          background: #1f2328;
+          min-width: 0;
+        }
+        #sbx #rack,
+        #sbx .dock .tabs {
+          flex: none;
+        }
+        #sbx #stack {
+          flex: 1;
+          min-height: 0;
+          overflow: auto;
+          scrollbar-width: thin;
+          scrollbar-color: #555e67 transparent;
+        }
+        #sbx #stack .content {
+          max-height: none;
+          overflow: visible;
+          border: 0;
+          background: transparent;
+          padding: 13px 12px;
+        }
+        #sbx #rack .reading {
+          width: 100%;
+          height: 48px;
+          min-height: 0;
+          padding: 0 12px;
+          grid-template-rows: 20px 15px;
+          gap: 0 6px;
+          background: #25292e;
+          border-color: #393e44;
+        }
+        #sbx #rack .reading.chosen {
+          background: #32363b;
+          color: white;
+        }
+        #sbx #rack .reading:hover {
+          background: #363c43;
+        }
+        #sbx #rack .reading.extra {
+          height: 40px;
+        }
+        #sbx #rack small {
+          font:
+            11px/15px 'Segoe UI',
+            Arial;
+          color: #b1bac4;
+          font-variant-numeric: tabular-nums;
+        }
+        #sbx #rack .num {
+          font-size: 13px;
+        }
+        #sbx #rack .off {
+          font-size: 10px;
+        }
+        #sbx .dock .tabs {
+          padding: 0 3px;
+          gap: 0;
+        }
+        #sbx .dock .tabs button {
+          white-space: nowrap;
+          flex: 1 0 auto;
+          padding: 8px 3px;
+          font-size: 11px;
+        }
+        #sbx .dock .smallcap {
+          font: 600 10px/16px Arial;
+          color: #aab5bf;
+          letter-spacing: 1px;
+          text-transform: uppercase;
+        }
+        #sbx #stack .leadgroup {
+          border-block: 1px solid #393e44;
+          padding: 5px 0;
+        }
+        #sbx #stack .leadline {
+          padding: 4px 0;
+        }
+        #sbx #stack .leadline button {
+          background: transparent;
+          border-color: #454c54;
+          min-height: 23px;
+        }
+        #sbx #stack .leadline:hover button {
+          background: #3a424a;
+        }
+        #sbx #stack .leadline small {
+          color: #e2e8ed;
+        }
+        #sbx #stack .row {
+          gap: 5px;
+        }
+        #sbx #stack .note input {
+          background: #181c20;
+          width: 100%;
+          padding: 5px;
+        }
+        #sbx .surface .overview:not([hidden]) {
+          display: block;
+          position: absolute;
+          right: 9px;
+          bottom: 9px;
+          width: 134px;
+          padding: 5px 8px;
+          border: 1px solid #48505a;
+          border-radius: 4px;
+          box-shadow: 0 3px 12px #0005;
+        }
+        #sbx .surface .overview svg {
+          height: 72px;
+          margin-top: 3px;
+        }
+        #sbx #density {
+          color: #f3c683;
+        }
+        @media (max-width: 610px) {
+          #sbx .desk .dock {
+            height: 510px;
+          }
+        }
+        @media (max-width: 780px) {
+          #sbx .jobText {
+            display: none;
+          }
+        }
+
+        #sbx .cadOptions .rail {
+          flex-direction: row;
+          align-items: center;
+          background: transparent;
+          gap: 2px;
+          padding: 0 7px 0 0;
+          margin-right: 4px;
+          border-right: 1px solid #494e55;
+        }
+        #sbx .cadOptions .rail button {
+          height: 25px;
+          width: 29px;
+        }
+        @media (min-width: 611px) and (max-width: 820px) {
+          #sbx .cadOptions > button {
+            font-size: 0;
+            gap: 0;
+          }
+          #sbx .cadOptions > button[data-do='output'],
+          #sbx .cadOptions > button[data-do='usb'] {
+            font-size: 11px;
+            gap: 3px;
+          }
+        }
+
+        #sbx .cadOptions .source {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          border: 1px solid #4b535b;
+          background: #202429;
+          color: #e3e7ed;
+          font-size: 11px;
+          padding: 3px 6px;
+        }
+        #sbx .source b {
+          font: 600 10px Arial;
+          color: #b6bfc7;
+        }
+        #sbx .source em {
+          width: 20px;
+          height: 11px;
+          border-radius: 8px;
+          background: #515863;
+          padding: 2px;
+          display: block;
+        }
+        #sbx .source em:after {
+          content: '';
+          display: block;
+          background: #eee;
+          width: 7px;
+          height: 7px;
+          border-radius: 100%;
+        }
+        #sbx .source[aria-checked='true'] em {
+          background: #ffbf63;
+        }
+        #sbx .source[aria-checked='true'] em:after {
+          margin-left: auto;
+          background: #29241e;
+        }
+        #sbx .source[aria-checked='true'] b {
+          color: #ffcb78;
+        }
+        #sbx #interlock:not([hidden]) {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 10px;
+          padding: 4px 10px;
+          background: #3a3023;
+          color: #ffdb9c;
+          border-bottom: 1px solid #75542d;
+        }
+        #sbx #interlock button {
+          border-color: #876636;
+        }
+        #sbx #stack .leadline small {
+          font-size: 11px;
+        }
+        #sbx .shell .cadOptions #power {
+          font: 11px monospace;
+        }
+        @media (max-width: 950px) {
+          #sbx .cadOptions #power {
+            display: none;
+          }
+          #sbx .cadOptions > button:not(.source) {
+            font-size: 0;
+            gap: 0;
+          }
+        }
+        #sbx .badgeSetting {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          cursor: pointer;
+          margin: 9px 0;
+        }
+        #sbx .badgeSetting input {
+          width: 15px;
+          height: 15px;
+          accent-color: #ffc56f;
+          margin: 0;
+        }
+        #sbx .sampleBadges {
+          display: flex;
+          gap: 12px;
+          padding: 12px;
+          background: #161b20;
+          border-radius: 4px;
+          margin-bottom: 5px;
+        }
+        #sbx .ob {
+          padding: 10px 0;
+          border-bottom: 1px solid #373d42;
+        }
+        #sbx .ob header,
+        #sbx .stamp {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+        }
+        #sbx .ob b {
+          font: 600 14px monospace;
+          color: #e8edf1;
+        }
+        #sbx .ob small {
+          font-size: 11px;
+          margin: 3px 0 0;
+          display: block;
+        }
+        #sbx #stack .ob button.memo {
+          display: block;
+          width: 100%;
+          margin-top: 5px;
+          text-align: left;
+          background: transparent;
+          border: none;
+          color: #cdd5de;
+          padding: 2px 0;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          line-height: 1.45;
+          min-height: 18px;
+        }
+        #sbx #stack .ob button.memo:empty:after {
+          content: '+ Annotate';
+          color: #a7b3bf;
+          font-size: 11px;
+        }
+        #sbx #stack .ob button.memo:hover {
+          background: #30353b;
+        }
+        #sbx .stamp {
+          color: #eec381;
+          font-size: 11px;
+          padding: 10px 0;
+          gap: 7px;
+        }
+        #sbx .stamp:before,
+        #sbx .stamp:after {
+          content: '';
+          height: 1px;
+          background: #766043;
+          flex: 1;
+        }
+        #sbx .ob textarea {
+          width: 100%;
+          box-sizing: border-box;
+          font: 12px/1.45 Arial;
+          background: #181b20;
+          border: 1px solid #737f8c;
+          color: white;
+          border-radius: 3px;
+          padding: 7px;
+          resize: vertical;
+        }
+        #sbx .ob time {
+          font: 11px monospace;
+          color: #9da9b6;
+        }
+        #sbx #stack .journal {
+          background: #2b3035;
+          border: 0;
+          border-left: 2px solid #eabb74;
+          padding: 7px 9px;
+          margin: 6px 0;
+        }
+        #sbx .journal strong {
+          font-size: 11px;
+          color: #edc489;
+        }
+        #sbx #stack .journal button.memo {
+          margin: 2px 0 0;
+        }
+        #sbx #stack .ob:not(.journal) button.memo:not(:empty) {
+          border-left: 1px solid #66717e;
+          padding: 0 6px;
+          margin: 5px 0 1px;
+          color: #c5ccd3;
+        }
+        #sbx #stack .ob:not(.journal) button.memo:empty {
+          margin: 2px 0 0;
+          min-height: 14px;
+          padding: 0;
+        }
+        #sbx #stack .ob:not(.journal) {
+          padding: 7px 0;
+        }
+        #sbx .stamp {
+          padding: 6px 0;
+        }
+        #sbx .guide h3 {
+          margin: 0;
+          font: 600 14px Arial;
+        }
+        #sbx .guide p {
+          color: #c6ced7;
+          margin: 6px 0 12px;
+          line-height: 1.5;
+        }
+        #sbx .guide .article {
+          border-top: 1px solid #3c4248;
+          padding: 10px 0;
+        }
+        #sbx .guide .article p {
+          margin-bottom: 0;
+        }
+        #sbx .guide kbd {
+          float: right;
+          color: #c3ccd4;
+        }
+        #sbx .guide .row {
+          justify-content: space-between;
+        }
+        #sbx .shell .cadTop button.on {
+          color: #ffd090;
+          background: #433623;
+        }
+        #sbx .shell .cadOptions button.spotlight {
+          outline: 2px solid #ffcb78;
+          outline-offset: 1px;
+          background: #584526;
+          color: white;
+        }
+        #sbx .receipt {
+          padding: 10px 0 16px;
+        }
+        #sbx .receipt h2 {
+          font: 600 21px Arial;
+          margin: 7px 0 16px;
+        }
+        #sbx .receipt p {
+          margin: 5px 0 14px;
+          line-height: 1.55;
+          color: #e3e7ed;
+          font-size: 13px;
+        }
+        #sbx .receipt small {
+          font-size: 11px;
+          letter-spacing: 1px;
+          color: #bcc4ce;
+        }
+        #sbx .receipt footer {
+          border-top: 1px solid #44494e;
+          padding-top: 12px;
+          color: #b8c2c9;
+          font-size: 12px;
+        }
+        #sbx .receipt .gold {
+          color: #ffc775;
+        }
+        #sbx .modal .entryBtn {
+          background: #ffbf63;
+          color: #1b1e22;
+          padding: 6px 12px;
+          font-weight: 600;
+        }
+        #sbx .cadTop [data-do='job'] {
+          color: #ffcf88;
+        }
+        @media (max-width: 950px) {
+          #sbx .cadTop .jobText {
+            display: block;
+            max-width: none;
+            min-width: 100%;
+            order: 20;
+            margin: 2px 6px;
+          }
+        }
+      </style>
+      <div class="shell">
+        <div class="cadTop">
+          <span class="logo"
+            ><svg
+              width="21"
+              height="21"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M2 13h5l3-9 4 16 3-9h5" /></svg
+            >secondbench</span
+          ><button data-do="job">Case 01</button><button data-do="workspace">Workspace</button
+          ><button data-do="density" id="density"></button><button data-do="help">Help</button
+          ><button data-do="hints">Hints</button
+          ><span class="jobText" title="No start on USB. Status LED stays dark."
+            >No start on USB · Status LED dark</span
+          ><span class="spacer"></span
+          ><button id="fullBench" aria-label="Full screen" title="Full screen">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+            </svg></button
+          ><button data-do="pause" title="Pause" aria-label="Pause">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 5v14m8-14v14" />
+            </svg></button
+          ><button class="finish" data-do="finish">Finish</button>
+        </div>
+        <div class="cadOptions">
+          <button data-do="previous" title="Back" aria-label="Back">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 5l-7 7 7 7M3 12h17" />
+            </svg></button
+          ><button data-do="minus" title="Zoom out" aria-label="Zoom out">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 12h16" />
+            </svg></button
+          ><span id="zoom"></span
+          ><button data-do="plus" title="Zoom in" aria-label="Zoom in">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 12h16M12 4v16" />
+            </svg></button
+          ><button data-do="fit" title="Fit board" aria-label="Fit board">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6 M8 8h8v8H8Z" />
+            </svg></button
+          ><i></i
+          ><button data-do="find" title="Find" aria-label="Find">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6" /></svg
+            >Find</button
+          ><button data-do="labels" title="Labels" aria-label="Labels">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 4h9l9 9-8 8-10-10ZM8 8h.1" /></svg
+            >Labels</button
+          ><button data-do="schema" title="Schematic" aria-label="Schematic">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 5h18M3 19h18M8 5v5m-3 0h6m-6 4h6m-3 0v5M17 5v3m-2 0h4v8h-4zm2 8v3" /></svg
+            >Schematic</button
+          ><span class="spacer"></span><span id="power"></span
+          ><button class="source" role="switch" aria-label="J1 USB" data-do="usb"></button
+          ><button class="source" role="switch" aria-label="Supply" data-do="output"></button><i></i
+          ><button data-do="hideDock" title="Toggle instrument dock" aria-label="Toggle dock · Tab">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 4h18v16H3zM15 4v16" />
+            </svg>
+          </button>
+        </div>
+        <div id="interlock" hidden role="status"></div>
+        <div class="desk">
+          <div class="work">
+            <div class="rail">
+              <button data-do="probe" title="Probe · P" aria-label="Probe · P">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 21l5-5m-2-2 4 4m-3-5L17 3l4 4-10 10M13 8l3 3" />
+                </svg></button
+              ><button data-do="inspect" title="Inspect · I" aria-label="Inspect · I">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 3l6 17 2-7 7-2Z M13 13l6 7" />
+                </svg></button
+              ><button data-do="pan" title="Pan · H" aria-label="Pan · H">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M7 11V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7l-3 6H9l-6-8a1.7 1.7 0 0 1 2-2l2 2Z"
+                  />
+                </svg>
+              </button>
+            </div>
+            <div class="view vertical">
+              <div class="surface">
+                <svg id="pcb" viewBox="0 0 560 390" aria-label="Practice PCB"></svg>
+                <div class="cap" id="pointer"></div>
+                <div hidden id="aim"></div>
+              </div>
+              <div class="schem" hidden></div>
+            </div>
+          </div>
+          <div class="dock">
+            <div id="rack"></div>
+            <div class="tabs">
+              <button data-do="tools">Controls</button
+              ><button data-do="inspectTab">Inspector</button
+              ><button data-do="notes">Notebook</button>
+            </div>
+            <div id="stack"></div>
+            <div class="overview">
+              <div class="row">
+                <span class="smallcap">Navigator</span
+                ><button data-do="fit" id="navFit" title="Fit board">100%</button>
+              </div>
+              <svg id="mapView" viewBox="0 0 560 390" aria-label="Click to center board">
+                <use href="#boardFace" />
+                <rect id="bounds" x="0" y="0" fill="#ffca7510" stroke="#ffca75" stroke-width="5" />
+              </svg>
+            </div>
+          </div>
+        </div>
+        <div class="cadStatus">
+          <span class="gold">Top · Rev A</span>
+          <div id="message" role="status"></div>
+          <span id="coords" title="Illustrative board coordinates in drawing units">X —　Y —</span>
+        </div>
+        <div class="shade" hidden><div class="modal"></div></div>
+      </div>
+      <div class="credit" style="margin-top: 8px; font-size: 12px">
+        Illustrative board · Estimated readings · Use ⛶ beside Pause for full screen.
+      </div>
+    </div>
+    <script>
+      (() => {
+        const host = document.getElementById('sbx');
+        const el = (s) => host.querySelector(s);
+        const get = (id) => el('#' + id);
+        const btn = (id, label, on = false, cls = '') =>
+          '<button class="' +
+          (on ? 'on ' : '') +
+          cls +
+          '" data-do="' +
+          id +
+          '">' +
+          label +
+          '</button>';
+        const row = (s) => '<div class="row">' + s + '</div>';
+        const gap = '<div class="divider"></div>';
+        const parts = {
+          C7: [201, 152],
+          C9: [299, 152],
+          C12: [391, 152],
+          U1: [156, 242],
+          U2: [343, 246],
+          J1: [40, 159],
+          D1: [102, 89],
+        };
+        const points = {
+          TP1: [119, 153, 'input'],
+          TP2: [82, 261, 'gnd'],
+          TP3: [393, 99, 'rail'],
+          TP4: [210, 99, 'gnd'],
+          TP5: [463, 223, 'rail'],
+          TP6: [239, 288, 'gnd'],
+        };
+        const tones = ['#e84940', '#191d22', '#d34b42', '#191e23'];
+        const names = ['Meter +', 'Meter −', 'Supply +', 'Supply −'];
+        let s, drag, board;
+        const initial = () => ({
+          coach: true,
+          tips: true,
+          six: false,
+          left: false,
+          tab: 'tools',
+          open: 0,
+          tool: 'probe',
+          active: 0,
+          placing: false,
+          leads: [null, null, null, null],
+          mode: 'Ω',
+          volts: 1,
+          limit: 0.5,
+          output: false,
+          usb: false,
+          thermal: false,
+          track: false,
+          spot: [233, 197],
+          opacity: 80,
+          labels: false,
+          compact: true,
+          schema: false,
+          vertical: null,
+          history: [],
+          selected: null,
+          zoom: 1,
+          x: 280,
+          y: 195,
+          notes: [],
+          part: 'fault',
+          other: { C7: 'installed', C12: 'installed' },
+          verified: false,
+          practice: true,
+          done: false,
+          message: 'Bench ready · Estimated readings · No probes or supply clips attached.',
+        });
+        const capNames = ['C7', 'C9', 'C12'];
+        const net = (p) => points[p]?.[2] || p?.split(' ')[1];
+        const injection = () => s.output && net(s.leads[2]) === 'rail' && net(s.leads[3]) === 'gnd';
+        const stateOf = (id) => (id === 'C9' ? s.part : s.other[id]);
+        const complete = () => s.part === 'new' && !Object.values(s.other).includes('removed');
+        const short = () => s.part === 'fault';
+        const current = () =>
+          injection() ? (short() ? Math.min(s.limit, s.volts / 0.12) : 0.01) : 0;
+        const voltage = () => (injection() && short() ? current() * 0.12 : s.volts);
+        const hot = () => injection() && short();
+        const temp = () => (hot() ? 24 + current() ** 2 * 65 : 24);
+        const spotTemp = () =>
+          s.track
+            ? temp()
+            : 24 +
+              (temp() - 24) * Math.exp(-((s.spot[0] - 299) ** 2 + (s.spot[1] - 152) ** 2) / 550);
+        const power = () => s.output || s.usb;
+
+        function locationOf(i) {
+          const p = s.leads[i];
+          if (!p) return 'Not placed';
+          if (points[p]) return p;
+          if (net(p) === 'surface') return p.startsWith('J4 ') ? 'Unmodeled pin' : 'No contact';
+          return p.split(' ')[0] + (net(p) === 'rail' ? ' left' : ' right');
+        }
+        function instruction() {
+          const i = s.active;
+          if (s.tool !== 'probe')
+            return s.tool === 'pan'
+              ? 'Pan'
+              : s.tool === 'spot'
+                ? 'Camera · Spot'
+                : 'Inspect · ' + (s.selected || 'Select a part');
+          if (i >= 2 && s.output) return names[i] + ' locked · Output on';
+          if (s.placing) return (s.leads[i] ? 'Moving ' : 'Placing ') + names[i] + ' · Click board';
+          return 'Probe  ·  ' + names[i] + '  /  ' + locationOf(i);
+        }
+        function meterState() {
+          const [a, b] = s.leads.map(net);
+          if (!a || !b || [a, b].includes('surface')) return 'open';
+          if (!power() || s.mode !== 'Ω') return 'normal';
+          const v = {
+            input: s.usb ? 5 : 0,
+            gnd: 0,
+            rail: s.usb ? (short() ? 0.06 : 3.27) : injection() ? voltage() : 0,
+          };
+          return v[a] !== v[b] ? 'live' : 'unknown';
+        }
+        function measure() {
+          const [a, b] = s.leads.map(net);
+          if (!a || !b || [a, b].includes('surface')) return '—';
+          if (s.mode === 'Ω') {
+            if (power()) return '—';
+            if (a === b) return '0.00 Ω';
+            if ([a, b].includes('input')) return 'OL';
+            return short() ? '0.12 Ω' : '4.70 kΩ';
+          }
+          const values = {
+            input: s.usb ? 5 : 0,
+            gnd: 0,
+            rail: s.usb ? (short() ? 0.06 : 3.27) : injection() ? voltage() : 0,
+          };
+          return (values[a] - values[b]).toFixed(2) + ' V';
+        }
+        function box(x, y, w, h, fill, r = 2) {
+          return (
+            '<rect x="' +
+            x +
+            '" y="' +
+            y +
+            '" width="' +
+            w +
+            '" height="' +
+            h +
+            '" rx="' +
+            r +
+            '" fill="' +
+            fill +
+            '"/>'
+          );
+        }
+        function dot(x, y, r, fill) {
+          return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + fill + '"/>';
+        }
+        function textAt(x, y, value, size = 10, color = '#f2f1d7') {
+          return (
+            '<text x="' +
+            x +
+            '" y="' +
+            y +
+            '" text-anchor="middle" fill="' +
+            color +
+            '" font-family="monospace" font-size="' +
+            size +
+            '">' +
+            value +
+            '</text>'
+          );
+        }
+        function group(x, y, content, deg = 0) {
+          return (
+            '<g transform="translate(' + x + ' ' + y + ') rotate(' + deg + ')">' + content + '</g>'
+          );
+        }
+        const stroke = (d, c, w = 1) =>
+          '<path d="' +
+          d +
+          '" stroke="' +
+          c +
+          '" stroke-width="' +
+          w +
+          '" fill="none" stroke-linejoin="round"/>';
+        const frame = (x, y, w, h, c, r = 1) =>
+          '<rect x="' +
+          x +
+          '" y="' +
+          y +
+          '" width="' +
+          w +
+          '" height="' +
+          h +
+          '" rx="' +
+          r +
+          '" stroke="' +
+          c +
+          '" stroke-width=".75" fill="none"/>';
+        const silk = '#c5dace';
+        const silver = 'url(#metal)';
+        const gold = 'url(#brass)';
+        function chip(x, y, size) {
+          const half = size / 2;
+          const count = size === 74 ? 16 : 12;
+          let pins = '';
+          for (let i = 0; i < count; i++) {
+            const offset = (i - (count - 1) / 2) * 4.2;
+            pins += group(
+              offset,
+              -half,
+              box(-1.5, -10, 3, 12, '#0e382c', 0.75) +
+                box(-1.3, -9.6, 2.6, 11, silver, 0.6) +
+                box(-0.85, -8, 1.7, 9, 'url(#leg)', 0.2),
+            );
+          }
+          const body =
+            box(-half + 1, -half + 2, size + 1, size + 1, '#0c201c', 3) +
+            box(-half, -half, size, size, '#0b1014', 2) +
+            box(-half + 1, -half + 0.6, size - 2, size - 2, 'url(#package)', 2) +
+            frame(-half + 2, -half + 2, size - 4, size - 4, '#393d40', 1.8);
+          return group(
+            x,
+            y,
+            [0, 90, 180, 270].map((a) => group(0, 0, pins, a)).join('') +
+              body +
+              dot(7 - half, 7 - half, 2.35, '#171a1a') +
+              dot(7 - half, 7.3 - half, 1.7, '#23292b') +
+              textAt(0, -6, size === 74 ? 'SBM32F4' : 'SBX214', 7, '#a5a9a7') +
+              textAt(0, 3, size === 74 ? 'A03 · 6418' : 'M2  8D5', 4.8, '#868e8b') +
+              textAt(0, 11, 'TW  2419', 4.8, '#868e8b') +
+              stroke('M-7 16h14', '#626866', 0.7),
+          );
+        }
+        const occupied = [];
+        function passive(x, y, kind, deg = 0, factor = 1) {
+          occupied.push([x, y, deg ? 5 : 10, deg ? 10 : 5]);
+          const ceramic = kind === 'c';
+          let art =
+            box(-10, -4, 20, 10, '#092f25', 1) +
+            box(-10, -4.7, 20, 9.3, silver, 1.1) +
+            box(-8, -4.3, 16, 8.6, 'url(#leg)', 0.8) +
+            box(-5.8, -4.4, 11.6, 8.8, ceramic ? 'url(#clay)' : '#171e20', 0.6);
+          if (!ceramic) art += textAt(0, 1.45, kind, 3.8, '#c7c7ba');
+          return group(x, y, '<g transform="scale(' + factor + ')">' + art + '</g>', deg);
+        }
+        function capacitor(empty) {
+          let a =
+            frame(-24, -12, 48, 24, silk, 1.3) +
+            box(-21.8, -9, 13, 18, silver, 1.8) +
+            box(8.8, -9, 13, 18, silver, 1.8);
+          if (!empty)
+            a +=
+              box(-18, -8, 36, 18, '#152a22', 1.7) +
+              box(-18, -9, 36, 17.4, 'url(#metal)', 1.5) +
+              box(-13, -9.1, 26, 17.9, 'url(#clay)', 1.1) +
+              stroke('M-12 -7.7H12', '#e0bb84', 0.65);
+          return a;
+        }
+        function gradient(id, colors, h = false) {
+          return (
+            '<linearGradient id="' +
+            id +
+            '" x2="' +
+            (h ? 1 : 0) +
+            '" y2="' +
+            (h ? 0 : 1) +
+            '">' +
+            colors
+              .map(
+                (c, i) => '<stop offset="' + i / (colors.length - 1) + '" stop-color="' + c + '"/>',
+              )
+              .join('') +
+            '</linearGradient>'
+          );
+        }
+        function artwork() {
+          let a =
+            '<defs>' +
+            gradient('metal', ['#757e82', '#edf2eb', '#9fa8aa', '#c3c6c1', '#6b7778']) +
+            gradient('leg', ['#5a6062', '#faf8ea', '#bbc2bb', '#757c80'], true) +
+            gradient('clay', ['#bd925d', '#e4bc83', '#c69b67', '#b28454', '#835633']) +
+            gradient('package', ['#393f42', '#2a3033', '#242a2c']) +
+            gradient('brass', ['#f6df9d', '#c39441', '#edd495']) +
+            gradient('mask', ['#165949', '#12503f', '#0f4639', '#0d4134']) +
+            '<radialGradient id="burn"><stop stop-color="#fffcc2"/><stop offset=".18" stop-color="#ffdd36"/><stop offset=".43" stop-color="#ff6022"/><stop offset=".75" stop-color="#bc236d" stop-opacity=".85"/><stop offset="1" stop-color="#542692" stop-opacity="0"/></radialGradient><pattern id="grain" width="2.5" height="2.5" patternUnits="userSpaceOnUse"><path d="M0 0H2.5M0 0V2.5" stroke="#001911" stroke-width=".23" opacity=".21"/></pattern></defs>';
+          a +=
+            box(17, 33, 526, 330, '#071b16', 13) +
+            box(17, 30, 526, 330, '#6f9981', 13) +
+            box(18, 31, 524, 328, 'url(#mask)', 12);
+          const trace = (d, w = 1.25) => stroke(d, '#0a3b31', w + 1.6) + stroke(d, '#297159', w);
+          const via = (x, y) =>
+            dot(x, y, 2, '#367961') + dot(x, y, 1.25, '#102e25') + dot(x, y, 0.58, '#060e10');
+          for (let i = 0; i < 31; i++) {
+            const x = 70 + i * 14;
+            const y = 68 + 4 * (i % 4);
+            const k = i % 5 < 3 ? 1 : -1;
+            a +=
+              trace('M' + x + ' 54V' + y + 'l' + k * 6 + ' 6v' + (8 + (i % 3) * 7)) +
+              via(x + k * 6, y + 14 + (i % 3) * 7);
+            const rise = 13 + (i % 6) * 3;
+            a += trace('M' + x + ' 337v-' + rise + 'l-7 -7v-8') + via(x - 7, 322 - rise);
+          }
+          for (let [x, y, size, n] of [
+            [156, 242, 56, 12],
+            [343, 246, 74, 16],
+          ]) {
+            for (let side of [0, 90, 180, 270]) {
+              let routing = '';
+              for (let j = 0; j < n; j++) {
+                const z = (j - (n - 1) / 2) * 4.2;
+                const length = 11 + (n / 2 - Math.abs(j - (n - 1) / 2)) * 1.6;
+                const diagonal = 6 + Math.abs(z) * 0.4;
+                const dx = Math.sign(z) * diagonal;
+                const end = -size / 2 - length - diagonal;
+                const reach = 4 + (j % 4) * 2;
+                routing +=
+                  trace(
+                    'M' +
+                      z +
+                      ' ' +
+                      -size / 2 +
+                      'v-' +
+                      length +
+                      'l' +
+                      dx +
+                      ' -' +
+                      diagonal +
+                      'v-' +
+                      reach,
+                    1,
+                  ) + via(z + dx, end - reach);
+              }
+              a += group(x, y, routing, side);
+            }
+          }
+          for (const d of [
+            'M43 149H91L119 153H139L157 135H180V152',
+            'M182 152V130L193 119H252L280 147V152',
+            'M281 152V134H355L373 152V120L393 99',
+            'M409 152H436L463 179V223',
+            'M236 288H279L305 262',
+            'M70 168H95L118 191V217',
+          ])
+            a += trace(d, 3.5);
+          for (let j = 0; j < 7; j++) {
+            a += trace(
+              'M186 ' +
+                (206 + j * 5) +
+                'h' +
+                (22 + j * 4) +
+                'l18 -18h' +
+                (35 - j * 3) +
+                'l23 23v' +
+                (14 + j * 3),
+            );
+            a += trace('M512 ' + (130 + j * 15) + 'h-23l-16 -16h-' + (24 + j * 6));
+          }
+          a += box(19, 31, 522, 328, 'url(#grain)', 12);
+          for (let y of [54, 337]) {
+            a += frame(62, y - 8, 436, 16, silk, 1);
+            for (let i = 0; i < 31; i++) {
+              let x = 70 + i * 14;
+              a +=
+                (i === 0 ? box(x - 5.3, y - 5.3, 10.6, 10.6, gold, 0.5) : dot(x, y, 5.4, gold)) +
+                dot(x, y, 3.3, '#554429') +
+                dot(x, y + 0.45, 2.95, '#111a1b');
+              if (i % 5 === 0) a += textAt(x, y === 54 ? 43 : 351, i + 1, 5.2, silk);
+            }
+          }
+          for (let x of [40, 520])
+            for (let y of [54, 336]) {
+              a +=
+                dot(x, y, 14, '#0b3228') +
+                dot(x, y, 12.7, gold) +
+                dot(x, y, 8.5, '#4e4734') +
+                dot(x, y + 0.6, 7.9, '#12181b');
+              for (let j = 0; j < 8; j++) a += group(x, y, dot(0, 10.5, 1.1, '#886831'), 45 * j);
+            }
+          for (const [x, y, n, angle] of [
+            [76, 83, 3, 0],
+            [141, 86, 3, 0],
+            [169, 104, 2, 0],
+            [255, 90, 4, 0],
+            [330, 90, 3, 0],
+            [462, 83, 3, 0],
+            [484, 83, 3, 0],
+            [143, 144, 2, 0],
+            [243, 147, 2, 0],
+            [345, 147, 2, 0],
+            [71, 207, 3, 0],
+            [210, 231, 3, 0],
+            [265, 224, 4, 0],
+            [443, 271, 3, 0],
+            [478, 271, 3, 0],
+            [144, 298, 4, 90],
+            [313, 306, 4, 90],
+            [50, 292, 3, 90],
+          ]) {
+            for (let j = 0; j < n; j++)
+              a += passive(
+                x + (angle ? j * 12 : 0),
+                y + (angle ? 0 : j * 11),
+                ['c', '103', 'c', '472'][j],
+                angle,
+                0.8,
+              );
+          }
+          for (const [x, y] of [
+            [211, 195],
+            [237, 195],
+            [263, 195],
+            [104, 293],
+            [377, 307],
+            [402, 307],
+            [414, 188],
+            [438, 188],
+          ])
+            a += passive(x, y, 'c');
+          for (const [x, y] of [
+            [106, 205],
+            [288, 96],
+            [453, 147],
+          ]) {
+            for (const dx of [-10, 10])
+              for (const dy of [-7, 0, 7]) a += box(x + dx - 4, y + dy - 2, 8, 4, silver, 0.5);
+            a +=
+              box(x - 8, y - 11, 16, 22, 'url(#package)', 1) +
+              dot(x - 5, y - 8, 1, '#737473') +
+              group(x, y, textAt(0, 1.5, '4K2', 4, '#b3b9b4'), -90);
+          }
+          a += chip(156, 242, 56) + chip(343, 246, 74);
+          for (const [x, y, size] of [
+            [156, 242, 40],
+            [343, 246, 49],
+          ])
+            a += group(
+              x,
+              y,
+              [0, 90, 180, 270]
+                .map((deg) =>
+                  group(0, 0, stroke('M-' + size + ' -' + (size - 7) + 'v-7h7', silk, 1), deg),
+                )
+                .join(''),
+            );
+          a += box(69, 140, 11, 38, '#172627');
+          for (let y = 144; y <= 175; y += 4) a += box(68, y, 14, 2, 'url(#leg)', 0.3);
+          a +=
+            box(10, 131, 62, 60, '#192727', 3) +
+            box(9, 129, 62, 58, silver, 3) +
+            box(11, 132, 8, 52, '#172221') +
+            box(18, 129, 3, 58, 'url(#leg)') +
+            frame(23, 132, 43, 52, '#737d80', 2);
+          for (let y of [139, 170])
+            a +=
+              box(30, y, 26, 8, '#495657', 1) +
+              box(31, y + 1, 23, 5, 'url(#metal)', 1) +
+              box(25, y, 3, 8, '#747f83');
+          a += textAt(44, 122, 'J1  USB', 7, silk) + textAt(102, 106, 'D1', 6, silk);
+          a += box(95, 81, 14, 16, silver);
+          a += frame(511, 100, 21, 184, silk);
+          for (let i = 0; i < 10; i++)
+            a += group(
+              521,
+              111 + i * 18,
+              box(-9, -9, 18, 18, '#0e1114', 2) +
+                box(-8, -8, 16, 16, 'url(#package)', 2) +
+                box(-4, -4, 8, 8, '#675126', 1) +
+                box(-3, -3, 6, 6, gold, 0.5) +
+                box(-2, -2, 4, 4, '#ffecb4', 0.4),
+            );
+          a += textAt(521, 94, 'J4', 7, silk) + textAt(452, 318, 'SB–01   REV A', 7, silk);
+          return a;
+        }
+        function symbol(i) {
+          return i < 2
+            ? '<path d="M1 11.5a7 7 0 0 1 14 0M8 10.5l2.8-3.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="10.5" r="1.5" fill="currentColor"/>'
+            : '<path d="M9 0L2 9h5l-1 7 8-10H9Z" fill="currentColor"/>';
+        }
+        function polarity(i, x) {
+          return (
+            '<path transform="translate(' +
+            x +
+            ' 13)" d="M-3.75 0H3.75' +
+            (i % 2 ? '' : 'M0 -3.75V3.75') +
+            '" stroke="white" stroke-width="1.55" stroke-linecap="round"/>'
+          );
+        }
+        function badge(i, active) {
+          const radius = i < 2 ? 12 : 3;
+          const color = i % 2 ? '#161c20' : '#982d2d';
+          const stroke = active ? '#ffcd79' : '#9da9ac';
+          return (
+            '<rect class="rim" x="1" y="1" width="92" height="24" rx="' +
+            radius +
+            '" fill="' +
+            color +
+            '" stroke="' +
+            stroke +
+            '" stroke-width="' +
+            (active ? 2.3 : 1.3) +
+            '"/><g transform="translate(9 5)" color="white">' +
+            symbol(i) +
+            '</g><text x="30" y="17.5" font-size="12.5" font-family="Arial" font-weight="600" fill="white">' +
+            names[i].split(' ')[0] +
+            '</text>' +
+            polarity(i, 81)
+          );
+        }
+        function mini(i, active) {
+          return (
+            '<rect class="rim" x="1" y="1" width="44" height="24" rx="' +
+            (i < 2 ? 12 : 3) +
+            '" fill="' +
+            (i % 2 ? '#161c20' : '#982d2d') +
+            '" stroke="' +
+            (active ? '#ffcd79' : '#bcc6ce') +
+            '" stroke-width="' +
+            (active ? 2.3 : 1.3) +
+            '"/><g transform="translate(7 5)" color="white">' +
+            symbol(i) +
+            '</g>' +
+            polarity(i, 33)
+          );
+        }
+        function position(p) {
+          return points[p] || p.split(' ').slice(2).map(Number);
+        }
+        function markers() {
+          const pcb = get('pcb');
+          const layer = get('markers');
+          if (!layer || !pcb.clientWidth) return;
+          const width = pcb.clientWidth,
+            height = pcb.clientHeight;
+          const scale = Math.min(width / 560, height / 358) * s.zoom;
+          const bounds = get('bounds');
+          const x0 = Math.max(2, s.x - width / scale / 2),
+            y0 = Math.max(2, s.y - height / scale / 2);
+          bounds.setAttribute('x', x0);
+          bounds.setAttribute('y', y0);
+          bounds.setAttribute('width', Math.max(0, Math.min(558, s.x + width / scale / 2) - x0));
+          bounds.setAttribute('height', Math.max(0, Math.min(388, s.y + height / scale / 2) - y0));
+          bounds.style.display = s.zoom <= 1 && s.x === 280 && s.y === 195 ? 'none' : '';
+          get('navFit').textContent = Math.round(s.zoom * 100) + '% · Fit';
+          const at = ([x, y]) => [(x - s.x) * scale + width / 2, (y - s.y) * scale + height / 2];
+          const avoid = Object.values(points).map(at);
+          for (const p of s.leads) if (p) avoid.push(at(position(p)));
+          const used = [],
+            zones = [];
+          for (const [id, pos] of Object.entries(parts)) {
+            const [u, v] = at(pos);
+            if (s.selected === id) {
+              const [w, h] = { U1: [42, 42], U2: [51, 51], J1: [36, 34], D1: [11, 12] }[id] || [
+                28, 16,
+              ];
+              zones.push([u, v, w * scale + 4, h * scale + 4]);
+            }
+            if (s.labels || id === s.selected)
+              zones.push([
+                u,
+                v +
+                  scale *
+                    ((id === 'C12'
+                      ? 20
+                      : id === 'U1'
+                        ? -59
+                        : id === 'U2'
+                          ? -68
+                          : id === 'J1'
+                            ? -52
+                            : -33) +
+                      7.5),
+                15 * scale + 3,
+                7.5 * scale + 3,
+              ]);
+          }
+          const blocks = (u, v, w, h) =>
+            zones.some(([a, b, c, d]) => Math.abs(u - a) < w + c && Math.abs(v - b) < h + d);
+          const obstacles = [
+            ...occupied,
+            [102, 89, 9, 10],
+            [106, 205, 15, 12],
+            [288, 96, 15, 12],
+            [453, 147, 15, 12],
+            [156, 242, 38, 38],
+            [343, 246, 48, 48],
+            [521, 192, 11, 93],
+            [40, 159, 36, 32],
+            [280, 54, 218, 8],
+            [280, 337, 218, 8],
+            ...capNames.map((id) => [...parts[id], 25, 13]),
+          ].map(([a, b, w, h]) => [...at([a, b]), w * scale, h * scale]);
+          for (const point of Object.values(points)) {
+            const [u, v] = at(point);
+            obstacles.push([u, v + 15 * scale, 8 * scale, 4 * scale]);
+          }
+          let content = '';
+          for (const i of [0, 1, 2, 3]) {
+            const p = s.leads[i];
+            if (!p) continue;
+            const [x, y] = at(position(p));
+            if (x < 0 || x > width || y < 0 || y > height) continue;
+            const active =
+              s.preview === undefined ? s.active === i && s.tool === 'probe' : s.preview === i;
+            let cost = Infinity,
+              left = 0,
+              top = 0,
+              bw = 94;
+            const dir =
+              parts[s.selected] &&
+              (p.startsWith(s.selected + ' ') || Math.abs(x - at(parts[s.selected])[0]) < 40)
+                ? x < at(parts[s.selected])[0]
+                  ? -1
+                  : 1
+                : i % 2
+                  ? -1
+                  : 1;
+            for (const w of s.compact ? [46] : [94, 46]) {
+              for (const radius of [36, 56, 78, 100, 132, 174, 225])
+                for (let k = 0; k < 16; k++) {
+                  const angle = (Math.PI * k) / 8;
+                  const cx = x + dir * Math.cos(angle) * (radius + w * 0.28),
+                    cy = y + Math.sin(angle) * radius;
+                  const l = cx - w / 2,
+                    t = cy - 13;
+                  if (
+                    Object.values(points).some((q) => {
+                      const [u, v] = at(q);
+                      return (
+                        Math.abs(cx - u) < w / 2 + 8 * scale &&
+                        Math.abs(cy - v - 15 * scale) < 14 + 5 * scale
+                      );
+                    })
+                  )
+                    continue;
+                  if (
+                    l < 4 ||
+                    l + w > width - 4 ||
+                    t < 4 ||
+                    t + 26 > height - 4 ||
+                    (l < 165 && t < 38) ||
+                    blocks(cx, cy, w / 2, 13)
+                  )
+                    continue;
+                  if (s.zoom > 1 && cx + w / 2 > width - 148 && cy + 13 > height - 119) continue;
+                  if (
+                    used.some(
+                      ([u, v, z]) => Math.abs(u - cx) < (z + w) / 2 + 5 && Math.abs(v - cy) < 31,
+                    )
+                  )
+                    continue;
+                  if (avoid.some(([u, v]) => Math.abs(cx - u) < w / 2 + 9 && Math.abs(cy - v) < 22))
+                    continue;
+                  if (
+                    capNames.includes(s.selected) &&
+                    p.startsWith(s.selected + ' ') &&
+                    (cx - x) * dir < 12
+                  )
+                    continue;
+                  let penalty =
+                    radius +
+                    Math.abs(Math.sin(angle) + 0.8) * 7 +
+                    (Math.cos(angle) < 0 ? 9 : 0) +
+                    (w === 46 && !s.compact ? 180 : 0);
+                  for (const [u, v, ow, oh] of obstacles) {
+                    const dx = Math.min(l + w + 2, u + ow) - Math.max(l - 2, u - ow);
+                    const dy = Math.min(t + 28, v + oh) - Math.max(t - 2, v - oh);
+                    if (dx > 0 && dy > 0) penalty += dx * dy * 0.32;
+                  }
+                  for (let n = 1; n < 9; n++)
+                    if (blocks(x + ((cx - x) * n) / 9, y + ((cy - y) * n) / 9, 0, 0)) penalty += 12;
+                  if (penalty < cost) {
+                    cost = penalty;
+                    left = l;
+                    top = t;
+                    bw = w;
+                  }
+                }
+              if (cost < 94) break;
+            }
+            if (!isFinite(cost)) {
+              content += dot(x, y, 5, '#fff') + dot(x, y, 3.8, tones[i]);
+              continue;
+            }
+            used.push([left + bw / 2, top + 13, bw]);
+            const transparent = s.placing || s.tool !== 'probe';
+            content +=
+              '<g pointer-events="none"><path d="M' +
+              x +
+              ' ' +
+              y +
+              ' L' +
+              (left + bw / 2) +
+              ' ' +
+              (top + 13) +
+              '" stroke="' +
+              (active ? '#ffcd79' : '#d0dadd') +
+              '" stroke-width="1.5"/>' +
+              (s.tips && net(p) === 'surface'
+                ? '<circle cx="' +
+                  x +
+                  '" cy="' +
+                  y +
+                  '" r="7" stroke="#11161b" stroke-width="5" fill="none"/><circle cx="' +
+                  x +
+                  '" cy="' +
+                  y +
+                  '" r="7" stroke="white" stroke-width="2" fill="none" ' +
+                  (p.startsWith('J4 ') ? 'stroke-dasharray="4 3"' : '') +
+                  '/>'
+                : dot(x, y, 5, '#fff') + dot(x, y, 3.8, tones[i])) +
+              '</g><g class="tag" data-lead="' +
+              i +
+              '" transform="translate(' +
+              left +
+              ' ' +
+              top +
+              ')" opacity="' +
+              (active ? 1 : 0.97) +
+              '" pointer-events="' +
+              (transparent ? 'none' : 'all') +
+              '"><title>' +
+              names[i] +
+              ' · ' +
+              locationOf(i) +
+              '</title>' +
+              (bw === 46 ? mini(i, active) : badge(i, active)) +
+              '</g>';
+          }
+          layer.setAttribute(
+            'transform',
+            'translate(' +
+              (s.x - width / 2 / scale) +
+              ' ' +
+              (s.y - height / 2 / scale) +
+              ') scale(' +
+              1 / scale +
+              ')',
+          );
+          layer.innerHTML = content;
+        }
+        function drawBoard() {
+          const overview = el('.overview');
+          if (overview.parentNode !== el('.surface')) el('.surface').append(overview);
+          overview.hidden = s.zoom <= 1;
+
+          get('aim').hidden = true;
+          let a = board;
+          for (let id of capNames) {
+            let [x, y] = parts[id];
+            a += group(x, y, capacitor(stateOf(id) === 'removed'));
+          }
+          a += box(95, 84, 14, 10, s.usb && complete() ? '#75ff92' : '#455a43');
+          for (let [id, [x, y]] of Object.entries(points))
+            a +=
+              dot(x, y, 8.5, '#103a31') +
+              dot(x, y, 7.2, gold) +
+              dot(x, y, 5.8, '#c59550') +
+              textAt(x, y + 18, id, 7.4, silk);
+          if (s.thermal)
+            a +=
+              '<g opacity="' +
+              s.opacity / 100 +
+              '">' +
+              box(-2000, -2000, 4500, 4500, '#2d195b') +
+              (hot()
+                ? '<g opacity="' +
+                  Math.min(1, current() ** 2 * 4) +
+                  '">' +
+                  dot(299, 152, 45 + current() * 27, 'url(#burn)') +
+                  '</g>'
+                : '') +
+              '</g>';
+          for (let [id, [x, y]] of Object.entries(parts)) {
+            if (id === s.selected) {
+              const [w, h] = { U1: [42, 42], U2: [51, 51], J1: [36, 34], D1: [11, 12] }[id] || [
+                28, 16,
+              ];
+              a += frame(x - w, y - h, w * 2, h * 2, '#ffcb78', 2);
+            }
+            const tagY =
+              id === 'C12'
+                ? y + 20
+                : id === 'U1'
+                  ? y - 59
+                  : id === 'U2'
+                    ? y - 68
+                    : id === 'J1'
+                      ? y - 52
+                      : y - 33;
+            if (s.labels || id === s.selected)
+              a += box(x - 15, tagY, 30, 15, '#13201f') + textAt(x, tagY + 11, id, 12);
+          }
+          if (s.thermal && (!s.track || hot())) {
+            const [x, y] = s.track ? [299, 152] : s.spot;
+            a += group(
+              x,
+              y,
+              '<path stroke="white" stroke-width="1.5" d="M-9 0H-2M2 0H9M0 -9V-2M0 2V9"/>' +
+                box(-26, 12, 52, 16, '#171624') +
+                textAt(0, 24, spotTemp().toFixed(1) + '°C', 12),
+            );
+          }
+          a = '<g id="boardFace">' + a + '</g><g id="markers"></g>';
+          get('pcb').innerHTML = a + '<g id="hover" class="hover"></g>';
+          get('pcb').setAttribute(
+            'viewBox',
+            [s.x - 280 / s.zoom, s.y - 179 / s.zoom, 560 / s.zoom, 358 / s.zoom].join(' '),
+          );
+          markers();
+          get('pointer').textContent = instruction();
+          get('zoom').textContent = Math.round(s.zoom * 100) + '%';
+        }
+
+        function digits(value) {
+          const segments = [
+            'abcdef',
+            'bc',
+            'abdeg',
+            'abcdg',
+            'bcfg',
+            'acdfg',
+            'acdefg',
+            'abc',
+            'abcdefg',
+            'abcdfg',
+          ];
+          const paths = [
+            'M2 1H10',
+            'M11 2V10',
+            'M11 12V20',
+            'M2 21H10',
+            'M1 12V20',
+            'M1 2V10',
+            'M2 11H10',
+          ];
+          if (!/^[-0-9]/.test(value)) return value;
+          const [number, unit] = value.split(' ');
+          let x = 0,
+            display = '';
+          for (let digit of number) {
+            if (digit === '.') {
+              display += dot(x, 20, 1.5, '#ffcb78');
+              x += 5;
+              continue;
+            }
+            const lit = digit === '-' ? 'g' : segments[Number(digit)];
+            display += group(
+              x,
+              0,
+              paths
+                .map(
+                  (path, i) =>
+                    '<path d="' +
+                    path +
+                    '" stroke="#ffcd75" opacity="' +
+                    (lit.includes('abcdefg'[i]) ? 1 : 0.08) +
+                    '" stroke-width="2.1"/>',
+                )
+                .join(''),
+            );
+            x += 15;
+          }
+          return (
+            '<svg aria-label="' +
+            value +
+            '" viewBox="0 0 ' +
+            x +
+            ' 23" width="' +
+            x +
+            '" height="23" style="vertical-align:middle">' +
+            display +
+            '</svg> ' +
+            unit
+          );
+        }
+        const extra = ['Scope', 'USB meter', 'Meter 2'];
+        function readings(i) {
+          if (i > 2)
+            return btn(
+              'open' + i,
+              '<span class="glyph"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="' +
+                [
+                  'M0 11h4V4h7v7h5',
+                  'M8 15V1M5 4l3-3 3 3M8 11L3 8V5M8 13l5-4V6',
+                  'M1 12a7 7 0 0 1 14 0M8 12l4-6',
+                ][i - 3] +
+                '"/></svg></span><b>' +
+                extra[i - 3] +
+                '</b><span class="num off">—</span><small>' +
+                ['CH1 · CH2 disconnected', 'No USB connection to meter', 'Probes disconnected'][
+                  i - 3
+                ] +
+                '</small>',
+              false,
+              'reading extra ' + (s.open === i && s.tab === 'tools' ? 'chosen' : ''),
+            );
+
+          const values = [
+            measure(),
+            s.output ? voltage().toFixed(2) + ' V · ' + current().toFixed(2) + ' A' : 'OFF',
+            s.thermal ? spotTemp().toFixed(1) + ' °C' : 'OFF',
+          ];
+          const info = [
+            '+ ' + locationOf(0) + '　 − ' + locationOf(1),
+            s.output
+              ? (hot() ? 'CC · Set ' : 'CV · Set ') +
+                s.volts.toFixed(2) +
+                ' V / ' +
+                s.limit.toFixed(2) +
+                ' A'
+              : 'Set ' + s.volts.toFixed(2) + ' V · ' + s.limit.toFixed(2) + ' A',
+            s.thermal
+              ? s.track
+                ? 'Peak · Iron palette'
+                : 'Spot · Iron palette'
+              : 'Camera overlay',
+          ];
+          const glyph =
+            i === 2
+              ? '<path d="M5 10V4a2 2 0 1 1 4 0v6a3 3 0 1 1-4 0M7 6v6M12 4h3m-3 3h2" fill="none" stroke="currentColor" stroke-width="1.5"/>'
+              : symbol(i * 2);
+          if (s.coach && meterState() === 'live')
+            info[0] = '+ ' + locationOf(0) + '   − ' + locationOf(1) + ' · External voltage';
+          const display =
+            '<span class="num ' +
+            (values[i] === 'OFF' ? 'off' : '') +
+            '">' +
+            (i === 0 ? digits(values[i]) : values[i]) +
+            '</span>';
+          return btn(
+            'open' + i,
+            '<span class="glyph"><svg width="16" height="16" aria-hidden="true">' +
+              glyph +
+              '</svg></span><b>' +
+              ['Meter', 'Supply', 'Thermal'][i] +
+              '</b>' +
+              display +
+              '<small>' +
+              info[i] +
+              '</small>',
+            false,
+            'reading ' + (s.open === i && s.tab === 'tools' ? 'chosen' : ''),
+          );
+        }
+        function controls(i) {
+          if (i > 2)
+            return (
+              '<div class="content"><span class="smallcap">' +
+              extra[i - 3] +
+              '</span><p>Disconnected</p><small>Layout preview only. Use Meter, Supply or Thermal to try the controls.</small></div>'
+            );
+
+          const leads = (n) =>
+            '<div class="leadgroup">' +
+            [n, n + 1]
+              .map((j) => {
+                const moving = s.placing && s.active === j;
+                const locked = j >= 2 && s.output;
+                const verb = locked ? 'Locked' : moving ? 'Cancel' : s.leads[j] ? 'Move' : 'Place';
+                return (
+                  '<div data-do="lead' +
+                  j +
+                  '" class="leadline ' +
+                  (moving ? 'moving' : '') +
+                  '"><svg width="94" height="26" viewBox="0 0 94 26" aria-label="' +
+                  names[j] +
+                  '">' +
+                  badge(j, s.active === j && s.tool === 'probe') +
+                  '</svg><div class="grow"><small>' +
+                  locationOf(j) +
+                  '</small></div>' +
+                  btn('lead' + j, verb, moving) +
+                  '</div>'
+                );
+              })
+              .join('') +
+            '</div>';
+          let body = '';
+          if (i === 0)
+            body =
+              row(
+                btn('ohm', 'Ω Resistance', s.mode === 'Ω', 'grow') +
+                  btn('dc', 'DC V', s.mode === 'V', 'grow'),
+              ) +
+              leads(0) +
+              row(btn('save', 'Save reading <kbd>N</kbd>', false, 'grow')) +
+              '<small>' +
+              (meterState() === 'live'
+                ? s.coach
+                  ? '<span class="gold">External voltage across the probes. Resistance reading unavailable.</span>' +
+                    row(btn('explain', 'Explain'))
+                  : 'Reading unavailable in this model.'
+                : meterState() === 'unknown'
+                  ? 'Powered resistance behavior is unmodeled.'
+                  : measure() === '—'
+                    ? s.leads.some((p, i) => i < 2 && p?.startsWith('J4 '))
+                      ? 'J4 is drawn but has no electrical model in this demo.'
+                      : 'No reading · Check both probe contacts.'
+                    : measure() === 'OL'
+                      ? 'OL · Beyond the resistance range. Both tips are in contact.'
+                      : '') +
+              '</small>';
+          if (i === 1)
+            body =
+              'Injection voltage' +
+              row(
+                [0.5, 1]
+                  .map((v) => btn('v' + v, v.toFixed(2) + ' V', s.volts === v, 'grow'))
+                  .join(''),
+              ) +
+              'Current limit' +
+              row(
+                [0.25, 0.5]
+                  .map((v) => btn('a' + v, v.toFixed(2) + ' A', s.limit === v, 'grow'))
+                  .join(''),
+              ) +
+              leads(2) +
+              '<small>Output is in the top toolbar.</small>';
+          if (i === 2)
+            body =
+              row(btn('thermal', s.thermal ? 'Hide overlay' : 'Show overlay', s.thermal, 'grow')) +
+              row(
+                btn('spot', 'Pick spot', s.tool === 'spot', 'grow') +
+                  btn('track', 'Track hottest', s.track, 'grow'),
+              ) +
+              'Opacity <output id="opacity">' +
+              s.opacity +
+              '%</output><input aria-label="Opacity" type="range" min="10" max="100" value="' +
+              s.opacity +
+              '"><div style="background:linear-gradient(90deg,#2c185b,#ae276d,#ff6825,#fff091);height:8px"></div>' +
+              row('24 °C <span class="end">42 °C</span>') +
+              '<small>Fixed scale · Estimated steady state</small>';
+          return (
+            '<div class="content">' +
+            row(
+              '<span class="smallcap">' +
+                ['Multimeter', 'Bench supply', 'Thermal camera'][i] +
+                '</span>',
+            ) +
+            body +
+            '</div>'
+          );
+        }
+        function stacked() {
+          const width = el('.view').clientWidth;
+          const h = el('.view').clientHeight;
+          const below = Math.min(
+            width / 560,
+            (h - Math.min(h * 0.42, Math.max(126, Math.min(320, h * 0.3)))) / 358,
+          );
+          return width < 460 || (s.vertical ?? below > Math.min((width * 0.63) / 560, h / 358));
+        }
+        function refreshSplit() {
+          el('.view').classList.toggle('vertical', stacked());
+          if (s.schema) el('.schem').innerHTML = drawing();
+        }
+        function drawing() {
+          const selected = s.selected;
+          const wire =
+            '<path d="M25 35H435M25 120H435" stroke="#9cd5c6" stroke-width="2" fill="none"/>';
+          let diagram = wire;
+          for (const [i, id] of ['TP3', 'C7', 'C9', 'C12', 'TP5'].entries()) {
+            const x = 34 + i * 98;
+            if (i === 0 || i === 4) {
+              const ground = i === 0 ? 'TP4' : 'TP6';
+              for (const [point, y] of [
+                [id, 35],
+                [ground, 120],
+              ])
+                diagram += group(
+                  x,
+                  y,
+                  '<g data-part="' +
+                    point +
+                    '">' +
+                    box(-24, -15, 48, 30, selected === point ? '#785327' : 'transparent') +
+                    dot(0, 0, 6, '#a5e8d5') +
+                    textAt(0, y === 35 ? -13 : 22, point, 14) +
+                    '</g>',
+                );
+              continue;
+            }
+            diagram += group(
+              x,
+              35,
+              '<g data-part="' +
+                id +
+                '">' +
+                box(-28, 4, 74, 77, selected === id ? '#574325' : 'transparent', 5) +
+                '<path d="M0 0V35M-17 35H17M-17 44H17M0 44V85" stroke="' +
+                (selected === id ? '#ffcd79' : '#d7e8ee') +
+                '" stroke-width="2.4" fill="none"/>' +
+                dot(0, 0, 4, '#9bd8c5') +
+                dot(0, 85, 4, '#9bd8c5') +
+                box(5, 49, 38, 24, selected === id ? '#574325' : '#17232b') +
+                textAt(24, 66, id, 15, selected === id ? '#ffd282' : '#e0e6ea') +
+                '</g>',
+            );
+          }
+          return (
+            '<div class="sheetbar"><b>Rail · Sheet 1</b>' +
+            (el('.work').clientWidth >= 460
+              ? btn('split', stacked() ? 'Beside' : 'Below', false, 'end')
+              : '') +
+            btn('schema', 'Close') +
+            '</div><div class="sheetDrawing"><svg viewBox="0 0 460 150" aria-label="Rail schematic">' +
+            diagram +
+            '</svg></div>'
+          );
+        }
+        function rememberView() {
+          s.history.push({ x: s.x, y: s.y, zoom: s.zoom, selected: s.selected });
+        }
+        function inspector() {
+          const id = s.selected;
+          if (points[id])
+            return (
+              '<b>' +
+              id +
+              '</b> · Exposed test point' +
+              row(btn('loc' + id, 'Show on board', false, 'grow')) +
+              gap +
+              'Select a meter lead to probe this point.'
+            );
+          if (!id) return 'Select a component on the board or schematic to see its details.';
+          const item = stateOf(id);
+          let detail = id.startsWith('C')
+            ? 'Ceramic capacitor · 0805'
+            : id === 'J1'
+              ? 'USB power input'
+              : id === 'D1'
+                ? 'Status LED'
+                : 'Integrated circuit';
+          let body =
+            '<b class="gold">' +
+            id +
+            '</b>　' +
+            detail +
+            row(btn('loc' + id, 'Show on board', false, 'grow')) +
+            gap;
+          if (id === 'J1') body += btn('usb', s.usb ? 'Disable USB' : 'Enable USB');
+          else if (!id.startsWith('C')) body += 'Inspection only in this study.';
+          else
+            body +=
+              (item === 'removed'
+                ? 'Empty footprint'
+                : item === 'new'
+                  ? 'Replacement fitted'
+                  : 'Installed') +
+              row(
+                item === 'removed'
+                  ? btn('fitpart', 'Fit matching spare')
+                  : btn('remove', 'Remove') + btn('replace', 'Replace'),
+              ) +
+              '<small>Power off before rework. Both sources must be off.</small>';
+          return body;
+        }
+        function notebook() {
+          const tools = row(
+            btn('save', 'Save reading <kbd>N</kbd>', false, 'grow') +
+              btn('newnote', '+ Bench note'),
+          );
+          const entry = (r, i) => {
+            if (r.event) return '<div class="stamp">' + r.time + ' · ' + r.event + '</div>';
+            const edit = s.edit === r;
+            return (
+              '<div class="ob' +
+              (r.value ? '' : ' journal') +
+              '"><header>' +
+              (r.value ? '<b>' + r.value + '</b>' : '<strong>Bench note</strong>') +
+              '<time>' +
+              r.time +
+              '</time></header>' +
+              (r.value ? '<small>' + r.where + ' · ' + r.source + '</small>' : '') +
+              (edit
+                ? '<textarea rows="3" aria-label="Bench note" data-note="' +
+                  i +
+                  '" placeholder="What are you thinking?"></textarea>' +
+                  row(btn('doneNote', 'Done') + btn('cancelNote', 'Cancel'))
+                : '<button class="memo" aria-label="Edit note" data-do="memo' +
+                  i +
+                  '" data-memo="' +
+                  i +
+                  '"></button>') +
+              '</div>'
+            );
+          };
+          return tools + s.notes.map(entry).join('');
+        }
+        let started = Date.now();
+        function stamp() {
+          return new Date(Date.now() - started).toISOString().slice(14, 19);
+        }
+        const clues = [
+          'Compare the resistance from different points on the same rail to ground with the board unpowered. What can those readings tell you?',
+          'C7, C9 and C12 share both nets. A short in any one can give the same reading at all three. What else could distinguish them?',
+          'In this simulation, connect Supply + to TP5 and Supply − to TP6 and enable the limited supply. The thermal overlay can show where power is dissipated.',
+        ];
+        function guide() {
+          const help = s.tab === 'help',
+            n = s.hint || 0;
+          return (
+            '<div class="content guide">' +
+            row(
+              '<h3>' +
+                (help ? 'Bench controls' : 'Case hints') +
+                '</h3>' +
+                btn('leaveGuide', 'Close'),
+            ) +
+            (help
+              ? '<p>Use the board while this guide is open.</p>' +
+                [
+                  [
+                    'Move a probe',
+                    'P',
+                    'Select its badge, then click the board. Click the same contact again to lift the tip.',
+                  ],
+                  [
+                    'Inspect a part',
+                    'I',
+                    'Shift-click a component to select it without moving a probe. Open Inspector for details.',
+                  ],
+                  ['Navigate', 'H', 'Drag in Pan mode. Scroll to zoom. Press F to fit the board.'],
+                  [
+                    'Save a reading',
+                    'N',
+                    'Save the meter display and contact positions. Add your own observations in Notebook.',
+                  ],
+                ]
+                  .map(
+                    ([title, key, body]) =>
+                      '<div class="article"><kbd>' +
+                      key +
+                      '</kbd><b>' +
+                      title +
+                      '</b><p>' +
+                      body +
+                      '</p></div>',
+                  )
+                  .join('')
+              : '<p>Hints leave your attempt open. Reveal one at a time or skip to the solution.</p>' +
+                clues
+                  .slice(0, n)
+                  .map(
+                    (t, i) =>
+                      '<div class="article"><b class="gold">Hint ' +
+                      (i + 1) +
+                      ' of 3</b><p>' +
+                      t +
+                      '</p></div>',
+                  )
+                  .join('') +
+                (n < 3
+                  ? row(btn('clue', n ? 'Next hint' : 'Show first hint', false, 'grow'))
+                  : '') +
+                gap +
+                row(btn('solution', 'Reveal solution…')) +
+                '<small>Ends this attempt as unresolved after confirmation.</small>') +
+            '</div>'
+          );
+        }
+        function render() {
+          for (const id of ['help', 'hints'])
+            el('[data-do=' + id + ']').classList.toggle('on', s.tab === id);
+          for (const id of ['probe', 'inspect', 'pan'])
+            el('[data-do=' + id + ']').classList.toggle(
+              'spotlight',
+              s.tab === 'help' && s.tool === id,
+            );
+
+          s.preview = undefined;
+          el('.desk').classList.toggle('left', s.left);
+          el('.view').classList.toggle('vertical', stacked());
+          const schematic = el('.schem');
+          schematic.hidden = !s.schema;
+          if (s.schema) schematic.innerHTML = drawing();
+          el('[data-do=previous]').disabled = !s.history.length;
+          el('.desk').classList.toggle('noDock', !!s.noDock);
+          el('[data-do=hideDock]').classList.toggle('on', !!s.noDock);
+          drawBoard();
+          let stack = '';
+          get('rack').innerHTML =
+            [0, 1, 2].map(readings).join('') + (s.six ? [3, 4, 5].map(readings).join('') : '');
+          get('density').textContent = s.six ? 'Show 3 tools' : 'Show 6 tools';
+          el('[data-do=inspectTab]').textContent =
+            'Inspector' + (s.selected ? ' · ' + s.selected : '');
+          el('[data-do=notes]').textContent =
+            'Notebook' + (s.notes.length ? ' ' + s.notes.filter((n) => !n.event).length : '');
+          if (get('stack').dataset.panel !== s.tab + s.open) get('stack').scrollTop = 0;
+          get('stack').dataset.panel = s.tab + s.open;
+          if (['help', 'hints'].includes(s.tab)) stack = guide();
+          else if (s.tab !== 'tools')
+            stack +=
+              '<div class="content">' + (s.tab === 'notes' ? notebook() : inspector()) + '</div>';
+          else stack += controls(s.open);
+          get('stack').innerHTML = stack;
+          host
+            .querySelectorAll('[data-memo]')
+            .forEach((n) => (n.textContent = s.notes[n.dataset.memo].note));
+          host
+            .querySelectorAll('[data-note]')
+            .forEach((n) => (n.value = s.notes[n.dataset.note].note));
+          for (const name of [
+            'probe',
+            'pan',
+            'inspect',
+            'tools',
+            'inspectTab',
+            'notes',
+            'schema',
+            'labels',
+            'thermal',
+            'usb',
+          ])
+            host
+              .querySelectorAll('[data-do=' + name + ']')
+              .forEach((b) =>
+                b.classList.toggle('on', s.tool === name || s.tab === name || s[name] === true),
+              );
+          for (const key of ['usb', 'output']) {
+            const b = el('.cadOptions [data-do=' + key + ']');
+            b.setAttribute('aria-checked', String(s[key]));
+            b.innerHTML =
+              (key === 'usb' ? 'J1 USB' : 'Supply') +
+              ' <em></em><b>' +
+              (s[key] ? 'ON' : 'OFF') +
+              '</b>';
+          }
+
+          get('power').textContent = s.usb
+            ? 'LED ' + (complete() ? 'lit' : 'dark')
+            : 'Limit ' + s.limit.toFixed(2) + ' A';
+          get('message').textContent = s.message;
+          if (s.placing)
+            get('message').innerHTML =
+              '<b class="gold">' +
+              names[s.active] +
+              '</b> · ' +
+              (s.leads[s.active] ? 'Currently at ' + locationOf(s.active) : 'Off board') +
+              '　 Click to place · Esc to cancel';
+        }
+        function sampleBadges() {
+          const node = el('.sampleBadges');
+          if (node)
+            node.innerHTML = [0, 3]
+              .map(
+                (i) =>
+                  '<svg width="' +
+                  (s.compact ? 46 : 94) +
+                  '" height="26" aria-label="' +
+                  names[i] +
+                  '">' +
+                  (s.compact ? mini : badge)(i, i === 0) +
+                  '</svg>',
+              )
+              .join('');
+        }
+        host.addEventListener('change', (e) => {
+          if (e.target.id !== 'showNames') return;
+          s.compact = !e.target.checked;
+          markers();
+          sampleBadges();
+        });
+        function modal(title, body, buttons = '') {
+          el('.shade').hidden = false;
+          el('.modal').innerHTML =
+            '<h3>' +
+            title +
+            '</h3>' +
+            body +
+            row(buttons + btn('close', s.done ? 'Review bench' : 'Back to bench'));
+          sampleBadges();
+        }
+        function say(message) {
+          s.message = message;
+          render();
+        }
+        function select(id, locate = false) {
+          if (locate) rememberView();
+          s.noDock = false;
+          s.selected = id;
+          s.placing = false;
+          if (locate) {
+            [s.x, s.y] = parts[id] || points[id];
+            s.zoom = Math.max(s.zoom, 2.5);
+          }
+          say(id + ' selected · ' + names[s.active] + ' remains active.');
+        }
+        function save() {
+          const value = measure();
+          if (value === '—') return say('No reading to save.');
+          s.notes.unshift({
+            value,
+            time: stamp(),
+            where: '+ ' + locationOf(0) + ' − ' + locationOf(1),
+            source:
+              (s.mode === 'Ω' ? 'Ω' : 'DC V') +
+              ' · ' +
+              (s.usb ? 'USB' : s.output ? 'Supply ' + voltage().toFixed(2) + ' V' : 'Off'),
+            note: '',
+          });
+          say('Saved ' + value + ' to Notebook.');
+          if (s.tab === 'notes') get('stack').scrollTop = 0;
+        }
+        function finish() {
+          if (s.unresolved)
+            return modal(
+              'Unresolved · Solution',
+              'C9 started shorted. Its parallel neighbors shared the low reading. Localize the heat under limited injection, turn off power, replace C9 and verify startup on J1 USB.',
+              btn('reset', 'Fresh attempt'),
+            );
+          if (!s.verified)
+            return modal(
+              'Verification incomplete',
+              s.notes.every((r) => !r.event)
+                ? 'No USB startup check has been recorded.'
+                : 'The board changed. Check startup on USB after fitting a replacement. Earlier readings describe the previous board.',
+            );
+          if (!complete())
+            return modal(
+              'Startup check failed',
+              'The status LED stayed dark. Your work is still on the bench.',
+            );
+          s.done = true;
+          modal(
+            'Repair verified',
+            'USB startup succeeded after replacing C9. The independent check passed.<br><br>C9 was shorted across the rail. All three parallel capacitors showed low resistance. Heat helped distinguish them.',
+            btn('reset', 'Fresh attempt'),
+          );
+        }
+        function blocked(key, reason, help = false) {
+          const panel = get('interlock');
+          panel.hidden = false;
+          panel.innerHTML =
+            '<b>' +
+            (key === 'usb' ? 'J1 USB' : 'Supply') +
+            ' stayed off</b> ' +
+            reason +
+            (help ? btn('explain', 'Explain') : '') +
+            btn('dismiss', 'Dismiss');
+        }
+        function ticket(start) {
+          el('.shade').hidden = false;
+          el('.modal').innerHTML =
+            '<div class="receipt"><small class="gold">JOB 01　 /　SB–01　 REV A</small><h2>No start on USB</h2><small>REPORTED SYMPTOM</small><p>“The board used to start as soon as I plugged in the USB cable. Now the status LED stays dark.”</p><small>RETURN CONDITION</small><p>Restore startup and verify that the status LED lights when the board runs from J1 USB.</p><footer>Available reference　·　Rail schematic, sheet 1</footer></div>' +
+            btn('close', start ? 'Open bench' : 'Back to bench', false, 'entryBtn');
+        }
+        function action(id) {
+          if (s.unresolved && !['close', 'reset', 'finish'].includes(id)) return finish();
+          if (id === 'newnote' || id.startsWith('memo')) {
+            if (s.edit) return el('textarea')?.focus();
+            if (id === 'newnote') s.notes.unshift({ time: stamp(), note: '' });
+            s.edit = s.notes[id === 'newnote' ? 0 : Number(id.slice(4))];
+            s.prior = s.edit.note;
+            render();
+            el('textarea').focus();
+            return;
+          }
+          if (id === 'doneNote' || id === 'cancelNote') {
+            if (id === 'cancelNote') s.edit.note = s.prior;
+            if (!s.edit.value && !s.edit.note.trim()) s.notes.splice(s.notes.indexOf(s.edit), 1);
+            s.edit = null;
+            render();
+            return;
+          }
+          get('interlock').hidden = true;
+          if (id === 'dismiss') return;
+          if (s.done && id !== 'reset' && id !== 'close' && id !== 'notes' && id !== 'finish')
+            return modal(
+              s.unresolved ? 'Attempt closed' : 'Repair complete',
+              'This attempt has ended.',
+              btn('reset', 'Fresh attempt'),
+            );
+          if (id === 'close') {
+            el('.shade').hidden = true;
+            return;
+          }
+          if (id === 'density') {
+            s.six = !s.six;
+            if (!s.six && s.open > 2) s.open = 0;
+            render();
+            return;
+          }
+          if (id === 'workspace')
+            return modal(
+              'Workspace',
+              `<div class="smallcap">Board display</div><label class="badgeSetting"><input type="checkbox" id="showNames" ${s.compact ? '' : 'checked'}>Show instrument names on probe badges</label><div class="sampleBadges"></div><small>Names collapse to icons when space is tight.</small>` +
+                gap +
+                '<div class="smallcap">Layout</div>' +
+                row(
+                  btn('dock', 'Swap dock side') +
+                    btn('hideDock', s.noDock ? 'Show dock' : 'Hide dock') +
+                    btn('layout', 'Restore layout'),
+                ) +
+                gap +
+                row(btn('reset', 'Restart demo')),
+            );
+          if (['dock', 'layout', 'hideDock'].includes(id)) el('.shade').hidden = true;
+          if (id === 'hideDock') s.noDock = !s.noDock;
+          if (id === 'reset') {
+            drag = null;
+            s = { ...initial(), compact: s.compact };
+            started = Date.now();
+            el('.shade').hidden = true;
+            render();
+            ticket(true);
+            return;
+          }
+          if (id === 'pause')
+            return modal(
+              'Paused',
+              'Your board, readings and notes stay here while this preview is open.',
+            );
+          if (id === 'explain')
+            return modal(
+              'Meter setup',
+              'The meter uses its own test current in Ω mode. External voltage can distort the result. Turn off power and discharge the board before checking resistance. To observe the powered rail, select DC V. This mock does not simulate meter damage.',
+            );
+          if (['help', 'hints'].includes(id)) {
+            if (s.tab === id) return action('leaveGuide');
+            if (!['help', 'hints'].includes(s.tab)) s.backTab = s.tab;
+            s.tab = id;
+            s.noDock = false;
+            render();
+            return;
+          }
+          if (id === 'leaveGuide') {
+            s.tab = s.backTab || 'tools';
+            render();
+            return;
+          }
+          if (id === 'clue') {
+            s.hint = Math.min(3, (s.hint || 0) + 1);
+            render();
+            get('stack').scrollTop = get('stack').scrollHeight;
+            return;
+          }
+          if (id === 'solution')
+            return modal(
+              'End this attempt?',
+              'Revealing the solution closes this attempt as unresolved. You can start a fresh repair afterward.',
+              btn('reveal', 'End and reveal'),
+            );
+          if (id === 'reveal') {
+            s.done = true;
+            s.unresolved = true;
+            s.message = 'Attempt closed · Unresolved';
+            render();
+            return action('finish');
+          }
+          if (id === 'job') return ticket(false);
+          if (id === 'finish') return finish();
+          if (id === 'find')
+            return modal(
+              'Locate on board',
+              '<div class="row">' +
+                Object.keys({ ...parts, ...points })
+                  .map((k) => btn('loc' + k, k))
+                  .join('') +
+                '</div>',
+            );
+          if (id.startsWith('loc')) {
+            el('.shade').hidden = true;
+            return select(id.slice(3), true);
+          }
+
+          if (id === 'save') return save();
+          if (id === 'replace' || id === 'remove' || id === 'fitpart') {
+            if (power()) return say('Rework blocked · Power is on. The board is unchanged.');
+            s.job = id;
+            if (!s.practice) return action('commit');
+            return modal(
+              'Rework · ' + s.selected,
+              'Choose equipment for this two-terminal component.' + gap,
+              btn('commit', 'Hot tweezers') +
+                btn('commit', 'Hot air + tweezers') +
+                btn('wrong', 'Tweezers alone') +
+                btn('skip', 'Apply now and skip future tool choices'),
+            );
+          }
+          if (id === 'skip') {
+            s.practice = false;
+            return action('commit');
+          }
+          if (id === 'wrong')
+            return modal(
+              'Joint still solid',
+              'Tweezers alone cannot release or solder the joints. The board is unchanged.',
+            );
+          if (id === 'commit') {
+            if (power()) return say('Power off before rework.');
+            el('.shade').hidden = true;
+            const next = s.job === 'remove' ? 'removed' : 'new';
+            if (s.selected === 'C9') s.part = next;
+            else s.other[s.selected] = next;
+            s.verified = false;
+            s.notes.unshift({
+              time: stamp(),
+              event: (next === 'removed' ? 'Removed ' : 'Fitted replacement ') + s.selected,
+            });
+            return say('Rework complete · Check the board again.');
+          }
+          if (id === 'output' || id === 'usb') {
+            if (id === 'output' && s.active >= 2) s.placing = false;
+            if (!s[id] && power()) return blocked(id, 'This demo models one source at a time.');
+            if (
+              id === 'output' &&
+              !s.output &&
+              (net(s.leads[2]) !== 'rail' || net(s.leads[3]) !== 'gnd')
+            )
+              return blocked(id, 'This demo only supports injection across the rail.');
+            s[id] = !s[id];
+            if (s.usb) s.verified = true;
+            return say(
+              s.usb
+                ? 'USB startup · Status LED ' + (complete() ? 'lit' : 'dark')
+                : s.output
+                  ? 'Supply enabled · ' + (hot() ? 'Current limiting' : 'Voltage regulated')
+                  : 'Power off',
+            );
+          }
+          if (id === 'dc' || id === 'ohm') s.mode = id === 'dc' ? 'V' : 'Ω';
+          if (id === 'track' || id === 'spot') {
+            s.thermal = true;
+            s.track = id === 'track';
+            if (!s.track) {
+              s.tool = 'spot';
+              s.placing = false;
+            } else if (s.tool === 'spot') s.tool = 'probe';
+            s.message = s.track
+              ? 'Tracking the hottest pixel.'
+              : 'Click anywhere on the board to read the temperature.';
+          }
+          if (id === 'thermal') {
+            s.noDock = false;
+            if (s.tool === 'spot') s.tool = 'probe';
+            s.thermal = !s.thermal;
+            s.open = 2;
+            s.tab = 'tools';
+            s.message = s.thermal
+              ? 'Thermal overlay · Fixed 24–42 °C scale. Inspect a component to open its details.'
+              : 'Normal colors restored.';
+          }
+          if (['labels', 'schema', 'vertical', 'left'].includes(id)) s[id] = !s[id];
+          if (id === 'split') s.vertical = !stacked();
+          if (id === 'split' || id === 'schema') {
+            const scale = pcb.getScreenCTM().a;
+            render();
+            if (s.zoom > 1)
+              s.zoom = Math.max(1, Math.min(12, (s.zoom * scale) / pcb.getScreenCTM().a));
+            drawBoard();
+            return;
+          }
+          if (id === 'dock') s.left = !s.left;
+          if (id === 'layout') {
+            s.noDock = false;
+            s.left = false;
+            s.vertical = null;
+            s.schema = false;
+          }
+          if (['tools', 'inspectTab', 'notes'].includes(id)) s.tab = id;
+          if (['probe', 'pan', 'inspect'].includes(id)) {
+            s.tool = id;
+            s.placing = false;
+            if (id === 'inspect') s.noDock = false;
+          }
+          if (id.startsWith('open')) {
+            s.open = Number(id.at(-1));
+            s.tab = 'tools';
+          }
+          if (id.startsWith('lead')) {
+            const i = Number(id.at(-1));
+            if (i >= 2 && s.output) return say('Supply clips are locked while output is on.');
+            if (i === s.active && s.placing) return cancel();
+            s.active = i;
+            s.placing = true;
+            s.tool = 'probe';
+            s.tab = 'tools';
+            s.open = i < 2 ? 0 : 1;
+            s.message =
+              names[i] +
+              ' · ' +
+              (s.leads[i] ? 'Still at ' + locationOf(i) + '. ' : 'Off board. ') +
+              'Click to place, or press Escape to cancel.';
+          }
+          if (/^v[01]/.test(id)) s.volts = Number(id.slice(1));
+          if (/^a0/.test(id)) s.limit = Number(id.slice(1));
+          if (id === 'previous' && s.history.length) {
+            Object.assign(s, s.history.pop());
+            return say('Previous board view restored · Electrical state unchanged.');
+          }
+          if (id === 'fit') {
+            rememberView();
+            s.zoom = 1;
+            s.x = 280;
+            s.y = 195;
+          }
+          if (id === 'plus' || id === 'minus')
+            s.zoom = Math.max(1, Math.min(12, s.zoom * (id === 'plus' ? 1.4 : 1 / 1.4)));
+          render();
+        }
+
+        function point(e) {
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+            get('pcb').getScreenCTM().inverse(),
+          );
+          return [p.x, p.y];
+        }
+        function hit(x, y) {
+          for (let [id, [a, b]] of Object.entries(points))
+            if (Math.hypot(x - a, y - b) < 9) return id;
+          for (let [id, [a, b]] of Object.entries(parts)) {
+            const w = id.startsWith('C') ? 23 : id === 'D1' ? 10 : id === 'U2' ? 46 : 34;
+            if (Math.abs(x - a) < w && Math.abs(y - b) < (w === 23 ? 12 : w)) return id;
+          }
+          return null;
+        }
+        function place(x, y) {
+          let i = s.active;
+          const target = hit(x, y);
+          let p = points[target] ? target : 'Spot surface ' + x + ' ' + y;
+          if (
+            Math.abs(x - 521) <= 4 &&
+            Array.from({ length: 10 }, (_, i) => 111 + i * 18).some((py) => Math.abs(y - py) <= 4)
+          )
+            p = 'J4 surface ' + x + ' ' + y;
+          if (capNames.includes(target) && Math.abs(x - parts[target][0]) > 11)
+            p = target + ' ' + (x < parts[target][0] ? 'rail' : 'gnd') + ' ' + x + ' ' + y;
+          const old = s.leads[i];
+          const xy = old && (points[old] || old.split(' ').slice(2).map(Number));
+          const lift = old === p || (xy && Math.hypot(xy[0] - x, xy[1] - y) < 5);
+          s.placing = false;
+          if (i >= 2 && s.output)
+            return say('Supply clip locked · Output remains on. Switch it off before moving.');
+          s.leads[i] = lift ? null : p;
+          say(
+            names[i] +
+              (lift
+                ? ' is off the board. Choose Place to reconnect.'
+                : p.startsWith('J4 ')
+                  ? ' · J4 pin is unmodeled.'
+                  : net(p) === 'surface'
+                    ? ' · Tip on surface, no electrical contact in this demo.'
+                    : ' on ' + locationOf(i)),
+          );
+        }
+        host.onpointerover = (e) => {
+          const item = e.target.closest('.leadline');
+          if (!item || s.placing || drag) return;
+          const i = Number(item.dataset.do.at(-1));
+          if (s.preview === i) return;
+          s.preview = i;
+          markers();
+        };
+        host.onpointerout = (e) => {
+          const item = e.target.closest('.leadline');
+          if (!item || item.contains(e.relatedTarget) || s.preview === undefined) return;
+          s.preview = undefined;
+          markers();
+        };
+        host.onclick = (e) => {
+          s.preview = undefined;
+          const b = e.target.closest('[data-do]');
+          if (b) return action(b.dataset.do);
+          const part = e.target.closest('[data-part]');
+          if (part) {
+            select(part.dataset.part);
+            say(part.dataset.part + ' selected. Choose Show on board in the inspector to zoom.');
+          }
+        };
+        host.oninput = (e) => {
+          if (e.target.dataset.note !== undefined)
+            s.notes[e.target.dataset.note].note = e.target.value;
+          if (e.target.type === 'range') {
+            s.opacity = Number(e.target.value);
+            get('opacity').textContent = s.opacity + '%';
+            drawBoard();
+          }
+        };
+        const pcb = get('pcb');
+        pcb.onpointerdown = (e) => {
+          if (s.done) return;
+
+          const [x, y] = point(e);
+          const pan = s.tool === 'pan' || e.button === 1;
+          const grip = e.target.closest('[data-lead]');
+          if (grip && s.output && Number(grip.dataset.lead) >= 2 && !pan && !e.shiftKey)
+            return say('Supply clip locked · Output remains on.');
+          drag = {
+            x,
+            y,
+            pan,
+            grip: grip && !pan && !e.shiftKey ? Number(grip.dataset.lead) : null,
+            inspect: s.tool === 'inspect' || e.shiftKey,
+            clientX: e.clientX,
+            clientY: e.clientY,
+          };
+          pcb.setPointerCapture(e.pointerId);
+        };
+        pcb.onpointermove = (e) => {
+          const [x, y] = point(e);
+          get('coords').textContent =
+            'X ' + (x - 17).toFixed(1) + '　Y ' + (y - 30).toFixed(1) + '　du';
+          const hovered = e.target.closest('[data-lead]');
+          host.querySelectorAll('.linked').forEach((n) => n.classList.remove('linked'));
+          if (hovered && !drag && s.tool === 'probe' && !s.placing) {
+            const i = Number(hovered.dataset.lead);
+            const row =
+              el('.leadline[data-do=lead' + i + ']') ||
+              el('[data-do=open' + Math.floor(i / 2) + ']');
+            row?.classList.add('linked');
+            get('pointer').textContent = names[i] + ' · ' + locationOf(i);
+            get('hover').innerHTML = '';
+            return;
+          }
+          host.querySelectorAll('.tag').forEach((tag) => {
+            const rect = tag.getBoundingClientRect();
+            const near =
+              e.clientX > rect.left - 6 &&
+              e.clientX < rect.right + 6 &&
+              e.clientY > rect.top - 6 &&
+              e.clientY < rect.bottom + 6;
+            tag.style.opacity = near && (s.placing || s.tool !== 'probe') ? '.12' : '';
+          });
+          if (drag) {
+            if (drag.pan) {
+              s.x += drag.x - x;
+              s.y += drag.y - y;
+              drawBoard();
+              return;
+            }
+            if (
+              drag.grip !== null &&
+              !drag.moved &&
+              Math.hypot(e.clientX - drag.clientX, e.clientY - drag.clientY) > 4
+            ) {
+              drag.moved = true;
+              s.active = drag.grip;
+              s.tool = 'probe';
+              s.placing = true;
+              render();
+            }
+            if (drag.moved) {
+              for (const tag of host.querySelectorAll('.tag')) tag.style.opacity = '.18';
+            }
+            return;
+          }
+          const id = hit(x, y);
+          if (s.tool === 'probe' && points[id]) {
+            const lifted = s.leads[s.active] === id;
+            get('pointer').textContent =
+              (lifted ? 'Remove ' : s.leads[s.active] ? 'Move ' : 'Place ') +
+              names[s.active] +
+              (lifted ? ' from ' : ' on ') +
+              id;
+          } else if (s.tool === 'probe') get('pointer').textContent = instruction();
+
+          const hint = get('aim');
+          hint.hidden = s.tool !== 'probe' || !s.placing;
+          if (!hint.hidden) {
+            const rect = pcb.getBoundingClientRect();
+            hint.style.left =
+              Math.max(2, Math.min(rect.width - 135, e.clientX - rect.left + 15)) + 'px';
+            hint.style.top = Math.max(2, e.clientY - rect.top - 40) + 'px';
+            hint.textContent =
+              s.leads[s.active] && id === s.leads[s.active]
+                ? 'Remove ' + names[s.active]
+                : 'Place ' + names[s.active];
+          }
+          get('hover').innerHTML =
+            id && !points[id] && !s.labels
+              ? box(x - 18, y - 30, 36, 17, '#162025') + textAt(x, y - 18, id, 12)
+              : '';
+        };
+        pcb.onpointerleave = () => {
+          get('coords').textContent = 'X —　Y —';
+          host.querySelectorAll('.linked').forEach((n) => n.classList.remove('linked'));
+          host.querySelectorAll('.tag').forEach((n) => (n.style.opacity = ''));
+          get('aim').hidden = true;
+          get('hover').innerHTML = '';
+          get('pointer').textContent = instruction();
+        };
+        pcb.onpointerup = (e) => {
+          if (!drag) return;
+          const d = drag;
+          drag = null;
+          const [x, y] = point(e);
+          if (d.pan) return;
+          if (d.grip !== null && !d.moved) return action('lead' + d.grip);
+          if (x < 0 || x > 560 || y < 0 || y > 390) {
+            s.placing = false;
+            render();
+            return;
+          }
+          if (s.tool === 'spot' && !d.inspect && d.grip === null) {
+            s.spot = [x, y];
+            render();
+            return;
+          }
+
+          if (d.inspect && d.grip === null) {
+            const id = hit(x, y);
+            if (id) return select(id);
+            return say('Select a component body.');
+          }
+          place(x, y);
+        };
+        function cancel() {
+          drag = null;
+          s.placing = false;
+          s.message = 'Placement cancelled · Contacts unchanged.';
+          render();
+        }
+        pcb.onpointercancel = cancel;
+        pcb.onwheel = (e) => {
+          e.preventDefault();
+          const [x, y] = point(e),
+            old = s.zoom;
+          s.zoom = Math.max(1, Math.min(12, old * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+          s.x = x + ((s.x - x) * old) / s.zoom;
+          s.y = y + ((s.y - y) * old) / s.zoom;
+          drawBoard();
+        };
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            if (!el('.shade').hidden) {
+              el('.shade').hidden = true;
+              return;
+            }
+            cancel();
+            return;
+          }
+          if (
+            s.done ||
+            !el('.shade').hidden ||
+            ['INPUT', 'TEXTAREA'].includes(e.target.tagName) ||
+            e.ctrlKey ||
+            e.metaKey
+          )
+            return;
+          const command = { p: 'probe', i: 'inspect', h: 'pan', t: 'thermal', n: 'save', f: 'fit' }[
+            e.key.toLowerCase()
+          ];
+          if (command && !e.repeat && !e.altKey) action(command);
+        });
+        get('mapView').onclick = (e) => {
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+            e.currentTarget.getScreenCTM().inverse(),
+          );
+          if (p.x < 0 || p.y < 0 || p.x > 560 || p.y > 390 || s.done) return;
+          rememberView();
+          s.zoom = Math.max(2, s.zoom);
+          s.x = p.x;
+          s.y = p.y;
+          render();
+        };
+        const full = get('fullBench');
+        const standalone = document.documentElement.hasAttribute('data-bench-page');
+        function resizeWorkspace() {
+          const wide = standalone || document.fullscreenElement === host;
+          host.classList.toggle('wideBench', wide);
+          host.style.height = document.fullscreenElement === host ? '100%' : '';
+          full.title = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+          full.setAttribute('aria-label', full.title);
+        }
+        full.onclick = async () => {
+          try {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else await host.requestFullscreen();
+          } catch {
+            say('This viewer blocked full screen.');
+          }
+        };
+        document.addEventListener('fullscreenchange', resizeWorkspace);
+        window.addEventListener('resize', resizeWorkspace);
+        resizeWorkspace();
+        new ResizeObserver(markers).observe(pcb);
+        let lastWidth = 0;
+        new ResizeObserver(() => {
+          const width = el('.work').clientWidth;
+          if (width !== lastWidth) {
+            lastWidth = width;
+            refreshSplit();
+          }
+        }).observe(el('.work'));
+        el('.overview').onpointerdown = (e) => e.stopPropagation();
+        const modes = el('.rail');
+        el('.cadOptions').prepend(modes);
+
+        board = artwork();
+        s = initial();
+        s.tab = 'tools';
+
+        render();
+        ticket(true);
+      })();
+    </script>
+  </body>
+</html>
