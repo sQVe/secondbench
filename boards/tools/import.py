@@ -2,14 +2,11 @@
 
 import hashlib
 import json
+import resource
 from pathlib import Path
 import sys
 
 import pcbnew as k
-
-sys.path.insert(0, "/")
-from steps import convert
-from terminals import candidates, match
 
 
 def digest(data):
@@ -22,14 +19,22 @@ licences = {
     ("CC BY-SA 4.0", "60ff0c64f197db99b0f4fe6fbcd2de308117cdd791d99a86edfcaa5c10a82bc6"),
     ("MIT", "8594692bd210dc95139ed54e8ec72bc1f13ca8f02cfd3adad26ee425ef4280b5"),
 }
-pack = json.loads(Path("/pack.json").read_text())
-notice = Path("/LICENSE").read_bytes()
-if (pack["licence"], digest(notice)) not in licences:
-    sys.exit("Unapproved licence or changed notice.")
-
+mode = sys.argv[1]
 source = sys.stdin.buffer.read()
-if digest(source) != pack["sha256"]:
-    sys.exit("Unreviewed board revision.")
+if mode == "standalone":
+    pack = dict(title="Standalone preview", licence="Unpublished", credit="Standalone layout")
+    notice = b"Private measurement only. No publication rights assumed."
+else:
+    sys.path.insert(0, "/")
+    from steps import convert
+    from terminals import candidates, match
+
+    pack = json.loads(Path("/pack.json").read_text())
+    notice = Path("/LICENSE").read_bytes()
+    if (pack["licence"], digest(notice)) not in licences:
+        sys.exit("Unapproved licence or changed notice.")
+    if digest(source) != pack["sha256"]:
+        sys.exit("Unreviewed board revision.")
 
 Path("board.kicad_pcb").write_bytes(source)
 board = k.LoadBoard("board.kicad_pcb")
@@ -105,7 +110,23 @@ for footprint in board.GetFootprints():
 if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():
     sys.exit("Missing STEP attribution.")
 
-meshes, instances = convert(board, pack.get("modelCatalog"))
+
+def footprint_info(fp):
+    status = "withheld" if mode == "standalone" else "unresolved"
+    return dict(id=fp.m_Uuid.AsString(), reference=fp.GetReference(), package=fp.GetFPIDAsString(),
+                value=fp.GetValue(), back=fp.GetLayer() == k.B_Cu, dnp=fp.IsDNP(),
+                models=[dict(reference=m.m_Filename, status="dnp" if fp.IsDNP() else status)
+                        for m in fp.Models() if m.m_Show],
+                pads=[pad.m_Uuid.AsString() for pad in fp.Pads()])
+
+
+# Record references before conversion rewrites model paths inside the sandbox.
+inventory = [footprint_info(fp) for fp in board.GetFootprints()] if mode != "publish" else []
+audit = {fp["id"]: fp["models"] for fp in inventory}
+if mode == "standalone":
+    meshes, instances = {}, {}
+else:
+    meshes, instances = convert(board, pack.get("modelCatalog"), audit)
 detections = {}
 
 
@@ -131,6 +152,8 @@ def face(copper, mask, legend):
             if key not in detections:
                 detections[key] = candidates(meshes[key])
             match(part, copper == k.B_Cu, detections[key])
+        if mode != "publish":
+            part["footprintId"] = footprint.m_Uuid.AsString()
         parts.append(part)
     vias = [dict(**point(via.GetPosition()), drill=mm(via.GetDrillValue()),
                  tented=via.IsTented(copper))
@@ -143,10 +166,21 @@ def face(copper, mask, legend):
 
 
 marks = Path("/markings.json")
-print(json.dumps(dict(width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),
-                      outline=rings(outline), mounts=mounts, meshes=meshes,
-                      thickness=mm(board.GetDesignSettings().GetBoardThickness()),
-                      **face(k.F_Cu, k.F_Mask, k.F_SilkS),
-                      back=face(k.B_Cu, k.B_Mask, k.B_SilkS),
-                      title=pack["title"], licence=pack["licence"], credit=pack["credit"],
-                      notice=notice.decode() + pack.get("modelNotice", ""), markings=json.loads(marks.read_text()) if marks.exists() else [])))
+result = dict(
+    width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),
+    outline=rings(outline), mounts=mounts, meshes=meshes,
+    thickness=mm(board.GetDesignSettings().GetBoardThickness()),
+    **face(k.F_Cu, k.F_Mask, k.F_SilkS),
+    back=face(k.B_Cu, k.B_Mask, k.B_SilkS),
+    title=pack["title"], licence=pack["licence"], credit=pack["credit"],
+    notice=notice.decode() + pack.get("modelNotice", ""),
+    markings=json.loads(marks.read_text()) if marks.exists() else [],
+)
+
+if mode != "publish":
+    result = dict(mode=mode, source=digest(source), kicad=k.GetBuildVersion(), board=result,
+                  inventory=inventory, catalog=pack.get("modelCatalog"),
+                  markings=digest(marks.read_bytes()) if marks.exists() else None,
+                  extractorMaxRssKiB=max(resource.getrusage(who).ru_maxrss
+                              for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)))
+print(json.dumps(result))

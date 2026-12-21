@@ -1,0 +1,75 @@
+{
+  "enriched": {
+    "failures": {},
+    "geometry": "fad1cd36fe97b1cea1dfb4ea693743bad9871a01e4949d816219bdc0897d6dbf",
+    "outcomesSha256": "433eaf21f8c591b778aca13ac245f271338324dc75054e325c66acd5e8952010",
+    "summary": {
+      "areaMm2": 156.798,
+      "bodies": 13,
+      "drawnBodies": 13,
+      "expectedJoints": 41,
+      "footprints": 55,
+      "issues": {},
+      "joints": 41,
+      "markings": {},
+      "models": {
+        "coincident": 1,
+        "loaded": 13
+      },
+      "outcomes": {
+        "omitted": 33,
+        "pads-only": 9,
+        "step": 13
+      },
+      "packages": 6,
+      "population": 13,
+      "resolvedAreaMm2": 156.798,
+      "resolvedPackages": 6
+    },
+    "version": 1
+  },
+  "standalone": {
+    "failures": {
+      "00b742a6-4131-43e3-a571-cdeffe5720eb": {
+        "issues": ["joint-count"],
+        "reference": "J1"
+      },
+      "1dea96e3-a067-44e0-895a-73579c62089e": {
+        "issues": ["missing-body"],
+        "reference": "REF**"
+      },
+      "ab53d76d-3fe9-4f6c-943f-659df6fc743e": {
+        "issues": ["joint-count", "missing-body"],
+        "reference": "U1"
+      }
+    },
+    "geometry": "fad1cd36fe97b1cea1dfb4ea693743bad9871a01e4949d816219bdc0897d6dbf",
+    "outcomesSha256": "e4844f13b19bd7b409af46191d33cfc8fd01129647d7af7ce0ee768d2497b83a",
+    "summary": {
+      "areaMm2": 156.798,
+      "bodies": 11,
+      "drawnBodies": 11,
+      "expectedJoints": 41,
+      "footprints": 55,
+      "issues": {
+        "joint-count": 2,
+        "missing-body": 2
+      },
+      "joints": 24,
+      "markings": {},
+      "models": {
+        "withheld": 14
+      },
+      "outcomes": {
+        "omitted": 34,
+        "pads-only": 10,
+        "procedural": 11
+      },
+      "packages": 6,
+      "population": 13,
+      "resolvedAreaMm2": 30.98,
+      "resolvedPackages": 4
+    },
+    "version": 1
+  }
+}

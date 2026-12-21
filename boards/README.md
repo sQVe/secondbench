@@ -57,3 +57,27 @@ values and uses short part numbers when the top code is unknown. The SS and CE e
 [Fairchild BSS138, page 1](https://cdn.sparkfun.com/datasheets/BreakoutBoards/BSS138.pdf) and
 [Nexperia PMEG4005EJ, table 4](https://assets.nexperia.com/documents/data-sheet/PMEG4005EJ.pdf).
 Actual markings can vary by manufacturer and lot.
+
+## Measure import coverage
+
+Run `pnpm run bench:imports` to compare each pack twice. Standalone receives only the KiCad layout.
+Enriched uses the publication checks, models and observed markings. Both use the same sandbox and
+renderer rules. The command checks that both layouts agree and that the enriched result matches
+board.json.
+
+Each pack's expectations.json lists the expected mounted parts, nominal body dimensions in mm and
+solder connections per part. Derive these from the assembly and package data independently of the
+renderer. Count retaining tabs and hidden joints. Exclude open headers, jumpers, fiducials and test
+points. Include a separate flex assembly even if its outline has no pads.
+
+Bodies counts drawn parts without a known family conflict. Packages counts distinct footprint names
+with all expected bodies resolved. Area weights those bodies by their estimated rectangular area.
+These measure coverage, not visual accuracy. Joints counts planned solder surfaces, not validated
+electrical contacts. LED material warnings prompt manual review.
+
+Inspect reports/standalone.json and reports/enriched.json inside each pack for individual outcomes.
+The files stay local. The table shows extraction time and the largest individual extractor or child
+process RSS before serialization. It excludes Node and does not sum concurrent memory use.
+
+A changed baseline fails the command. Review the differences before running
+`pnpm run bench:imports --record` and `pnpm run format` to update the tracked snapshots.

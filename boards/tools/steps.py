@@ -107,14 +107,15 @@ def location(fp, offset):
             fp.GetPosition().y / 1e6 - math.sin(angle)*x - math.cos(angle)*y, z)
 
 
-def convert(board, expected):
+def convert(board, expected, audit):
     manifest = Path("/models/sources.json")
     if not expected:
         return {}, {}
     data = manifest.read_bytes()
     if hashlib.sha256(data).hexdigest() != expected:
         raise ValueError("Unreviewed model catalog")
-    resolve = resolver(json.loads(data))
+    sources = json.loads(data)
+    resolve = resolver(sources)
     scene = k.BOARD()
     for drawing in board.GetDrawings():
         if drawing.GetLayer() == k.Edge_Cuts:
@@ -127,10 +128,15 @@ def convert(board, expected):
     for fp in sorted(board.GetFootprints(), key=lambda item: not item.GetPadCount()):
         if fp.IsDNP():
             continue
-        for model in fp.Models():
+        placement = fp.m_Uuid.AsString()
+        for index, model in enumerate(m for m in fp.Models() if m.m_Show):
             entry = resolve(model.m_Filename)
-            if not model.m_Show or not entry:
+            if not entry:
                 continue
+            record = audit[placement][index] if audit else {}
+            record.update(sha256=entry["sha256"], file=entry["file"],
+                          match="exact" if model.m_Filename in sources else "unique-filename",
+                          profile=entry["sha256"] in profiles)
             file = entry["file"]
             if Path(file).name != file or not file.lower().endswith((".step.gz", ".stp.gz", ".step", ".stp")):
                 raise ValueError("Invalid STEP asset name")
@@ -140,6 +146,7 @@ def convert(board, expected):
             position = location(fp, offset)
             points = placed.setdefault(identity, [])
             if not fp.GetPadCount() and any(math.dist(position, point) < 0.01 for point in points):
+                record["status"] = "coincident"
                 continue
             points.append(position)
             if key not in lookup:
@@ -160,7 +167,8 @@ def convert(board, expected):
                 scene.Add(item)
                 templates[name] = (file, offset, profiles.get(entry["sha256"], {}))
                 lookup[key] = name
-            instances.setdefault(fp.m_Uuid.AsString(), []).append(lookup[key])
+            record.update(status="loaded", mesh=lookup[key])
+            instances.setdefault(placement, []).append(lookup[key])
 
     if not templates:
         return {}, {}

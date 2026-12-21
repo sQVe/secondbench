@@ -1,0 +1,95 @@
+{
+  "enriched": {
+    "failures": {
+      "14c9b968-3614-4f10-acc7-4ae193d2c259": {
+        "issues": ["review-led-material"],
+        "reference": "D1"
+      },
+      "a5f2435b-f900-4475-be40-b09b2dee2068": {
+        "issues": ["family-conflict"],
+        "reference": "L1"
+      }
+    },
+    "geometry": "b66b67b8f6ea6c21c52fe662e1e6451aa386d98ec723bef14371dc66b67bfa55",
+    "outcomesSha256": "0ceccb2c66924d5da27aca36b95bd16714cd328f84d7969457b4c88b417f1cbe",
+    "summary": {
+      "areaMm2": 82.145,
+      "bodies": 17,
+      "drawnBodies": 18,
+      "expectedJoints": 49,
+      "footprints": 69,
+      "issues": {
+        "family-conflict": 1,
+        "review-led-material": 1
+      },
+      "joints": 49,
+      "markings": {
+        "estimated": 12
+      },
+      "models": {
+        "loaded": 18
+      },
+      "outcomes": {
+        "omitted": 40,
+        "pads-only": 11,
+        "step": 18
+      },
+      "packages": 8,
+      "population": 18,
+      "resolvedAreaMm2": 79.645,
+      "resolvedPackages": 7
+    },
+    "version": 1
+  },
+  "standalone": {
+    "failures": {
+      "14c9b968-3614-4f10-acc7-4ae193d2c259": {
+        "issues": ["review-led-material"],
+        "reference": "D1"
+      },
+      "4bf2ef25-aaae-4b93-b460-f3eb94603582": {
+        "issues": ["joint-count"],
+        "reference": "J1"
+      },
+      "77d9fc1c-550d-4b74-8fe5-75961a4482d7": {
+        "issues": ["joint-count"],
+        "reference": "J2"
+      },
+      "a5f2435b-f900-4475-be40-b09b2dee2068": {
+        "issues": ["family-conflict"],
+        "reference": "L1"
+      }
+    },
+    "geometry": "b66b67b8f6ea6c21c52fe662e1e6451aa386d98ec723bef14371dc66b67bfa55",
+    "outcomesSha256": "4ae9aa208c763e59ae34a36a536177ebdbcc2ddee57d3c29814a458c4e6b2625",
+    "summary": {
+      "areaMm2": 82.145,
+      "bodies": 17,
+      "drawnBodies": 18,
+      "expectedJoints": 49,
+      "footprints": 69,
+      "issues": {
+        "family-conflict": 1,
+        "joint-count": 2,
+        "review-led-material": 1
+      },
+      "joints": 45,
+      "markings": {
+        "estimated": 12
+      },
+      "models": {
+        "withheld": 18
+      },
+      "outcomes": {
+        "omitted": 40,
+        "pads-only": 11,
+        "procedural": 18
+      },
+      "packages": 8,
+      "population": 18,
+      "resolvedAreaMm2": 79.645,
+      "resolvedPackages": 7
+    },
+    "version": 1
+  }
+}

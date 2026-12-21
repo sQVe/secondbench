@@ -7,3 +7,4 @@ coverage/
 .pi/*
 !.pi/tau.json
 .linear.toml
+boards/*/reports/

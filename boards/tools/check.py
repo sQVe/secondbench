@@ -17,6 +17,7 @@ sys.path.insert(0, str(tools))
 sys.dont_write_bytecode = True
 from appearance import optical_window, passive_finishes, raised_panels
 from profiles import resolver
+from baseline import describe, expectations, summarize, snapshot, source_geometry
 from terminals import candidates, match
 
 
@@ -25,6 +26,49 @@ def extract(pack):
 
 
 class ImportTest(unittest.TestCase):
+    def test_standalone_is_independent_of_pack(self):
+        source = tools.parent / "gm702b"
+        published = json.loads((source / "board.json").read_text())
+        self.assertTrue(published["meshes"] and published["markings"])
+        with tempfile.TemporaryDirectory() as folder:
+            pack = Path(folder)
+            shutil.copyfile(source / "board.kicad_pcb", pack / "board.kicad_pcb")
+            for name in ("pack.json", "LICENSE", "markings.json", "models"):
+                (pack / name).write_bytes(b"invalid")
+            run = subprocess.run(["sh", tools / "import.sh", pack, "standalone"],
+                                 check=True, capture_output=True)
+            job = json.loads(run.stdout)
+            self.assertEqual(job["mode"], "standalone")
+            self.assertIsNone(job["catalog"])
+            self.assertIsNone(job["markings"])
+            board = job["board"]
+            self.assertFalse(board["meshes"] or board["markings"])
+            self.assertTrue(all(not p["models"] for p in board["parts"] + board["back"]["parts"]))
+            self.assertEqual(source_geometry(board), source_geometry(published))
+            self.assertNotEqual(extract(pack).returncode, 0)
+
+    def test_inventory_and_scoring(self):
+        fp = dict(id="1", reference="R1", package="0603", models=[], dnp=False)
+        expected = dict(family="resistor", kind="resistor", joints=2, estimatedSizeMm=[1.6, .8])
+        wrong = describe(fp, ({"models": []}, {"family": "capacitor"}), expected, {})
+        missing = describe(dict(fp, id="2", reference="R2"), None, expected, {})
+        good = describe(dict(fp, id="3", reference="R3"),
+                        ({"models": []}, {"family": "resistor", "fallback": ["a", "b"]}), expected, {})
+        rows = [wrong, missing, good]
+        summary = summarize(rows)
+        self.assertIn("family-conflict", wrong["issues"])
+        self.assertIn("missing-body", missing["issues"])
+        self.assertEqual((summary["bodies"], summary["drawnBodies"], summary["population"]), (1, 2, 3))
+        self.assertEqual(summary["resolvedPackages"], 0)
+        self.assertEqual(summary["resolvedAreaMm2"], 1.28)
+        self.assertEqual((summary["joints"], summary["expectedJoints"]), (2, 6))
+        record = dict(version=1, summary=summary, footprints=rows, geometry="layout")
+        self.assertEqual(snapshot(record), snapshot(dict(record, extractionMs=123)))
+        changed = dict(record, footprints=[wrong, missing, dict(good, marking={"text": "472"})])
+        self.assertNotEqual(snapshot(record), snapshot(changed))
+        with self.assertRaises(ValueError):
+            expectations([dict(expected, references=["R1", "R1"])])
+
     def test_geometry_without_profiles(self):
         for pack, reference, count, back in [
             ("acs37800", "U1", 16, False), ("ap3012k", "Q1", 3, False),

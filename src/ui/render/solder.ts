@@ -112,14 +112,18 @@ export const terminalMeshes = (board: Board): Solder[] => {
   return batches(joints, material, 'lead');
 };
 
-export const solderMeshes = (board: Board, models: readonly StepMesh[] = []): Solder[] => {
+export const solderJoints = (board: Board, models: readonly StepMesh[]): WetJoint[] => {
   const contacts = contactJoints(models);
 
   const fallback = board.parts
     .flatMap(estimatedJoints)
     .filter((joint) => !contacts.has(joint.pad.id));
 
-  const joints = [...fallback, ...contacts.values()];
+  return [...fallback, ...contacts.values()];
+};
+
+export const solderMeshes = (board: Board, models: readonly StepMesh[] = []): Solder[] => {
+  const joints = solderJoints(board, models);
 
   if (joints.length === 0) {
     return [];
