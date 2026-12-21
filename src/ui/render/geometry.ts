@@ -9,6 +9,16 @@ type Part = (typeof board.parts)[number];
 
 type Pad = Part['pads'][number];
 
+export interface Joint extends Point {
+  readonly pad: Pad;
+  readonly vertical: boolean;
+  readonly direction: number;
+  readonly length: number;
+  readonly contactLength: number;
+  readonly width: number;
+  readonly passive: boolean;
+}
+
 export type Camera = Point & { readonly scale: number };
 
 export { board };
@@ -36,6 +46,58 @@ export const estimatedBody = (
   };
 };
 
+const leadFraction = 0.6;
+const toeFraction = 0.23;
+
+export const coreWidth = 1.04;
+
+export const estimatedJoints = (part: Part): Joint[] => {
+  const body = estimatedBody(part);
+
+  if (!body) {
+    return [];
+  }
+
+  const passive = ['resistor', 'capacitor', 'led'].includes(body.kind);
+
+  if (!passive && body.kind !== 'chip') {
+    return [];
+  }
+
+  const vertical = passive && body.height > body.width;
+  const start = passive ? coreWidth / 2 : body.width / 2;
+
+  const halfBody = Math.max(body.width, body.height) / 2;
+
+  return part.pads.map((pad) => {
+    const delta = vertical ? pad.y - body.y : pad.x - body.x;
+    const direction = Math.sign(delta);
+    const reach = vertical ? pad.height : pad.width;
+    const toe = passive ? reach / 2 : reach * toeFraction;
+
+    return {
+      pad,
+      vertical,
+      direction,
+      passive,
+      x: vertical ? pad.x : body.x + direction * start,
+      y: vertical ? body.y + direction * start : pad.y,
+      width: passive ? Math.min(body.width, body.height) : pad.height * leadFraction,
+      length: Math.abs(delta) + toe - start,
+      contactLength: (passive ? halfBody : Math.abs(delta)) - start,
+    };
+  });
+};
+
+const onJoint = (joint: Joint, point: Point) => {
+  const x = point.x - joint.x;
+  const y = point.y - joint.y;
+  const along = (joint.vertical ? y : x) * joint.direction;
+  const across = joint.vertical ? x : y;
+
+  return along >= 0 && along <= joint.contactLength && Math.abs(across) <= joint.width / 2;
+};
+
 const touches = (pad: Pad, point: Point) => {
   const x = Math.abs(point.x - pad.x);
   const y = Math.abs(point.y - pad.y);
@@ -55,6 +117,12 @@ export const pick = (point: Point): { part: Part | null; pad: Pad | null } | nul
   }
 
   for (const part of board.parts) {
+    const joint = estimatedJoints(part).find((candidate) => onJoint(candidate, point));
+
+    if (joint) {
+      return { part, pad: joint.pad };
+    }
+
     const body = estimatedBody(part);
 
     if (

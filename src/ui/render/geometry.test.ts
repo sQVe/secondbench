@@ -4,6 +4,19 @@ import examples from '../../../boards/gm702b/examples.json';
 import { board, drills, onTip, pick, unproject, zoom } from './geometry.ts';
 
 describe('Front surface', () => {
+  it('exposes the metal termination but excludes the ceramic body', () => {
+    expect(pick(examples.endCap)?.pad?.id).toBe(examples.endCap.padId);
+    expect(pick(examples.ceramic)?.pad).toBeNull();
+    expect(pick(examples.besideToe)?.pad).toBeNull();
+  });
+
+  it('connects both rows of exposed IC leads to their pads without widening the copper', () => {
+    expect(pick(examples.lead)?.pad?.id).toBe(examples.lead.padId);
+    expect(pick(examples.oppositeLead)?.pad?.id).toBe(examples.oppositeLead.padId);
+    expect(pick(examples.besideLead)?.pad).toBeNull();
+    expect(pick(examples.housing)?.pad).toBeNull();
+  });
+
   it('only lifts within the visible tip at any zoom', () => {
     const probe = { x: 3.45, y: 2.5 };
     const point = { x: 3.55, y: 2.5 };

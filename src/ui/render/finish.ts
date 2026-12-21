@@ -1,4 +1,6 @@
-import { board, estimatedBody } from './geometry.ts';
+import markings from '../../../boards/gm702b/markings.json';
+import { board, estimatedBody, estimatedJoints, coreWidth } from './geometry.ts';
+import type { Joint } from './geometry.ts';
 
 type Brush = CanvasRenderingContext2D;
 
@@ -9,8 +11,7 @@ const portSpacing = 1.2;
 const portDiameter = 0.56;
 const bevel = 0.15;
 const pinWidth = 0.32;
-const termination = 0.28;
-const coreWidth = 1.04;
+
 const silver = ['#555459', '#c3c0b9', '#fffef2', '#918e8d', '#e4dfd4', '#696667'];
 
 const layer = (brush: Brush, paths: string[], color: string) => {
@@ -115,6 +116,122 @@ const housing = (brush: Brush, body: NonNullable<ReturnType<typeof estimatedBody
   }
 };
 
+const fillet = (brush: Brush, joint: Joint) => {
+  const { width, length } = joint;
+  const half = width / 2;
+  const inset = joint.passive ? 0 : plating;
+
+  brush.save();
+  brush.translate(joint.x, joint.y);
+
+  if (joint.vertical) {
+    brush.rotate(Math.PI / 2);
+  }
+
+  brush.scale(joint.direction, 1);
+  brush.beginPath();
+  brush.moveTo(-inset, -half);
+  brush.lineTo(length / 2, -half);
+  brush.bezierCurveTo(length, -half - plating, length, -half, length, 0);
+  brush.bezierCurveTo(length, half, length, half + plating, length / 2, half);
+  brush.lineTo(-inset, half);
+  brush.closePath();
+  brush.shadowColor = '#210f0b88';
+  brush.shadowBlur = 6;
+  brush.shadowOffsetY = 4;
+  const bend = brush.createLinearGradient(0, 0, length, 0);
+
+  const colors = joint.passive
+    ? ['#a8a39c', '#dedbd1', '#fffdf4', '#aaa69d', '#6d6964', '#cdcac0', '#888682']
+    : ['#545254', '#ecebe6', '#8c8987', '#545052', '#dcdad4', '#fffef7', '#959491'];
+
+  colors.forEach((color, index) => {
+    bend.addColorStop(index / (colors.length - 1), color);
+  });
+
+  brush.fillStyle = bend;
+  brush.fill();
+  brush.shadowColor = 'transparent';
+
+  metal(brush, width, [
+    '#211e1cb3',
+    '#fffef970',
+    '#ffffff00',
+    '#45414030',
+    '#fffef885',
+    '#181719aa',
+  ]);
+
+  brush.fill();
+  brush.restore();
+};
+
+const packageSurface = (
+  brush: Brush,
+  body: NonNullable<ReturnType<typeof estimatedBody>>,
+  angle: number,
+  passiveHeight: number,
+) => {
+  const passive = ['resistor', 'capacitor', 'led'].includes(body.kind);
+
+  brush.save();
+  brush.translate(body.x, body.y);
+
+  if (passive) {
+    brush.rotate((-angle * Math.PI) / degrees);
+  }
+
+  const width = passive ? coreWidth : body.width;
+  const height = passive ? passiveHeight : body.height;
+
+  brush.shadowColor = '#310603ce';
+  brush.shadowBlur = 18;
+  brush.shadowOffsetY = 16;
+  metal(brush, height, ['#49474a', '#232327', '#141416']);
+  brush.beginPath();
+  brush.roundRect(-width / 2, -height / 2, width, height, bevel);
+  brush.fill();
+  brush.shadowColor = 'transparent';
+
+  housing(brush, body);
+
+  if (body.kind === 'sensor') {
+    sensor(brush, width);
+  }
+
+  if (passive && body.kind !== 'resistor') {
+    const colors =
+      body.kind === 'led'
+        ? ['#cdb490', '#f9f0d7', '#dc955e']
+        : ['#95613b', '#e3ba84', '#af8052', '#78502f'];
+
+    metal(brush, height, colors);
+    brush.fillRect(-coreWidth / 2, -height / 2, coreWidth, height);
+  }
+
+  brush.restore();
+};
+
+const lettering = (brush: Brush) => {
+  for (const mark of markings) {
+    const part = board.parts.find((candidate) => candidate.reference === mark.reference);
+
+    if (!part) {
+      continue;
+    }
+
+    brush.save();
+    brush.translate(part.x, part.y);
+    brush.rotate((mark.angle * Math.PI) / degrees);
+    brush.font = 'bold ' + mark.size + 'px monospace';
+    brush.textAlign = 'center';
+    brush.textBaseline = 'middle';
+    brush.fillStyle = mark.ink;
+    brush.fillText(mark.text, 0, mark.offset, mark.width);
+    brush.restore();
+  }
+};
+
 const bodies = (brush: Brush) => {
   for (const part of board.parts) {
     const body = estimatedBody(part);
@@ -123,49 +240,21 @@ const bodies = (brush: Brush) => {
       continue;
     }
 
-    brush.save();
-    brush.translate(body.x, body.y);
-    const passive = ['resistor', 'led', 'capacitor'].includes(body.kind);
+    const joints = estimatedJoints(part);
 
-    if (passive) {
-      brush.rotate((-part.angle * Math.PI) / degrees);
-    }
-
-    const width = passive ? part.estimatedBody.width : body.width;
-    const height = passive ? part.estimatedBody.height : body.height;
-
-    brush.shadowColor = '#310603ce';
-    brush.shadowBlur = 18;
-    brush.shadowOffsetY = 16;
-    metal(brush, height, ['#49474a', '#232327', '#141416']);
-    brush.beginPath();
-    brush.roundRect(-width / 2, -height / 2, width, height, bevel);
-    brush.fill();
-    brush.shadowColor = 'transparent';
-
-    housing(brush, body);
-
-    if (body.kind === 'sensor') {
-      sensor(brush, width);
-    }
-
-    if (passive) {
-      metal(brush, height, silver);
-      brush.fillRect(-width / 2, -height / 2, termination, height);
-      brush.fillRect(width / 2 - termination, -height / 2, termination, height);
-
-      if (body.kind !== 'resistor') {
-        const colors =
-          body.kind === 'led'
-            ? ['#cdb490', '#f9f0d7', '#dc955e']
-            : ['#95613b', '#e3ba84', '#af8052', '#78502f'];
-
-        metal(brush, height, colors);
-        brush.fillRect(-coreWidth / 2, -height / 2, coreWidth, height);
+    if (body.kind === 'chip') {
+      for (const joint of joints) {
+        fillet(brush, joint);
       }
     }
 
-    brush.restore();
+    packageSurface(brush, body, part.angle, part.estimatedBody.height);
+
+    if (body.kind !== 'chip') {
+      for (const joint of joints) {
+        fillet(brush, joint);
+      }
+    }
   }
 };
 
@@ -193,6 +282,7 @@ export const finish = (): HTMLCanvasElement => {
   layer(brush, board.silk, '#fff7e9');
   contacts(brush);
   bodies(brush);
+  lettering(brush);
 
   return canvas;
 };
