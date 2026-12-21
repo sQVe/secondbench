@@ -18,6 +18,10 @@ names, results, tests and compatibility; project ADRs do not repeat them.
 - [0008: Effect UI draws the panels; a renderer service draws the board with three.js](./0008-effect-ui-and-threejs-views.md)
 - [0009: No changesets](./0009-no-changesets.md)
 - [0011: The server owns each bench session; the browser holds a projection](./0011-server-owns-the-bench-session.md)
+- [0012: Separate selection, active lead, instrument focus and contacts](./0012-separate-selection-active-lead-and-panel-focus.md)
+- [0013: Verification evidence stays separate from the notebook, hints and solutions](./0013-verification-evidence-independent-of-notebook-and-hints.md)
+- [0014: Rework prioritizes tool choice and separates removal from fitting](./0014-rework-by-tool-choice-with-separate-removal-and-fitting.md)
+- [0015: Board-first desktop workspace with a fixed instrument rack](./0015-board-first-desktop-workspace-with-fixed-instrument-rack.md)
 
 ## Retired
 

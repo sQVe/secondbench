@@ -40,3 +40,16 @@ imports = []
 [modules.voltmeter]
 path = "src/core/voltmeter.ts"
 imports = ["simulation"]
+
+[exceptions]
+extra_docs = [
+  "docs/design/README.md",
+  "docs/design/instruments.md",
+  "docs/design/interactions.md",
+  "docs/design/learning-and-assessment.md",
+  "docs/design/mockups/bench.html",
+  "docs/design/repair-workflow.md",
+  "docs/design/research.md",
+  "docs/design/visual-language.md",
+  "docs/design/workspace.md",
+]
