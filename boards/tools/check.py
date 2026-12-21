@@ -21,7 +21,7 @@ from check_scene import SceneTest
 from check_enrichment import EnrichmentTest
 from reconstruct import local, reconstruct
 from baseline import describe, expectations, summarize, snapshot, source_geometry
-from terminals import candidates, match
+from terminals import Foot, candidates, match
 
 
 def extract(pack):
@@ -184,7 +184,7 @@ class ImportTest(unittest.TestCase):
         ring = [dict(x=x, y=y) for x, y in [(-1,-1), (1,-1), (1,1), (-1,1)]]
         pads = [dict(id=str(i), drill=0, outline=[ring]) for i in range(2)]
         part = dict(x=0, y=0, angle=0, pads=pads)
-        feet = [([i], np.array([[i/2, 0], [i/2, .5]])) for i in range(2)]
+        feet = [Foot([i], np.array([[i/2, 0], [i/2, .5]])) for i in range(2)]
         match(part, False, (feet, None))
         self.assertNotIn("estimatedTerminals", part)
 

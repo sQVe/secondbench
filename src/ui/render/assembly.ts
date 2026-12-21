@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { printKey } from './markings.ts';
-import { componentMaterial } from './materials.ts';
+import { componentMaterial, verticalLed } from './materials.ts';
 import { packageBody, bodyDepth, gap } from './packages.ts';
 import { placement } from './placement.ts';
 
@@ -211,7 +211,7 @@ export const components = (
     const ring =
       body.kind === 'through' || body.kind === 'neutral' ? part.layout?.fabrication : undefined;
 
-    const key = JSON.stringify([printKey(part, mark, back), body, ring]);
+    const key = JSON.stringify([printKey(part, mark, back), body, ring, verticalLed(part)]);
     let group = groups.get(key);
 
     if (!group) {

@@ -13,7 +13,7 @@ import unittest
 import numpy as np
 
 from stackup import appearance, face_finish
-from terminals import match
+from terminals import Foot, candidates, match
 
 tools = Path(__file__).resolve().parent
 
@@ -66,10 +66,11 @@ class EnrichmentTest(unittest.TestCase):
             ring = [
                 dict(x=x + i, y=j) for i, j in [(-0.45, -0.45), (0.45, -0.45), (0.45, 0.45), (-0.45, 0.45)]
             ]
-            return dict(id=str(x), x=x, y=0, drill=drill, outline=[ring])
+            return dict(id=str(x), number=str(x), x=x, y=0, drill=drill, outline=[ring])
 
         def foot(x, z=0):
-            return ([x], np.array([[x - 0.1, -0.1, z], [x + 0.1, 0.1, 0.2], [x, 0.1, z]]))
+            points = np.array([[x - 0.1, -0.1, z], [x + 0.1, 0.1, 0.2], [x, 0.1, z]])
+            return Foot([x], points, section=points[:, :2] if z < 0 else None)
 
         pads = [pad(0), pad(1), pad(2), pad(3), pad(4), pad(5, 0.6)]
 
@@ -79,15 +80,13 @@ class EnrichmentTest(unittest.TestCase):
             return {t["padId"] for t in part.get("estimatedTerminals", [])}
 
         pair = [foot(0), foot(1)]
-        bridge = ([6], np.array([[2, 0, 0], [3, 0.1, 0], [2, -0.1, 0]]))
+        bridge = Foot([6], np.array([[2, 0, 0], [3, 0.1, 0], [2, -0.1, 0]]))
         self.assertEqual(hits(pair + [foot(2), foot(3), bridge, foot(7), foot(5, -0.4)]), {"0", "1", "5"})
         self.assertEqual(hits(pair + [foot(2), foot(2), foot(3, -0.4)]), {"0", "1"})
         pads[5]["slot"] = [dict(x=5, y=0)]
         self.assertEqual(hits(pair + [foot(5, -0.4)]), {"0", "1"})
 
     def test_explicit_metal_and_insulating_boss(self):
-        from terminals import candidates
-
         def encode(values, dtype):
             return base64.b64encode(np.array(values, dtype=dtype).tobytes()).decode()
 
@@ -116,3 +115,49 @@ class EnrichmentTest(unittest.TestCase):
         part = dict(x=0, y=0, angle=0, pads=pads)
         match(part, False, candidates(mesh))
         self.assertEqual([t["padId"] for t in part["estimatedTerminals"]], ["0"])
+
+    def test_round_posts_in_plated_holes(self):
+        def encode(values, dtype):
+            return base64.b64encode(np.array(values, dtype=dtype).tobytes()).decode()
+
+        def detection(radius, shoulder, metal=None, tapered=False):
+            angles = np.arange(12) * np.pi / 6
+            rings = [(radius, -1), (radius, 0), (shoulder, 0.1), (shoulder, 0.2)]
+            if tapered:
+                rings = [(radius, -1), (shoulder, 1)]
+            positions = [
+                [x + r * np.cos(a), r * np.sin(a), z]
+                for x in (-1, 1) for r, z in rings for a in angles
+            ]
+            faces = []
+            for start in (0, 12 * len(rings)):
+                for layer in range(0, 12 * (len(rings) - 1), 12):
+                    for i in range(12):
+                        a = start + layer + i
+                        b = start + layer + (i + 1) % 12
+                        faces.extend([[a, b, a + 12], [b, a + 12, b + 12]])
+            return candidates(dict(
+                positions=encode(positions, "<f4"), indices=encode(faces, "<u4"),
+                normals=encode([[0, 0, 127]] * len(positions), "i1"),
+                primitives=encode([[0, len(positions), 0, len(faces) * 3, 0]], "<u4"),
+                materials=[{} if metal is None else dict(metallicFactor=metal)],
+            ))
+
+        def hits(shape, back=False, number="2"):
+            pads = [
+                dict(id=str(x), x=x, y=0, number=n, drill=0.6, outline=[[
+                    dict(x=x+i, y=j) for i,j in [(-.5,-.5),(.5,-.5),(.5,.5),(-.5,.5)]
+                ]]) for x,n in [(-1, "1"), (1, number)]
+            ]
+            part = dict(x=0, y=0, angle=0, pads=pads)
+            match(part, back, shape)
+            return [lead["padId"] for lead in part.get("estimatedTerminals", []) if lead["pin"]]
+
+        self.assertEqual(hits(detection(.2, .2)), ["-1", "1"])
+        self.assertEqual(hits(detection(.2, .4), back=True), ["1", "-1"])
+        self.assertFalse(hits(detection(.2, .4), number=""))
+        self.assertFalse(hits(detection(.2, .4, metal=0)))
+        self.assertFalse(hits(detection(.35, .4)))
+        self.assertFalse(hits(detection(.2, .55)))
+        self.assertEqual(hits(detection(.2, .2, tapered=True)), ["-1", "1"])
+        self.assertFalse(hits(detection(.2, .45, tapered=True)))

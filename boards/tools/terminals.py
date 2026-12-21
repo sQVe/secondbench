@@ -2,11 +2,20 @@
 
 import base64
 from collections import Counter
+from typing import NamedTuple
+
 from placement import model_axes
 
 import numpy as np
 
 from appearance import islands
+
+
+class Foot(NamedTuple):
+    vertices: list[int]
+    points: np.ndarray
+    metallic: bool = False
+    section: np.ndarray | None = None
 
 
 def metal_evidence(mesh, count):
@@ -20,6 +29,17 @@ def metal_evidence(mesh, count):
     return factors
 
 
+def bore_section(faces):
+    # A tapered lead can clear the drill at its tip but intersect the rim at the board.
+    adjacent = np.roll(faces, -1, axis=1)
+    crossing = (faces[:, :, 2] < 0) & (adjacent[:, :, 2] >= 0)
+    reverse = (adjacent[:, :, 2] < 0) & (faces[:, :, 2] >= 0)
+    start, end = faces[crossing | reverse], adjacent[crossing | reverse]
+    fraction = -start[:, 2:] / (end[:, 2:] - start[:, 2:])
+    rim = start[:, :2] + fraction * (end[:, :2] - start[:, :2])
+    return np.vstack((faces[faces[:, :, 2] < 0, :2], rim))
+
+
 def candidates(mesh):
     def array(key, dtype):
         return np.frombuffer(base64.b64decode(mesh[key]), dtype).reshape(-1, 3)
@@ -28,12 +48,14 @@ def candidates(mesh):
     triangles = array("indices", "<u4")
     factors = metal_evidence(mesh, len(xyz))
     # Stay below the bend where adjacent leads can join the same moulded body.
-    low = triangles[(xyz[triangles, 2] <= 0.35).all(axis=1)]
+    # A straight post may span the board plane in a single long triangle.
+    heights = xyz[triangles, 2]
+    low = triangles[(heights <= 0.35).all(axis=1) | (heights < -0.025).any(axis=1)]
     if not len(low):
         return [], None
     ids, inverse = np.unique(low, return_inverse=True)
     # CAD tessellation duplicates vertices at changes of surface normal.
-    _, welded = np.unique(xyz[ids].round(4), axis=0, return_inverse=True)
+    _, representatives, welded = np.unique(xyz[ids].round(4), axis=0, return_index=True, return_inverse=True)
     groups = {}
     for vertex, key in zip(ids, welded):
         groups.setdefault(key, []).append(int(vertex))
@@ -51,12 +73,16 @@ def candidates(mesh):
         if (evidence < 0.2).any():
             continue
         metallic = bool((evidence >= 0.5).all())
-        # An unclassified round locating post is not enough evidence for a pin.
+        if bottom < -0.025:
+            section = bore_section(xyz[ids[representatives[cluster]]])
+            feet.append(Foot(vertices, points, metallic, section))
+            continue
+        # A round surface boss without metal evidence is not a terminal.
         if not metallic and len(np.unique(base.round(4), axis=0)) >= 8:
             radius = np.linalg.norm(base - (base.min(axis=0) + base.max(axis=0)) / 2, axis=1)
             if np.ptp(radius) < 0.02:
                 continue
-        feet.append((vertices, points, metallic))
+        feet.append(Foot(vertices, points, metallic))
 
     top = xyz[(array("normals", "i1")[:, 2] == 127) & (xyz[:, 2] >= xyz[:, 2].max() - 0.01), :2]
     body = None
@@ -115,8 +141,8 @@ def match(part, back, detection):
     leads = []
     claims = Counter()
     confirmed = set()
-    for vertices, foot, *evidence in feet:
-        points = foot[:, :2] @ rotation + [part["x"], part["y"]]
+    for foot in feet:
+        points = foot.points[:, :2] @ rotation + [part["x"], part["y"]]
         touched = [pad for pad in pads if overlaps(points, pad)]
         claims.update(pad["id"] for pad in touched)
         if len(touched) != 1:
@@ -124,18 +150,20 @@ def match(part, back, detection):
         pad = touched[0]
         if pad.get("number") == "":
             continue
-        pin = foot.shape[1] == 3 and foot[:, 2].min() < -0.025
+        pin = foot.section is not None
         if pin:
-            if not pad["drill"] or pad.get("slot"):
+            if not pad.get("number") or not pad["drill"] or pad.get("slot"):
                 continue
-            delta = points - [pad["x"], pad["y"]]
+            if not contained(points, pad):
+                continue
+            delta = foot.section @ rotation + [part["x"] - pad["x"], part["y"] - pad["y"]]
             if np.linalg.norm(delta, axis=1).max() > pad["drill"] / 2:
                 continue
         elif pad["drill"] or not contained(points, pad):
             continue
-        if evidence and evidence[0]:
+        if foot.metallic:
             confirmed.add(pad["id"])
-        leads.append(dict(padId=pad["id"], vertices=vertices, **({"pin": True} if pin else {})))
+        leads.append(dict(padId=pad["id"], vertices=foot.vertices, **({"pin": True} if pin else {})))
     leads = [lead for lead in leads if claims[lead["padId"]] == 1]
     if len(leads) < 2 and not any(l["padId"] in confirmed for l in leads):
         return

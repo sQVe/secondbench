@@ -2,6 +2,7 @@ import { BufferAttribute, MeshStandardMaterial, Vector3 } from 'three';
 import type { BufferGeometry, Texture } from 'three';
 
 import type { Board, Part } from '../../core/board.ts';
+import { local, radians } from './geometry.ts';
 import { packageBody } from './packages.ts';
 
 type Asset = Board['meshes'][string];
@@ -95,6 +96,18 @@ const properties = (
   geometry.setAttribute('surfaceFinish', values);
 };
 
+export const verticalLed = (part: Part): boolean => {
+  const [first, second] = part.pads;
+
+  if (packageBody(part)?.kind !== 'led' || !first || !second) {
+    return false;
+  }
+
+  const delta = local(second, first, radians(part.angle));
+
+  return Math.abs(delta.y) > Math.abs(delta.x);
+};
+
 const lens = `
   vec2 xy = vPackage.xy;
   vec2 p = abs(xy);
@@ -135,11 +148,13 @@ export const componentMaterial = (
 
   const led = kind === 'led';
 
-  material.userData.mixed = asset !== undefined || led;
-
   if (!asset && !led) {
     return material;
   }
+
+  // The shader supplies each finish. Use the standard uniform as its reflection scale.
+  material.metalness = 1;
+  const vertical = verticalLed(part);
 
   geometry.computeBoundingBox();
   const bounds = geometry.boundingBox;
@@ -152,7 +167,9 @@ export const componentMaterial = (
   const center = bounds.getCenter(new Vector3());
 
   center.z = bounds.min.z;
-  material.customProgramCacheKey = () => JSON.stringify([!!asset, led, material.userData.ink]);
+
+  material.customProgramCacheKey = () =>
+    JSON.stringify([!!asset, led, vertical, material.userData.ink]);
 
   material.onBeforeCompile = (shader) => {
     const attr = asset ? 'attribute vec2 surfaceFinish; varying vec2 vFinish;' : '';
@@ -161,7 +178,11 @@ export const componentMaterial = (
     shader.uniforms['packageSize'] = { value: size };
     shader.uniforms['packageCenter'] = { value: center };
     const assign = asset ? 'vFinish = surfaceFinish;' : '';
-    const coords = led ? 'vPackage=(position-packageCenter)/max(packageSize,vec3(0.001));' : '';
+    const axis = vertical ? 'yxz' : 'xyz';
+
+    const coords = led
+      ? `vPackage=((position-packageCenter)/max(packageSize,vec3(0.001))).${axis};`
+      : '';
 
     shader.vertexShader =
       attr +
@@ -183,7 +204,7 @@ export const componentMaterial = (
       '\n' +
       shader.fragmentShader.replace(
         '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\n' + factors + resin,
+        '#include <metalnessmap_fragment>\n' + factors + resin + 'metalnessFactor *= metalness;',
       );
 
     if (material.userData.ink === true) {

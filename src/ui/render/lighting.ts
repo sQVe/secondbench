@@ -35,6 +35,42 @@ const baseRotation = 0.25;
 const slope = 0.83;
 const farFactor = 4;
 
+export const reflections = (scene: Scene): ((strength: number) => void) => {
+  const materials = new Map<MeshStandardMaterial, number>();
+
+  scene.traverse((object) => {
+    if (!('material' in object)) {
+      return;
+    }
+
+    const entries = Array.isArray(object.material) ? object.material : [object.material];
+
+    for (const material of entries) {
+      if (material instanceof MeshStandardMaterial && material.metalness > metallicThreshold) {
+        materials.set(material, material.metalness);
+
+        // A shared mask and copper texture needs the softer scene light across both finishes.
+        if (!material.metalnessMap) {
+          material.envMap = scene.environment;
+        }
+      }
+    }
+  });
+
+  return (strength) => {
+    scene.environmentIntensity = roomFill * strength;
+
+    for (const [material, metalness] of materials) {
+      material.metalness = metalness * Math.min(1, strength);
+
+      if (material.envMap) {
+        material.envMapIntensity = studioStrength * strength;
+        material.envMapRotation.copy(scene.environmentRotation);
+      }
+    }
+  };
+};
+
 export const microscope = (
   renderer: WebGLRenderer,
   scene: Scene,
@@ -85,19 +121,7 @@ export const microscope = (
 
   lamp.shadow.camera.updateProjectionMatrix();
   scene.add(lamp, lamp.target, fill);
-  const materials = new Map<MeshStandardMaterial, number>();
-
-  scene.traverse((object) => {
-    if ('material' in object && object.material instanceof MeshStandardMaterial) {
-      if (
-        object.material.metalness > metallicThreshold ||
-        object.material.userData.mixed === true
-      ) {
-        materials.set(object.material, object.material.metalness);
-        object.material.envMap = environment.texture;
-      }
-    }
-  });
+  const reflect = reflections(scene);
 
   return {
     adjust(settings) {
@@ -105,18 +129,13 @@ export const microscope = (
       const reflection = settings.reflection / defaultReflection;
 
       renderer.toneMappingExposure = settings.brightness / percent;
-      scene.environmentIntensity = roomFill * reflection;
       scene.environmentRotation.set(pitch, baseRotation, angle);
       lamp.position.copy(lamp.target.position);
       lamp.position.x += Math.sin(angle) * extent * slope;
       lamp.position.y += Math.cos(angle) * extent * slope;
       lamp.position.z = extent;
 
-      for (const [material, metalness] of materials) {
-        material.envMapIntensity = studioStrength * reflection;
-        material.envMapRotation.copy(scene.environmentRotation);
-        material.metalness = metalness * Math.min(1, reflection);
-      }
+      reflect(reflection);
     },
     dispose() {
       environment.dispose();

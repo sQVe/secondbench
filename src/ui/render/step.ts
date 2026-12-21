@@ -10,7 +10,7 @@ import type { MeshStandardMaterial, Object3D, Intersection } from 'three';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { printKey } from './markings.ts';
-import { componentMaterial } from './materials.ts';
+import { componentMaterial, verticalLed } from './materials.ts';
 import { finishMap } from './optics.ts';
 import { packageBody } from './packages.ts';
 import { placement } from './placement.ts';
@@ -200,6 +200,7 @@ const groupModels = (board: Board, back: boolean) => {
       const key = JSON.stringify([
         id,
         packageBody(part)?.kind,
+        verticalLed(part),
         mark && printKey(part, mark, back),
         part.estimatedTerminals?.map((t) => t.vertices),
       ]);
