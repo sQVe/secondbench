@@ -1,0 +1,125 @@
+:root {
+  color-scheme: dark;
+  font: 14px system-ui;
+  color: #e3e7ec;
+  background: #202428;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+main {
+  display: grid;
+  height: 100dvh;
+  grid-template-columns: minmax(0, 1fr) 276px;
+  grid-template-rows: 58px minmax(0, 1fr) 36px;
+}
+header,
+footer {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 8px;
+  background: #23272b;
+}
+header {
+  border-bottom: 1px solid #393e43;
+}
+h1 {
+  font-size: 18px;
+  letter-spacing: -0.7px;
+  margin-right: 24px;
+}
+header span {
+  margin-right: auto;
+  color: #b9c3c9;
+}
+button {
+  border: 1px solid #464d54;
+  border-radius: 5px;
+  background: #30353a;
+  padding: 7px 16px;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover {
+  background: #41474d;
+}
+button[aria-pressed='true'] {
+  color: #ffe0a2;
+  background: #473b27;
+  border-color: #c49b58;
+}
+.board-area {
+  background:
+    radial-gradient(#303538 1px, transparent 1px) center/20px 20px,
+    #14171a;
+  overflow: hidden;
+}
+.surface,
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+canvas {
+  filter: drop-shadow(0 3px #8f854e) drop-shadow(0 13px 15px #0007);
+}
+aside {
+  border-left: 1px solid #393e43;
+  padding: 0 18px;
+}
+h2 {
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #acb6bd;
+  padding: 22px 0 12px;
+}
+h2:not(:first-child) {
+  border-top: 1px solid #3b4146;
+  margin-top: 24px;
+}
+h2:nth-of-type(2)::before {
+  content: '';
+  display: inline-block;
+  background: #ff5146;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+p {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+p + p {
+  color: #adb7bf;
+  margin-top: 10px;
+  font-size: 13px;
+}
+footer {
+  justify-content: space-between;
+  font-size: 12px;
+  color: #b0b9c0;
+  border-top: 1px solid #393e43;
+}
+aside {
+  overflow: auto;
+}
+details {
+  margin-top: 16px;
+  font-size: 12px;
+  color: #acb6bd;
+}
+summary {
+  cursor: pointer;
+}
+pre {
+  white-space: pre-wrap;
+}

@@ -1,6 +1,9 @@
-import { Effect, Schema } from 'effect';
+import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+
+import notice from '../../boards/bme280/LICENSE?raw';
+import { Renderer, board, pick } from './render/render.ts';
 
 const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
@@ -15,22 +18,93 @@ export const measureBoardArea = Mount.make(
     }),
 );
 
+const point = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  padId: Schema.NullOr(Schema.String),
+});
+
+const tool = Schema.Literals(['Probe', 'Inspect']);
+const display = { probe: Schema.NullOr(point), fit: Schema.Finite };
+
+export const drawBoard = Mount.makeStream(
+  'DrawBoard',
+  { args: display },
+  (node: HTMLElement, args, changes) =>
+    Stream.unwrap(Effect.map(Renderer, (render) => render(node, args, changes))),
+);
+
 const benchMessage = UiSchema.TaggedEnum({
   MeasuredBoardArea: { size: boardAreaSize },
+  Choose: { tool },
+  Fit: {},
+  Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.Boolean },
 });
 
 const measuredBoardArea = measureBoardArea().pipe(
   Mount.map((size) => benchMessage.MeasuredBoardArea({ size })),
 );
 
+const describe = (location: typeof point.Type | null) => {
+  if (!location) {
+    return 'Select a component or pad.';
+  }
+
+  const hit = pick(location);
+
+  if (!hit?.part) {
+    return 'Solder mask or opening';
+  }
+
+  const part = hit.part.reference + ' · ' + hit.part.value;
+
+  return hit.pad ? part + ' · Pad ' + hit.pad.number + ' / ' + hit.pad.net : part;
+};
+
+const contact = (location: typeof point.Type | null) => {
+  if (!location) {
+    return 'Lifted';
+  }
+
+  const part = board.parts.find((candidate) =>
+    candidate.pads.some((pad) => pad.id === location.padId),
+  );
+
+  const pad = part?.pads.find((candidate) => candidate.id === location.padId);
+
+  const name = pad ? 'Pad ' + pad.number + ' · ' + part?.reference : 'No exposed pad';
+
+  return name + ' · ' + location.x.toFixed(2) + ', ' + location.y.toFixed(2) + ' mm';
+};
+
 export const bench = Html.component({
   name: 'Bench',
-  model: Schema.Struct({ boardArea: Schema.NullOr(boardAreaSize) }),
+  model: Schema.Struct({
+    ...display,
+    boardArea: Schema.NullOr(boardAreaSize),
+    tool,
+    selection: Schema.NullOr(point),
+  }),
   message: benchMessage,
 }).make({
-  init: () => ({ boardArea: null }),
+  init: () => ({ boardArea: null, probe: null, selection: null, fit: 0, tool: 'Probe' }),
   update: {
     MeasuredBoardArea: (step, { size }) => step.evolve({ boardArea: size }),
+    Choose: (step, message) => step.evolve({ tool: message.tool }),
+    Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
+    Place: (step, { x, y, inspect, lift, padId }) => {
+      const location = { x, y, padId };
+
+      if (inspect || step.model.tool === 'Inspect') {
+        return step.evolve({ selection: location });
+      }
+
+      if (lift) {
+        return step.evolve({ probe: null });
+      }
+
+      return step.evolve({ probe: location });
+    },
   },
   view: (html, model) => {
     const sizeText =
@@ -38,10 +112,54 @@ export const bench = Html.component({
         ? 'Measuring the board area.'
         : `Board area: ${model.boardArea.width} by ${model.boardArea.height} pixels.`;
 
-    const title = html.h1('secondbench');
-    const boardArea = html.div.class('board-area').onMount(measuredBoardArea);
-    const status = html.p.attr('role', 'status').children(sizeText);
+    const mount = drawBoard({ fit: model.fit, probe: model.probe }).pipe(
+      Mount.map((result) => benchMessage.Place(result)),
+    );
 
-    return html.main(title, boardArea, status);
+    const button = (name: typeof tool.Type) => {
+      const pressed = model.tool === name ? 'true' : 'false';
+
+      return html.button
+        .attr('aria-pressed', pressed)
+        .on('click', benchMessage.Choose({ tool: name }))
+        .children(name);
+    };
+
+    const status = html.span.attr('role', 'status').children(sizeText);
+    const fit = html.button.on('click', benchMessage.Fit()).children('Fit board');
+    const surface = html.div.class('surface').onMount(mount);
+
+    const bar = html.header(
+      html.h1('secondbench'),
+      html.span('BME280  /  Front'),
+      button('Probe'),
+      button('Inspect'),
+      fit,
+    );
+
+    const area = html.div.class('board-area').onMount(measuredBoardArea).children(surface);
+
+    const terms = html.details(html.summary('Board licence · MIT'), html.pre(notice));
+
+    const panel = html.aside(
+      html.h2('Inspector'),
+      html.p(describe(model.selection)),
+      html.h2('Red probe'),
+      html.p(contact(model.probe)),
+      html.h2('Board pack'),
+      html.p(`${board.width} × ${board.height} mm · ${board.parts.length} parts`),
+      html.p('KiCad geometry · Estimated finishes and bodies · No electrical simulation'),
+      terms,
+    );
+
+    return html.main(
+      bar,
+      area,
+      panel,
+      html.footer(
+        html.span('Drag to pan · Wheel to zoom · Shift-click to inspect · Click tip to lift'),
+        status,
+      ),
+    );
   },
 });

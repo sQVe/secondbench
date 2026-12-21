@@ -2,7 +2,8 @@ import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 
-import { bench, measureBoardArea } from './bench.ts';
+import examples from '../../boards/bme280/examples.json';
+import { bench, drawBoard, measureBoardArea } from './bench.ts';
 
 const status = HtmlLocator.role('status');
 
@@ -16,9 +17,26 @@ describe('Bench', () => {
         .expect(status)
         .toHaveText('Measuring the board area.')
         .expectMount(measureBoardArea())
+        .expectMount(drawBoard({ fit: 0, probe: null }))
         .mounted(measureBoardArea, size)
         .expect(status)
         .toHaveText('Board area: 800 by 600 pixels.');
     }),
   );
 });
+
+it.effect('keeps the physical contact when inspecting another part', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(bench, {});
+    const { ring: probe, sensor } = examples;
+
+    scene
+      .expectMount(measureBoardArea())
+      .mounted(drawBoard, { ...probe, inspect: false, lift: false })
+      .expectMount(drawBoard({ fit: 0, probe }))
+      .mounted(drawBoard, { x: sensor.x, y: sensor.y, padId: null, inspect: true, lift: false })
+      .expectMount(drawBoard({ fit: 0, probe }))
+      .expect(HtmlLocator.role('complementary'))
+      .toHaveText(new RegExp(sensor.value, 'u'));
+  }),
+);
