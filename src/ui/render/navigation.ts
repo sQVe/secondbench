@@ -1,5 +1,5 @@
-import { pick, zoom } from './geometry.ts';
-import type { Point } from './geometry.ts';
+import { pick, unproject, zoom } from './geometry.ts';
+import type { Camera, Point } from './geometry.ts';
 import type { surface, Display, Contact } from './surface.ts';
 
 export type Placement = Contact & {
@@ -7,6 +7,11 @@ export type Placement = Contact & {
   readonly inspect: boolean;
   readonly padId: string | null;
 };
+
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
 
 const initialOrbit = { tilt: 0.66, turn: 0.28 };
 const speed = 0.006;
@@ -18,6 +23,48 @@ const maximumZoom = 10;
 const wheelSensitivity = 0.0015;
 const dragThreshold = 4;
 
+// A resize can put the current scale outside the new limits. Allow a gradual return.
+export const wheelScale = (scale: number, fit: number, delta: number): number => {
+  const lower = Math.min(scale, fit / 2);
+  const upper = Math.max(scale, fit * maximumZoom);
+
+  return Math.min(upper, Math.max(lower, scale * Math.exp(-delta * wheelSensitivity)));
+};
+
+// A manual view is shared in board coordinates. Fitting leaves extra room for perspective.
+export const framing = (
+  board: Size,
+): {
+  frame: (mode: Display['mode'], size: Size) => Camera;
+  move: (camera: Camera) => void;
+  fit: () => void;
+} => {
+  let focus: Camera | null = null;
+  let center = { x: 0, y: 0 };
+
+  return {
+    frame(mode, size) {
+      center = { x: size.width / 2, y: size.height / 2 };
+      const fraction = mode === '3D' ? orbitFraction : fitFraction;
+
+      const scale =
+        focus?.scale ?? Math.min(size.width / board.width, size.height / board.height) * fraction;
+
+      return {
+        x: center.x - (focus?.x ?? board.width / 2) * scale,
+        y: center.y - (focus?.y ?? board.height / 2) * scale,
+        scale,
+      };
+    },
+    move(camera) {
+      focus = { ...unproject(camera, center), scale: camera.scale };
+    },
+    fit() {
+      focus = null;
+    },
+  };
+};
+
 export const attach = (
   target: ReturnType<typeof surface>,
   node: HTMLElement,
@@ -28,16 +75,27 @@ export const attach = (
 
   node.append(canvas);
   let display = initial;
-  let view = { x: 0, y: 0, scale: 1 };
-  let minimum = 1;
+  const shared = framing(board);
+  let size = { width: 1, height: 1 };
   let orbit = initialOrbit;
-  const saved = new Map<Display['mode'], { view: typeof view; minimum: number }>();
+  let view = shared.frame(display.mode, size);
 
   const draw = () => {
+    view = shared.frame(display.mode, size);
     target.draw(view, display, orbit);
   };
 
-  const fit = () => {
+  const pan = (from: Point, to: Point) => {
+    shared.move({
+      ...view,
+      x: view.x + (to.x - from.x) * view.scale,
+      y: view.y + (to.y - from.y) * view.scale,
+    });
+
+    draw();
+  };
+
+  const observer = new ResizeObserver(() => {
     const width = node.clientWidth;
     const height = node.clientHeight;
 
@@ -45,37 +103,9 @@ export const attach = (
       return;
     }
 
-    if (display.mode === '3D') {
-      orbit = initialOrbit;
-    }
-
+    size = { width, height };
     target.resize(width, height);
-    const fraction = display.mode === '3D' ? orbitFraction : fitFraction;
-
-    minimum = Math.min(width / board.width, height / board.height) * fraction;
-
-    view = {
-      x: (width - board.width * minimum) / 2,
-      y: (height - board.height * minimum) / 2,
-      scale: minimum,
-    };
-
     draw();
-  };
-
-  const pan = (from: Point, to: Point) => {
-    view = {
-      ...view,
-      x: view.x + (to.x - from.x) * view.scale,
-      y: view.y + (to.y - from.y) * view.scale,
-    };
-
-    draw();
-  };
-
-  const observer = new ResizeObserver(() => {
-    saved.clear();
-    fit();
   });
 
   observer.observe(node);
@@ -87,15 +117,14 @@ export const attach = (
     (event) => {
       event.preventDefault();
 
-      const scale = Math.min(
-        minimum * maximumZoom,
-        Math.max(minimum / 2, view.scale * Math.exp(-event.deltaY * wheelSensitivity)),
-      );
+      const minimum = Math.min(size.width / board.width, size.height / board.height) * fitFraction;
+
+      const scale = wheelScale(view.scale, minimum, event.deltaY);
 
       const anchor = { x: event.offsetX, y: event.offsetY };
       const before = target.ground(anchor);
 
-      view = zoom(view, anchor, scale);
+      shared.move(zoom(view, anchor, scale));
       draw();
 
       if (display.mode === '3D' && before) {
@@ -206,27 +235,14 @@ export const attach = (
     update(next: Display) {
       const reset = next.fit !== display.fit;
 
-      const changed = next.mode !== display.mode;
-
-      if (changed) {
-        saved.set(display.mode, { view, minimum });
-        const previous = saved.get(next.mode);
-
-        if (previous) {
-          view = previous.view;
-          minimum = previous.minimum;
-        }
-      }
-
       display = next;
 
-      const first = changed && !saved.has(next.mode);
-
-      if (reset || first) {
-        fit();
-      } else {
-        draw();
+      if (reset) {
+        shared.fit();
+        orbit = initialOrbit;
       }
+
+      draw();
     },
     detach() {
       observer.disconnect();
