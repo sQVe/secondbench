@@ -69,6 +69,12 @@ const integratedCircuit = (name: string): Body | null => {
   return { kind, width, height, offset: 0, core: 0 };
 };
 
+export const isSod323 = (part: Part): boolean =>
+  /(?:^|:)(?:D_)?SOD-?323F?(?:_|$)/u.test(part.package);
+
+export const isSot23Triple = (part: Part): boolean =>
+  /(?:^|:)SOT-?23(?:-3)?(?:_|$)/u.test(part.package);
+
 export const packageBody = (part: Part): Body | null => {
   if (!part.mounted) {
     return null;
@@ -78,6 +84,14 @@ export const packageBody = (part: Part): Body | null => {
 
   if (Object.hasOwn(packages, name)) {
     return packages[name] ?? null;
+  }
+
+  if (isSot23Triple(part)) {
+    return { kind: 'chip', width: 1.4, height: 3, offset: 0, core: 0 };
+  }
+
+  if (isSod323(part)) {
+    return { kind: 'chip', width: 1.7, height: 1.25, offset: 0, core: 0 };
   }
 
   const passive = /^(R|C|LED)_(\d{4})(?:_|$)/u.exec(name);

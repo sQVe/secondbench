@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { radians } from './geometry.ts';
+import { printKey } from './markings.ts';
 import { packageBody, heights, gap } from './packages.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
@@ -122,7 +123,7 @@ export const components = (
     }
 
     const mark = marks.get(part.reference);
-    const key = mark ? part.reference : part.package;
+    const key = printKey(part, mark, back);
     let group = groups.get(key);
 
     if (!group) {

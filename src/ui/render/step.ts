@@ -12,6 +12,7 @@ import type { Object3D, Intersection } from 'three';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { radians } from './geometry.ts';
+import { printKey } from './markings.ts';
 import { finishMap } from './optics.ts';
 import { packageBody } from './packages.ts';
 
@@ -147,7 +148,7 @@ const printMark = (mesh: StepMesh, part: Part, mark: Mark, back: boolean) => {
   mesh.material.emissive.set('#ffffff');
 };
 
-const groupModels = (board: Board) => {
+const groupModels = (board: Board, back: boolean) => {
   const groups = new Map<string, { asset: Asset; parts: Part[]; mark: Mark | undefined }>();
   const marks = new Map(board.markings.map((mark) => [mark.reference, mark]));
 
@@ -161,7 +162,7 @@ const groupModels = (board: Board) => {
         throw new Error('Missing reviewed STEP mesh ' + id);
       }
 
-      const key = mark ? id + '/' + part.reference : id;
+      const key = mark ? id + '/' + printKey(part, mark, back) : id;
       const batch = groups.get(key) ?? { asset, parts: [], mark };
 
       batch.parts.push(part);
@@ -175,7 +176,7 @@ const groupModels = (board: Board) => {
 export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
   const result: StepMesh[] = [];
 
-  for (const { asset, parts, mark } of groupModels(board)) {
+  for (const { asset, parts, mark } of groupModels(board, back)) {
     const material = new MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.48,
@@ -205,10 +206,12 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
         .setPosition(part.x, -part.y, 0);
 
       mesh.setMatrixAt(index, matrix);
+    }
 
-      if (mark && !material.map) {
-        printMark(mesh, part, mark, back);
-      }
+    const first = parts[0];
+
+    if (mark && first && !material.map) {
+      printMark(mesh, first, mark, back);
     }
 
     result.push(mesh);

@@ -17,7 +17,8 @@ import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
-import { terminalMeshes, solderMeshes } from './solder.ts';
+import { markedBoard } from './markings.ts';
+import { terminalMeshes, solderMeshes, bareLands } from './solder.ts';
 import { stepMeshes, stepContact } from './step.ts';
 import { substrate } from './substrate.ts';
 
@@ -43,9 +44,11 @@ const flat = { turn: 0, tilt: 0 };
 const hitTolerance = 0.00001;
 
 const populate = (board: Board, back: boolean) => {
-  const models = stepMeshes(board, back);
-  const parts = [...components(board, back), ...models];
+  const marked = markedBoard(board, back);
+  const models = stepMeshes(marked, back);
+  const parts = [...components(marked, back), ...models];
   const solder = solderMeshes(board, models);
+  const lands = bareLands(board);
 
   const leads = terminalMeshes({
     ...board,
@@ -54,14 +57,14 @@ const populate = (board: Board, back: boolean) => {
 
   const group = new Group();
 
-  for (const mesh of [...parts, ...leads, ...solder]) {
+  for (const mesh of [...parts, ...leads, ...solder, ...lands]) {
     group.add(mesh);
   }
 
   return {
     group,
     dispose() {
-      for (const mesh of [...solder, ...leads, ...parts]) {
+      for (const mesh of [...solder, ...leads, ...parts, ...lands]) {
         mesh.dispose();
         mesh.geometry.dispose();
       }
@@ -72,11 +75,12 @@ const populate = (board: Board, back: boolean) => {
         mesh.material.dispose();
       }
 
-      const metal = solder[0]?.material;
+      for (const batch of [lands, solder, leads]) {
+        const metal = batch[0]?.material;
 
-      metal?.bumpMap?.dispose();
-      metal?.dispose();
-      leads[0]?.material.dispose();
+        metal?.bumpMap?.dispose();
+        metal?.dispose();
+      }
     },
   };
 };

@@ -89,7 +89,7 @@ export const contactJoints = (models: readonly StepMesh[]): Map<string, WetJoint
     for (const part of terminals.parts) {
       const body = packageBody(part);
 
-      if (body && body.kind !== 'socket') {
+      if (body && body.kind !== 'socket' && body.kind !== 'chip') {
         continue;
       }
 

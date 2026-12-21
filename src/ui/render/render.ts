@@ -5,6 +5,7 @@ import { attach } from './navigation.ts';
 import type { Interaction } from './navigation.ts';
 import { surface } from './surface.ts';
 import type { Display } from './surface.ts';
+export { estimatedMark } from './markings.ts';
 export { pick } from './geometry.ts';
 
 const create = (target: ReturnType<typeof surface>) => {

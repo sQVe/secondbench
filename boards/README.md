@@ -45,3 +45,9 @@ The importer estimates paired passive ends and shallow rounded panels from geome
 unrecognised models. These estimates leave source colours and probe access unchanged. They do not
 establish material composition, markings, electrical connectivity or diagnostic behavior. Slotted
 drills are rejected.
+
+Observed package markings take priority. The renderer estimates resistor codes from representable
+values and uses short part numbers when the top code is unknown. The SS and CE estimates follow
+[Fairchild BSS138, page 1](https://cdn.sparkfun.com/datasheets/BreakoutBoards/BSS138.pdf) and
+[Nexperia PMEG4005EJ, table 4](https://assets.nexperia.com/documents/data-sheet/PMEG4005EJ.pdf).
+Actual markings can vary by manufacturer and lot.

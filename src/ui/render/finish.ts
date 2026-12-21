@@ -1,6 +1,6 @@
 import type { Board, Part } from '../../core/board.ts';
 import { local, radians } from './geometry.ts';
-import { packageBody } from './packages.ts';
+import { packageBody, isSod323 } from './packages.ts';
 
 type Brush = CanvasRenderingContext2D;
 
@@ -184,6 +184,10 @@ const letterStyle = (body: NonNullable<ReturnType<typeof packageBody>>) => {
     return { size: 0.51, width: 2.6, offset: -1.96, ink: '#f5eedb' };
   }
 
+  if (body.kind === 'chip' && body.width > body.height && body.width < 2) {
+    return { size: 0.51, width: 0.8, offset: 0, ink: '#c7c3b9' };
+  }
+
   if (body.width < body.height) {
     return { size: 0.65, width: 1.94, offset: -0.12, ink: '#b9ad91' };
   }
@@ -205,6 +209,12 @@ const lettering = (brush: Brush, part: Part, body: Body, mark: Mark, back: boole
   }
 
   const direction = back ? -1 : 1;
+
+  if (isSod323(part)) {
+    const clearance = 0.22;
+
+    brush.translate(direction * clearance, 0);
+  }
 
   brush.rotate(radians(part.angle + direction * mark.angle));
   brush.scale(direction, 1);

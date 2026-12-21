@@ -14,10 +14,11 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import type { Board } from '../../core/board.ts';
 import { contactJoints } from './contacts.ts';
 import type { WetJoint } from './contacts.ts';
-import { estimatedJoints } from './geometry.ts';
+import { estimatedJoints, solidLand } from './geometry.ts';
 import type { Joint } from './geometry.ts';
+import { packageBody } from './packages.ts';
 import type { StepMesh } from './step.ts';
-import { fillet, land, pin, endCap } from './wetting.ts';
+import { fillet, land, pin, endCap, plating } from './wetting.ts';
 type Solder = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 
 const placement = (joint: Joint, cap: boolean) => {
@@ -133,4 +134,54 @@ export const solderMeshes = (board: Board, models: readonly StepMesh[] = []): So
   });
 
   return batches(joints, material, 'solder');
+};
+
+// Bare lands have a thin reflective finish and no lead or solder profile.
+export const bareLands = (board: Board): Solder[] => {
+  const pads = board.parts
+    .filter((part) => part.models.length === 0 && !packageBody(part))
+    .flatMap((part) => part.pads.filter(solidLand));
+
+  if (pads.length === 0) {
+    return [];
+  }
+
+  const metal = new MeshStandardMaterial({
+    color: '#e4e6df',
+    metalness: 0.87,
+    roughness: 0.29,
+    bumpMap: solderTexture(),
+    bumpScale: 0.32,
+  });
+
+  const precision = 5;
+
+  const outline = (pad: (typeof pads)[number]) =>
+    pad.outline.flat().map((p) => ({
+      x: Number((p.x - pad.x).toFixed(precision)),
+      y: Number((pad.y - p.y).toFixed(precision)),
+    }));
+
+  const groups = Map.groupBy(pads, (pad) => JSON.stringify(outline(pad)));
+  const result: Solder[] = [];
+
+  for (const batch of groups.values()) {
+    const first = batch[0];
+
+    if (!first) {
+      continue;
+    }
+
+    const mesh = new InstancedMesh(plating(outline(first)), metal, batch.length);
+
+    mesh.receiveShadow = true;
+
+    for (const [i, pad] of batch.entries()) {
+      mesh.setMatrixAt(i, new Matrix4().makeTranslation(pad.x, -pad.y, 0));
+    }
+
+    result.push(mesh);
+  }
+
+  return result;
 };

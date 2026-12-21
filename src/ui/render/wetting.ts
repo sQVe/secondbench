@@ -7,6 +7,8 @@ import { leadHalfWidth, local } from './geometry.ts';
 import type { Joint, Point } from './geometry.ts';
 import { capOverlap, gap } from './packages.ts';
 
+type Height = (x: number, y: number, u: number, v: number) => number;
+
 const heel = 0.32;
 const toePosition = 0.62;
 const footTop = 0.109;
@@ -123,18 +125,21 @@ const contactHeight = (
   const edge = Math.min(u, 1 - u, v, 1 - v);
   const film = 0.002;
   const base = 0.022;
-  const radius = 0.29;
+  const radius = 0.35;
   const crest = 0.085;
   const spread = 0.18;
-  const rounding = 0.04;
+  const rounding = 0.085;
   const dx = Math.max(foot.left - x, x - foot.right) + rounding;
   const dy = Math.max(foot.bottom - y, y - foot.top) + rounding;
 
   const distance =
     Math.hypot(Math.max(0, dx), Math.max(0, dy)) + Math.min(0, Math.max(dx, dy)) - rounding;
 
-  const slope = Math.max(0, 1 - Math.max(0, distance) / radius);
-  const wet = Math.min(1, edge / spread);
+  const transition = 0.07;
+  const fall = (distance + Math.hypot(distance, transition)) / 2;
+  const slope = Math.max(0, 1 - fall / radius);
+  const reach = Math.min(1, edge / spread);
+  const wet = reach * (2 - reach);
 
   return film + wet * (base + (foot.rise + crest) * slope ** 2);
 };
@@ -147,7 +152,7 @@ const surfaceHeight = (joint: WetJoint, x: number, y: number, u: number, v: numb
   return joint.profile === 'termination' ? capHeight(joint, x, y, u, v) : height(u, v);
 };
 
-export const fillet = (points: Point[], joint: WetJoint): BufferGeometry => {
+const grid = (points: Point[], sample: Height): BufferGeometry => {
   const { start, length } = bounds(points);
   const vertices: number[] = [];
   const uv: number[] = [];
@@ -163,7 +168,7 @@ export const fillet = (points: Point[], joint: WetJoint): BufferGeometry => {
       const v = col / columns;
       const y = low + (high - low) * v;
 
-      const z = surfaceHeight(joint, x, y, u, v);
+      const z = sample(x, y, u, v);
 
       vertices.push(x, y, z);
       uv.push(u, v);
@@ -185,6 +190,20 @@ export const fillet = (points: Point[], joint: WetJoint): BufferGeometry => {
 
   return geometry;
 };
+
+export const fillet = (points: Point[], joint: WetJoint): BufferGeometry =>
+  grid(points, (x, y, u, v) => surfaceHeight(joint, x, y, u, v));
+
+export const plating = (points: Point[]): BufferGeometry =>
+  grid(points, (_x, _y, u, v) => {
+    const film = 0.003;
+    const crown = 0.034;
+    const bevel = 0.08;
+    const edge = Math.min(u, v, 1 - u, 1 - v);
+    const roll = Math.min(1, edge / bevel);
+
+    return film + crown * roll * (2 - roll) * (1 + Math.sin(Math.PI * u) * Math.sin(Math.PI * v));
+  });
 
 export const pin = (points: Point[]): BufferGeometry => {
   const { start, length } = bounds(points);

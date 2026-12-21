@@ -4,7 +4,7 @@ import { Html } from 'effect/ui/html';
 
 import { boardSchema, boardFace } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
-import { Renderer, pick } from './render/render.ts';
+import { Renderer, pick, estimatedMark } from './render/render.ts';
 
 const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
@@ -84,6 +84,16 @@ const resolvePad = (board: Board, id: string | null) => {
   return { part, pad };
 };
 
+const markDescription = (board: Board, part: Board['parts'][number], back: boolean) => {
+  if (board.markings.some((mark) => mark.reference === part.reference)) {
+    return '';
+  }
+
+  const mark = estimatedMark(part, back);
+
+  return mark ? ' · Estimated marking ' + mark.text : '';
+};
+
 const describe = (board: Board, location: typeof point.Type | null) => {
   if (!location) {
     return 'Select a component or pad.';
@@ -98,7 +108,8 @@ const describe = (board: Board, location: typeof point.Type | null) => {
 
   const side = location.back ? 'Back' : 'Front';
   const source = hit.part.models.length > 0 ? ' · STEP model' : '';
-  const part = side + ' · ' + hit.part.reference + ' · ' + hit.part.value + source;
+  const ink = markDescription(board, hit.part, location.back);
+  const part = side + ' · ' + hit.part.reference + ' · ' + hit.part.value + source + ink;
 
   if (location.padId === null || !hit.pad || hit.pad.number === '') {
     return part;
