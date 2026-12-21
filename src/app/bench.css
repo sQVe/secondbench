@@ -33,7 +33,7 @@ h1 {
   letter-spacing: -0.7px;
   margin-right: 24px;
 }
-header span {
+header > span {
   margin-right: auto;
   color: #b9c3c9;
 }
@@ -153,8 +153,37 @@ aside button {
   font-size: 12px;
   padding: 4px 10px;
 }
-header button:nth-of-type(3) {
+.board-views,
+.flat-views {
+  display: flex;
+  align-items: center;
+}
+.board-views {
+  gap: inherit;
   margin-right: 18px;
+}
+.flat-views {
+  gap: 3px;
+  padding-right: 10px;
+  border-right: 1px solid #464d54;
+}
+header .view-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  padding-inline: 8px;
+}
+.view-lock::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  mask: center / contain no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3M12 15v2'/%3E%3C/svg%3E");
+}
+.view-lock[aria-pressed='false']::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V6a4 4 0 0 1 8 0M12 15v2'/%3E%3C/svg%3E");
 }
 header button {
   padding: 7px 12px;
@@ -171,7 +200,7 @@ button:disabled {
   header button {
     padding: 7px;
   }
-  header span {
+  header > span {
     font-size: 12px;
   }
   h1 {

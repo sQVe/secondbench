@@ -38,3 +38,20 @@ it('never reverses a wheel gesture after resizing beyond the zoom limits', () =>
   expect(wheelScale(5, 20, -1)).toBeGreaterThan(5);
   expect(wheelScale(5, 20, -1)).toBeLessThan(10);
 });
+
+it('unlinks at the current position and relinks from the most recent flat view even in 3D', () => {
+  const views = framing({ width: 25, height: 20 });
+  const size = { width: 800, height: 600 };
+  const close = { x: -100, y: -200, scale: 50 };
+  const fit = views.frame('Top', size);
+  views.move('Top', close);
+  views.sync(false);
+  expect(views.frame('Boardview', size)).toEqual(close);
+  views.fit('Boardview');
+  expect(views.frame('Top', size)).toEqual(close);
+  expect(views.frame('Boardview', size)).toEqual(fit);
+  const orbit = views.frame('3D', size);
+  views.sync(true);
+  expect(views.frame('Top', size)).toEqual(fit);
+  expect(views.frame('3D', size)).toEqual(orbit);
+});

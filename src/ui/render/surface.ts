@@ -22,6 +22,7 @@ import { substrate } from './substrate.ts';
 export type Contact = Point & { readonly z?: number };
 
 export interface Display {
+  readonly linked: boolean;
   readonly fit: number;
   readonly net: string;
   readonly probe: Contact | null;

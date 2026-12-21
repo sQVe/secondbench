@@ -27,7 +27,7 @@ const point = Schema.Struct({
 });
 
 const tool = Schema.Literals(['Probe', 'Inspect']);
-const viewMode = Schema.Literals(['Top', '3D', 'Boardview']);
+const viewMode = Schema.Literals(['Top', 'Boardview', '3D']);
 const control = Schema.Literals(['brightness', 'reflection', 'angle']);
 const limits = { minimum: 20, brightness: 200, reflection: 100, angle: 360 };
 const defaults = { brightness: 100, reflection: 80, angle: 0 };
@@ -38,7 +38,13 @@ const lighting = Schema.Struct({
   angle: Schema.Finite,
 });
 
-const display = { mode: viewMode, lighting, probe: Schema.NullOr(point), fit: Schema.Finite };
+const display = {
+  linked: Schema.Boolean,
+  mode: viewMode,
+  lighting,
+  probe: Schema.NullOr(point),
+  fit: Schema.Finite,
+};
 
 export const drawBoard = Mount.makeStream(
   'DrawBoard',
@@ -51,6 +57,7 @@ const benchMessage = UiSchema.TaggedEnum({
   MeasuredBoardArea: { size: boardAreaSize },
   Choose: { tool },
   Fit: {},
+  ToggleSync: {},
   Mode: { mode: viewMode },
   Adjust: { control, value: Schema.Finite },
   ResetLighting: {},
@@ -120,6 +127,7 @@ export const bench = Html.component({
 }).make({
   init: () => ({
     mode: 'Top',
+    linked: true,
     lighting: defaults,
     boardArea: null,
     probe: null,
@@ -134,6 +142,7 @@ export const bench = Html.component({
     Adjust: (step, { control: setting, value }) =>
       step.evolve({ lighting: { ...step.model.lighting, [setting]: value } }),
     ResetLighting: (step) => step.evolve({ lighting: defaults }),
+    ToggleSync: (step) => step.evolve({ linked: !step.model.linked }),
     Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
     Place: (step, { x, y, inspect, lift, padId, z }) => {
       const location = { x, y, padId, z: z ?? 0 };
@@ -167,6 +176,7 @@ export const bench = Html.component({
     const mount = drawBoard({
       net,
       mode: model.mode,
+      linked: model.linked,
       lighting: model.lighting,
       fit: model.fit,
       probe: model.probe,
@@ -225,12 +235,30 @@ export const bench = Html.component({
         reset,
       );
 
+    const syncHint = model.linked
+      ? 'Stop sharing pan and zoom between Top and Boardview'
+      : 'Share pan and zoom between Top and Boardview';
+
+    const synced = model.linked ? 'true' : 'false';
+
+    const lock = html.button
+      .class('view-lock')
+      .attr('aria-label', 'Sync Top and Boardview')
+      .attr('aria-pressed', synced)
+      .attr('title', syncHint)
+      .on('click', benchMessage.ToggleSync())
+      .children('Sync');
+
+    const flatViews = html.div
+      .class('flat-views')
+      .children(lock, modeButton('Top'), modeButton('Boardview'));
+
+    const views = html.div.class('board-views').children(flatViews, modeButton('3D'));
+
     const bar = html.header(
       html.h1('secondbench'),
       html.span(board.title + '  /  Front'),
-      modeButton('Top'),
-      modeButton('3D'),
-      modeButton('Boardview'),
+      views,
       button('Probe'),
       button('Inspect'),
       fit,

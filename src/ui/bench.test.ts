@@ -9,6 +9,7 @@ import { bench, drawBoard, measureBoardArea } from './bench.ts';
 const settings = {
   net: '',
   mode: 'Top',
+  linked: true,
   lighting: { brightness: 100, reflection: 80, angle: 0 },
 } as const;
 
@@ -62,5 +63,21 @@ it.effect('preserves a raised probe when switching between views', () =>
       .expectMount(drawBoard({ ...settings, mode: '3D', fit: 0, probe }))
       .click(HtmlLocator.role('button', { name: 'Boardview' }))
       .expectMount(drawBoard({ ...settings, mode: 'Boardview', fit: 0, probe }));
+  }),
+);
+
+it.effect('toggles view sync without changing the active view', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const toggle = HtmlLocator.role('button', { name: 'Sync Top and Boardview' });
+    const initial = { ...settings, fit: 0, probe: null };
+
+    scene
+      .expectMount(measureBoardArea())
+      .expectMount(drawBoard(initial))
+      .click(toggle)
+      .expectMount(drawBoard({ ...initial, linked: false }))
+      .click(toggle)
+      .expectMount(drawBoard(initial));
   }),
 );

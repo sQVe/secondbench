@@ -31,21 +31,43 @@ export const wheelScale = (scale: number, fit: number, delta: number): number =>
   return Math.min(upper, Math.max(lower, scale * Math.exp(-delta * wheelSensitivity)));
 };
 
-const group = (mode: Display['mode']) => (mode === '3D' ? 'orbit' : 'flat');
-
 export const framing = (
   board: Size,
 ): {
+  sync: (linked: boolean) => void;
   frame: (mode: Display['mode'], size: Size) => Camera;
   move: (mode: Display['mode'], camera: Camera) => void;
   fit: (mode: Display['mode']) => void;
 } => {
-  const positions = new Map<'orbit' | 'flat', Camera>();
+  const positions = new Map<Display['mode'], Camera | undefined>();
   let center = { x: 0, y: 0 };
+  let linked = true;
+  let lastFlat: 'Top' | 'Boardview' = 'Top';
+
+  const save = (mode: Display['mode'], focus: Camera | undefined) => {
+    positions.set(mode, focus);
+
+    if (linked && mode !== '3D') {
+      const other = mode === 'Top' ? 'Boardview' : 'Top';
+
+      positions.set(other, focus);
+    }
+  };
 
   return {
+    sync(next) {
+      linked = next;
+
+      if (linked) {
+        save(lastFlat, positions.get(lastFlat));
+      }
+    },
     frame(mode, size) {
-      const focus = positions.get(group(mode));
+      if (mode !== '3D') {
+        lastFlat = mode;
+      }
+
+      const focus = positions.get(mode);
 
       center = { x: size.width / 2, y: size.height / 2 };
       const fraction = mode === '3D' ? orbitFraction : fitFraction;
@@ -60,10 +82,10 @@ export const framing = (
       };
     },
     move(mode, camera) {
-      positions.set(group(mode), { ...unproject(camera, center), scale: camera.scale });
+      save(mode, { ...unproject(camera, center), scale: camera.scale });
     },
     fit(mode) {
-      positions.delete(group(mode));
+      save(mode, undefined);
     },
   };
 };
@@ -79,6 +101,8 @@ export const attach = (
   node.append(canvas);
   let display = initial;
   const views = framing(board);
+
+  views.sync(initial.linked);
   let size = { width: 1, height: 1 };
   let orbit = initialOrbit;
   let view = views.frame(display.mode, size);
@@ -237,6 +261,10 @@ export const attach = (
   return {
     update(next: Display) {
       const reset = next.fit !== display.fit;
+
+      if (next.linked !== display.linked) {
+        views.sync(next.linked);
+      }
 
       display = next;
 
