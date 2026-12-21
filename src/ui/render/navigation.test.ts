@@ -1,32 +1,33 @@
 import { expect, it } from '@effect/vitest';
 
-import { cameras } from './cameras.ts';
 import { framing, wheelScale } from './navigation.ts';
 
-it('shares a panned and zoomed board location across flat and orbit cameras in both directions', () => {
-  const rig = cameras();
-  const shared = framing({ width: 25, height: 20 });
+it('links Top and Boardview while keeping 3D navigation and fitting independent', () => {
+  const views = framing({ width: 25, height: 20 });
   const size = { width: 800, height: 600 };
-  const top = shared.frame('Top', size);
+  const top = views.frame('Top', size);
+  const orbit = views.frame('3D', size);
   const close = { x: -100, y: -200, scale: 50 };
-  shared.move(close);
-  expect(shared.frame('Boardview', size)).toEqual(close);
-  rig.frame(shared.frame('3D', size), size, { tilt: 0.9, turn: 1.2 });
-  const center = rig.ground({ x: 400, y: 300 });
-  expect(center?.x).toBeCloseTo(10);
-  expect(center?.y).toBeCloseTo(10);
-  shared.move({ ...close, x: 100 });
-  expect(shared.frame('Top', size).x).toBe(100);
+  const angled = { x: 100, y: 80, scale: 40 };
+  views.move('Top', close);
+  expect(views.frame('Boardview', size)).toEqual(close);
+  expect(views.frame('3D', size)).toEqual(orbit);
+  views.move('3D', angled);
+  expect(views.frame('Top', size)).toEqual(close);
+  expect(views.frame('3D', size)).toEqual(angled);
+  views.fit('3D');
+  expect(views.frame('3D', size)).toEqual(orbit);
+  expect(views.frame('Boardview', size)).toEqual(close);
+  views.move('Boardview', { ...close, x: 100 });
 
-  expect(shared.frame('Boardview', { width: 900, height: 700 })).toEqual({
+  expect(views.frame('Top', { width: 900, height: 700 })).toEqual({
     x: 150,
     y: -150,
     scale: 50,
   });
 
-  shared.fit();
-  expect(shared.frame('Boardview', size)).toEqual(top);
-  expect(shared.frame('3D', size).scale).toBeLessThan(top.scale);
+  views.fit('Top');
+  expect(views.frame('Boardview', size)).toEqual(top);
 });
 
 it('never reverses a wheel gesture after resizing beyond the zoom limits', () => {

@@ -31,19 +31,22 @@ export const wheelScale = (scale: number, fit: number, delta: number): number =>
   return Math.min(upper, Math.max(lower, scale * Math.exp(-delta * wheelSensitivity)));
 };
 
-// A manual view is shared in board coordinates. Fitting leaves extra room for perspective.
+const group = (mode: Display['mode']) => (mode === '3D' ? 'orbit' : 'flat');
+
 export const framing = (
   board: Size,
 ): {
   frame: (mode: Display['mode'], size: Size) => Camera;
-  move: (camera: Camera) => void;
-  fit: () => void;
+  move: (mode: Display['mode'], camera: Camera) => void;
+  fit: (mode: Display['mode']) => void;
 } => {
-  let focus: Camera | null = null;
+  const positions = new Map<'orbit' | 'flat', Camera>();
   let center = { x: 0, y: 0 };
 
   return {
     frame(mode, size) {
+      const focus = positions.get(group(mode));
+
       center = { x: size.width / 2, y: size.height / 2 };
       const fraction = mode === '3D' ? orbitFraction : fitFraction;
 
@@ -56,11 +59,11 @@ export const framing = (
         scale,
       };
     },
-    move(camera) {
-      focus = { ...unproject(camera, center), scale: camera.scale };
+    move(mode, camera) {
+      positions.set(group(mode), { ...unproject(camera, center), scale: camera.scale });
     },
-    fit() {
-      focus = null;
+    fit(mode) {
+      positions.delete(group(mode));
     },
   };
 };
@@ -75,18 +78,18 @@ export const attach = (
 
   node.append(canvas);
   let display = initial;
-  const shared = framing(board);
+  const views = framing(board);
   let size = { width: 1, height: 1 };
   let orbit = initialOrbit;
-  let view = shared.frame(display.mode, size);
+  let view = views.frame(display.mode, size);
 
   const draw = () => {
-    view = shared.frame(display.mode, size);
+    view = views.frame(display.mode, size);
     target.draw(view, display, orbit);
   };
 
   const pan = (from: Point, to: Point) => {
-    shared.move({
+    views.move(display.mode, {
       ...view,
       x: view.x + (to.x - from.x) * view.scale,
       y: view.y + (to.y - from.y) * view.scale,
@@ -124,7 +127,7 @@ export const attach = (
       const anchor = { x: event.offsetX, y: event.offsetY };
       const before = target.ground(anchor);
 
-      shared.move(zoom(view, anchor, scale));
+      views.move(display.mode, zoom(view, anchor, scale));
       draw();
 
       if (display.mode === '3D' && before) {
@@ -238,8 +241,11 @@ export const attach = (
       display = next;
 
       if (reset) {
-        shared.fit();
-        orbit = initialOrbit;
+        views.fit(display.mode);
+
+        if (display.mode === '3D') {
+          orbit = initialOrbit;
+        }
       }
 
       draw();
