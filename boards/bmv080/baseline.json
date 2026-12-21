@@ -52,8 +52,20 @@
       ]
     },
     "failures": {},
+    "finishes": [
+      {
+        "mask": "Red",
+        "metal": "HAL lead-free",
+        "silk": "White"
+      },
+      {
+        "mask": "Red",
+        "metal": "HAL lead-free",
+        "silk": "White"
+      }
+    ],
     "geometry": "fad1cd36fe97b1cea1dfb4ea693743bad9871a01e4949d816219bdc0897d6dbf",
-    "outcomesSha256": "ebae92e53f92aa1189e95a54e8f55b691d4ec05ad6342cbeeebe8b2b71a6f3a0",
+    "outcomesSha256": "e68884ce9d952ae67c9874bcdc4780850b04d0c52c68860f45fc5733ae2cd65c",
     "summary": {
       "areaMm2": 156.798,
       "bodies": 13,
@@ -75,7 +87,8 @@
       "packages": 6,
       "population": 13,
       "resolvedAreaMm2": 156.798,
-      "resolvedPackages": 6
+      "resolvedPackages": 6,
+      "visualOnly": 0
     },
     "version": 2
   },
@@ -122,17 +135,25 @@
       ]
     },
     "failures": {
-      "00b742a6-4131-43e3-a571-cdeffe5720eb": {
-        "issues": ["joint-count"],
-        "reference": "J1"
-      },
       "1dea96e3-a067-44e0-895a-73579c62089e": {
         "issues": ["missing-body"],
         "reference": "REF**"
       }
     },
+    "finishes": [
+      {
+        "mask": "Red",
+        "metal": "HAL lead-free",
+        "silk": "White"
+      },
+      {
+        "mask": "Red",
+        "metal": "HAL lead-free",
+        "silk": "White"
+      }
+    ],
     "geometry": "fad1cd36fe97b1cea1dfb4ea693743bad9871a01e4949d816219bdc0897d6dbf",
-    "outcomesSha256": "43eb9cb626c4de561c05318f644f1a8f09df5967ba8b8909b5624560f438991b",
+    "outcomesSha256": "d524866afe68216a1ecac918b281db46ed10536448cfbb8aecd1f448701be593",
     "summary": {
       "areaMm2": 156.798,
       "bodies": 12,
@@ -140,10 +161,9 @@
       "expectedJoints": 41,
       "footprints": 55,
       "issues": {
-        "joint-count": 1,
         "missing-body": 1
       },
-      "joints": 39,
+      "joints": 41,
       "markings": {},
       "models": {
         "withheld": 14
@@ -157,7 +177,8 @@
       "packages": 6,
       "population": 13,
       "resolvedAreaMm2": 46.798,
-      "resolvedPackages": 5
+      "resolvedPackages": 5,
+      "visualOnly": 2
     },
     "version": 2
   }

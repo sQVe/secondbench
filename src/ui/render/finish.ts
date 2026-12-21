@@ -1,4 +1,5 @@
 import type { Board, Part } from '../../core/board.ts';
+import { coating } from './coating.ts';
 import { local, radians } from './geometry.ts';
 import { packageBody, isSod323 } from './packages.ts';
 
@@ -38,7 +39,7 @@ const portDiameter = 0.56;
 const bevel = 0.15;
 const pinWidth = 0.32;
 
-const exposedMetal = '#b5bab7';
+const gold = ['#83531b', '#d9a146', '#fff2bc', '#b48632', '#eacd7b'];
 const silver = ['#555459', '#c3c0b9', '#fffef2', '#918e8d', '#e4dfd4', '#696667'];
 
 const layer = (brush: Brush, paths: readonly string[], color: string) => {
@@ -69,15 +70,17 @@ const metal = (brush: Brush, height: number, colors: string[]) => {
 };
 
 const contacts = (brush: Brush, board: Board) => {
+  const colors = coating(board);
+
   for (const via of board.vias) {
     brush.save();
     brush.translate(via.x, via.y);
-    hole(brush, via.drill + bevel, '#ac221d');
-    hole(brush, via.drill, '#5e1714');
+    hole(brush, via.drill + bevel, colors.rim);
+    hole(brush, via.drill, colors.bore);
     brush.restore();
   }
 
-  layer(brush, board.silk, '#fff7e9');
+  layer(brush, board.silk, colors.silk);
 
   for (const via of board.vias) {
     brush.save();
@@ -85,10 +88,10 @@ const contacts = (brush: Brush, board: Board) => {
     const radius = via.drill / 2;
     const shade = brush.createRadialGradient(0, 0, 0, 0, 0, radius);
 
-    const depression = via.tented ? '#50180e95' : '#211612';
+    const depression = via.tented ? '#140f0f66' : '#211612';
 
     shade.addColorStop(0, depression);
-    shade.addColorStop(1, '#50180e00');
+    shade.addColorStop(1, '#140f0f00');
     brush.fillStyle = shade;
     brush.fillRect(-radius, -radius, via.drill, via.drill);
     brush.restore();
@@ -96,7 +99,8 @@ const contacts = (brush: Brush, board: Board) => {
 
   for (const pad of board.parts.flatMap((part) => part.pads)) {
     brush.save();
-    const colors = pad.drill ? silver : ['#939897', '#c4cac6', exposedMetal, '#9ea39f'];
+    const tin = pad.drill ? silver : ['#939897', '#c4cac6', colors.metal, '#9ea39f'];
+    const palette = colors.gold ? gold : tin;
 
     const outline = pathOf(pad.outline);
 
@@ -104,7 +108,7 @@ const contacts = (brush: Brush, board: Board) => {
     brush.translate(pad.x, pad.y);
     const reach = pad.width + pad.height;
 
-    metal(brush, pad.height, colors);
+    metal(brush, pad.height, palette);
     brush.fillRect(-reach, -reach, reach * 2, reach * 2);
 
     if (pad.slot) {
@@ -379,15 +383,34 @@ export const finish = (
   if (technical) {
     diagram(brush, board, net, back);
   } else {
-    brush.fillStyle = '#aa1715';
+    const colors = coating(board);
+
+    brush.fillStyle = colors.mask;
     brush.fillRect(0, 0, board.width, board.height);
-    layer(brush, board.copper, '#d32e26');
+    layer(brush, board.copper, colors.trace);
     brush.save();
     brush.clip(new Path2D(board.openings.join(' ')), 'evenodd');
-    layer(brush, board.copper, exposedMetal);
+    layer(brush, board.copper, colors.metal);
     brush.restore();
     contacts(brush, board);
   }
+
+  return brush.canvas;
+};
+
+// Red carries height, green roughness, blue metalness. Sample as linear data.
+export const relief = (board: Board, limit: number): HTMLCanvasElement => {
+  const budget = 2048;
+  const brush = paint(board.width, board.height, Math.min(limit, budget));
+
+  brush.fillStyle = '#248c08';
+  brush.fillRect(0, 0, board.width, board.height);
+  layer(brush, board.copper, '#527907');
+  brush.save();
+  brush.clip(new Path2D(board.openings.join(' ')), 'evenodd');
+  layer(brush, board.copper, '#5947c5');
+  brush.restore();
+  layer(brush, board.silk, '#80bf00');
 
   return brush.canvas;
 };

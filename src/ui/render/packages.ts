@@ -166,7 +166,15 @@ const withinClearance = (part: Part, body: Body): boolean => {
   );
 };
 
-export const packageBody = (part: Part): Body | null => {
+const useModel = (part: Part, known: Body | null) => {
+  const kind = part.fit?.kind;
+  const partial = kind === 'flex' || kind === 'neutral';
+  const preferModel = partial || known !== null;
+
+  return part.models.length > 0 && preferModel && kind !== 'inductor';
+};
+
+const chooseBody = (part: Part): Body | null => {
   if (!part.mounted) {
     return null;
   }
@@ -174,7 +182,7 @@ export const packageBody = (part: Part): Body | null => {
   const known = namedBody(part);
   const fit = part.fit;
 
-  if (part.models.length > 0) {
+  if (useModel(part, known)) {
     return known;
   }
 
@@ -193,3 +201,19 @@ export const bodyDepth = (body: Body): number =>
   body.kind === 'socket' && body.evidence === 'opposing-rows'
     ? lowProfileDepth
     : (heights[body.kind] ?? 1);
+
+const bodies = new WeakMap<Part, Body | null>();
+
+export const packageBody = (part: Part): Body | null => {
+  const cached = bodies.get(part);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const body = chooseBody(part);
+
+  bodies.set(part, body);
+
+  return body;
+};

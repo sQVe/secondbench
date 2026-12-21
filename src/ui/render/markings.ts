@@ -2,6 +2,17 @@ import type { Board, Part } from '../../core/board.ts';
 import { packageBody, isSod323, isSot23Triple } from './packages.ts';
 
 type Mark = Board['markings'][number];
+
+interface Placement {
+  body: ReturnType<typeof packageBody>;
+  shape: 'step' | 'estimated' | 'unknown';
+  terminals: 'geometry' | 'reviewed-finish' | 'package' | 'unknown';
+  marking: Mark | undefined;
+  ink: 'observed' | 'estimated' | 'unknown';
+  finish: string;
+  conflict: boolean;
+}
+
 const multipliers: Record<string, number> = { R: 1, k: 1000, K: 1000, M: 1000000 };
 const radix = 10;
 const limit = 9;
@@ -85,21 +96,61 @@ export const estimatedMark = (part: Part, back: boolean): Mark | undefined => {
   return { reference: part.reference, text, angle: (rotation - part.angle) * (back ? -1 : 1) };
 };
 
-export const markedBoard = (board: Board, back: boolean): Board => {
-  const markings = [...board.markings];
-  const observed = new Set(markings.map((mark) => mark.reference));
-
-  for (const part of board.parts) {
-    if (observed.has(part.reference)) {
-      continue;
-    }
-
-    const mark = estimatedMark(part, back);
-
-    if (mark) {
-      markings.push(mark);
-    }
+const terminalEvidence = (
+  board: Board,
+  part: Part,
+  body: Placement['body'],
+): Placement['terminals'] => {
+  if (part.estimatedTerminals) {
+    return 'geometry';
   }
+
+  if (part.models.some((id) => Boolean(board.meshes[id]?.terminalFinish))) {
+    return 'reviewed-finish';
+  }
+
+  return body && body.kind !== 'neutral' && body.kind !== 'flex' ? 'package' : 'unknown';
+};
+
+const resolve = (board: Board, part: Part, back: boolean): Placement => {
+  const body = packageBody(part);
+  const observed = board.markings.find((m) => m.reference === part.reference);
+  const marking = observed ?? estimatedMark(part, back);
+  const ink = marking ? 'estimated' : 'unknown';
+  const fallback = body ? 'estimated' : 'unknown';
+
+  return {
+    body,
+    shape: part.models.length > 0 ? 'step' : fallback,
+    terminals: terminalEvidence(board, part, body),
+    marking,
+    ink: observed ? 'observed' : ink,
+    finish: body?.kind ?? 'unknown',
+    conflict: body?.kind === 'inductor' && /capacitor|(?:^|:)C_/iu.test(part.package),
+  };
+};
+
+const placements = new WeakMap<
+  Part,
+  { marks: Board['markings']; meshes: Board['meshes']; back: boolean; value: Placement }
+>();
+
+export const resolvePlacement = (board: Board, part: Part, back: boolean): Placement => {
+  const cached = placements.get(part);
+
+  if (cached?.marks === board.markings && cached.meshes === board.meshes && cached.back === back) {
+    return cached.value;
+  }
+
+  const value = resolve(board, part, back);
+
+  placements.set(part, { marks: board.markings, meshes: board.meshes, back, value });
+
+  return value;
+};
+
+export const markedBoard = (board: Board, back: boolean): Board => {
+  const markings = board.parts.flatMap((part) => resolvePlacement(board, part, back).marking ?? []);
 
   return { ...board, markings };
 };

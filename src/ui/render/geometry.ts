@@ -122,7 +122,11 @@ export const solidLand = (pad: Pad): boolean => {
   return direction !== 0;
 };
 
-const proceduralBody = (part: Part) => (part.estimatedTerminals ? null : packageBody(part));
+const fallbackLands = (part: Part) => {
+  const matched = new Set(part.estimatedTerminals?.map((t) => t.padId));
+
+  return part.pads.filter((pad) => !matched.has(pad.id) && solidLand(pad));
+};
 
 const retainingTab = (body: NonNullable<ReturnType<typeof packageBody>>, center: Point) => {
   if (body.evidence === 'opposing-rows') {
@@ -137,7 +141,7 @@ const retainingTab = (body: NonNullable<ReturnType<typeof packageBody>>, center:
 };
 
 export const estimatedJoints = (part: Part): Joint[] => {
-  const body = proceduralBody(part);
+  const body = packageBody(part);
 
   if (!body) {
     return [];
@@ -154,7 +158,7 @@ export const estimatedJoints = (part: Part): Joint[] => {
   const start = passive ? body.core / 2 : body.width / 2;
   const joints: Joint[] = [];
 
-  const pads = part.pads.filter(solidLand);
+  const pads = fallbackLands(part);
 
   for (const pad of pads) {
     const center = local(pad, part, angle);
@@ -229,14 +233,28 @@ const candidates = (board: Board, reference?: string) =>
     ? board.parts
     : board.parts.filter((part) => part.reference === reference);
 
-const matchedPad = (part: Part, point: Point, id: string) => {
+const matchedPad = (part: Part, point: Point & { readonly terminal?: boolean }, id: string) => {
+  if (point.terminal !== true) {
+    return { part, pad: null };
+  }
+
+  const pin = part.estimatedTerminals?.some((t) => t.padId === id && t.pin === true);
+
+  if (pin === true) {
+    const contact = part.pads.find((p) => p.id === id && p.drill > 0 && contains(p.outline, point));
+
+    return { part, pad: contact ?? null };
+  }
+
   const pad = exposedPad(part, point);
 
   return { part, pad: pad?.id === id ? pad : null };
 };
 
 const jointAt = (part: Part, point: Point, technical: boolean) =>
-  technical ? undefined : estimatedJoints(part).find((candidate) => onJoint(candidate, point));
+  technical || part.estimatedTerminals
+    ? undefined
+    : estimatedJoints(part).find((candidate) => onJoint(candidate, point));
 
 const overOpening = (board: Board, ref?: string) => {
   const part = board.parts.find((candidate) => candidate.reference === ref);

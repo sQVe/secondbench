@@ -21,7 +21,7 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
 import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
-import { finish } from './finish.ts';
+import { finish, relief } from './finish.ts';
 import { drills } from './geometry.ts';
 
 const segments = 24;
@@ -315,7 +315,17 @@ export const substrate = (
 
     texture.colorSpace = SRGBColorSpace;
 
-    return new MeshStandardMaterial({ map: texture, roughness: 0.62, metalness: 0.07 });
+    const data = new CanvasTexture(relief(boardFace(board, back), limit));
+
+    return new MeshStandardMaterial({
+      map: texture,
+      roughness: 1,
+      metalness: 1,
+      bumpMap: data,
+      bumpScale: 0.035,
+      roughnessMap: data,
+      metalnessMap: data,
+    });
   };
 
   const mask = coating(false);
@@ -359,6 +369,8 @@ export const substrate = (
     dispose() {
       diagram.map?.dispose();
       diagram.dispose();
+      mask.bumpMap?.dispose();
+      reverse.bumpMap?.dispose();
       mask.map?.dispose();
       reverse.map?.dispose();
       reverse.dispose();

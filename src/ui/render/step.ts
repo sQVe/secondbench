@@ -3,14 +3,14 @@ import {
   BufferGeometry,
   CanvasTexture,
   InstancedMesh,
-  MeshStandardMaterial,
   SRGBColorSpace,
 } from 'three';
-import type { Object3D, Intersection } from 'three';
+import type { MeshStandardMaterial, Object3D, Intersection } from 'three';
 
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { printKey } from './markings.ts';
+import { componentMaterial } from './materials.ts';
 import { finishMap } from './optics.ts';
 import { packageBody } from './packages.ts';
 import { placement } from './placement.ts';
@@ -179,8 +179,8 @@ const printMark = (mesh: StepMesh, part: Part, mark: Mark, back: boolean) => {
   const map = new CanvasTexture(packagePrint(part, body, mark, back, true));
 
   map.colorSpace = SRGBColorSpace;
-  mesh.material.emissiveMap = map;
-  mesh.material.emissive.set('#ffffff');
+  mesh.material.map = map;
+  mesh.material.userData.ink = true;
 };
 
 const groupModels = (board: Board, back: boolean) => {
@@ -197,7 +197,13 @@ const groupModels = (board: Board, back: boolean) => {
         throw new Error('Missing reviewed STEP mesh ' + id);
       }
 
-      const key = mark ? id + '/' + printKey(part, mark, back) : id;
+      const key = JSON.stringify([
+        id,
+        packageBody(part)?.kind,
+        mark && printKey(part, mark, back),
+        part.estimatedTerminals?.map((t) => t.vertices),
+      ]);
+
       const batch = groups.get(key) ?? { asset, parts: [], mark };
 
       batch.parts.push(part);
@@ -212,16 +218,17 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
   const result: StepMesh[] = [];
 
   for (const { asset, parts, mark } of groupModels(board, back)) {
-    const material = new MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.48,
-      metalness: 0.22,
-    });
+    const first = parts[0];
+
+    if (!first) {
+      continue;
+    }
 
     const colors = bytes(asset.colors);
     const tint = asset.estimatedColors === undefined ? colors : bytes(asset.estimatedColors);
     const geometry = geometryFor(asset, back, tint);
 
+    const material = componentMaterial(geometry, first, null, asset);
     const panel = asset.panelUV !== undefined && !mark;
 
     if (asset.window || panel) {
@@ -239,9 +246,7 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
       mesh.setMatrixAt(index, placement(part));
     }
 
-    const first = parts[0];
-
-    if (mark && first && !material.map) {
+    if (mark && !material.map) {
       printMark(mesh, first, mark, back);
     }
 

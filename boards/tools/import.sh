@@ -21,7 +21,8 @@ bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent
   --ro-bind /usr/bin/python3 /usr/bin/python3 --ro-bind /usr/lib /usr/lib \
   --ro-bind-try /usr/lib64 /usr/lib64 --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 \
   --ro-bind-try /usr/share/kicad /usr/share/kicad --dev /dev --proc /proc \
-  --tmpfs /tmp --setenv HOME /tmp --chdir /tmp \
+  --size 536870912 --tmpfs /tmp --setenv OPENBLAS_NUM_THREADS 1 --setenv HOME /tmp --chdir /tmp \
+  --ro-bind "$tools/stackup.py" /stackup.py \
   --ro-bind "$tools/placement.py" /placement.py \
   --ro-bind "$tools/reconstruct.py" /reconstruct.py \
   --ro-bind "$tools/import.py" /import.py \

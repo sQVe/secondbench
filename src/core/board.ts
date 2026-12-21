@@ -46,10 +46,15 @@ const part = Schema.Struct({
       opening: Schema.optionalKey(Schema.Int),
     }),
   ),
+  modelFallback: Schema.optionalKey(Schema.Boolean),
   models: Schema.Array(Schema.NonEmptyString),
   estimatedTerminals: Schema.optionalKey(
     Schema.Array(
-      Schema.Struct({ padId: Schema.NonEmptyString, vertices: Schema.Array(Schema.Int) }),
+      Schema.Struct({
+        padId: Schema.NonEmptyString,
+        pin: Schema.optionalKey(Schema.Boolean),
+        vertices: Schema.Array(Schema.Int),
+      }),
     ),
   ),
   estimatedBody: Schema.optionalKey(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
@@ -57,6 +62,13 @@ const part = Schema.Struct({
 });
 
 const face = {
+  finish: Schema.optionalKey(
+    Schema.Struct({
+      mask: Schema.optionalKey(Schema.String),
+      silk: Schema.optionalKey(Schema.String),
+      metal: Schema.optionalKey(Schema.String),
+    }),
+  ),
   copper: Schema.Array(Schema.String),
   silk: Schema.Array(Schema.String),
   parts: Schema.Array(part),
@@ -77,6 +89,20 @@ export const boardSchema = Schema.Struct({
     Schema.String,
     Schema.Struct({
       file: Schema.NonEmptyString,
+      primitives: Schema.optionalKey(Schema.NonEmptyString),
+      transforms: Schema.optionalKey(Schema.NonEmptyString),
+      materials: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            baseColorFactor: Schema.optionalKey(Schema.Array(Schema.Finite)),
+            metallicFactor: Schema.optionalKey(Schema.Finite),
+            roughnessFactor: Schema.optionalKey(Schema.Finite),
+            alphaMode: Schema.optionalKey(Schema.String),
+            alphaCutoff: Schema.optionalKey(Schema.Finite),
+            doubleSided: Schema.optionalKey(Schema.Boolean),
+          }),
+        ),
+      ),
       terminalFinish: Schema.String,
       terminalMaxZ: Schema.NullOr(Schema.Finite),
       panelUV: Schema.optionalKey(Schema.Array(Schema.Array(Schema.Finite))),

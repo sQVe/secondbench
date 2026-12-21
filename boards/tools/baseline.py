@@ -94,24 +94,27 @@ def describe(fp, placement, expected, meshes):
     if not expected and body in ("step", "procedural"):
         issues.append("unexpected-body")
     for model in fp["models"]:
-        if model["status"] == "unresolved":
+        if model["status"] in ("conversion-failed", "incomplete"):
+            issues.append("model-fallback")
+        elif model["status"] == "unresolved":
             issues.append("unresolved-model")
         elif model.get("match") == "unique-filename":
             issues.append("filename-substitution")
     feet = measured.get("feet", [])
     fallback = measured.get("fallback", [])
     target = expected["joints"] if expected else 0
-    if len(feet) + len(fallback) != target:
+    deposits = measured.get("deposits", [])
+    if len(feet) + len(fallback) + len(deposits) != target:
         issues.append("joint-count")
-    if family == "inductor" and "capacitor" in fp["package"].lower():
+    if measured.get("conflict"):
         issues.append("footprint-conflict")
     if expected and family and body != "neutral-envelope" and expected["kind"] != family:
         issues.append("family-conflict")
     if expected and expected["family"] == "led":
         issues.append("review-led-material")
-    if part.get("estimatedTerminals"):
+    if measured.get("terminals") == "geometry":
         lead = "geometry"
-    elif any(a["terminalFinish"] for a in assets):
+    elif measured.get("terminals") == "reviewed-finish":
         lead = "reviewed-finish"
     elif fallback:
         lead = "package"
@@ -131,9 +134,9 @@ def describe(fp, placement, expected, meshes):
     estimate = dict(estimate=part["fit"]) if measured.get("evidence") else {}
     return dict(**fp, **estimate, expected=expected, body=body, reason=reason, resolvedFamily=family,
                 assets=[a["file"] for a in assets], leads=lead, marking=measured.get("marking"),
-                material="estimated" if assets or family else None,
+                material=measured.get("finish"), materialSource="estimated" if assets or family else None,
                 estimatedTint=any("estimatedColors" in a for a in assets),
-                solder=dict(expected=target, matchedFeet=feet, procedural=fallback), issues=sorted(set(issues)))
+                solder=dict(expected=target, matchedFeet=feet, procedural=fallback, visualOnly=deposits), issues=sorted(set(issues)))
 
 
 def summarize(rows):
@@ -156,7 +159,8 @@ def summarize(rows):
                 packages=len(packages(population)), resolvedAreaMm2=area(resolved), areaMm2=area(population),
                 models=dict(Counter(m["status"] for r in rows for m in r["models"])),
                 markings=dict(Counter(r["marking"]["source"] for r in rows if r["marking"])),
-                joints=sum(len(r["solder"]["matchedFeet"]) + len(r["solder"]["procedural"]) for r in rows),
+                visualOnly=sum(len(r["solder"]["visualOnly"]) for r in rows),
+                joints=sum(len(r["solder"]["matchedFeet"]) + len(r["solder"]["procedural"]) + len(r["solder"]["visualOnly"]) for r in rows),
                 expectedJoints=sum(r["solder"]["expected"] for r in rows),
                 issues=dict(sorted(Counter(issue for r in rows for issue in r["issues"]).items())))
 
@@ -199,7 +203,7 @@ def report(pack, mode, rules):
                 kicad=job["kicad"], node=subprocess.check_output(["node", "-v"], text=True).strip(),
                 extractionMs=elapsed, extractorMaxRssKiB=job["extractorMaxRssKiB"],
                 python=platform.python_version(), totalMs=round((time.monotonic() - start) * 1000), geometry=source_geometry(board),
-                summary=summarize(rows), audit=audit, footprints=rows)
+                finishes=[board["finish"],board["back"]["finish"]], summary=summarize(rows), audit=audit, footprints=rows)
 
 
 def snapshot(report):
@@ -207,7 +211,7 @@ def snapshot(report):
     failures = {r["id"]: dict(reference=r["reference"], issues=r["issues"])
                 for r in report["footprints"] if r["issues"]}
     outcomes = digest(json.dumps(report["footprints"], sort_keys=True).encode())
-    return dict(summary=report["summary"], audit=report["audit"], failures=failures, geometry=report["geometry"],
+    return dict(summary=report["summary"], finishes=report.get("finishes", []), audit=report["audit"], failures=failures, geometry=report["geometry"],
                 outcomesSha256=outcomes, version=report["version"])
 
 

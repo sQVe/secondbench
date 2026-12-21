@@ -4,7 +4,7 @@ import { Html } from 'effect/ui/html';
 
 import { boardSchema, boardFace } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
-import { Renderer, pick, estimatedMark, packageBody } from './render/render.ts';
+import { Renderer, pick, resolvePlacement, coating } from './render/render.ts';
 
 const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
@@ -85,28 +85,47 @@ const resolvePad = (board: Board, id: string | null) => {
   return { part, pad };
 };
 
-const markDescription = (board: Board, part: Board['parts'][number], back: boolean) => {
-  if (board.markings.some((mark) => mark.reference === part.reference)) {
-    return '';
-  }
-
-  const mark = estimatedMark(part, back);
-
-  return mark ? ' · Estimated marking ' + mark.text : '';
-};
-
-const bodyDescription = (part: Board['parts'][number]) => {
-  if (part.models.length > 0) {
-    return ' · STEP model';
-  }
-
+const evidence = (board: Board, part: Board['parts'][number], back: boolean) => {
   if (part.layout?.dnp === true) {
     return ' · Not populated';
   }
 
-  const body = packageBody(part);
+  const info = resolvePlacement(board, part, back);
+  const notes: string[] = [];
 
-  return body ? ' · Estimated ' + body.kind : '';
+  if (info.shape === 'estimated') {
+    notes.push('Estimated body');
+  }
+
+  if (info.shape === 'step') {
+    notes.push('STEP model');
+  }
+
+  if (part.modelFallback === true) {
+    notes.push('Model unavailable');
+  }
+
+  if (info.conflict) {
+    notes.push('Footprint conflicts with value');
+  }
+
+  if (info.body) {
+    const finish = info.finish === 'led' ? 'LED' : info.finish;
+
+    notes.push('Estimated ' + finish + ' finish');
+  }
+
+  if (info.terminals === 'geometry') {
+    notes.push('Estimated leads');
+  }
+
+  if (info.marking) {
+    const source = info.ink === 'observed' ? 'Observed' : 'Estimated';
+
+    notes.push(source + ' marking ' + info.marking.text);
+  }
+
+  return notes.map((note) => ' · ' + note).join('');
 };
 
 const describe = (board: Board, location: typeof point.Type | null) => {
@@ -123,10 +142,13 @@ const describe = (board: Board, location: typeof point.Type | null) => {
 
   const side = location.back ? 'Back' : 'Front';
 
-  const source = bodyDescription(hit.part);
-  const leads = hit.part.estimatedTerminals ? ' · Estimated leads' : '';
-  const ink = markDescription(board, hit.part, location.back);
-  const part = side + ' · ' + hit.part.reference + ' · ' + hit.part.value + source + leads + ink;
+  const part =
+    side +
+    ' · ' +
+    hit.part.reference +
+    ' · ' +
+    hit.part.value +
+    evidence(board, hit.part, location.back);
 
   if (location.padId === null || !hit.pad || hit.pad.number === '') {
     return part;
@@ -411,7 +433,8 @@ export const bench = Html.component({
       controls,
       html.h2('Board pack'),
       html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
-      html.p('KiCad geometry · Estimated finishes and fallback bodies · No electrical simulation'),
+      html.p(coating(boardFace(board, model.back)).description),
+      html.p('KiCad geometry · Estimated component finishes · No electrical simulation'),
       terms,
       html.h2('Open board'),
       ...links,

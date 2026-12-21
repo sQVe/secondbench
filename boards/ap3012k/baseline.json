@@ -47,20 +47,30 @@
         "reference": "D1"
       },
       "a5f2435b-f900-4475-be40-b09b2dee2068": {
-        "issues": ["family-conflict"],
+        "issues": ["footprint-conflict"],
         "reference": "L1"
       }
     },
+    "finishes": [
+      {
+        "mask": "#E0311DD4",
+        "silk": "#FFFFFFFF"
+      },
+      {
+        "mask": "#E0311DD4",
+        "silk": "#FFFFFFFF"
+      }
+    ],
     "geometry": "b66b67b8f6ea6c21c52fe662e1e6451aa386d98ec723bef14371dc66b67bfa55",
-    "outcomesSha256": "cd9151e17b9e630da86d56196e5d55b1d185b777ff10ec9183ef5b4a21885c72",
+    "outcomesSha256": "e3fb46446c3a6857c2ee2e7b0b7e44291646396c02b474aeb749f02cbf27b34b",
     "summary": {
       "areaMm2": 82.145,
-      "bodies": 17,
+      "bodies": 18,
       "drawnBodies": 18,
       "expectedJoints": 49,
       "footprints": 69,
       "issues": {
-        "family-conflict": 1,
+        "footprint-conflict": 1,
         "review-led-material": 1
       },
       "joints": 49,
@@ -78,8 +88,9 @@
       },
       "packages": 8,
       "population": 18,
-      "resolvedAreaMm2": 79.645,
-      "resolvedPackages": 7
+      "resolvedAreaMm2": 82.145,
+      "resolvedPackages": 8,
+      "visualOnly": 0
     },
     "version": 2
   },
@@ -130,21 +141,23 @@
         "issues": ["review-led-material"],
         "reference": "D1"
       },
-      "4bf2ef25-aaae-4b93-b460-f3eb94603582": {
-        "issues": ["joint-count"],
-        "reference": "J1"
-      },
-      "77d9fc1c-550d-4b74-8fe5-75961a4482d7": {
-        "issues": ["joint-count"],
-        "reference": "J2"
-      },
       "a5f2435b-f900-4475-be40-b09b2dee2068": {
         "issues": ["footprint-conflict"],
         "reference": "L1"
       }
     },
+    "finishes": [
+      {
+        "mask": "#E0311DD4",
+        "silk": "#FFFFFFFF"
+      },
+      {
+        "mask": "#E0311DD4",
+        "silk": "#FFFFFFFF"
+      }
+    ],
     "geometry": "b66b67b8f6ea6c21c52fe662e1e6451aa386d98ec723bef14371dc66b67bfa55",
-    "outcomesSha256": "463f3c518aa33358d1c13140c909ac450c788e675c89325912c3bdd0f20946d3",
+    "outcomesSha256": "8c34e6a2f0cb95fda9719cc3cc5b2e9799dcff2e1d1a668a01886f3b28c4f7c5",
     "summary": {
       "areaMm2": 82.145,
       "bodies": 18,
@@ -153,10 +166,9 @@
       "footprints": 69,
       "issues": {
         "footprint-conflict": 1,
-        "joint-count": 2,
         "review-led-material": 1
       },
-      "joints": 45,
+      "joints": 49,
       "markings": {
         "estimated": 12
       },
@@ -172,7 +184,8 @@
       "packages": 8,
       "population": 18,
       "resolvedAreaMm2": 82.145,
-      "resolvedPackages": 8
+      "resolvedPackages": 8,
+      "visualOnly": 4
     },
     "version": 2
   }

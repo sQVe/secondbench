@@ -28,7 +28,14 @@ The app discovers packs at build time. Open a board from the inspector or use `?
 Switching boards clears local probe and inspection state.
 
 Each face uses KiCad's closed outline, stored copper fills and clipped silk. Reviewed STEP models
-take precedence over estimated packages. Unknown footprints without models show pads only.
+take precedence over estimated packages. Without a model, pad rows and fabrication outlines can
+support a body estimate. Courtyards limit its size. Unsupported footprints keep their pads.
+
+The importer converts each verified model and transform in a separate process. A conversion failure
+leaves the other models available and the inspector flags the missing asset. The cache lasts one
+import. It retains primitive ranges, source transforms and declared material properties. Mask, silk
+and metal finish come from the stackup when specified. The inspector labels fallback colors. LED
+lenses and package finishes are visual estimates. They convey no power state.
 
 ## Component recognition
 
@@ -38,10 +45,10 @@ and credits in the pack. The library stores only recognition rules. A renamed fi
 profile. A changed file loses its reviewed finish rules.
 
 For a single STEP model without a terminal profile, the importer looks for separate feet near the
-board surface. At least two feet must match the surface pads one to one. Each foot must fit entirely
-on its pad. Ambiguous matches are discarded. The inspector labels estimated leads. An inferred
-contact requires a hit on the matched foot or solder over the same imported pad. High bends and
-housings remain inaccessible.
+board surface. Each foot must fit a unique pad without competing claims. A lone match needs explicit
+metallic evidence. A through-hole pin must fit inside the round bore. The inspector labels estimated
+leads. An inferred contact requires an accessible hit on the matched foot or solder over the same
+imported pad. Decorative solder cannot grant contact.
 
 A terminalFinish (linear RGB bytes in hex) and optional terminalMaxZ (millimetres above the board)
 identify potential probe contacts. Only an overlapping pad or solder joint supplies a pad ID. An
@@ -82,7 +89,8 @@ those bounds. A warning alone cannot establish physical interference.
 Bodies counts drawn parts without a known family conflict. Packages counts distinct footprint names
 with all expected bodies resolved. Area weights those bodies by their estimated rectangular area.
 These measure coverage, not visual accuracy. Joints counts planned solder surfaces, not validated
-electrical contacts. LED material warnings prompt manual review.
+electrical contacts. The visualOnly count includes simulated deposits on lands such as retaining
+tabs and leadless packages. LED material warnings prompt manual review.
 
 Inspect reports/standalone.json and reports/enriched.json inside each pack for individual outcomes.
 The files stay local. The table shows extraction time and the largest individual extractor or child

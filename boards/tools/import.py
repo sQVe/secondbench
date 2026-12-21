@@ -9,6 +9,7 @@ import sys
 import pcbnew as k
 
 sys.path.insert(0, "/")
+from stackup import appearance, face_finish
 from placement import local, placement_angle
 from reconstruct import reconstruct, role
 
@@ -41,6 +42,7 @@ else:
         sys.exit("Unreviewed board revision.")
 
 Path("board.kicad_pcb").write_bytes(source)
+stack = appearance(source)
 board = k.LoadBoard("board.kicad_pcb")
 outline = k.SHAPE_POLY_SET()
 if not board.GetBoardPolygonOutlines(outline, False):
@@ -166,9 +168,9 @@ def footprint_info(fp):
 inventory = [footprint_info(fp) for fp in board.GetFootprints()] if mode != "publish" else []
 audit = {fp["id"]: fp["models"] for fp in inventory}
 if mode == "standalone":
-    meshes, instances = {}, {}
+    meshes, instances, failed = {}, {}, set()
 else:
-    meshes, instances = convert(board, pack.get("modelCatalog"), audit)
+    meshes, instances, failed = convert(board, pack.get("modelCatalog"), audit)
 detections = {}
 
 
@@ -187,6 +189,8 @@ def face(copper, mask, legend):
         part = dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
                     value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
                     angle=angle, pads=pads, mounted=mounted, models=models)
+        if footprint.m_Uuid.AsString() in failed and mounted:
+            part["modelFallback"] = True
         if on_face:
             fab = drawings(footprint, k.F_Fab if copper == k.F_Cu else k.B_Fab,angle)
             court = drawings(footprint, k.F_CrtYd if copper == k.F_Cu else k.B_CrtYd,angle)
@@ -195,11 +199,11 @@ def face(copper, mask, legend):
             part["layout"] = dict(fabrication=fab, courtyard=court, dnp=footprint.IsDNP(),
                                   role=role(part["package"],part["reference"]),
                                   excludedFromBom=bool(footprint.GetAttributes() & k.FP_EXCLUDE_FROM_BOM))
-            if mounted and not models:
+            if mounted:
                 estimate = reconstruct(part, fab, court)
                 if estimate:
                     part["fit"] = estimate
-        if len(models) == 1 and len(pads) >= 2 and not meshes[models[0]]["terminalFinish"]:
+        if len(models) == 1 and pads and not meshes[models[0]]["terminalFinish"]:
             key = models[0]
             if key not in detections:
                 detections[key] = candidates(meshes[key])
@@ -213,7 +217,8 @@ def face(copper, mask, legend):
     silk = layer(legend)
     openings = layer(mask)
     silk.BooleanSubtract(openings)
-    return dict(parts=parts, vias=vias, copper=paths(layer(copper)),
+    return dict(finish=face_finish(stack, "F" if copper == k.F_Cu else "B"),
+                parts=parts, vias=vias, copper=paths(layer(copper)),
                 silk=paths(silk), openings=paths(openings))
 
 

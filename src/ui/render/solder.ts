@@ -12,6 +12,7 @@ import {
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
 import type { Board } from '../../core/board.ts';
+import { coating } from './coating.ts';
 import { contactJoints } from './contacts.ts';
 import type { WetJoint } from './contacts.ts';
 import { estimatedJoints, solidLand } from './geometry.ts';
@@ -116,15 +117,18 @@ export const solderJoints = (board: Board, models: readonly StepMesh[]): WetJoin
   const contacts = contactJoints(models);
 
   const fallback = board.parts
+    .filter((part) => !part.estimatedTerminals)
     .flatMap(estimatedJoints)
     .filter((joint) => !contacts.has(joint.pad.id));
 
   return [...fallback, ...contacts.values()];
 };
 
-export const solderMeshes = (board: Board, models: readonly StepMesh[] = []): Solder[] => {
-  const joints = solderJoints(board, models);
-
+export const solderMeshes = (
+  board: Board,
+  models: readonly StepMesh[] = [],
+  joints = solderJoints(board, models),
+): Solder[] => {
   if (joints.length === 0) {
     return [];
   }
@@ -150,8 +154,10 @@ export const bareLands = (board: Board): Solder[] => {
     return [];
   }
 
+  const color = coating(board).gold ? '#e4bc6d' : '#e4e6df';
+
   const metal = new MeshStandardMaterial({
-    color: '#e4e6df',
+    color,
     metalness: 0.87,
     roughness: 0.29,
     bumpMap: solderTexture(),

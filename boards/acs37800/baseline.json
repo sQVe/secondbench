@@ -47,8 +47,20 @@
         "reference": "D1"
       }
     },
+    "finishes": [
+      {
+        "mask": "#E0311DD4",
+        "metal": "HAL lead-free",
+        "silk": "#FFFFFFFF"
+      },
+      {
+        "mask": "#E0311DD4",
+        "metal": "HAL lead-free",
+        "silk": "#FFFFFFFF"
+      }
+    ],
     "geometry": "cfa2319cbc3369ac7ac3cdfc6dfb02427c39038aea781de505d375b89cbf0620",
-    "outcomesSha256": "41d416b09a3786e721a1aff8643607d816a0cc398a0a115f150d873e34637690",
+    "outcomesSha256": "fcf0f2a61266a8ee27e58befb484078645d6bb408fc77486cca4429244d20161",
     "summary": {
       "areaMm2": 143.01,
       "bodies": 15,
@@ -74,7 +86,8 @@
       "packages": 5,
       "population": 15,
       "resolvedAreaMm2": 143.01,
-      "resolvedPackages": 5
+      "resolvedPackages": 5,
+      "visualOnly": 0
     },
     "version": 2
   },
@@ -121,21 +134,25 @@
       ]
     },
     "failures": {
-      "0a7d3129-7889-49b3-8fd9-fbe340b9d0c5": {
-        "issues": ["joint-count"],
-        "reference": "J7"
-      },
-      "7cdacba5-65b5-49a4-bf3a-e547ae0516e0": {
-        "issues": ["joint-count"],
-        "reference": "J3"
-      },
       "b35484ad-d760-4bf3-a69b-c97c728375ce": {
         "issues": ["review-led-material"],
         "reference": "D1"
       }
     },
+    "finishes": [
+      {
+        "mask": "#E0311DD4",
+        "metal": "HAL lead-free",
+        "silk": "#FFFFFFFF"
+      },
+      {
+        "mask": "#E0311DD4",
+        "metal": "HAL lead-free",
+        "silk": "#FFFFFFFF"
+      }
+    ],
     "geometry": "cfa2319cbc3369ac7ac3cdfc6dfb02427c39038aea781de505d375b89cbf0620",
-    "outcomesSha256": "ecd2a8af25a5ec4fb7d26adb1e48e73d47fa7bcf0f5430d41d05aea0c94e81ad",
+    "outcomesSha256": "8e9f7e19b3f709fb08df171cea7dda849a1a674917b82eb14978ae5131835254",
     "summary": {
       "areaMm2": 143.01,
       "bodies": 15,
@@ -143,10 +160,9 @@
       "expectedJoints": 52,
       "footprints": 62,
       "issues": {
-        "joint-count": 2,
         "review-led-material": 1
       },
-      "joints": 48,
+      "joints": 52,
       "markings": {
         "estimated": 11
       },
@@ -162,7 +178,8 @@
       "packages": 5,
       "population": 15,
       "resolvedAreaMm2": 143.01,
-      "resolvedPackages": 5
+      "resolvedPackages": 5,
+      "visualOnly": 4
     },
     "version": 2
   }

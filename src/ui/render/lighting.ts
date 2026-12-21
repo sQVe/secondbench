@@ -1,5 +1,8 @@
 import {
   AmbientLight,
+  Mesh,
+  MeshBasicMaterial,
+  TorusGeometry,
   DirectionalLight,
   MeshStandardMaterial,
   NeutralToneMapping,
@@ -25,7 +28,7 @@ const roomFill = 0.12;
 const defaultReflection = 80;
 const shadowSize = 2048;
 const margin = 0.8;
-const ambientStrength = 1.38;
+const ambientStrength = 1.19;
 const pitch = -0.1;
 const lampStrength = 1.65;
 const baseRotation = 0.25;
@@ -41,6 +44,17 @@ export const microscope = (
   dispose: () => void;
 } => {
   const room = new RoomEnvironment();
+
+  const halo = { radius: 1.6, tube: 0.12, radial: 12, segments: 64, intensity: 5 };
+
+  const ring = new Mesh(
+    new TorusGeometry(halo.radius, halo.tube, halo.radial, halo.segments),
+    new MeshBasicMaterial({ color: '#fff8eb' }),
+  );
+
+  ring.material.color.multiplyScalar(halo.intensity);
+  ring.position.z = 2;
+  room.add(ring);
   const generator = new PMREMGenerator(renderer);
   const environment = generator.fromScene(room, 0, undefined, undefined, { size: 64 });
 
@@ -75,7 +89,10 @@ export const microscope = (
 
   scene.traverse((object) => {
     if ('material' in object && object.material instanceof MeshStandardMaterial) {
-      if (object.material.metalness > metallicThreshold) {
+      if (
+        object.material.metalness > metallicThreshold ||
+        object.material.userData.mixed === true
+      ) {
         materials.set(object.material, object.material.metalness);
         object.material.envMap = environment.texture;
       }
@@ -88,7 +105,7 @@ export const microscope = (
       const reflection = settings.reflection / defaultReflection;
 
       renderer.toneMappingExposure = settings.brightness / percent;
-      scene.environmentIntensity = roomFill;
+      scene.environmentIntensity = roomFill * reflection;
       scene.environmentRotation.set(pitch, baseRotation, angle);
       lamp.position.copy(lamp.target.position);
       lamp.position.x += Math.sin(angle) * extent * slope;

@@ -5,23 +5,20 @@ import { Schema } from 'effect';
 
 import { boardFace, boardSchema } from '../../src/core/board.ts';
 import type { Board, Part } from '../../src/core/board.ts';
-import { estimatedMark } from '../../src/ui/render/markings.ts';
-import { packageBody } from '../../src/ui/render/packages.ts';
-import { solderJoints } from '../../src/ui/render/solder.ts';
+import { resolvePlacement } from '../../src/ui/render/markings.ts';
 import { populate } from '../../src/ui/render/surface.ts';
 import { overlaps, probeSchema, sample } from './audit.ts';
 
 const resolve = (board: Board, back: boolean) => {
   const face = boardFace(board, back);
   const assembly = populate(face, back);
-  const plan = solderJoints(face, assembly.models);
+  const plan = assembly.joints;
+  const visual = new Set(assembly.inferred.map((d) => d.pad.id));
   const joints = new Map(plan.map((joint) => [joint.pad.id, joint]));
-  const marks = new Map(face.markings.map((mark) => [mark.reference, mark]));
 
   const measure = (part: Part) => {
-    const body = packageBody(part);
-    const observed = marks.get(part.reference);
-    const mark = observed ?? estimatedMark(part, back);
+    const info = resolvePlacement(face, part, back);
+    const { body, marking: mark } = info;
     const feet: string[] = [];
     const fallback: string[] = [];
 
@@ -36,9 +33,13 @@ const resolve = (board: Board, back: boolean) => {
     }
 
     return {
+      deposits: part.pads.filter((p) => visual.has(p.id)).map((p) => p.id),
       family: body?.kind ?? null,
+      finish: info.finish,
+      terminals: info.terminals,
+      conflict: info.conflict,
       evidence: body?.evidence,
-      marking: mark ? { text: mark.text, source: observed ? 'observed' : 'estimated' } : null,
+      marking: mark ? { text: mark.text, source: info.ink } : null,
       feet,
       fallback,
     };

@@ -14,12 +14,13 @@ import type { Board } from '../../core/board.ts';
 import { bodyContact, components } from './assembly.ts';
 import { cameras } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
+import { depositMeshes, deposits } from './deposits.ts';
 import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
 import { markedBoard } from './markings.ts';
-import { terminalMeshes, solderMeshes, bareLands } from './solder.ts';
+import { solderJoints, terminalMeshes, solderMeshes, bareLands } from './solder.ts';
 import { stepMeshes, stepContact } from './step.ts';
 import { substrate } from './substrate.ts';
 
@@ -52,6 +53,8 @@ export const populate = (
   group: Group;
   parts: ReturnType<typeof components>;
   models: ReturnType<typeof stepMeshes>;
+  joints: ReturnType<typeof solderJoints>;
+  inferred: ReturnType<typeof deposits>;
   dispose: () => void;
 } => {
   const marked =
@@ -59,7 +62,10 @@ export const populate = (
 
   const models = stepMeshes(marked, back);
   const parts = [...components(marked, back), ...models];
-  const solder = solderMeshes(board, models);
+  const joints = solderJoints(board, models);
+  const solder = solderMeshes(board, models, joints);
+  const inferred = deposits(board, joints);
+  const pooled = depositMeshes(inferred);
   const lands = bareLands(board);
 
   const leads = terminalMeshes({
@@ -74,7 +80,7 @@ export const populate = (
     group.scale.z = -1;
   }
 
-  for (const mesh of [...parts, ...leads, ...solder, ...lands]) {
+  for (const mesh of [...parts, ...leads, ...solder, ...pooled, ...lands]) {
     group.add(mesh);
   }
 
@@ -82,8 +88,10 @@ export const populate = (
     group,
     parts,
     models,
+    joints,
+    inferred,
     dispose() {
-      for (const mesh of [...solder, ...leads, ...parts, ...lands]) {
+      for (const mesh of [...solder, ...pooled, ...leads, ...parts, ...lands]) {
         mesh.dispose();
         mesh.geometry.dispose();
       }
@@ -94,7 +102,7 @@ export const populate = (
         mesh.material.dispose();
       }
 
-      for (const batch of [lands, solder, leads]) {
+      for (const batch of [lands, solder, pooled, leads]) {
         const metal = batch[0]?.material;
 
         metal?.bumpMap?.dispose();

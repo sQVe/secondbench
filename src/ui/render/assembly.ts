@@ -1,11 +1,20 @@
-import type { BufferGeometry, Intersection, Object3D } from 'three';
-import { CanvasTexture, InstancedMesh, Matrix4, MeshStandardMaterial, SRGBColorSpace } from 'three';
+import type { BufferGeometry, Intersection, Object3D, MeshStandardMaterial } from 'three';
+import {
+  ExtrudeGeometry,
+  Shape,
+  Vector2,
+  CanvasTexture,
+  InstancedMesh,
+  Matrix4,
+  SRGBColorSpace,
+} from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { printKey } from './markings.ts';
+import { componentMaterial } from './materials.ts';
 import { packageBody, bodyDepth, gap } from './packages.ts';
 import { placement } from './placement.ts';
 
@@ -78,15 +87,72 @@ const housing = (body: Body, depth: number) => {
   return geometry.rotateZ(angle);
 };
 
+const closed = (ring: NonNullable<Part['layout']>['fabrication'][number]) => {
+  const first = ring.at(0);
+  const last = ring.at(-1);
+  const minimum = 4;
+
+  return ring.length >= minimum && first?.x === last?.x && first?.y === last?.y;
+};
+
+const outlineShape = (part: Part, body: Body, depth: number) => {
+  if (body.kind !== 'through' && body.kind !== 'neutral') {
+    return null;
+  }
+
+  const lines = part.layout?.fabrication;
+
+  if (lines?.length !== 1) {
+    return null;
+  }
+
+  const ring = lines[0] ?? [];
+
+  if (!closed(ring)) {
+    return null;
+  }
+
+  const points = ring.map((p) => new Vector2(p.x - (body.offsetX ?? 0), body.offset - p.y));
+  const shape = new Shape(points);
+
+  return new ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+};
+
+const caseShape = (body: Body, width: number, depth: number) => {
+  if (body.kind === 'socket' && body.evidence !== 'opposing-rows') {
+    return housing(body, depth);
+  }
+
+  if (body.kind === 'led') {
+    const substrateFraction = 0.44;
+    const lensFraction = 0.89;
+    const base = depth * substrateFraction;
+
+    const board = new RoundedBoxGeometry(width, body.height, base, segments, bevel).translate(
+      0,
+      0,
+      (base - depth) / 2,
+    );
+
+    const lens = new RoundedBoxGeometry(
+      width * lensFraction,
+      body.height,
+      depth - base,
+      segments,
+      bevel,
+    ).translate(0, 0, base / 2);
+
+    return mergeGeometries([board, lens]);
+  }
+
+  return new RoundedBoxGeometry(width, body.height, depth, segments, bevel);
+};
+
 const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
   const width = body.core || body.width;
   const depth = bodyDepth(body);
 
-  const geometry =
-    body.kind === 'socket' && body.evidence !== 'opposing-rows'
-      ? housing(body, depth)
-      : new RoundedBoxGeometry(width, body.height, depth, segments, bevel);
-
+  const geometry = outlineShape(first, body, depth) ?? caseShape(body, width, depth);
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
 
@@ -103,14 +169,7 @@ const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
     map.colorSpace = SRGBColorSpace;
   }
 
-  const metal = body.kind === 'sensor';
-
-  const finish = metal
-    ? { metalness: 0.76, roughness: 0.46 }
-    : { metalness: 0.04, roughness: 0.69 };
-
-  const material = new MeshStandardMaterial({ map, ...finish });
-
+  const material = componentMaterial(geometry, first, map);
   const mesh = new InstancedMesh(geometry, material, parts.length);
 
   mesh.castShadow = true;
@@ -148,7 +207,11 @@ export const components = (
     }
 
     const mark = marks.get(part.reference);
-    const key = JSON.stringify([printKey(part, mark, back), body]);
+
+    const ring =
+      body.kind === 'through' || body.kind === 'neutral' ? part.layout?.fabrication : undefined;
+
+    const key = JSON.stringify([printKey(part, mark, back), body, ring]);
     let group = groups.get(key);
 
     if (!group) {
