@@ -101,3 +101,30 @@ it('keeps estimated optical and passive finishes separate from probeable metal',
 
   expect(stepContact(hit, hit.point.z)?.terminal).toBe(false);
 });
+
+it('maps the raised panel and the optical window to separate regions of one finish map', () => {
+  const asset = Object.values(breakout.meshes).find((item) => 'panelUV' in item);
+
+  if (!asset || !('panelUV' in asset)) {
+    throw new Error('Missing panel');
+  }
+
+  const mesh = stepMeshes(breakout, false).find((item) => item.name === asset.file);
+
+  if (!mesh) {
+    throw new Error('Missing assembly');
+  }
+
+  const uv = mesh.geometry.getAttribute('uv');
+
+  for (const [index] of asset.panelUV) {
+    if (index === undefined) {
+      throw new Error('Missing panel index');
+    }
+
+    expect(uv.getY(index)).toBeGreaterThan(0.5);
+  }
+
+  const indices = Array.from({ length: uv.count }, (_, i) => i);
+  expect(indices.some((i) => uv.getY(i) > 0 && uv.getY(i) < 0.5)).toBe(true);
+});

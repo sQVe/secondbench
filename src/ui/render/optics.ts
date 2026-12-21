@@ -3,7 +3,7 @@ import type { BufferGeometry } from 'three';
 
 import type { Board } from '../../core/board.ts';
 
-type Aperture = NonNullable<Board['meshes'][string]['window']>;
+type Asset = Board['meshes'][string];
 const size = 256;
 const dimensions = 2;
 const channels = 4;
@@ -25,8 +25,25 @@ const rings = [
 
 const glint = (x: number, y: number, r: number) => Math.exp(-(x * x + y * y) / (r * r));
 
+// The upper tile spans the raised face. The lower tile holds the recessed window.
+const panelShade = (x: number, y: number) => {
+  const radius = 0.12;
+  const edge = 0.035;
+  const dx = Math.abs(x) - 1 + radius;
+  const dy = Math.abs(y) - 1 + radius;
+  const d = Math.hypot(Math.max(0, dx), Math.max(0, dy)) + Math.min(0, Math.max(dx, dy)) - radius;
+  const grain = 4;
+  const frequency = 173;
+  const satin = 63;
+  const sheen = 12;
+  const rim = 190;
+  const metal = satin + sheen * (x - y) + grain * Math.sin(frequency * y);
+
+  return metal + rim * Math.exp(-((d / edge) ** 2));
+};
+
 const optics = () => {
-  const data = new Uint8ClampedArray(size * size * channels);
+  const data = new Uint8ClampedArray(size * size * channels * 2);
   const white = 255;
   const offset = 0.16;
   const spot = 0.09;
@@ -44,6 +61,10 @@ const optics = () => {
     const pixel = i * channels;
 
     data.fill(white, pixel, pixel + channels);
+    const panel = pixel + size * size * channels;
+
+    data.fill(panelShade(x, y), panel, panel + channels - 1);
+    data[panel + channels - 1] = white;
 
     if (!a || !b) {
       continue;
@@ -60,7 +81,7 @@ const optics = () => {
     }
   }
 
-  const texture = new DataTexture(new Uint8Array(data.buffer), size, size);
+  const texture = new DataTexture(new Uint8Array(data.buffer), size, size * 2);
 
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearFilter;
@@ -70,28 +91,38 @@ const optics = () => {
   return texture;
 };
 
-export const windowMap = (
-  geometry: BufferGeometry,
-  window: Aperture,
-  back: boolean,
-): DataTexture => {
+export const finishMap = (geometry: BufferGeometry, asset: Asset, back: boolean): DataTexture => {
   const p = geometry.getAttribute('position');
   const n = geometry.getAttribute('normal');
   const uv = new BufferAttribute(new Float32Array(p.count * dimensions), dimensions);
   const epsilon = 0.0001;
   const half = 0.5;
-  const x = back ? -window.x : window.x;
+  const window = asset.window;
 
-  for (let i = 0; i < p.count; i++) {
-    if (Math.abs(p.getZ(i) - window.z) > epsilon || n.getZ(i) < 1 - epsilon) {
-      continue;
+  if (window) {
+    const x = back ? -window.x : window.x;
+
+    for (let i = 0; i < p.count; i++) {
+      if (Math.abs(p.getZ(i) - window.z) > epsilon || n.getZ(i) < 1 - epsilon) {
+        continue;
+      }
+
+      const dx = p.getX(i) - x;
+      const dy = p.getY(i) - window.y;
+
+      if (Math.hypot(dx, dy) <= window.radius + epsilon) {
+        uv.setXY(
+          i,
+          half + (half * dx) / window.radius,
+          (half + (half * dy) / window.radius) * half,
+        );
+      }
     }
+  }
 
-    const dx = p.getX(i) - x;
-    const dy = p.getY(i) - window.y;
-
-    if (Math.hypot(dx, dy) <= window.radius + epsilon) {
-      uv.setXY(i, half + (half * dx) / window.radius, half + (half * dy) / window.radius);
+  for (const [index, u, v] of asset.panelUV ?? []) {
+    if (index !== undefined && u !== undefined && v !== undefined) {
+      uv.setXY(index, u, half + (half * (v * (size - 1) + half)) / size);
     }
   }
 

@@ -48,6 +48,7 @@ export const boardSchema = Schema.Struct({
       file: Schema.NonEmptyString,
       terminalFinish: Schema.String,
       terminalMaxZ: Schema.NullOr(Schema.Finite),
+      panelUV: Schema.optionalKey(Schema.Array(Schema.Array(Schema.Finite))),
       estimatedColors: Schema.optionalKey(Schema.NonEmptyString),
       window: Schema.optionalKey(
         Schema.Struct({ ...point, z: Schema.Finite, radius: Schema.Finite }),

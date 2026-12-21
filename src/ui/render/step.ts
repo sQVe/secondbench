@@ -12,7 +12,7 @@ import type { Object3D, Intersection } from 'three';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { radians } from './geometry.ts';
-import { windowMap } from './optics.ts';
+import { finishMap } from './optics.ts';
 import { packageBody } from './packages.ts';
 
 type Asset = Board['meshes'][string];
@@ -147,7 +147,7 @@ const printMark = (mesh: StepMesh, part: Part, mark: Mark, back: boolean) => {
   mesh.material.emissive.set('#ffffff');
 };
 
-export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
+const groupModels = (board: Board) => {
   const groups = new Map<string, { asset: Asset; parts: Part[]; mark: Mark | undefined }>();
   const marks = new Map(board.markings.map((mark) => [mark.reference, mark]));
 
@@ -169,9 +169,13 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
     }
   }
 
+  return groups.values();
+};
+
+export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
   const result: StepMesh[] = [];
 
-  for (const { asset, parts, mark } of groups.values()) {
+  for (const { asset, parts, mark } of groupModels(board)) {
     const material = new MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.48,
@@ -182,8 +186,10 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
     const tint = asset.estimatedColors === undefined ? colors : bytes(asset.estimatedColors);
     const geometry = geometryFor(asset, back, tint);
 
-    if (asset.window) {
-      material.map = windowMap(geometry, asset.window, back);
+    const panel = asset.panelUV !== undefined && !mark;
+
+    if (asset.window || panel) {
+      material.map = finishMap(geometry, asset, back);
     }
 
     const mesh = new InstancedMesh(geometry, material, parts.length);
@@ -200,7 +206,7 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
 
       mesh.setMatrixAt(index, matrix);
 
-      if (mark && !asset.window) {
+      if (mark && !material.map) {
         printMark(mesh, part, mark, back);
       }
     }

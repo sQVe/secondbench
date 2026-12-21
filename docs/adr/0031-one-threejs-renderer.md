@@ -30,6 +30,10 @@ renderer reuses geometry across placements and falls back to estimated packages 
 missing references. Model surfaces can occlude a pad. Only reviewed terminal surfaces over a pad or
 joint can select that contact. Solder and material response remain visual estimates.
 
+Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
+recognition rules are shared across packs. Geometry can suggest finishes on unfamiliar parts, but
+these estimates never grant probe access or supply markings.
+
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces. Estimated package dimensions and lighting never change board data or electrical behavior.
 

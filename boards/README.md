@@ -9,11 +9,12 @@ its own pack. The offline importer uses bubblewrap, NumPy and KiCad 10's CLI and
 2. Add pack.json with title, licence, credit and the reviewed layout's sha256. Optional
    markings.json records observed text, orientation and pin-one shape. Cite the photo in the pack.
    Keep visual decisions in the shared package library.
-3. For each licensed STEP file, keep the original bytes gzipped under models/. Map the exact KiCad
-   model reference in models/sources.json to its local file, pinned source URL and uncompressed
-   sha256. Record the catalog's SHA-256 as modelCatalog and the credits as modelNotice in pack.json.
-   The importer matches references literally and never fetches a model or opens a board-supplied
-   path. A changed catalog or asset fails the import.
+3. For each licensed STEP file, keep the original bytes under models/, optionally gzipped. Map the
+   KiCad model reference in models/sources.json to its local file, pinned source URL and
+   uncompressed sha256. Record the catalog's SHA-256 as modelCatalog and the credits as modelNotice
+   in pack.json. Exact references take priority. A moved library can match a unique filename in the
+   approved catalog. Ambiguous names fall back. The importer never opens a board-supplied path or
+   downloads a model. A changed catalog or asset fails the import.
 4. From the project root run the following, substituting the pack directory.
 
 ```sh
@@ -29,13 +30,18 @@ Switching boards clears local probe and inspection state.
 Each face uses KiCad's closed outline, stored copper fills and clipped silk. Reviewed STEP models
 take precedence over estimated packages. Unknown footprints without models show pads only.
 
-A reviewed terminalFinish (linear RGB bytes in hex) and optional terminalMaxZ (millimetres above the
-board) identify potential contact surfaces on a model. Only a matching pad or solder joint can
-supply a pad ID. Without a reviewed finish, the model blocks probes.
+## Component recognition
 
-Slotted drills are rejected. Visual estimates do not establish electrical connectivity or validate a
-diagnostic case.
+The importer looks up the uncompressed STEP digest in the
+[component library](tools/components.json). Review each revision once. Keep licensed files, sources
+and credits in the pack. The library stores only recognition rules. A renamed file retains its
+profile. A changed file needs a new review for probe access and optical finishes.
 
-For simplified assemblies, estimatePassives looks for paired end bands around a raised rectangular
-body. opticalFinish identifies a reviewed barrel colour with a recessed circular window. These
-optional finishes change only the display. Probe picking always uses the source colours.
+A terminalFinish (linear RGB bytes in hex) and optional terminalMaxZ (millimetres above the board)
+identify potential probe contacts. Only an overlapping pad or solder joint supplies a pad ID. An
+opticalFinish identifies the barrel of a recessed window.
+
+The importer estimates paired passive ends and shallow rounded panels from geometry, even on
+unrecognised models. These estimates leave source colours and probe access unchanged. They do not
+establish material composition, markings, electrical connectivity or diagnostic behavior. Slotted
+drills are rejected.

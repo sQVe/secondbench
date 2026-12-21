@@ -1,6 +1,7 @@
 """Regenerate each pack offline and exercise the approval guards with disposable inputs."""
 
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -14,7 +15,8 @@ import numpy as np
 tools = Path(__file__).resolve().parent
 sys.path.insert(0, str(tools))
 sys.dont_write_bytecode = True
-from appearance import optical_window, passive_finishes
+from appearance import optical_window, passive_finishes, raised_panels
+from profiles import resolver
 
 
 def extract(pack):
@@ -22,6 +24,64 @@ def extract(pack):
 
 
 class ImportTest(unittest.TestCase):
+    def test_relocated_models(self):
+        resolve = resolver({"A/Foo.step": 1, "B/Foo.step": 2, "C/Bar.step": 3})
+        self.assertEqual(resolve("A/Foo.step"), 1)
+        self.assertIsNone(resolve("other/foo.STEP"))
+        self.assertEqual(resolve(r"other\bar.STEP"), 3)
+        self.assertIsNone(resolve("other/unknown.step"))
+
+    def test_model_reuse(self):
+        source = tools.parent / "bmv080"
+        catalog = json.loads((source / "models/sources.json").read_text())
+        ref, entry = next((k, v) for k, v in catalog.items() if v["file"] == "BMV080.step.gz")
+        original = gzip.decompress((source / "models" / entry["file"]).read_bytes())
+        with tempfile.TemporaryDirectory() as folder:
+            pack = Path(folder)
+            shutil.copyfile(source / "LICENSE", pack / "LICENSE")
+            models = pack / "models"
+            models.mkdir()
+            info = json.loads((source / "pack.json").read_text())
+            layout = (source / "board.kicad_pcb").read_bytes().replace(ref.encode(), b"local/custom.step")
+            (pack / "board.kicad_pcb").write_bytes(layout)
+            info["sha256"] = hashlib.sha256(layout).hexdigest()
+            for data in (original, original + b"\n"):
+                (models / "renamed.stp").write_bytes(data)
+                model = dict(file="renamed.stp", sha256=hashlib.sha256(data).hexdigest(),
+                             terminalFinish="020202")
+                manifest = json.dumps({"custom.step": model}).encode()
+                (models / "sources.json").write_bytes(manifest)
+                info["modelCatalog"] = hashlib.sha256(manifest).hexdigest()
+                (pack / "pack.json").write_text(json.dumps(info))
+                result = extract(pack)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                mesh, = json.loads(result.stdout)["meshes"].values()
+                self.assertEqual("window" in mesh, data == original)
+                self.assertEqual(mesh["terminalFinish"], "")
+                self.assertGreater(len(mesh["panelUV"]), 0)
+
+    def test_panel_shape(self):
+        # A rounded rectangular face with a shallow wall, translated and rotated by 90 degrees.
+        quadrant = [[2, .8], [1.97, .91], [1.91, .97], [1.8, 1]]
+        ring = np.array([[x*s, y*t] for s,t in [(1,1),(-1,1),(-1,-1),(1,-1)]
+                         for x,y in quadrant[::s*t]])
+        top = np.column_stack((ring, np.ones(16)))
+        xyz = np.vstack((top, top, top - [0, 0, .1]))
+        normal = np.zeros_like(xyz)
+        normal[:16, 2] = 127
+        faces = np.array([[0, i, i+1] for i in range(1, 15)])
+        def detect(points):
+            return list(raised_panels(points, normal, faces, np.zeros_like(xyz)))
+        self.assertEqual(len(detect(xyz[:, [1, 0, 2]] + [2, 4, .5])), 1)
+        c, s = np.cos(.52), np.sin(.52)
+        rotated = xyz @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+        pair = np.vstack((xyz, rotated + [6, 0, 0]))
+        panels = raised_panels(pair, np.vstack((normal, normal)),
+                               np.vstack((faces, faces + len(xyz))), np.zeros_like(pair))
+        self.assertEqual(len(list(panels)), 2)
+        self.assertFalse(detect(xyz * [1, 1, 0]))
+        self.assertFalse(detect(xyz * [1, 1, 10]))
+
     def test_passive_bevels(self):
         points = np.array([[-.2, -.12, .68], [.2, -.12, .68], [.2, .12, .68],
                            [.21, -.14, .7], [.29, -.14, .7], [.29, .14, .7],

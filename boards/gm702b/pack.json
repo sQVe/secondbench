@@ -4,6 +4,6 @@
   "credit": "Adapted from SparkFun SEN-32070 v10. Two-sided geometry extracted and appearance estimated.",
   "sha256": "7b70fa67529a5ddd0d8175475771721af6c1776944a71bd21b00b88db76070f7",
   "default": true,
-  "modelCatalog": "33fe187f49d242993ff99bf26f0a9c9d9c0d7be7aad274d10abf080d5c68a173",
+  "modelCatalog": "97d55c9bf97255fd732f7c973512e5787d8c852868739fadb4f3f1b7a716293a",
   "modelNotice": "\n\nSTEP models adapted into meshes from SparkFun Electronics, https://github.com/sparkfun/SparkFun-KiCad-Libraries/tree/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Capacitors © 2017 and resistors © 2018 kicad StepUp. SOT-23-5 © 2017 kicad StepUp. TSSOP-8 © 2025 KiCAD. These KiCad models are CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/) with the exception and notices retained in the STEP headers."
 }

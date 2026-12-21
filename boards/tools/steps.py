@@ -12,7 +12,8 @@ import subprocess
 import numpy as np
 import pcbnew as k
 
-from appearance import optical_window, passive_finishes
+from appearance import estimate
+from profiles import profiles, resolver
 
 
 def transform(node):
@@ -84,12 +85,10 @@ def unpack(data, templates):
                         terminalMaxZ=entry.get("terminalMaxZ"), positions=encode(positions, "<f4"),
                         normals=encode(normals, "i1"), colors=encode(colors, "u1"),
                         indices=encode(indices, "<u4"))
-            if entry.get("estimatePassives") or entry.get("opticalFinish"):
-                xyz, normal, tint = map(np.concatenate, (positions, normals, colors))
-                if entry.get("estimatePassives"):
-                    passive_finishes(xyz, normal, np.concatenate(indices).reshape(-1, 3), tint)
-                if entry.get("opticalFinish"):
-                    mesh["window"] = optical_window(xyz, normal, tint, entry["opticalFinish"])
+            xyz, normal, original = map(np.concatenate, (positions, normals, colors))
+            faces = np.concatenate(indices).reshape(-1, 3)
+            tint = estimate(mesh, xyz, normal, faces, original, entry)
+            if not np.array_equal(tint, original):
                 mesh["estimatedColors"] = encode([tint], "u1")
             result[name] = mesh
     return result
@@ -115,7 +114,7 @@ def convert(board, expected):
     data = manifest.read_bytes()
     if hashlib.sha256(data).hexdigest() != expected:
         raise ValueError("Unreviewed model catalog")
-    sources = json.loads(data)
+    resolve = resolver(json.loads(data))
     scene = k.BOARD()
     for drawing in board.GetDrawings():
         if drawing.GetLayer() == k.Edge_Cuts:
@@ -129,11 +128,11 @@ def convert(board, expected):
         if fp.IsDNP():
             continue
         for model in fp.Models():
-            entry = sources.get(model.m_Filename)
+            entry = resolve(model.m_Filename)
             if not model.m_Show or not entry:
                 continue
             file = entry["file"]
-            if Path(file).name != file or not file.lower().endswith((".step.gz", ".stp.gz")):
+            if Path(file).name != file or not file.lower().endswith((".step.gz", ".stp.gz", ".step", ".stp")):
                 raise ValueError("Invalid STEP asset name")
             offset = vector(model.m_Offset)
             key = (file, offset, vector(model.m_Rotation), vector(model.m_Scale))
@@ -144,7 +143,8 @@ def convert(board, expected):
                 continue
             points.append(position)
             if key not in lookup:
-                with gzip.open(manifest.parent / file) as stream:
+                opener = gzip.open if file.lower().endswith(".gz") else open
+                with opener(manifest.parent / file, "rb") as stream:
                     raw = stream.read(32 * 1024 * 1024 + 1)
                 if len(raw) > 32 * 1024 * 1024 or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
                     raise ValueError("Unreviewed STEP revision: " + file)
@@ -153,10 +153,12 @@ def convert(board, expected):
                 path.write_bytes(raw)
                 model.m_Filename = str(path)
                 item = k.FOOTPRINT(scene)
+                # KiCad orders exports by UUID, which can affect tessellation of tied faces.
+                item.SetUuid(k.KIID(f"00000000-0000-4000-8000-{len(templates)+1:012x}"))
                 item.SetReference(name)
                 item.Models().push_back(model)
                 scene.Add(item)
-                templates[name] = (file, offset, entry)
+                templates[name] = (file, offset, profiles.get(entry["sha256"], {}))
                 lookup[key] = name
             instances.setdefault(fp.m_Uuid.AsString(), []).append(lookup[key])
 
@@ -169,4 +171,4 @@ def convert(board, expected):
     meshes = unpack(Path("models.glb").read_bytes(), templates)
     if meshes.keys() != templates.keys():
         raise ValueError("Missing geometry for reviewed STEP models")
-    return meshes, instances
+    return {name: meshes[name] for name in templates}, instances

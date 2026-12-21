@@ -1,0 +1,43 @@
+{
+  "03e44c4b2b727b8d4b6b1fd598cbd12dd5e614f1dfeefa96a92a07e3a3b312a2": {
+    "name": "C_0402_1005Metric",
+    "terminalFinish": "a5a392"
+  },
+  "1875571c326d0d9e96f36b4efeb8094068ef7619f0a449c781caf0b49c2e5861": {
+    "name": "R_0603_1608Metric",
+    "terminalFinish": "a5a392"
+  },
+  "35096aa534102801fc2ac4b2ecca0d4a8e408b4dc745808fdf5a46206198d080": {
+    "name": "LED_0603_1608Metric_Red"
+  },
+  "3b70f1b6dd947543fda90b947f91f2e2804766c39b78e56c87f1448dfd575ed8": {
+    "name": "SOT-23-5",
+    "terminalFinish": "a4a392"
+  },
+  "4857b3dc717675bf1fb22edda622ac3b3ae03cf44d81eefaf3fa3ba3a86d84c1": {
+    "name": "C_0603_1608Metric",
+    "terminalFinish": "a5a392"
+  },
+  "57a9cded8a7e6784abb9ea9f363589a276fc362ea7980ffda49f20bbfefda0d1": {
+    "name": "BMV080",
+    "opticalFinish": "ffffff"
+  },
+  "89b7f6c42edb83ca840dd0c5748d7f64ffe716d597ce7a6eefa7937ca2e216e1": {
+    "name": "TSSOP-8_3x3mm_P0.65mm",
+    "terminalFinish": "a5a392"
+  },
+  "91507e5af4251cb4ef38e04889c9b98da29904432bd83786bba13ae9b605eacb": {
+    "name": "R_0402_1005Metric",
+    "terminalFinish": "a5a392"
+  },
+  "afa60996e3ffa22d7407c9773b95ef36b2ac99bcb9933b79ba53c948eeeeebb6": {
+    "name": "FPC_0.3mm-13_MOLEX_503566-1302",
+    "terminalFinish": "85888a",
+    "terminalMaxZ": 0.2
+  },
+  "febe44e5224e172d92499d119e3ba38c7b1f8103bd8f7b9b7f722262cf49ab00": {
+    "name": "Qwiic-Horizontal",
+    "terminalFinish": "676767",
+    "terminalMaxZ": 0.66
+  }
+}
