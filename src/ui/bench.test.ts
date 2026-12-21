@@ -77,7 +77,7 @@ it.effect('preserves a raised probe when switching between views', () =>
 it.effect('toggles view sync without changing the active view', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
-    const toggle = HtmlLocator.role('button', { name: 'Sync Microscope and Boardview' });
+    const toggle = HtmlLocator.role('checkbox', { name: 'Sync 2D views' });
     const initial = { ...settings, fit: 0, probe: null };
 
     scene
@@ -97,7 +97,7 @@ it.effect(
       const scene = yield* HtmlScene.make(bench, { board, choices: [] });
       const probe = { ...examples.ring, back: false, z: 0 };
       const drawing = { ...settings, mode: 'Boardview', fit: 0, probe } as const;
-      const toggle = HtmlLocator.role('button', { name: 'Sync Microscope and Boardview' });
+      const toggle = HtmlLocator.role('checkbox', { name: 'Sync 2D views' });
 
       scene
         .expectMount(measureBoardArea())
@@ -107,11 +107,11 @@ it.effect(
         .expectMount(drawBoard(drawing))
         .click(toggle)
         .expectMount(drawBoard({ ...drawing, linked: false }))
-        .click(HtmlLocator.role('button', { name: 'Flip drawing' }))
+        .click(HtmlLocator.role('button', { name: 'Back' }))
         .expectMount(drawBoard({ ...drawing, linked: false, back: true }))
         .click(toggle)
         .expectMount(drawBoard(drawing))
-        .click(HtmlLocator.role('button', { name: 'Flip board' }))
+        .click(HtmlLocator.role('button', { name: 'Back' }))
         .expectMount(drawBoard({ ...drawing, back: true, probe: null }));
     }),
 );

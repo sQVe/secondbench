@@ -14,7 +14,7 @@ main {
   display: grid;
   height: 100dvh;
   grid-template-columns: minmax(0, 1fr) 276px;
-  grid-template-rows: 68px minmax(0, 1fr) 36px;
+  grid-template-rows: 56px minmax(0, 1fr) 36px;
 }
 header,
 footer {
@@ -26,7 +26,6 @@ footer {
   background: #23272b;
 }
 header {
-  padding-bottom: 16px;
   border-bottom: 1px solid #393e43;
 }
 h1 {
@@ -40,26 +39,6 @@ h1 {
   height: 1px;
   clip-path: inset(50%);
   overflow: hidden;
-}
-.board-faces {
-  display: flex;
-  position: relative;
-  margin-right: 14px;
-}
-header .face-option {
-  padding: 7px 9px;
-  color: #b9c3c9;
-  background: transparent;
-  border-color: transparent;
-}
-header .face-option:disabled {
-  color: #ffda99;
-  opacity: 1;
-  font-weight: 600;
-}
-header .face-option:enabled:hover {
-  background: #41474d;
-  color: white;
 }
 header button {
   white-space: nowrap;
@@ -187,68 +166,6 @@ aside button {
   font-size: 12px;
   padding: 4px 10px;
 }
-.board-views,
-.flat-views {
-  display: flex;
-  align-items: center;
-}
-.board-views {
-  gap: inherit;
-  margin-right: 18px;
-}
-.flat-views {
-  position: relative;
-  gap: 4px;
-  margin-right: 5px;
-}
-header .face-flip,
-header .view-lock {
-  position: absolute;
-  inset: 100% 0 auto;
-  display: grid;
-  place-items: center;
-  height: 24px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: #9ba6af;
-}
-.view-lock[aria-pressed='true'] {
-  color: #f0bf72;
-}
-.face-flip:hover,
-.view-lock:hover {
-  color: #fff1d2;
-  background: #ffffff09;
-}
-.face-flip::after,
-.view-lock::after {
-  content: '';
-  position: absolute;
-  inset: 4px 12px auto;
-  height: 7px;
-  border: 1px solid currentColor;
-  border-top: 0;
-  border-radius: 0 0 4px 4px;
-  mask: linear-gradient(to right, black calc(50% - 12px), transparent 0 calc(50% + 12px), black 0);
-}
-.face-flip::before,
-.view-lock::before {
-  content: '';
-  width: 15px;
-  height: 15px;
-  background: currentColor;
-  mask: center / contain no-repeat
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3M12 15v2'/%3E%3C/svg%3E");
-}
-.face-flip::before {
-  width: 18px;
-  height: 18px;
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16l-4-4M20 16H4l4 4'/%3E%3C/svg%3E");
-}
-.view-lock[aria-pressed='false']::before {
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V6a4 4 0 0 1 8 0M12 15v2'/%3E%3C/svg%3E");
-}
 header button {
   padding: 7px 12px;
 }
@@ -256,7 +173,83 @@ button:disabled {
   opacity: 0.55;
   cursor: default;
 }
-@media (max-width: 1100px) {
+.segments,
+.sync,
+.board-faces {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.segments {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #393e44;
+  border-radius: 8px;
+  background: #161a1e;
+}
+.segments button {
+  border: 0;
+  background: transparent;
+  padding: 0 12px;
+  line-height: 28px;
+  color: #c0c7ce;
+  font-weight: 500;
+}
+.segments button:enabled:hover {
+  background: #2b3036;
+  color: white;
+}
+.segments button[aria-pressed='true'] {
+  background: #454c54;
+  color: white;
+  box-shadow: 0 1px 3px #0004;
+}
+.faces button {
+  min-width: 56px;
+}
+.faces button:disabled {
+  background: #51422d;
+  color: #ffda99;
+  opacity: 1;
+}
+.sync {
+  margin-inline: 12px 16px;
+  gap: 7px;
+  min-height: 32px;
+  color: #c6cdd3;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sync:hover {
+  color: white;
+}
+.sync input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #e4b770;
+  cursor: pointer;
+}
+.board-faces {
+  gap: 10px;
+  margin-right: 20px;
+}
+.board-faces > span:first-child {
+  min-width: 50px;
+  text-align: right;
+  font-size: 13px;
+  color: #bbc2c8;
+}
+kbd {
+  padding: 0 5px;
+  border: 1px solid #4a5159;
+  border-radius: 4px;
+  color: #adb6bf;
+  font:
+    12px/18px ui-monospace,
+    monospace;
+}
+@media (max-width: 1150px) {
   header {
     gap: 4px;
     padding-inline: 10px;
@@ -264,10 +257,36 @@ button:disabled {
   header button {
     padding: 7px;
   }
+  .segments button {
+    padding-inline: 7px;
+  }
+  .faces button {
+    min-width: 48px;
+  }
+  .board-faces {
+    gap: 5px;
+    margin-right: 6px;
+  }
+  .sync {
+    margin-inline: 6px;
+  }
   header > span {
     font-size: 12px;
   }
   h1 {
     margin-right: 4px;
+  }
+}
+@media (max-width: 940px) {
+  header {
+    overflow-x: auto;
+  }
+  header h1 {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  kbd {
+    display: none;
   }
 }

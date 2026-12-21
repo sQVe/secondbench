@@ -156,7 +156,10 @@ export const attach = (
       }
 
       if (event.target instanceof HTMLElement) {
-        if (event.target.isContentEditable || event.target.matches('input, textarea, select')) {
+        if (
+          event.target.isContentEditable ||
+          event.target.matches('input:not([type="checkbox"]), textarea, select')
+        ) {
           return;
         }
       }

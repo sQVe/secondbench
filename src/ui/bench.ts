@@ -137,9 +137,9 @@ const viewDetails = (
   const orientation = back ? 'Back' : 'Front';
   const selectionBoard = boardFace(board, model.selection?.back ?? back);
   const net = resolvePad(selectionBoard, model.selection?.padId ?? null).pad?.net ?? '';
-  const flipLabel = reference ? 'Flip drawing' : 'Flip board';
+  const scope = reference ? 'Drawing' : 'Board';
 
-  return { back, net, selectionBoard, flipLabel, orientation };
+  return { back, net, selectionBoard, scope, orientation };
 };
 
 export const bench = Html.component({
@@ -216,7 +216,7 @@ export const bench = Html.component({
         ? 'Measuring the board area.'
         : `Board area: ${model.boardArea.width} by ${model.boardArea.height} pixels.`;
 
-    const { back, net, selectionBoard, flipLabel, orientation } = viewDetails(board, model);
+    const { back, net, selectionBoard, scope, orientation } = viewDetails(board, model);
 
     const mount = drawBoard({
       net,
@@ -289,56 +289,57 @@ export const bench = Html.component({
         reset,
       );
 
-    const synced = model.linked ? 'true' : 'false';
+    const views = html.div
+      .class('segments')
+      .attr('role', 'group')
+      .attr('aria-label', 'View')
+      .children(modeButton('Microscope'), modeButton('Boardview'), modeButton('3D'));
 
-    const lock = html.button
-      .class('view-lock')
-      .attr('aria-label', 'Sync Microscope and Boardview')
-      .attr('aria-pressed', synced)
-      .attr('title', 'Synchronize side, pan and zoom')
-      .on('click', benchMessage.ToggleSync());
+    const checkbox = html.input
+      .attr('type', 'checkbox')
+      .checked(model.linked)
+      .on('change', benchMessage.ToggleSync());
 
-    const flatViews = html.div
-      .class('flat-views')
-      .children(modeButton('Microscope'), modeButton('Boardview'), lock);
-
-    const views = html.div.class('board-views').children(flatViews, modeButton('3D'));
+    const sync = html.label
+      .class('sync')
+      .attr('title', 'Microscope and Boardview share side, pan and zoom')
+      .children(checkbox, 'Sync 2D views');
 
     const side = (name: string) => {
       const current = orientation === name;
       const pressed = current ? 'true' : 'false';
 
       return html.button
-        .class('face-option')
         .attr('aria-pressed', pressed)
         .disabled(current)
         .on('click', benchMessage.Flip())
         .children(name);
     };
 
-    const flip = html.button
-      .class('face-flip')
-      .attr('aria-label', flipLabel)
-      .attr('title', flipLabel + ' (F)')
-      .attr('aria-keyshortcuts', 'F')
-      .on('click', benchMessage.Flip());
-
     const announcement = html.span
       .class('face-announcement')
       .attr('aria-live', 'polite')
       .children(orientation);
 
+    const choicesBySide = html.div
+      .class('segments faces')
+      .attr('role', 'group')
+      .attr('aria-label', scope + ' side')
+      .attr('aria-keyshortcuts', 'F')
+      .children(side('Front'), side('Back'));
+
+    const shortcut = html.kbd.attr('title', 'Flip ' + scope.toLowerCase() + ' (F)').children('F');
+
     const faces = html.div
       .class('board-faces')
-      .attr('role', 'group')
-      .attr('aria-label', flipLabel)
-      .children(side('Front'), side('Back'), flip, announcement);
+      .children(html.span(scope), choicesBySide, shortcut, announcement);
 
     const bar = html.header(
       html.h1('secondbench'),
       html.span(board.title),
-      faces,
       views,
+      sync,
+      faces,
       button('Probe'),
       button('Inspect'),
       fit,
