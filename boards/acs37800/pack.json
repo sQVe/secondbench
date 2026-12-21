@@ -1,0 +1,8 @@
+{
+  "title": "SparkFun ACS37800 Power Meter",
+  "licence": "CC BY-SA 4.0",
+  "credit": "Adapted from SparkFun Electronics Qwiic Power Meter ACS37800. Two-sided geometry extracted and appearance estimated.",
+  "sha256": "a0dc72a04929985c280dc36b9fd968fc9d3d7ccdab61cc16dc94a3e2fc60c2a0",
+  "modelCatalog": "1dff970a7cdb38313b19949f5c3453b95ede3bb8e7088efd039bf586125ae479",
+  "modelNotice": "\n\nSTEP models adapted into meshes from SparkFun Electronics, https://github.com/sparkfun/SparkFun-KiCad-Libraries/tree/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Capacitors © 2017 and resistors © 2018 kicad StepUp. These KiCad models are CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/) with the exception and notices retained in the STEP headers."
+}

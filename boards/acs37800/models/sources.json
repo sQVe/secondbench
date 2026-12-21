@@ -1,0 +1,27 @@
+{
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Capacitor/C_0603_1608Metric.step": {
+    "file": "C_0603_1608Metric.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Capacitor.3dshapes/C_0603_1608Metric.step",
+    "sha256": "4857b3dc717675bf1fb22edda622ac3b3ae03cf44d81eefaf3fa3ba3a86d84c1"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Connector/Qwiic-Horizontal.STEP": {
+    "file": "Qwiic-Horizontal.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Connector.3dshapes/Qwiic-Horizontal.step",
+    "sha256": "febe44e5224e172d92499d119e3ba38c7b1f8103bd8f7b9b7f722262cf49ab00"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/LED/LED_0603_1608Metric_Red.STEP": {
+    "file": "LED_0603_1608Metric_Red.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/LED.3dshapes/LED_0603_1608Metric_Red.step",
+    "sha256": "35096aa534102801fc2ac4b2ecca0d4a8e408b4dc745808fdf5a46206198d080"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Resistor/R_0603_1608Metric.step": {
+    "file": "R_0603_1608Metric.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Resistor.3dshapes/R_0603_1608Metric.step",
+    "sha256": "1875571c326d0d9e96f36b4efeb8094068ef7619f0a449c781caf0b49c2e5861"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Semiconductor-Standard/SO-16W_7.5x10.3mm_P1.27mm.step": {
+    "file": "SO-16W_7.5x10.3mm_P1.27mm.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Semiconductor-Standard.3dshapes/SO-16W_7.5x10.3mm_P1.27mm.step",
+    "sha256": "c08a970c164d26334190b47fc15e477bb9bb49db800961ae24a5e56e2b0c1a59"
+  }
+}
