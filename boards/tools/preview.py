@@ -1,5 +1,6 @@
 """Bound private previews before native parsing and again before rendering."""
 
+from collections import defaultdict
 import sys
 
 from stackup import layout_tokens
@@ -11,6 +12,7 @@ def check_layout(source):
     if next(tokens, None) != b"(" or next(tokens, None) != b"kicad_pcb":
         sys.exit(10)
     depth = 1
+    head = False
     for token in tokens:
         if depth == 0 or token == b'"' or b"\0" in token:
             sys.exit(10)
@@ -20,10 +22,28 @@ def check_layout(source):
                 sys.exit(12)
         elif token == b")":
             depth -= 1
-        elif token == b"embedded_files":
-            sys.exit(13)
+        elif head and token == b"embedded_files":
+            if next(tokens, None) != b")":
+                sys.exit(13)
+            depth -= 1
+        head = token == b"("
     if depth:
         sys.exit(10)
+
+
+def pad_identities(footprints):
+    # Assign occurrences before face filtering so a plated hole keeps one ID on both faces.
+    groups = defaultdict(list)
+    for i, footprint in enumerate(footprints):
+        for j, pad in enumerate(footprint.Pads()):
+            position = pad.GetPosition()
+            groups[pad.m_Uuid.AsString()].append((position.x, position.y, i, j))
+    result = {}
+    for source, locations in groups.items():
+        if len(locations) > 1:
+            for index, (_, _, i, j) in enumerate(sorted(locations)):
+                result[i, j] = dict(id=f"{source}:{index}", sourceId=source)
+    return result
 
 
 def check_geometry(result):

@@ -10,7 +10,7 @@ import type { MeshStandardMaterial, Object3D, Intersection } from 'three';
 import { footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
-import { printKey } from './markings.ts';
+import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
 import { finishMap } from './optics.ts';
 import { packageBody } from './packages.ts';
@@ -186,10 +186,9 @@ const printMark = (mesh: StepMesh, part: Part, mark: Mark, back: boolean) => {
 
 const groupModels = (board: Board, back: boolean) => {
   const groups = new Map<string, { asset: Asset; parts: Part[]; mark: Mark | undefined }>();
-  const marks = new Map(board.markings.map((mark) => [mark.reference, mark]));
 
   for (const part of board.parts) {
-    const mark = marks.get(part.reference);
+    const mark = resolvePlacement(board, part, back).marking;
 
     for (const id of part.models) {
       const asset = board.meshes[id];
@@ -248,7 +247,7 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
       mesh.setMatrixAt(index, placement(part));
     }
 
-    if (mark && !material.map) {
+    if (mark && !material.map && typeof document !== 'undefined') {
       printMark(mesh, first, mark, back);
     }
 

@@ -55,3 +55,36 @@ class PreviewTest(unittest.TestCase):
                 result = preview(source)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(result.stdout)
+
+    def test_layout_wrappers(self):
+        layout = (tools.parent / "ap3012k" / "board.kicad_pcb").read_bytes()
+        for source in (b"\xef\xbb\xbf" + layout, layout.rstrip()[:-1] + b" (embedded_files))",
+                       layout.replace(b'(generator "pcbnew")', b'(generator embedded_files)')):
+            with self.subTest(size=len(source)):
+                result = preview(source)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(json.loads(result.stdout)["parts"])
+
+    def test_duplicate_drilled_pad_ids(self):
+        layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        line = next(line for line in layout.splitlines() if b'thru_hole oval' in line)
+        layout = layout.replace(line, line[:-1] + b"\n" + line.replace(b"(at 0 0)", b"(at 4 0)"))
+
+        def identities():
+            result = preview(layout)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            board = json.loads(result.stdout)
+
+            def pads(side):
+                part = next(p for p in side["parts"] if p["reference"] == "J1")
+                self.assertEqual(len(part["pads"]), 2)
+                for pad in part["pads"]:
+                    self.assertEqual(pad["sourceId"], "a0c0a000-1234-4321-8000-012345678903")
+                return {pad["x"]: pad["id"] for pad in part["pads"]}
+
+            front = pads(board)
+            self.assertEqual(len(set(front.values())), 2)
+            self.assertEqual(front, pads(board["back"]))
+            return front
+
+        self.assertEqual(identities(), identities())

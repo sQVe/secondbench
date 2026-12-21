@@ -34,12 +34,12 @@ const failure = (code: number | string) => {
     case invalid:
       return 'KiCad could not read this layout. Check the file format and board outline.';
     default:
-      return 'The isolated importer stopped or reached its resource limit.';
+      return undefined;
   }
 };
 
 export const importLayout = (source: Buffer, signal: AbortSignal): Promise<string | Board> =>
-  new Promise((resolve) => {
+  new Promise((resolve, reject) => {
     const args = [
       '--user',
       '--scope',
@@ -55,7 +55,13 @@ export const importLayout = (source: Buffer, signal: AbortSignal): Promise<strin
 
     const child = execFile('/usr/bin/systemd-run', args, options, (error, stdout) => {
       if (error) {
-        resolve(failure(error.code ?? 0));
+        const message = failure(error.code ?? 0);
+
+        if (message) {
+          resolve(message);
+        } else {
+          reject(new Error('The isolated importer is unavailable.'));
+        }
 
         return;
       }
@@ -65,7 +71,7 @@ export const importLayout = (source: Buffer, signal: AbortSignal): Promise<strin
 
         resolve(board);
       } catch {
-        resolve('The importer returned incomplete board geometry.');
+        reject(new Error('The importer returned incomplete board geometry.'));
       }
     });
 

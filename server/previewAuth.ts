@@ -24,11 +24,11 @@ const secretSize = 32;
 const second = 1000;
 
 export const localAuth = async (origin: string): Promise<LocalAuth> => {
-  const database = new DatabaseSync(':memory:');
   const directory = '/run/user/' + userInfo().uid;
   const runtime = existsSync(directory) ? directory : tmpdir();
   const folder = await mkdtemp(join(runtime, 'secondbench-'));
   const path = join(folder, 'sign-in.txt');
+  const database = new DatabaseSync(':memory:');
   let expiry: NodeJS.Timeout | undefined;
 
   const clear = async () => {
@@ -63,9 +63,16 @@ export const localAuth = async (origin: string): Promise<LocalAuth> => {
     ],
   });
 
-  const context = await auth.$context;
+  try {
+    const context = await auth.$context;
 
-  await context.runMigrations();
+    await context.runMigrations();
+  } catch (error) {
+    database.close();
+    await rm(folder, { recursive: true, force: true });
+    throw error;
+  }
+
   let pending: Promise<string> | undefined;
   let next = 0;
 
@@ -84,7 +91,9 @@ export const localAuth = async (origin: string): Promise<LocalAuth> => {
 
   return {
     login(request) {
-      if (Date.now() >= next && !pending) {
+      const refresh = Date.now() >= next || !existsSync(path);
+
+      if (refresh && !pending) {
         pending = issue(request).finally(() => {
           pending = undefined;
         });
@@ -105,9 +114,10 @@ export const localAuth = async (origin: string): Promise<LocalAuth> => {
 
       const cookies = verified.headers.getSetCookie();
 
+      next = 0;
+
       if (cookies.length > 0) {
         await clear();
-        next = 0;
         response.setHeader('Set-Cookie', cookies);
       }
 

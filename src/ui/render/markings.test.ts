@@ -1,11 +1,19 @@
 import { expect, it } from '@effect/vitest';
 
 import boost from '../../../boards/ap3012k/board.json';
-import { markedBoard, estimatedMark, printKey } from './markings.ts';
+import { components } from './assembly.ts';
+import { resolvePlacement, estimatedMark, printKey } from './markings.ts';
+import { stepMeshes } from './step.ts';
 
 it('estimates package lettering from values and preserves observed markings', () => {
-  const board = markedBoard(boost, false);
-  const text = (ref: string) => board.markings.find((m) => m.reference === ref)?.text;
+  const board = { ...boost };
+
+  const text = (ref: string) => {
+    const part = board.parts.find((candidate) => candidate.reference === ref);
+
+    return part && resolvePlacement(board, part, false).marking?.text;
+  };
+
   expect(text('Q1')).toBe('SS');
   expect(text('D2')).toBe('CE');
   expect(text('U5')).toBe('AP3012');
@@ -16,8 +24,12 @@ it('estimates package lettering from values and preserves observed markings', ()
   expect(text('C1')).toBeUndefined();
   expect(text('L1')).toBeUndefined();
   const observed = { reference: 'R1', text: '01C', angle: 90 };
-  const printed = markedBoard({ ...boost, markings: [observed] }, false);
-  expect(printed.markings.filter((m) => m.reference === 'R1')).toEqual([observed]);
+  const printed = { ...boost, markings: [observed] };
+  const resistors = printed.parts.filter((part) => part.reference === 'R1');
+
+  expect(resistors.map((part) => resolvePlacement(printed, part, false).marking)).toEqual([
+    observed,
+  ]);
 });
 
 it('shares print textures for the same local orientation and skips inexact resistor codes', () => {
@@ -53,4 +65,26 @@ it('matches diode package variants independently of library and reference', () =
     const part = { ...diode, reference: 'D42', package: name };
     expect(estimatedMark(part, false)?.text).toBe('CE');
   }
+});
+
+it('separates different resistor codes on repeated references in both render paths', () => {
+  const parts = structuredClone(
+    boost.parts.filter((part) => ['R1', 'R2'].includes(part.reference)),
+  );
+
+  for (const part of parts) {
+    part.reference = 'R?';
+  }
+
+  const layout = { ...boost, parts, markings: [] };
+  const models = stepMeshes(layout, false);
+  expect(models.map((mesh) => mesh.count)).toEqual([1, 1]);
+  const stripped = structuredClone(layout);
+
+  for (const part of stripped.parts) {
+    part.models = [];
+  }
+
+  const bodies = components(stripped, false);
+  expect(bodies.map((mesh) => mesh.count)).toEqual([1, 1]);
 });

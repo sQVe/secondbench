@@ -10,6 +10,7 @@ const pad = Schema.Struct({
   outline,
   slot,
   id: Schema.NonEmptyString,
+  sourceId: Schema.optionalKey(Schema.NonEmptyString),
   number: Schema.String,
   net: Schema.String,
   width: Schema.Finite,

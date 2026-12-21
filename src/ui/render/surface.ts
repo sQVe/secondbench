@@ -19,7 +19,6 @@ import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
-import { markedBoard } from './markings.ts';
 import { solderJoints, terminalMeshes, solderMeshes, bareLands } from './solder.ts';
 import { stepMeshes, stepContact } from './step.ts';
 import { substrate } from './substrate.ts';
@@ -57,11 +56,8 @@ export const populate = (
   inferred: ReturnType<typeof deposits>;
   dispose: () => void;
 } => {
-  const marked =
-    typeof document === 'undefined' ? { ...board, markings: [] } : markedBoard(board, back);
-
-  const models = stepMeshes(marked, back);
-  const parts = [...components(marked, back), ...models];
+  const models = stepMeshes(board, back);
+  const parts = [...components(board, back), ...models];
   const joints = solderJoints(board, models);
   const solder = solderMeshes(board, models, joints);
   const inferred = deposits(board, joints);

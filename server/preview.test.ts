@@ -1,13 +1,17 @@
 import { once } from 'node:events';
-import { readFile, stat } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { readFile, stat, unlink } from 'node:fs/promises';
+import { createServer, request as send } from 'node:http';
 
 import { expect, it } from '@effect/vitest';
 
 import { previewServer } from './preview.ts';
+import { localAuth } from './previewAuth.ts';
 
-const fixture = async (run: Parameters<typeof previewServer>[0]) => {
-  const preview = previewServer(run);
+const fixture = async (
+  run: Parameters<typeof previewServer>[0],
+  options: Parameters<typeof previewServer>[1] = {},
+) => {
+  const preview = previewServer(run, options);
 
   const listener = createServer((request, response) => {
     preview.middleware(request, response, () => response.end());
@@ -40,6 +44,7 @@ const fixture = async (run: Parameters<typeof previewServer>[0]) => {
   };
 
   return {
+    listener,
     origin,
     url,
     login,
@@ -126,6 +131,72 @@ it('cancels the worker on disconnect and never serves a previous upload', async 
     const missing = await fetch(server.url + '/result', request);
     expect(missing.status).toBe(404);
     expect(inputs).toEqual(['first', 'second']);
+  } finally {
+    await server.close();
+  }
+});
+
+it('retries sign-in initialization and recreates a missing local link', async () => {
+  let attempts = 0;
+
+  const server = await fixture(undefined, {
+    authenticate: async (origin: string) => {
+      attempts++;
+
+      if (attempts === 1) {
+        throw new Error('Temporary startup failure');
+      }
+
+      return localAuth(origin);
+    },
+  });
+
+  const request = { method: 'POST', headers: { origin: server.origin } };
+
+  try {
+    const first = await fetch(server.url + '/session', request);
+    expect(first.status).toBe(503);
+    const second = await fetch(server.url + '/login', request);
+    expect(second.status).toBe(200);
+    const path = await second.text();
+    await unlink(path);
+    const { cookie } = await server.login();
+    expect(cookie.length).toBeGreaterThan(0);
+    expect(attempts).toBe(2);
+  } finally {
+    await server.close();
+  }
+});
+
+it('allows a complete upload during a partial read and returns 408 to the slow sender', async () => {
+  const calls: string[] = [];
+
+  const server = await fixture(
+    async (source) => {
+      calls.push(source.toString());
+
+      return 'No closed outline.';
+    },
+    { uploadTimeout: 500 },
+  );
+
+  try {
+    const { cookie } = await server.login();
+    const headers = { origin: server.origin, cookie, 'content-type': 'application/octet-stream' };
+    const received = once(server.listener, 'request');
+
+    const slow = send(server.url, {
+      method: 'POST',
+      headers: { ...headers, 'content-length': '7' },
+    });
+
+    const result = once(slow, 'response');
+    slow.write('first');
+    await received;
+    const ready = await fetch(server.url, { method: 'POST', headers, body: 'second' });
+    expect(ready.status).toBe(422);
+    await expect(result).resolves.toMatchObject([{ statusCode: 408 }]);
+    expect(calls).toEqual(['second']);
   } finally {
     await server.close();
   }

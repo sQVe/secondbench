@@ -8,6 +8,11 @@ interface PreviewServer {
   dispose: () => Promise<void>;
 }
 
+interface PreviewOptions {
+  readonly authenticate?: typeof localAuth;
+  readonly uploadTimeout?: number;
+}
+
 const bytes = 4_194_304;
 
 const status = {
@@ -16,6 +21,7 @@ const status = {
   login: 401,
   denied: 403,
   missing: 404,
+  timeout: 408,
   large: 413,
   format: 415,
   layout: 422,
@@ -24,12 +30,13 @@ const status = {
 };
 
 const timeout = 15_000;
+const maxUploads = 2;
 const prefix = '/api/preview';
 const verify = '/api/auth/magic-link/verify?';
 const loopback = new Set(['::1', '127.0.0.1', '::ffff:127.0.0.1']);
 
 const read = async (request: IncomingMessage, length: number) => {
-  const chunks: Buffer[] = [];
+  const source = Buffer.alloc(length);
   let size = 0;
 
   for await (const chunk of request) {
@@ -43,10 +50,10 @@ const read = async (request: IncomingMessage, length: number) => {
       return undefined;
     }
 
-    chunks.push(chunk);
+    chunk.copy(source, size - chunk.length);
   }
 
-  return size === length ? Buffer.concat(chunks) : undefined;
+  return size === length ? source : undefined;
 };
 
 const reply = (response: ServerResponse, code: number, message: string) => {
@@ -54,17 +61,17 @@ const reply = (response: ServerResponse, code: number, message: string) => {
   response.end(message);
 };
 
-const upload = async (
+const receive = async (
   request: IncomingMessage,
   response: ServerResponse,
-  run: typeof importLayout,
+  uploadTimeout: number,
 ) => {
   const length = Number(request.headers['content-length']);
 
   if (!Number.isSafeInteger(length) || length < 1 || length > bytes) {
     reply(response, status.large, 'Choose one non-empty layout up to 4 MiB.');
 
-    return;
+    return undefined;
   }
 
   if (
@@ -73,36 +80,83 @@ const upload = async (
   ) {
     reply(response, status.format, 'Choose an uncompressed .kicad_pcb file.');
 
-    return;
+    return undefined;
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => request.destroy(), timeout);
+  const timer = setTimeout(() => {
+    response.shouldKeepAlive = false;
+    reply(response, status.timeout, 'Upload timed out. Please try again.');
+  }, uploadTimeout);
 
-  response.once('close', () => {
-    controller.abort();
-  });
+  const source = await read(request, length)
+    .catch(() => undefined)
+    .finally(() => {
+      clearTimeout(timer);
+    });
 
-  const source = await read(request, length).finally(() => {
-    clearTimeout(timer);
-  });
+  if (response.writableEnded || response.destroyed) {
+    return undefined;
+  }
 
-  if (!source || controller.signal.aborted) {
+  if (!source) {
     reply(response, status.invalid, 'Incomplete upload.');
-
-    return;
   }
 
-  const result = await run(source, controller.signal);
+  return source;
+};
 
-  if (typeof result === 'string') {
-    reply(response, status.layout, result);
+const uploader = (run: typeof importLayout, uploadTimeout: number) => {
+  let reading = 0;
+  let active = false;
+  const busy = 'An import is running. Try again shortly.';
+  const full = () => reading >= maxUploads || active;
 
-    return;
-  }
+  return async (request: IncomingMessage, response: ServerResponse) => {
+    if (full()) {
+      reply(response, status.busy, busy);
 
-  response.writeHead(status.ok, { 'Content-Type': 'application/json' });
-  response.end(JSON.stringify(result));
+      return;
+    }
+
+    reading++;
+
+    const source = await receive(request, response, uploadTimeout).finally(() => {
+      reading--;
+    });
+
+    if (!source) {
+      return;
+    }
+
+    if (active) {
+      reply(response, status.busy, busy);
+
+      return;
+    }
+
+    const controller = new AbortController();
+
+    response.once('close', () => {
+      controller.abort();
+    });
+
+    active = true;
+
+    try {
+      const result = await run(source, controller.signal);
+
+      if (typeof result === 'string') {
+        reply(response, status.layout, result);
+
+        return;
+      }
+
+      response.writeHead(status.ok, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(result));
+    } finally {
+      active = false;
+    }
+  };
 };
 
 const allowed = (request: IncomingMessage) => {
@@ -120,9 +174,13 @@ const allowed = (request: IncomingMessage) => {
   return request.method === 'POST' && request.headers.origin === 'http://' + host;
 };
 
-export const previewServer = (run: typeof importLayout = importLayout): PreviewServer => {
+export const previewServer = (
+  run: typeof importLayout = importLayout,
+  options: PreviewOptions = {},
+): PreviewServer => {
+  const authenticate = options.authenticate ?? localAuth;
+  const upload = uploader(run, options.uploadTimeout ?? timeout);
   let login: ReturnType<typeof localAuth> | undefined;
-  let active = false;
 
   const handle = async (request: IncomingMessage, response: ServerResponse) => {
     const path = request.url ?? '';
@@ -136,7 +194,11 @@ export const previewServer = (run: typeof importLayout = importLayout): PreviewS
       return;
     }
 
-    login ??= localAuth('http://' + request.headers.host);
+    login ??= authenticate('http://' + request.headers.host).catch((error: unknown) => {
+      login = undefined;
+      throw error;
+    });
+
     const account = await login;
 
     if (request.method === 'GET') {
@@ -171,19 +233,7 @@ export const previewServer = (run: typeof importLayout = importLayout): PreviewS
       return;
     }
 
-    if (active) {
-      reply(response, status.busy, 'An import is running. Try again shortly.');
-
-      return;
-    }
-
-    active = true;
-
-    try {
-      await upload(request, response, run);
-    } finally {
-      active = false;
-    }
+    await upload(request, response);
   };
 
   return {

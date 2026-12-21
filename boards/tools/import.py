@@ -23,7 +23,8 @@ if len(source) > limit:
     sys.exit(12)
 sys.path.insert(0, "/")
 if preview:
-    from preview import check_layout, check_geometry
+    from preview import check_layout, check_geometry, pad_identities
+    source = source.removeprefix(b"\xef\xbb\xbf")
     check_layout(source)
 
 import pcbnew as k
@@ -188,13 +189,16 @@ def footprint_info(fp):
                 pads=[pad.m_Uuid.AsString() for pad in fp.Pads()])
 
 
-# Record references before conversion rewrites model paths inside the sandbox.
+identities = {}
 if preview:
     footprints = board.GetFootprints()
     if len(footprints) > 500 or sum(len(fp.Pads()) for fp in footprints) > 2000:
         sys.exit(12)
     if len(mounts) > 300 or len(board.GetTracks()) > 30000:
         sys.exit(12)
+    identities = pad_identities(footprints)
+
+# Record references before conversion rewrites model paths inside the sandbox.
 inventory = [footprint_info(fp) for fp in board.GetFootprints()] if not preview and mode != "publish" else []
 audit = {fp["id"]: fp["models"] for fp in inventory}
 if mode == "standalone":
@@ -206,8 +210,8 @@ detections = {}
 
 def face(copper, mask, legend):
     parts = []
-    for footprint in board.GetFootprints():
-        pads = [contact(pad, copper) for pad in footprint.Pads()
+    for i, footprint in enumerate(board.GetFootprints()):
+        pads = [contact(pad, copper) | identities.get((i, j), {}) for j, pad in enumerate(footprint.Pads())
                 if pad.GetAttribute() != k.PAD_ATTRIB_NPTH
                 and pad.IsOnLayer(copper) and pad.IsOnLayer(mask)]
         mounted = footprint.GetLayer() == copper and not footprint.IsDNP()

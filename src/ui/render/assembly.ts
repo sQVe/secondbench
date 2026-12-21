@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
-import { printKey } from './markings.ts';
+import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
 import { packageBody, bodyDepth, gap } from './packages.ts';
 import { placement } from './placement.ts';
@@ -194,7 +194,6 @@ export const components = (
   back: boolean,
 ): InstancedMesh<BufferGeometry, MeshStandardMaterial>[] => {
   const groups = new Map<string, Batch>();
-  const marks = new Map(board.markings.map((mark) => [mark.reference, mark]));
 
   for (const part of board.parts) {
     if (part.models.length > 0) {
@@ -207,7 +206,7 @@ export const components = (
       continue;
     }
 
-    const mark = marks.get(part.reference);
+    const mark = resolvePlacement(board, part, back).marking;
 
     const ring =
       body.kind === 'through' || body.kind === 'neutral' ? part.layout?.fabrication : undefined;

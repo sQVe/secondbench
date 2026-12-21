@@ -149,12 +149,6 @@ export const resolvePlacement = (board: Board, part: Part, back: boolean): Place
   return value;
 };
 
-export const markedBoard = (board: Board, back: boolean): Board => {
-  const markings = board.parts.flatMap((part) => resolvePlacement(board, part, back).marking ?? []);
-
-  return { ...board, markings };
-};
-
 export const printKey = (part: Part, mark: Mark | undefined, back: boolean): string => {
   if (!mark) {
     return part.package;
