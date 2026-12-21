@@ -35,7 +35,13 @@ take precedence over estimated packages. Unknown footprints without models show 
 The importer looks up the uncompressed STEP digest in the
 [component library](tools/components.json). Review each revision once. Keep licensed files, sources
 and credits in the pack. The library stores only recognition rules. A renamed file retains its
-profile. A changed file needs a new review for probe access and optical finishes.
+profile. A changed file loses its reviewed finish rules.
+
+For a single STEP model without a terminal profile, the importer looks for separate feet near the
+board surface. At least two feet must match the surface pads one to one. Each foot must fit entirely
+on its pad. Ambiguous matches are discarded. The inspector labels estimated leads. An inferred
+contact requires a hit on the matched foot or solder over the same imported pad. High bends and
+housings remain inaccessible.
 
 A terminalFinish (linear RGB bytes in hex) and optional terminalMaxZ (millimetres above the board)
 identify potential probe contacts. Only an overlapping pad or solder joint supplies a pad ID. An

@@ -1,10 +1,12 @@
 import { expect, it } from '@effect/vitest';
 import { Raycaster, Vector3 } from 'three';
 
+import meter from '../../../boards/acs37800/board.json';
 import boost from '../../../boards/ap3012k/board.json';
 import { boardFace } from '../../core/board.ts';
+import { pick } from './geometry.ts';
 import { bareLands, solderMeshes } from './solder.ts';
-import { stepMeshes } from './step.ts';
+import { stepMeshes, stepContact } from './step.ts';
 
 it('wets every three-lead transistor and diode pad on an imported board', () => {
   const parts = boost.parts.filter((p) => ['Q1', 'Q2', 'D2'].includes(p.reference));
@@ -58,4 +60,60 @@ it('gives exposed jumpers a reflective surface without bridging gaps or covering
   for (const pad of header.pads) {
     expect(at(pad.x, pad.y)).toBeUndefined();
   }
+});
+
+const ray = (x: number, y: number) => new Raycaster(new Vector3(x, -y, 5), new Vector3(0, 0, -1));
+
+it('matches every inferred lead, solder joint and probe to the original pad', () => {
+  const part = meter.parts.find((candidate) => candidate.reference === 'U1');
+
+  if (!part) {
+    throw new Error('Missing power meter IC');
+  }
+
+  const board = { ...meter, parts: [part] };
+  const models = stepMeshes(board, false);
+  const solder = solderMeshes(board, models);
+  expect(part.estimatedTerminals).toHaveLength(16);
+  expect(solder.reduce((sum, m) => sum + m.count, 0)).toBe(16);
+
+  for (const pad of part.pads) {
+    const { x, y } = pad;
+    const hit = ray(x, y).intersectObjects(models)[0];
+
+    if (!hit) {
+      throw new Error('Missing STEP lead');
+    }
+
+    const owner = stepContact(hit, hit.point.z);
+    expect(owner?.estimatedPadId).toBe(pad.id);
+    expect(pick(board, { x, y, ...owner })?.pad?.id).toBe(pad.id);
+    expect(pick(board, { x, y, ...owner, estimatedPadId: 'mismatch' })?.pad).toBeNull();
+    const joint = ray(x, y).intersectObjects(solder)[0];
+    expect(joint?.point.z).toBeGreaterThan(hit.point.z);
+  }
+
+  const body = ray(part.x, part.y).intersectObjects(models)[0];
+
+  if (!body) {
+    throw new Error('Missing body');
+  }
+
+  const surface = stepContact(body, body.point.z);
+  expect(surface?.terminal).toBe(false);
+  expect(pick(board, { x: part.x, y: part.y, ...surface })).toEqual({ part, pad: null });
+  expect(pick(board, { x: part.x, y: part.y })).toBeNull();
+});
+
+it('keeps matched feet on otherwise leadless packages', () => {
+  const source = meter.parts.find((part) => part.reference === 'U1');
+
+  if (!source) {
+    throw new Error('Missing fixture');
+  }
+
+  const part = { ...source, package: 'Vendor:QFN-16_7x10mm' };
+  const board = { ...meter, parts: [part] };
+  const solder = solderMeshes(board, stepMeshes(board, false));
+  expect(solder.reduce((count, m) => count + m.count, 0)).toBe(part.pads.length);
 });

@@ -10,7 +10,7 @@ bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent
   --tmpfs /tmp --setenv HOME /tmp --chdir /tmp \
   --ro-bind-try "$PWD/models" /models --ro-bind "$tools/appearance.py" /appearance.py \
   --ro-bind "$tools/profiles.py" /profiles.py --ro-bind "$tools/components.json" /components.json \
-  --ro-bind "$tools/steps.py" /steps.py \
+  --ro-bind "$tools/terminals.py" /terminals.py --ro-bind "$tools/steps.py" /steps.py \
   --ro-bind /usr/bin/kicad-cli /usr/bin/kicad-cli \
   --ro-bind "$PWD/LICENSE" /LICENSE --ro-bind "$tools/import.py" /import.py \
   --ro-bind "$PWD/pack.json" /pack.json --ro-bind-try "$PWD/markings.json" /markings.json \

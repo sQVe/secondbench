@@ -2,7 +2,7 @@ import type { Pad, Part } from '../../core/board.ts';
 import { local, radians, solidLand } from './geometry.ts';
 import type { Joint, Point } from './geometry.ts';
 import { packageBody } from './packages.ts';
-import { terminalPoints } from './step.ts';
+import { terminalSets } from './step.ts';
 import type { StepMesh } from './step.ts';
 
 type Vertex = Point & { readonly z: number };
@@ -66,8 +66,17 @@ const footprint = (points: readonly Vertex[], part: Part, pad: Pad): WetJoint | 
   };
 };
 
-const addFeet = (joints: Map<string, WetJoint>, points: readonly Vertex[], part: Part) => {
+const addFeet = (
+  joints: Map<string, WetJoint>,
+  points: readonly Vertex[],
+  part: Part,
+  padId?: string,
+) => {
   for (const pad of part.pads.filter(solidLand)) {
+    if (padId !== undefined && pad.id !== padId) {
+      continue;
+    }
+
     const joint = footprint(points, part, pad);
 
     if (joint) {
@@ -80,20 +89,16 @@ export const contactJoints = (models: readonly StepMesh[]): Map<string, WetJoint
   const joints = new Map<string, WetJoint>();
 
   for (const mesh of models) {
-    const terminals = terminalPoints(mesh);
-
-    if (!terminals) {
-      continue;
-    }
-
-    for (const part of terminals.parts) {
+    for (const { part, points, padId } of terminalSets(mesh)) {
       const body = packageBody(part);
 
-      if (body && body.kind !== 'socket' && body.kind !== 'chip') {
+      const procedural = body !== null && body.kind !== 'socket' && body.kind !== 'chip';
+
+      if (padId === undefined && procedural) {
         continue;
       }
 
-      addFeet(joints, terminals.points, part);
+      addFeet(joints, points, part, padId);
     }
   }
 

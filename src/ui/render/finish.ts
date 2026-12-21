@@ -188,6 +188,18 @@ const letterStyle = (body: NonNullable<ReturnType<typeof packageBody>>) => {
     return { size: 0.51, width: 0.8, offset: 0, ink: '#c7c3b9' };
   }
 
+  const large = 4;
+  const printFraction = 0.66;
+
+  if (Math.min(body.width, body.height) > large) {
+    return {
+      size: 1.04,
+      width: Math.max(body.width, body.height) * printFraction,
+      offset: 0,
+      ink: '#afa78e',
+    };
+  }
+
   if (body.width < body.height) {
     return { size: 0.65, width: 1.94, offset: -0.12, ink: '#b9ad91' };
   }

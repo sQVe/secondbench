@@ -75,6 +75,9 @@ export const isSod323 = (part: Part): boolean =>
 export const isSot23Triple = (part: Part): boolean =>
   /(?:^|:)SOT-?23(?:-3)?(?:_|$)/u.test(part.package);
 
+const measuredBody = (part: Part): Body | null =>
+  part.estimatedBody ? { ...part.estimatedBody, kind: 'chip', core: 0, offset: 0 } : null;
+
 export const packageBody = (part: Part): Body | null => {
   if (!part.mounted) {
     return null;
@@ -110,5 +113,5 @@ export const packageBody = (part: Part): Body | null => {
     return { kind, width, height, offset: 0, core: width * coreFraction };
   }
 
-  return integratedCircuit(name);
+  return integratedCircuit(name) ?? measuredBody(part);
 };

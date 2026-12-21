@@ -19,6 +19,13 @@ import { packageBody } from './packages.ts';
 type Asset = Board['meshes'][string];
 type Mark = Board['markings'][number];
 export type StepMesh = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
+
+interface TerminalSet {
+  part: Part;
+  padId?: string;
+  points: { x: number; y: number; z: number }[];
+}
+
 const owners = new WeakMap<Object3D, { parts: Part[]; asset: Asset; colors: Uint8Array }>();
 const dimensions = 3;
 const bytes = (text: string) => Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
@@ -32,17 +39,32 @@ const finishAt = (colors: Uint8Array, index: number) => {
   ).join('');
 };
 
-export const terminalPoints = (
-  mesh: StepMesh,
-): { parts: Part[]; points: { x: number; y: number; z: number }[] } | undefined => {
+export const terminalSets = (mesh: StepMesh): TerminalSet[] => {
   const owner = owners.get(mesh);
 
-  if (!owner || owner.asset.terminalFinish === '') {
-    return undefined;
+  if (!owner) {
+    return [];
   }
 
   const positions = mesh.geometry.getAttribute('position');
-  const points = [];
+
+  const point = (i: number) => ({
+    x: positions.getX(i),
+    y: positions.getY(i),
+    z: positions.getZ(i),
+  });
+
+  if (owner.asset.terminalFinish === '') {
+    return owner.parts.flatMap((part) =>
+      (part.estimatedTerminals ?? []).map((lead) => ({
+        part,
+        padId: lead.padId,
+        points: lead.vertices.map(point),
+      })),
+    );
+  }
+
+  const points: TerminalSet['points'] = [];
   const seatingHeight = 0.22;
   const maxHeight = Math.min(owner.asset.terminalMaxZ ?? Infinity, seatingHeight);
   const clearance = 0.02;
@@ -55,18 +77,18 @@ export const terminalPoints = (
     }
 
     if (finishAt(owner.colors, i) === owner.asset.terminalFinish) {
-      points.push({ x: positions.getX(i), y: positions.getY(i), z });
+      points.push(point(i));
     }
   }
 
-  return { parts: owner.parts, points };
+  return owner.parts.map((part) => ({ part, points }));
 };
 
-// A reviewed finish identifies candidate terminal faces, never an electrical net.
+// An inferred hit must be a triangle of the same foot that the importer matched to one land.
 export const stepContact = (
   hit: Intersection,
   elevation: number,
-): { meshRef: string; terminal: boolean } | undefined => {
+): { meshRef: string; terminal: boolean; estimatedPadId?: string } | undefined => {
   const owner = owners.get(hit.object);
 
   if (!owner || hit.instanceId === undefined || !hit.face) {
@@ -77,6 +99,18 @@ export const stepContact = (
 
   if (!part) {
     return undefined;
+  }
+
+  if (part.estimatedTerminals) {
+    const { a, b, c } = hit.face;
+
+    const foot = part.estimatedTerminals.find((lead) =>
+      [a, b, c].every((i) => lead.vertices.includes(i)),
+    );
+
+    return foot
+      ? { meshRef: part.reference, terminal: true, estimatedPadId: foot.padId }
+      : { meshRef: part.reference, terminal: false };
   }
 
   const finish = finishAt(owner.colors, hit.face.a);

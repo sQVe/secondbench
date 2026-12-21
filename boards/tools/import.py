@@ -9,6 +9,7 @@ import pcbnew as k
 
 sys.path.insert(0, "/")
 from steps import convert
+from terminals import candidates, match
 
 
 def digest(data):
@@ -105,6 +106,7 @@ if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():
     sys.exit("Missing STEP attribution.")
 
 meshes, instances = convert(board, pack.get("modelCatalog"))
+detections = {}
 
 
 def face(copper, mask, legend):
@@ -121,9 +123,15 @@ def face(copper, mask, legend):
         # KiCad mirrors local Y on the back. Rotate the symmetric package in board space.
         if mounted and copper == k.B_Cu:
             angle += 180
-        parts.append(dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
-                          value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
-                          angle=angle, pads=pads, mounted=mounted, models=models))
+        part = dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
+                    value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
+                    angle=angle, pads=pads, mounted=mounted, models=models)
+        if len(models) == 1 and len(pads) >= 2 and not meshes[models[0]]["terminalFinish"]:
+            key = models[0]
+            if key not in detections:
+                detections[key] = candidates(meshes[key])
+            match(part, copper == k.B_Cu, detections[key])
+        parts.append(part)
     vias = [dict(**point(via.GetPosition()), drill=mm(via.GetDrillValue()),
                  tented=via.IsTented(copper))
             for via in board.GetTracks() if isinstance(via, k.PCB_VIA) and via.IsOnLayer(copper)]

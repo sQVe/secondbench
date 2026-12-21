@@ -17,6 +17,7 @@ sys.path.insert(0, str(tools))
 sys.dont_write_bytecode = True
 from appearance import optical_window, passive_finishes, raised_panels
 from profiles import resolver
+from terminals import candidates, match
 
 
 def extract(pack):
@@ -24,6 +25,37 @@ def extract(pack):
 
 
 class ImportTest(unittest.TestCase):
+    def test_geometry_without_profiles(self):
+        for pack, reference, count, back in [
+            ("acs37800", "U1", 16, False), ("ap3012k", "Q1", 3, False),
+            ("ap3012k", "D2", 2, False), ("gm702b", "IC3", 8, False),
+            ("bmv080", "J1", 6, True),
+        ]:
+            with self.subTest(pack=pack, reference=reference):
+                board = json.loads((tools.parent / pack / "board.json").read_text())
+                face = board["back"] if back else board
+                source = next(p for p in face["parts"] if p["reference"] == reference)
+                part = {k: source[k] for k in ("x", "y", "pads", "angle")}
+                mesh = board["meshes"][source["models"][0]]
+                shape = {k: mesh[k] for k in ("positions", "normals", "indices")}
+                detection = candidates(shape)
+                match(part, back, detection)
+                leads = part["estimatedTerminals"]
+                self.assertEqual(len(leads), count)
+                self.assertEqual({lead["padId"] for lead in leads}, {p["id"] for p in part["pads"]})
+                del part["estimatedTerminals"]
+                part["x"] += 1
+                match(part, back, detection)
+                self.assertNotIn("estimatedTerminals", part)
+
+    def test_ambiguous_feet(self):
+        ring = [dict(x=x, y=y) for x, y in [(-1,-1), (1,-1), (1,1), (-1,1)]]
+        pads = [dict(id=str(i), drill=0, outline=[ring]) for i in range(2)]
+        part = dict(x=0, y=0, angle=0, pads=pads)
+        feet = [([i], np.array([[i/2, 0], [i/2, .5]])) for i in range(2)]
+        match(part, False, (feet, None))
+        self.assertNotIn("estimatedTerminals", part)
+
     def test_relocated_models(self):
         resolve = resolver({"A/Foo.step": 1, "B/Foo.step": 2, "C/Bar.step": 3})
         self.assertEqual(resolve("A/Foo.step"), 1)

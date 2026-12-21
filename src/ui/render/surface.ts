@@ -24,6 +24,7 @@ import { substrate } from './substrate.ts';
 
 export type Contact = Point & {
   readonly meshRef?: string;
+  readonly estimatedPadId?: string;
   readonly terminal?: boolean;
   readonly back: boolean;
   readonly z?: number;

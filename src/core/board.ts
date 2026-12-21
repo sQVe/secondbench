@@ -22,6 +22,12 @@ const part = Schema.Struct({
   angle: Schema.Finite,
   mounted: Schema.Boolean,
   models: Schema.Array(Schema.NonEmptyString),
+  estimatedTerminals: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ padId: Schema.NonEmptyString, vertices: Schema.Array(Schema.Int) }),
+    ),
+  ),
+  estimatedBody: Schema.optionalKey(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
   pads: Schema.Array(pad),
 });
 

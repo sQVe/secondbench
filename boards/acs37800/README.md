@@ -7,5 +7,5 @@ and [licence](LICENSE). The original layout and adapted two-sided geometry are
 [STEP sources](models/sources.json), [credits](pack.json) and the original model headers for
 component terms.
 
-The layout assigns a wide SO-16 model to U1. Its terminal finish is unreviewed. Markings, solder and
-finishes are visual estimates. No electrical behavior has been validated.
+The layout assigns a wide SO-16 model to U1. The importer matches its 16 feet to pads by geometry.
+Markings, solder and finishes are visual estimates. No electrical behavior has been validated.

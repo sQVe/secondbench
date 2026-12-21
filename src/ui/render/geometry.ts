@@ -115,8 +115,10 @@ export const solidLand = (pad: Pad): boolean => {
   return direction !== 0;
 };
 
+const proceduralBody = (part: Part) => (part.estimatedTerminals ? null : packageBody(part));
+
 export const estimatedJoints = (part: Part): Joint[] => {
-  const body = packageBody(part);
+  const body = proceduralBody(part);
 
   if (!body) {
     return [];
@@ -203,13 +205,32 @@ const candidates = (board: Board, reference?: string) =>
     ? board.parts
     : board.parts.filter((part) => part.reference === reference);
 
+const matchedPad = (part: Part, point: Point, id: string) => {
+  const pad = exposedPad(part, point);
+
+  return { part, pad: pad?.id === id ? pad : null };
+};
+
+const jointAt = (part: Part, point: Point, technical: boolean) =>
+  technical ? undefined : estimatedJoints(part).find((candidate) => onJoint(candidate, point));
+
+const overOpening = (board: Board, ref?: string) => {
+  const part = board.parts.find((candidate) => candidate.reference === ref);
+
+  return part ? { part, pad: null } : null;
+};
+
 export const pick = (
   board: Board,
-  point: Point & { readonly meshRef?: string; readonly terminal?: boolean },
+  point: Point & {
+    readonly meshRef?: string;
+    readonly terminal?: boolean;
+    readonly estimatedPadId?: string;
+  },
   technical = false,
 ): { part: Part | null; pad: Pad | null } | null => {
   if (!contains(board.outline, point)) {
-    return null;
+    return overOpening(board, point.meshRef);
   }
 
   const direct = technical || point.terminal === true;
@@ -219,15 +240,17 @@ export const pick = (
       return { part, pad: null };
     }
 
+    if (point.estimatedPadId !== undefined) {
+      return matchedPad(part, point, point.estimatedPadId);
+    }
+
     const pad = exposedPad(part, point);
 
     if (direct && pad) {
       return { part, pad };
     }
 
-    const joint = technical
-      ? undefined
-      : estimatedJoints(part).find((candidate) => onJoint(candidate, point));
+    const joint = jointAt(part, point, technical);
 
     if (joint) {
       return { part, pad: joint.pad };

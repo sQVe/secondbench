@@ -27,12 +27,14 @@ probes.
 
 The offline importer uses KiCad to tessellate reviewed STEP models inside the board sandbox. The
 renderer reuses geometry across placements and falls back to estimated packages or bare pads for
-missing references. Model surfaces can occlude a pad. Only reviewed terminal surfaces over a pad or
-joint can select that contact. Solder and material response remain visual estimates.
+missing references. Model surfaces can occlude a pad. A probe can select an imported pad through a
+reviewed terminal or a uniquely matched foot on that pad. Solder and material response remain visual
+estimates.
 
 Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
-recognition rules are shared across packs. Geometry can suggest finishes on unfamiliar parts, but
-these estimates never grant probe access or supply markings.
+recognition rules are shared across packs. For unfamiliar models, the importer can match isolated
+feet to surface pads by geometry. Every foot and pad must have a unique counterpart. The renderer
+checks the hit triangle and pad identity. A finish estimate alone never grants probe access.
 
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces. Estimated package dimensions and lighting never change board data or electrical behavior.
