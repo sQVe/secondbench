@@ -279,10 +279,20 @@
           background: #202529;
           border-top: 1px solid #41474c;
         }
-        #sbx .shade {
-          position: absolute;
-          inset: 0;
+        #sbx .shade:not([open]) {
+          display: none;
+        }
+        #sbx .shade::backdrop {
           background: #0b0f13ad;
+        }
+        #sbx .shade {
+          color: inherit;
+          border: 0;
+          background: transparent;
+          max-width: 100%;
+          max-height: 100%;
+          inset: 0;
+
           display: flex;
           align-items: center;
           justify-content: center;
@@ -740,7 +750,8 @@
         #sbx.wideBench .desk.left {
           grid-template-columns: 249px minmax(0, 1fr);
         }
-        #sbx .desk.noDock {
+        #sbx .desk.noDock,
+        #sbx.wideBench .desk.noDock {
           grid-template-columns: minmax(0, 1fr);
         }
         #sbx .noDock .dock {
@@ -1924,7 +1935,7 @@
           <div id="message" role="status"></div>
           <span id="coords" title="Illustrative board coordinates in drawing units">X —　Y —</span>
         </div>
-        <div class="shade" hidden><div class="modal"></div></div>
+        <dialog class="shade"><div class="modal"></div></dialog>
       </div>
       <div class="credit" style="margin-top: 8px; font-size: 12px">
         Illustrative board · Estimated readings · Use ⛶ beside Pause for full screen.
@@ -1998,7 +2009,7 @@
           notes: [],
           part: 'fault',
           other: { C7: 'installed', C12: 'installed' },
-          verified: false,
+          startup: 'unchecked',
           practice: true,
           done: false,
           message: 'Bench ready · Estimated readings · No probes or supply clips attached.',
@@ -2267,10 +2278,10 @@
             }
           }
           for (const d of [
-            'M43 149H91L119 153H139L157 135H180V152',
+            'M43 149H91L119 153',
             'M182 152V130L193 119H252L280 147V152',
             'M281 152V134H355L373 152V120L393 99',
-            'M409 152H436L463 179V223',
+            'M393 99H421L463 141V223',
             'M236 288H279L305 262',
             'M70 168H95L118 191V217',
           ])
@@ -2903,7 +2914,13 @@
                   locationOf(j) +
                   '</small></div>' +
                   btn('lead' + j, verb, moving) +
-                  '</div>'
+                  '</div>' +
+                  (moving
+                    ? row(
+                        btn('chooseContact', 'Choose contact') +
+                          (s.leads[j] ? btn('lift', 'Lift') : ''),
+                      )
+                    : '')
                 );
               })
               .join('') +
@@ -3192,7 +3209,28 @@
             '</div>'
           );
         }
+        function rememberFocus() {
+          const current = document.activeElement;
+          const pane = current.closest('#stack,#rack,.schem');
+          if (!pane) return null;
+          const key = current.dataset.do;
+          const note = current.dataset.note;
+          return () => {
+            if (current.isConnected) return;
+            const target = key
+              ? pane.querySelector('button[data-do="' + key + '"]')
+              : note !== undefined
+                ? pane.querySelector('[data-note="' + note + '"]')
+                : null;
+            const fallback = pane.hidden
+              ? el('[data-do=schema]')
+              : pane.querySelector('button:not(:disabled),input,textarea');
+            const control = target || fallback || el('.tabs .on');
+            control?.focus();
+          };
+        }
         function render() {
+          const restoreFocus = rememberFocus();
           for (const id of ['help', 'hints'])
             el('[data-do=' + id + ']').classList.toggle('on', s.tab === id);
           for (const id of ['probe', 'inspect', 'pan'])
@@ -3271,6 +3309,7 @@
               '</b> · ' +
               (s.leads[s.active] ? 'Currently at ' + locationOf(s.active) : 'Off board') +
               '　 Click to place · Esc to cancel';
+          restoreFocus?.();
         }
         function sampleBadges() {
           const node = el('.sampleBadges');
@@ -3294,8 +3333,15 @@
           markers();
           sampleBadges();
         });
+        const dialog = el('.shade');
+        function openDialog() {
+          const heading = dialog.querySelector('h2,h3');
+          heading.id = 'dialog-title';
+          dialog.setAttribute('aria-labelledby', heading.id);
+          if (!dialog.open) dialog.showModal();
+          dialog.querySelector('[data-do=close]').focus();
+        }
         function modal(title, body, buttons = '') {
-          el('.shade').hidden = false;
           el('.modal').innerHTML =
             '<h3>' +
             title +
@@ -3303,6 +3349,7 @@
             body +
             row(buttons + btn('close', s.done ? 'Review bench' : 'Back to bench'));
           sampleBadges();
+          openDialog();
         }
         function say(message) {
           s.message = message;
@@ -3342,10 +3389,10 @@
               'C9 started shorted. Its parallel neighbors shared the low reading. Localize the heat under limited injection, turn off power, replace C9 and verify startup on J1 USB.',
               btn('reset', 'Fresh attempt'),
             );
-          if (!s.verified)
+          if (s.startup !== 'current')
             return modal(
               'Verification incomplete',
-              s.notes.every((r) => !r.event)
+              s.startup === 'unchecked'
                 ? 'No USB startup check has been recorded.'
                 : 'The board changed. Check startup on USB after fitting a replacement. Earlier readings describe the previous board.',
             );
@@ -3373,10 +3420,18 @@
             btn('dismiss', 'Dismiss');
         }
         function ticket(start) {
-          el('.shade').hidden = false;
           el('.modal').innerHTML =
             '<div class="receipt"><small class="gold">JOB 01　 /　SB–01　 REV A</small><h2>No start on USB</h2><small>REPORTED SYMPTOM</small><p>“The board used to start as soon as I plugged in the USB cable. Now the status LED stays dark.”</p><small>RETURN CONDITION</small><p>Restore startup and verify that the status LED lights when the board runs from J1 USB.</p><footer>Available reference　·　Rail schematic, sheet 1</footer></div>' +
             btn('close', start ? 'Open bench' : 'Back to bench', false, 'entryBtn');
+          openDialog();
+        }
+        const contacts = Object.fromEntries(
+          Object.entries(points).map(([id, [x, y]]) => [id, [x, y]]),
+        );
+        for (const id of capNames) {
+          const [x, y] = parts[id];
+          contacts[id + ' left'] = [x - 18, y];
+          contacts[id + ' right'] = [x + 18, y];
         }
         function action(id) {
           if (s.unresolved && !['close', 'reset', 'finish'].includes(id)) return finish();
@@ -3405,7 +3460,7 @@
               btn('reset', 'Fresh attempt'),
             );
           if (id === 'close') {
-            el('.shade').hidden = true;
+            dialog.close();
             return;
           }
           if (id === 'density') {
@@ -3428,13 +3483,13 @@
                 gap +
                 row(btn('reset', 'Restart demo')),
             );
-          if (['dock', 'layout', 'hideDock'].includes(id)) el('.shade').hidden = true;
+          if (['dock', 'layout', 'hideDock'].includes(id)) dialog.close();
           if (id === 'hideDock') s.noDock = !s.noDock;
           if (id === 'reset') {
             drag = null;
             s = { ...initial(), compact: s.compact };
             started = Date.now();
-            el('.shade').hidden = true;
+            dialog.close();
             render();
             ticket(true);
             return;
@@ -3483,6 +3538,17 @@
           }
           if (id === 'job') return ticket(false);
           if (id === 'finish') return finish();
+          if (id === 'chooseContact') {
+            const options = Object.keys(contacts)
+              .map((id) => btn('contact-' + id, id))
+              .join('');
+            return modal(names[s.active], '<div class="row">' + options + '</div>');
+          }
+          if (id.startsWith('contact-')) {
+            dialog.close();
+            return place(...contacts[id.slice(8)]);
+          }
+          if (id === 'lift' && s.leads[s.active]) return place(...position(s.leads[s.active]));
           if (id === 'find')
             return modal(
               'Locate on board',
@@ -3493,7 +3559,7 @@
                 '</div>',
             );
           if (id.startsWith('loc')) {
-            el('.shade').hidden = true;
+            dialog.close();
             return select(id.slice(3), true);
           }
 
@@ -3522,11 +3588,11 @@
             );
           if (id === 'commit') {
             if (power()) return say('Power off before rework.');
-            el('.shade').hidden = true;
+            dialog.close();
             const next = s.job === 'remove' ? 'removed' : 'new';
             if (s.selected === 'C9') s.part = next;
             else s.other[s.selected] = next;
-            s.verified = false;
+            if (s.startup === 'current') s.startup = 'stale';
             s.notes.unshift({
               time: stamp(),
               event: (next === 'removed' ? 'Removed ' : 'Fitted replacement ') + s.selected,
@@ -3534,7 +3600,6 @@
             return say('Rework complete · Check the board again.');
           }
           if (id === 'output' || id === 'usb') {
-            if (id === 'output' && s.active >= 2) s.placing = false;
             if (!s[id] && power()) return blocked(id, 'This demo models one source at a time.');
             if (
               id === 'output' &&
@@ -3542,8 +3607,9 @@
               (net(s.leads[2]) !== 'rail' || net(s.leads[3]) !== 'gnd')
             )
               return blocked(id, 'This demo only supports injection across the rail.');
+            if (id === 'output' && s.active >= 2) s.placing = false;
             s[id] = !s[id];
-            if (s.usb) s.verified = true;
+            if (s.usb) s.startup = 'current';
             return say(
               s.usb
                 ? 'USB startup · Status LED ' + (complete() ? 'lit' : 'dark')
@@ -3712,7 +3778,7 @@
         };
         const pcb = get('pcb');
         pcb.onpointerdown = (e) => {
-          if (s.done) return;
+          if (s.done || drag) return;
 
           const [x, y] = point(e);
           const pan = s.tool === 'pan' || e.button === 1;
@@ -3720,6 +3786,7 @@
           if (grip && s.output && Number(grip.dataset.lead) >= 2 && !pan && !e.shiftKey)
             return say('Supply clip locked · Output remains on.');
           drag = {
+            pointerId: e.pointerId,
             x,
             y,
             pan,
@@ -3731,6 +3798,7 @@
           pcb.setPointerCapture(e.pointerId);
         };
         pcb.onpointermove = (e) => {
+          if (drag && drag.pointerId !== e.pointerId) return;
           const [x, y] = point(e);
           get('coords').textContent =
             'X ' + (x - 17).toFixed(1) + '　Y ' + (y - 30).toFixed(1) + '　du';
@@ -3814,7 +3882,15 @@
           get('pointer').textContent = instruction();
         };
         pcb.onpointerup = (e) => {
-          if (!drag) return;
+          if (!drag || drag.pointerId !== e.pointerId) return;
+          const bounds = pcb.getBoundingClientRect();
+          if (
+            e.clientX < bounds.left ||
+            e.clientX >= bounds.right ||
+            e.clientY < bounds.top ||
+            e.clientY >= bounds.bottom
+          )
+            return cancel();
           const d = drag;
           drag = null;
           const [x, y] = point(e);
@@ -3844,7 +3920,14 @@
           s.message = 'Placement cancelled · Contacts unchanged.';
           render();
         }
-        pcb.onpointercancel = cancel;
+        function abandonPointer(e) {
+          if (drag?.pointerId === e.pointerId) cancel();
+        }
+        pcb.onpointercancel = abandonPointer;
+        pcb.onlostpointercapture = abandonPointer;
+        window.addEventListener('blur', () => {
+          if (drag) cancel();
+        });
         pcb.onwheel = (e) => {
           e.preventDefault();
           const [x, y] = point(e),
@@ -3856,8 +3939,8 @@
         };
         window.addEventListener('keydown', (e) => {
           if (e.key === 'Escape') {
-            if (!el('.shade').hidden) {
-              el('.shade').hidden = true;
+            if (dialog.open) {
+              dialog.close();
               return;
             }
             cancel();
@@ -3865,7 +3948,7 @@
           }
           if (
             s.done ||
-            !el('.shade').hidden ||
+            dialog.open ||
             ['INPUT', 'TEXTAREA'].includes(e.target.tagName) ||
             e.ctrlKey ||
             e.metaKey
