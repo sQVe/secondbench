@@ -4,28 +4,23 @@ type Brush = CanvasRenderingContext2D;
 
 const pixelsPerMillimetre = 144;
 const plating = 0.07;
-const lidHalf = 1.16;
-const lidWidth = 2.32;
-const portOffset = 0.65;
-const portRim = 0.36;
-const portDiameter = 0.29;
-const chipHeight = 0.8;
-const halfHeight = 0.4;
+const degrees = 180;
+const portSpacing = 1.2;
+const portDiameter = 0.56;
+const bevel = 0.15;
+const pinWidth = 0.32;
 const termination = 0.28;
-const halfCore = 0.52;
 const coreWidth = 1.04;
+const silver = ['#555459', '#c3c0b9', '#fffef2', '#918e8d', '#e4dfd4', '#696667'];
 
-const stroke = (brush: Brush, lines: typeof board.tracks, color: string) => {
-  brush.lineCap = 'round';
-  brush.strokeStyle = color;
+const layer = (brush: Brush, paths: string[], color: string) => {
+  const outline = new Path2D(paths.join(' '));
 
-  for (const line of lines) {
-    brush.lineWidth = line.width;
-    brush.beginPath();
-    brush.moveTo(line.start.x, line.start.y);
-    brush.lineTo(line.end.x, line.end.y);
-    brush.stroke();
-  }
+  brush.save();
+  brush.clip(outline, 'evenodd');
+  brush.fillStyle = color;
+  brush.fillRect(0, 0, board.width, board.height);
+  brush.restore();
 };
 
 const hole = (brush: Brush, diameter: number, color: string) => {
@@ -49,8 +44,8 @@ const contacts = (brush: Brush) => {
   for (const via of board.vias) {
     brush.save();
     brush.translate(via.x, via.y);
-    hole(brush, via.size, '#479373');
-    hole(brush, via.drill, '#132f28');
+    hole(brush, via.drill + bevel, '#ac221d');
+    hole(brush, via.drill, '#5e1714');
     brush.restore();
   }
 
@@ -58,9 +53,7 @@ const contacts = (brush: Brush) => {
     brush.save();
     brush.translate(pad.x, pad.y);
 
-    const colors = pad.drill
-      ? ['#a26929', '#ffdd8b', '#e2ac50', '#fff2ab', '#a96d28']
-      : ['#67696a', '#fff', '#acb3af', '#e3e1d9', '#595f63'];
+    const colors = pad.drill ? silver : ['#67696a', '#fff', '#acb3af', '#e3e1d9', '#595f63'];
 
     metal(brush, pad.height, colors);
     brush.beginPath();
@@ -68,10 +61,57 @@ const contacts = (brush: Brush) => {
     brush.fill();
 
     if (pad.drill) {
-      hole(brush, pad.drill + plating, '#845626');
+      hole(brush, pad.drill + plating, '#474442');
     }
 
     brush.restore();
+  }
+};
+
+const sensor = (brush: Brush, size: number) => {
+  metal(brush, size, ['#5e6062', '#d9d4c9', '#8b8b88', '#b4b1a9', '#55565a']);
+  brush.beginPath();
+  brush.roundRect(-size / 2, -size / 2, size, size, pinWidth);
+  brush.fill();
+  brush.strokeStyle = '#e7e1d7';
+  brush.lineWidth = plating;
+  brush.stroke();
+
+  for (const x of [-portSpacing, 0, portSpacing]) {
+    for (const y of [-portSpacing, 0, portSpacing]) {
+      brush.save();
+      brush.translate(x, y);
+      hole(brush, portDiameter + plating, '#ede8da');
+      hole(brush, portDiameter, '#191718');
+      brush.restore();
+    }
+  }
+};
+
+const housing = (brush: Brush, body: NonNullable<ReturnType<typeof estimatedBody>>) => {
+  const { width, height } = body;
+
+  if (body.kind === 'socket') {
+    brush.strokeStyle = '#555458';
+    brush.lineWidth = plating;
+
+    brush.strokeRect(
+      -width / 2 + bevel,
+      -height / 2 + bevel,
+      width - bevel * 2,
+      height - bevel * 2,
+    );
+
+    brush.fillStyle = '#151518';
+
+    for (const side of [-1, 1]) {
+      brush.fillRect(-width / 2, side * (height / 2 - pinWidth), width, bevel);
+    }
+  }
+
+  if (body.kind === 'chip') {
+    brush.translate(width / 2 - pinWidth, height / 2 - pinWidth);
+    hole(brush, pinWidth, '#111114');
   }
 };
 
@@ -79,33 +119,49 @@ const bodies = (brush: Brush) => {
   for (const part of board.parts) {
     const body = estimatedBody(part);
 
-    if (!body) {
+    if (!body || !part.estimatedBody) {
       continue;
     }
 
     brush.save();
-    brush.translate(part.x, part.y);
-    brush.shadowColor = '#001913cc';
-    brush.shadowBlur = 14;
-    brush.shadowOffsetY = 12;
-    metal(brush, body.height, ['#676967', '#323235', '#14181b']);
-    brush.fillRect(-body.width / 2, -body.height / 2, body.width, body.height);
+    brush.translate(body.x, body.y);
+    const passive = ['resistor', 'led', 'capacitor'].includes(body.kind);
+
+    if (passive) {
+      brush.rotate((-part.angle * Math.PI) / degrees);
+    }
+
+    const width = passive ? part.estimatedBody.width : body.width;
+    const height = passive ? part.estimatedBody.height : body.height;
+
+    brush.shadowColor = '#310603ce';
+    brush.shadowBlur = 18;
+    brush.shadowOffsetY = 16;
+    metal(brush, height, ['#49474a', '#232327', '#141416']);
+    brush.beginPath();
+    brush.roundRect(-width / 2, -height / 2, width, height, bevel);
+    brush.fill();
     brush.shadowColor = 'transparent';
 
-    if (part.package.startsWith('Package_LGA:')) {
-      metal(brush, body.height, ['#777e83', '#eef0ec', '#a9aeb0', '#d3d7d2', '#777d80']);
-      brush.fillRect(-lidHalf, -lidHalf, lidWidth, lidWidth);
-      brush.translate(-portOffset, -portOffset);
-      hole(brush, portRim, '#eff0ec');
-      hole(brush, portDiameter, '#232526');
-    } else {
-      metal(brush, body.height, ['#999', '#fafafa', '#c1c5c6', '#727579']);
-      brush.fillRect(-chipHeight, -halfHeight, termination, chipHeight);
-      brush.fillRect(halfCore, -halfHeight, termination, chipHeight);
+    housing(brush, body);
 
-      if (part.package.startsWith('Capacitor')) {
-        metal(brush, body.height, ['#95613b', '#e3ba84', '#af8052', '#78502f']);
-        brush.fillRect(-halfCore, -halfHeight, coreWidth, chipHeight);
+    if (body.kind === 'sensor') {
+      sensor(brush, width);
+    }
+
+    if (passive) {
+      metal(brush, height, silver);
+      brush.fillRect(-width / 2, -height / 2, termination, height);
+      brush.fillRect(width / 2 - termination, -height / 2, termination, height);
+
+      if (body.kind !== 'resistor') {
+        const colors =
+          body.kind === 'led'
+            ? ['#cdb490', '#f9f0d7', '#dc955e']
+            : ['#95613b', '#e3ba84', '#af8052', '#78502f'];
+
+        metal(brush, height, colors);
+        brush.fillRect(-coreWidth / 2, -height / 2, coreWidth, height);
       }
     }
 
@@ -125,23 +181,16 @@ export const finish = (): HTMLCanvasElement => {
   }
 
   brush.scale(pixelsPerMillimetre, pixelsPerMillimetre);
-  const mask = brush.createLinearGradient(0, 0, board.width, board.height);
-
-  mask.addColorStop(0, '#28755a');
-  mask.addColorStop(1, '#0c493c');
-  brush.fillStyle = mask;
+  brush.fillStyle = '#aa1715';
   brush.fillRect(0, 0, board.width, board.height);
-  stroke(brush, board.tracks, '#398568');
-  stroke(brush, board.silk, '#eeeeda');
-  brush.fillStyle = '#eeeeda';
-  brush.textBaseline = 'middle';
+  layer(brush, board.copper, '#d32e26');
+  const light = brush.createLinearGradient(0, 0, board.width, board.height);
 
-  for (const label of board.labels) {
-    brush.textAlign = label.left ? 'left' : 'center';
-    brush.font = 'bold ' + label.height + 'px monospace';
-    brush.fillText(label.label, label.x, label.y);
-  }
-
+  light.addColorStop(0, '#ffb79230');
+  light.addColorStop(1, '#4e001133');
+  brush.fillStyle = light;
+  brush.fillRect(0, 0, board.width, board.height);
+  layer(brush, board.silk, '#fff7e9');
   contacts(brush);
   bodies(brush);
 

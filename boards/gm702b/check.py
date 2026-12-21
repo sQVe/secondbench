@@ -13,7 +13,7 @@ class ImportTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.pack = Path(temporary.name)
-        for name in ("import.sh", "import.py", "LICENSE", "sensor-breakout.kicad_pcb"):
+        for name in ("import.sh", "import.py", "LICENSE", "board.kicad_pcb"):
             shutil.copyfile(Path(__file__).with_name(name), self.pack / name)
 
     def extract(self):
@@ -25,7 +25,7 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), json.loads(Path(__file__).with_name("front.json").read_text()))
 
     def test_refusal(self):
-        for name, reason in (("sensor-breakout.kicad_pcb", b"Unreviewed board revision"),
+        for name, reason in (("board.kicad_pcb", b"Unreviewed board revision"),
                              ("LICENSE", b"Unapproved licence")):
             with self.subTest(name=name):
                 (self.pack / name).write_bytes(b"changed")

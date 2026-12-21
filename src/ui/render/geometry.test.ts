@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 
-import examples from '../../../boards/bme280/examples.json';
+import examples from '../../../boards/gm702b/examples.json';
 import { board, drills, onTip, pick, unproject, zoom } from './geometry.ts';
 
 describe('Front surface', () => {
@@ -26,6 +26,11 @@ describe('Front surface', () => {
     expect(pick(examples.sensor)?.part?.reference).toBe(examples.sensor.reference);
     expect(pick(examples.sensor)?.pad).toBeNull();
     expect(pick({ x: -0.01, y: 0 })).toBeNull();
+  });
+
+  it('uses the offset connector housing and excludes the mounting holes', () => {
+    expect(pick(examples.socket)?.part?.reference).toBe(examples.socket.reference);
+    expect(pick(examples.mount)?.pad).toBeNull();
   });
 
   it('keeps the physical point under the cursor through zoom after panning', () => {

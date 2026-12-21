@@ -1,4 +1,4 @@
-import board from '../../../boards/bme280/front.json';
+import board from '../../../boards/gm702b/front.json';
 
 export interface Point {
   readonly x: number;
@@ -13,16 +13,27 @@ export type Camera = Point & { readonly scale: number };
 
 export { board };
 
-export const estimatedBody = (part: Part): { width: number; height: number } | null => {
-  if (part.package.startsWith('Package_LGA:')) {
-    return { width: 2.5, height: 2.5 };
+const quarterTurn = 90;
+
+export const estimatedBody = (
+  part: Part,
+): (Point & { kind: string; width: number; height: number }) | null => {
+  const body = part.estimatedBody;
+
+  if (!body) {
+    return null;
   }
 
-  if (part.package.includes('0603')) {
-    return { width: 1.6, height: 0.8 };
-  }
+  const direction = Math.sign(part.angle);
+  const rotated = Math.abs(part.angle) === quarterTurn;
 
-  return null;
+  return {
+    kind: body.kind,
+    x: part.x + direction * body.offset,
+    y: part.y,
+    width: rotated ? body.height : body.width,
+    height: rotated ? body.width : body.height,
+  };
 };
 
 const touches = (pad: Pad, point: Point) => {
@@ -48,8 +59,8 @@ export const pick = (point: Point): { part: Part | null; pad: Pad | null } | nul
 
     if (
       body &&
-      Math.abs(point.x - part.x) <= body.width / 2 &&
-      Math.abs(point.y - part.y) <= body.height / 2
+      Math.abs(point.x - body.x) <= body.width / 2 &&
+      Math.abs(point.y - body.y) <= body.height / 2
     ) {
       return { part, pad: null };
     }
@@ -74,12 +85,14 @@ export const zoom = (camera: Camera, anchor: Point, scale: number): Camera => {
   return { x: anchor.x - point.x * scale, y: anchor.y - point.y * scale, scale };
 };
 
-export const drills = (): readonly (Point & { radius: number })[] =>
-  board.parts.flatMap((part) =>
+export const drills = (): readonly (Point & { radius: number })[] => [
+  ...board.mounts,
+  ...board.parts.flatMap((part) =>
     part.pads
       .filter((pad) => pad.drill > 0)
       .map((pad) => ({ x: pad.x, y: pad.y, radius: pad.drill / 2 })),
-  );
+  ),
+];
 
 export const tipPixels = 5;
 

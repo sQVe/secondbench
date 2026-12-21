@@ -2,7 +2,7 @@ import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 
-import examples from '../../boards/bme280/examples.json';
+import examples from '../../boards/gm702b/examples.json';
 import { bench, drawBoard, measureBoardArea } from './bench.ts';
 
 const status = HtmlLocator.role('status');

@@ -2,7 +2,7 @@ import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import notice from '../../boards/bme280/LICENSE?raw';
+import notice from '../../boards/gm702b/LICENSE?raw';
 import { Renderer, board, pick } from './render/render.ts';
 
 const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
@@ -58,7 +58,13 @@ const describe = (location: typeof point.Type | null) => {
 
   const part = hit.part.reference + ' · ' + hit.part.value;
 
-  return hit.pad ? part + ' · Pad ' + hit.pad.number + ' / ' + hit.pad.net : part;
+  if (!hit.pad || hit.pad.number === '') {
+    return part;
+  }
+
+  const net = hit.pad.net ? ' / ' + hit.pad.net : '';
+
+  return part + ' · Pad ' + hit.pad.number + net;
 };
 
 const contact = (location: typeof point.Type | null) => {
@@ -72,7 +78,8 @@ const contact = (location: typeof point.Type | null) => {
 
   const pad = part?.pads.find((candidate) => candidate.id === location.padId);
 
-  const name = pad ? 'Pad ' + pad.number + ' · ' + part?.reference : 'No exposed pad';
+  const prefix = pad && pad.number !== '' ? 'Pad ' + pad.number + ' · ' : '';
+  const name = part ? prefix + part.reference : 'No exposed pad';
 
   return name + ' · ' + location.x.toFixed(2) + ', ' + location.y.toFixed(2) + ' mm';
 };
@@ -131,7 +138,7 @@ export const bench = Html.component({
 
     const bar = html.header(
       html.h1('secondbench'),
-      html.span('BME280  /  Front'),
+      html.span('SparkFun GM-702B  /  Front'),
       button('Probe'),
       button('Inspect'),
       fit,
@@ -139,7 +146,13 @@ export const bench = Html.component({
 
     const area = html.div.class('board-area').onMount(measuredBoardArea).children(surface);
 
-    const terms = html.details(html.summary('Board licence · MIT'), html.pre(notice));
+    const terms = html.details(
+      html.summary('Board licence · CC BY-SA 4.0'),
+      html.p(
+        'Adapted from SparkFun SEN-32070 v10. Front geometry extracted and appearance estimated.',
+      ),
+      html.pre(notice),
+    );
 
     const panel = html.aside(
       html.h2('Inspector'),
@@ -147,7 +160,7 @@ export const bench = Html.component({
       html.h2('Red probe'),
       html.p(contact(model.probe)),
       html.h2('Board pack'),
-      html.p(`${board.width} × ${board.height} mm · ${board.parts.length} parts`),
+      html.p(`${board.width} × ${board.height} mm · ${board.parts.length} footprints`),
       html.p('KiCad geometry · Estimated finishes and bodies · No electrical simulation'),
       terms,
     );
