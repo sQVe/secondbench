@@ -107,7 +107,12 @@ const contacts = (brush: Brush, board: Board) => {
     metal(brush, pad.height, colors);
     brush.fillRect(-reach, -reach, reach * 2, reach * 2);
 
-    if (pad.drill) {
+    if (pad.slot) {
+      brush.translate(-pad.x, -pad.y);
+      brush.lineWidth = plating;
+      brush.strokeStyle = '#474442';
+      brush.stroke(pathOf([pad.slot]));
+    } else if (pad.drill) {
       hole(brush, pad.drill + plating, '#474442');
     }
 
@@ -138,7 +143,7 @@ const sensor = (brush: Brush, size: number) => {
 const housing = (brush: Brush, body: NonNullable<ReturnType<typeof packageBody>>) => {
   const { width, height } = body;
 
-  if (body.kind === 'socket') {
+  if (body.kind === 'socket' && body.evidence !== 'opposing-rows') {
     brush.strokeStyle = '#555458';
     brush.lineWidth = plating;
 
@@ -276,6 +281,10 @@ export const packagePrint = (
 
   brush.fillStyle = '#24252a';
 
+  if (body.kind === 'socket' && body.evidence === 'opposing-rows') {
+    brush.fillStyle = '#d1c6b0';
+  }
+
   if (body.kind === 'capacitor') {
     brush.fillStyle = '#c39870';
   }
@@ -326,12 +335,16 @@ const diagram = (brush: Brush, board: Board, net: string, back: boolean) => {
       brush.restore();
     }
 
+    if (!body && part.pads.length === 0) {
+      continue;
+    }
+
     brush.save();
     brush.translate(part.x, part.y);
 
     if (body) {
       brush.rotate(-radians(part.angle));
-      brush.translate(0, body.offset);
+      brush.translate(body.offsetX ?? 0, body.offset);
       brush.strokeRect(-body.width / 2, -body.height / 2, body.width, body.height);
       brush.rotate(radians(part.angle));
     }

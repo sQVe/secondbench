@@ -2,7 +2,7 @@
   "enriched": {
     "failures": {},
     "geometry": "fad1cd36fe97b1cea1dfb4ea693743bad9871a01e4949d816219bdc0897d6dbf",
-    "outcomesSha256": "433eaf21f8c591b778aca13ac245f271338324dc75054e325c66acd5e8952010",
+    "outcomesSha256": "ebae92e53f92aa1189e95a54e8f55b691d4ec05ad6342cbeeebe8b2b71a6f3a0",
     "summary": {
       "areaMm2": 156.798,
       "bodies": 13,
@@ -37,38 +37,35 @@
       "1dea96e3-a067-44e0-895a-73579c62089e": {
         "issues": ["missing-body"],
         "reference": "REF**"
-      },
-      "ab53d76d-3fe9-4f6c-943f-659df6fc743e": {
-        "issues": ["joint-count", "missing-body"],
-        "reference": "U1"
       }
     },
     "geometry": "fad1cd36fe97b1cea1dfb4ea693743bad9871a01e4949d816219bdc0897d6dbf",
-    "outcomesSha256": "e4844f13b19bd7b409af46191d33cfc8fd01129647d7af7ce0ee768d2497b83a",
+    "outcomesSha256": "43eb9cb626c4de561c05318f644f1a8f09df5967ba8b8909b5624560f438991b",
     "summary": {
       "areaMm2": 156.798,
-      "bodies": 11,
-      "drawnBodies": 11,
+      "bodies": 12,
+      "drawnBodies": 12,
       "expectedJoints": 41,
       "footprints": 55,
       "issues": {
-        "joint-count": 2,
-        "missing-body": 2
+        "joint-count": 1,
+        "missing-body": 1
       },
-      "joints": 24,
+      "joints": 39,
       "markings": {},
       "models": {
         "withheld": 14
       },
       "outcomes": {
-        "omitted": 34,
-        "pads-only": 10,
-        "procedural": 11
+        "neutral-envelope": 1,
+        "omitted": 33,
+        "pads-only": 9,
+        "procedural": 12
       },
       "packages": 6,
       "population": 13,
-      "resolvedAreaMm2": 30.98,
-      "resolvedPackages": 4
+      "resolvedAreaMm2": 46.798,
+      "resolvedPackages": 5
     },
     "version": 1
   }

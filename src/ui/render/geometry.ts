@@ -1,5 +1,5 @@
 import type { Board, Part, Pad } from '../../core/board.ts';
-import { capOverlap, packageBody, heights } from './packages.ts';
+import { capOverlap, packageBody, bodyDepth } from './packages.ts';
 
 export interface Point {
   readonly x: number;
@@ -66,10 +66,17 @@ const jointRoot = (
   center: Point,
   start: number,
   body: NonNullable<ReturnType<typeof packageBody>>,
-) =>
-  socket
-    ? { x: center.x, y: body.offset - body.height / 2 }
-    : { x: Math.sign(center.x) * start, y: center.y };
+) => {
+  const x = body.offsetX ?? 0;
+
+  const vertical = body.axis ?? Number(socket);
+
+  if (vertical === 1) {
+    return { x: center.x, y: body.offset + (Math.sign(center.y - body.offset) * body.height) / 2 };
+  }
+
+  return { x: x + Math.sign(center.x - x) * start, y: center.y };
+};
 
 const extent = (pad: Pad, angle: number) => {
   const span = pad.outline.flat().map((point) => local(point, pad, -angle));
@@ -117,6 +124,18 @@ export const solidLand = (pad: Pad): boolean => {
 
 const proceduralBody = (part: Part) => (part.estimatedTerminals ? null : packageBody(part));
 
+const retainingTab = (body: NonNullable<ReturnType<typeof packageBody>>, center: Point) => {
+  if (body.evidence === 'opposing-rows') {
+    return false;
+  }
+
+  const horizontal = body.axis === 0;
+  const distance = horizontal ? center.x - (body.offsetX ?? 0) : center.y - body.offset;
+  const span = horizontal ? body.width : body.height;
+
+  return Math.abs(distance) < span / 2;
+};
+
 export const estimatedJoints = (part: Part): Joint[] => {
   const body = proceduralBody(part);
 
@@ -140,7 +159,7 @@ export const estimatedJoints = (part: Part): Joint[] => {
   for (const pad of pads) {
     const center = local(pad, part, angle);
 
-    if (socket && Math.abs(center.y) > body.height / 2) {
+    if (socket && retainingTab(body, center)) {
       continue;
     }
 
@@ -162,7 +181,7 @@ export const estimatedJoints = (part: Part): Joint[] => {
       angle: jointAngle,
       width,
       length: distance + reach,
-      depth: heights[body.kind] ?? 1,
+      depth: bodyDepth(body),
       contactLength,
     });
   }
@@ -190,14 +209,19 @@ const underBody = (part: Part, point: Point) => {
 
   const { x, y } = local(point, part, radians(part.angle));
 
-  return Math.abs(x) <= body.width / 2 && Math.abs(y - body.offset) <= body.height / 2;
+  return (
+    Math.abs(x - (body.offsetX ?? 0)) <= body.width / 2 &&
+    Math.abs(y - body.offset) <= body.height / 2
+  );
 };
 
 const exposedPad = (part: Part, point: Point) =>
   part.pads.find(
     (candidate) =>
       contains(candidate.outline, point) &&
-      Math.hypot(point.x - candidate.x, point.y - candidate.y) >= candidate.drill / 2,
+      (candidate.slot
+        ? !contains([candidate.slot], point)
+        : Math.hypot(point.x - candidate.x, point.y - candidate.y) >= candidate.drill / 2),
   );
 
 const candidates = (board: Board, reference?: string) =>
@@ -278,7 +302,7 @@ export const zoom = (camera: Camera, anchor: Point, scale: number): Camera => {
   return { x: anchor.x - point.x * scale, y: anchor.y - point.y * scale, scale };
 };
 
-export const drills = (board: Board): readonly (Point & { radius: number })[] => board.mounts;
+export const drills = (board: Board): Board['mounts'] => board.mounts;
 
 export const tipPixels = 5;
 

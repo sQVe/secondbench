@@ -37,6 +37,7 @@ const resolve = (board: Board, back: boolean) => {
 
     return {
       family: body?.kind ?? null,
+      evidence: body?.evidence,
       marking: mark ? { text: mark.text, source: observed ? 'observed' : 'estimated' } : null,
       feet,
       fallback,

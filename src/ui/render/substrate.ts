@@ -174,6 +174,12 @@ const contours = (board: Board) => {
   }
 
   for (const hole of drills(board)) {
+    if (hole.slot) {
+      paths.subPaths.push(new Path(hole.slot.map(({ x, y }) => new Vector2(x, -y))));
+
+      continue;
+    }
+
     const path = new Path();
 
     path.absarc(hole.x, -hole.y, hole.radius, 0, Math.PI * 2, false);

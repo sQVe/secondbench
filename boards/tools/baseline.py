@@ -43,6 +43,7 @@ def expectations(data):
 
 def source_geometry(board):
     def pads(face):
+        # Slotted drill contours are already included in board["mounts"].
         return sorted((p["id"], p["net"], p["number"], p["x"], p["y"], p["drill"], p["outline"])
                       for part in face["parts"] for p in part["pads"])
     def face(side):
@@ -73,10 +74,14 @@ def describe(fp, placement, expected, meshes):
         body = "dnp"
     elif assets:
         body = "step"
+    elif family in ("neutral", "flex"):
+        body = "neutral-envelope"
     elif family:
         body = "procedural"
-    elif part:
+    elif part.get("pads"):
         body = "pads-only"
+    elif part:
+        body = "layout-only"
     else:
         body = "omitted"
     issues = []
@@ -94,7 +99,9 @@ def describe(fp, placement, expected, meshes):
     target = expected["joints"] if expected else 0
     if len(feet) + len(fallback) != target:
         issues.append("joint-count")
-    if expected and family and expected["kind"] != family:
+    if family == "inductor" and "capacitor" in fp["package"].lower():
+        issues.append("footprint-conflict")
+    if expected and family and body != "neutral-envelope" and expected["kind"] != family:
         issues.append("family-conflict")
     if expected and expected["family"] == "led":
         issues.append("review-led-material")
@@ -106,13 +113,19 @@ def describe(fp, placement, expected, meshes):
         lead = "package"
     else:
         lead = "unresolved" if target else "not-required"
+    role = part.get("layout", {}).get("role", "unknown")
     if body == "omitted":
         reason = "no exposed pads or resolved model"
+    elif body == "layout-only":
+        reason = role if role != "unknown" else "no exposed pads or resolved model"
+    elif body == "neutral-envelope":
+        reason = "partial fabrication outline"
     elif body == "pads-only":
-        reason = "unresolved package" if expected else "no body expected"
+        reason = role if role != "unknown" else ("unresolved package" if expected else "no body expected")
     else:
-        reason = body
-    return dict(**fp, expected=expected, body=body, reason=reason, resolvedFamily=family,
+        reason = measured.get("evidence") or body
+    estimate = dict(estimate=part["fit"]) if measured.get("evidence") else {}
+    return dict(**fp, **estimate, expected=expected, body=body, reason=reason, resolvedFamily=family,
                 assets=[a["file"] for a in assets], leads=lead, marking=measured.get("marking"),
                 material="estimated" if assets or family else None,
                 estimatedTint=any("estimatedColors" in a for a in assets),

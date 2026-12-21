@@ -11,7 +11,7 @@
       }
     },
     "geometry": "8cc6a95b51013254fc4b9f3978749c7b122248c430c8cc275a5779171a44e8cf",
-    "outcomesSha256": "2d3a1ed4d93642543a25c5a0a6a12f4eecfadf23ee7350a0c3c47657b81e17b0",
+    "outcomesSha256": "634217a3b15a7ccc29aa6f9ce93b37daf7b1cf3701cac454775480e123aad788",
     "summary": {
       "areaMm2": 104.4,
       "bodies": 17,
@@ -30,7 +30,8 @@
         "loaded": 16
       },
       "outcomes": {
-        "omitted": 37,
+        "layout-only": 4,
+        "omitted": 33,
         "pads-only": 9,
         "procedural": 1,
         "step": 16
@@ -62,7 +63,7 @@
       }
     },
     "geometry": "8cc6a95b51013254fc4b9f3978749c7b122248c430c8cc275a5779171a44e8cf",
-    "outcomesSha256": "537aff6c3e93581d287037700e5517f98acd2d77c5bfd8adff03356f4a0e583a",
+    "outcomesSha256": "f82d240f4948a1e41c917f9732b9e9a045933da45aca7a608f7cbcbce14112e7",
     "summary": {
       "areaMm2": 104.4,
       "bodies": 17,
@@ -81,7 +82,8 @@
         "withheld": 16
       },
       "outcomes": {
-        "omitted": 37,
+        "layout-only": 4,
+        "omitted": 33,
         "pads-only": 9,
         "procedural": 17
       },

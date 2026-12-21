@@ -124,3 +124,70 @@ it('renders and picks real rear components while preserving plated contacts on b
     expect(pick(rear, ring)?.pad?.id).toBe(pad.id);
   }
 });
+
+it('uses both local offsets to shield a rotated estimated body and leaves boardview accessible', () => {
+  const part = second.parts[0];
+  const pad = part?.pads[0];
+
+  if (!part || !pad) {
+    throw new Error('Missing contact');
+  }
+
+  const fitted = {
+    ...part,
+    package: 'unknown',
+    angle: 90,
+    x: pad.x - 2,
+    y: pad.y + 3,
+    fit: { kind: 'neutral', evidence: 'fabrication', offsetX: 3, offset: 2, width: 1, height: 1 },
+  };
+
+  const board = { ...second, parts: [fitted] };
+
+  expect(pick(board, pad)?.part).toBe(fitted);
+  expect(pick(board, pad)?.pad).toBeNull();
+  expect(pick(board, pad, true)?.pad?.id).toBe(pad.id);
+  expect(packageBody({ ...fitted, mounted: false })).toBeNull();
+});
+
+it('preserves measured row direction and fine lead style for a named package', () => {
+  const part = second.parts[0];
+
+  if (!part) {
+    throw new Error('Missing fixture');
+  }
+
+  const fit = {
+    kind: 'chip',
+    evidence: 'opposing-rows',
+    axis: 1,
+    offsetX: 0,
+    offset: 0,
+    width: 3,
+    height: 3,
+  };
+
+  const layout = {
+    fabrication: [],
+    courtyard: [],
+    dnp: false,
+    excludedFromBom: false,
+    role: 'unknown',
+  };
+
+  const fitted = { ...part, package: 'TSSOP-8_3x3mm_P0.65mm', layout, fit };
+  expect(packageBody(fitted)).toMatchObject({ axis: 1, lead: 'fine', evidence: 'opposing-rows' });
+  const shifted = { ...fit, kind: 'neutral', offsetX: 1, offset: -2 };
+  expect(packageBody({ ...fitted, fit: shifted })).toMatchObject({ offsetX: 1, offset: -2 });
+
+  const courtyard = [
+    [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ],
+  ];
+
+  expect(packageBody({ ...fitted, layout: { ...layout, courtyard } })).toBeNull();
+});

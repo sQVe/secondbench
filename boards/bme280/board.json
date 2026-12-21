@@ -105,7 +105,14 @@
         }
       ],
       "mounted": true,
-      "models": []
+      "models": [],
+      "layout": {
+        "fabrication": [],
+        "courtyard": [],
+        "dnp": false,
+        "role": "unknown",
+        "excludedFromBom": false
+      }
     },
     {
       "x": 8.2,
@@ -193,7 +200,14 @@
         }
       ],
       "mounted": true,
-      "models": []
+      "models": [],
+      "layout": {
+        "fabrication": [],
+        "courtyard": [],
+        "dnp": false,
+        "role": "unknown",
+        "excludedFromBom": false
+      }
     },
     {
       "x": 11.0,
@@ -281,7 +295,14 @@
         }
       ],
       "mounted": true,
-      "models": []
+      "models": [],
+      "layout": {
+        "fabrication": [],
+        "courtyard": [],
+        "dnp": false,
+        "role": "unknown",
+        "excludedFromBom": false
+      }
     },
     {
       "x": 8.625,
@@ -369,7 +390,14 @@
         }
       ],
       "mounted": true,
-      "models": []
+      "models": [],
+      "layout": {
+        "fabrication": [],
+        "courtyard": [],
+        "dnp": false,
+        "role": "unknown",
+        "excludedFromBom": false
+      }
     },
     {
       "x": 14.0,
@@ -457,7 +485,14 @@
         }
       ],
       "mounted": true,
-      "models": []
+      "models": [],
+      "layout": {
+        "fabrication": [],
+        "courtyard": [],
+        "dnp": false,
+        "role": "unknown",
+        "excludedFromBom": false
+      }
     },
     {
       "x": 17.0,
@@ -545,7 +580,14 @@
         }
       ],
       "mounted": true,
-      "models": []
+      "models": [],
+      "layout": {
+        "fabrication": [],
+        "courtyard": [],
+        "dnp": false,
+        "role": "unknown",
+        "excludedFromBom": false
+      }
     },
     {
       "x": 14.0,
@@ -829,7 +871,22 @@
         }
       ],
       "mounted": true,
-      "models": []
+      "models": [],
+      "layout": {
+        "fabrication": [],
+        "courtyard": [],
+        "dnp": false,
+        "role": "unknown",
+        "excludedFromBom": false
+      },
+      "fit": {
+        "kind": "leadless",
+        "evidence": "pad-envelope",
+        "width": 2.5,
+        "height": 2.35,
+        "offsetX": 0.0,
+        "offset": 0.0
+      }
     },
     {
       "x": 3.0,
@@ -1079,7 +1136,14 @@
         }
       ],
       "mounted": true,
-      "models": []
+      "models": [],
+      "layout": {
+        "fabrication": [],
+        "courtyard": [],
+        "dnp": false,
+        "role": "unknown",
+        "excludedFromBom": false
+      }
     }
   ],
   "vias": [

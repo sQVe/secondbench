@@ -17,6 +17,7 @@ sys.path.insert(0, str(tools))
 sys.dont_write_bytecode = True
 from appearance import optical_window, passive_finishes, raised_panels
 from profiles import resolver
+from reconstruct import local, reconstruct
 from baseline import describe, expectations, summarize, snapshot, source_geometry
 from terminals import candidates, match
 
@@ -46,6 +47,91 @@ class ImportTest(unittest.TestCase):
             self.assertTrue(all(not p["models"] for p in board["parts"] + board["back"]["parts"]))
             self.assertEqual(source_geometry(board), source_geometry(published))
             self.assertNotEqual(extract(pack).returncode, 0)
+
+    def test_radial_fabrication(self):
+        source = (tools.parent / "bme280" / "board.kicad_pcb").read_text()
+        fixture = """
+        (footprint "Capacitor_THT:Radial" (layer "F.Cu") (at 108 106)
+          (attr through_hole)
+          (fp_text reference "C99" (at 0 0) (layer "F.SilkS"))
+          (fp_circle (center 0 1) (end 2 1) (stroke (width 0.05) (type solid)) (fill none) (layer "F.Fab"))
+          (pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.5) (layers "*.Cu" "*.Mask"))
+          (pad "2" thru_hole circle (at 0 2) (size 1 1) (drill 0.5) (layers "*.Cu" "*.Mask")))
+        """
+        with tempfile.TemporaryDirectory() as folder:
+            pack = Path(folder)
+            (pack / "board.kicad_pcb").write_text(source.replace("(footprint ", fixture+"(footprint ", 1))
+            board = json.loads(subprocess.check_output(
+                ["sh", tools / "import.sh", pack, "standalone"]))["board"]
+        part = next(p for p in board["parts"] if p["reference"]=="C99")
+        self.assertEqual(part["fit"]["kind"], "through")
+        self.assertAlmostEqual(part["fit"]["offset"], 1, delta=.01)
+        self.assertAlmostEqual(part["fit"]["width"], 4, delta=.1)
+
+    def test_slotted_contact(self):
+        source = (tools.parent / "bme280" / "board.kicad_pcb").read_text()
+        with tempfile.TemporaryDirectory() as folder:
+            pack = Path(folder)
+            (pack / "board.kicad_pcb").write_text(source.replace("(drill 1)", "(drill oval 1 1.5)", 1))
+            board = json.loads(subprocess.check_output(["sh", tools / "import.sh", pack, "standalone"]))[
+                "board"
+            ]
+        slot = next(m["slot"] for m in board["mounts"] if "slot" in m)
+        spans = [max(p[k] for p in slot) - min(p[k] for p in slot) for k in ("x", "y")]
+        self.assertAlmostEqual(max(spans), 1.5, delta=0.01)
+        self.assertAlmostEqual(min(spans), 1, delta=0.01)
+        ids = []
+        for face in board, board["back"]:
+            contact = next(p for part in face["parts"] for p in part["pads"] if "slot" in p)
+            self.assertEqual(contact["slot"], slot)
+            ids.append(contact["id"])
+        self.assertEqual(ids[0], ids[1])
+
+    def test_reconstruct(self):
+        def pad(x, y, drill=0):
+            corners = [local(x + i * 0.3, y + j * 0.2, -90) for i in (-1, 1) for j in (-1, 1)]
+            return dict(**local(x, y, -90), number="1", drill=drill, outline=[corners])
+
+        pads = [pad(x, y) for x in (1, 5) for y in (-1, 0, 1)]
+        part = dict(reference="U9", package="custom", mounted=True, angle=90, x=0, y=0, pads=pads)
+        fit = reconstruct(part, [], [])
+        self.assertEqual((fit["axis"], fit["pitch"], fit["offsetX"]), (0, 1, 3))
+        self.assertEqual(fit["kind"], "chip")
+        self.assertEqual(reconstruct(dict(part, package="LGA"), [], [])["kind"], "leadless")
+        small = [[dict(x=x, y=y) for x, y in [(2, -1), (4, -1), (4, 1), (2, 1), (2, -1)]]]
+        self.assertIsNone(reconstruct(part, [], small))
+        self.assertIsNone(reconstruct(dict(part, mounted=False), small, []))
+        pair = dict(part, reference="R1", pads=[pad(1, 0), pad(5, 0)])
+        self.assertEqual(reconstruct(pair, small, [])["kind"], "resistor")
+        self.assertIsNone(reconstruct(pair, [], small))
+        drilled = dict(pair, pads=[pad(1, 0, 0.4), pad(5, 0, 0.4)])
+        self.assertEqual(reconstruct(drilled, [], [])["kind"], "through")
+        self.assertIsNone(reconstruct(dict(drilled, reference="J1"), [], []))
+        for name in ("TestPoint", "Fiducial", "SolderJumper", "WirePad", "MountingHole"):
+            self.assertIsNone(reconstruct(dict(pair, package=name), small, []))
+        unknown = dict(pair, reference="X1")
+        self.assertEqual(reconstruct(unknown, small, [])["kind"], "neutral")
+        self.assertIsNone(reconstruct(unknown, [small[0][:-1]], []))
+        self.assertIsNone(reconstruct(dict(part, pads=pads[:-1] + [pad(5, 1.4)]), [], []))
+
+    def test_standalone_rows(self):
+        for pack, side, ref, evidence, pitch in [
+            ("acs37800", False, "U1", "opposing-rows", 1.27),
+            ("acs37800", False, "J7", "anchored-row", 1),
+            ("bmv080", True, "J1", "anchored-row", 1),
+            ("bmv080", False, "U1", "opposing-rows", 0.6),
+        ]:
+            with self.subTest(pack=pack, reference=ref):
+                board = json.loads(
+                    subprocess.check_output(["sh", tools / "import.sh", tools.parent / pack, "standalone"])
+                )["board"]
+                face = board["back"] if side else board
+                part = next(p for p in face["parts"] if p["reference"] == ref)
+                fit = part["fit"]
+                self.assertEqual((fit["evidence"], fit["pitch"]), (evidence, pitch))
+                self.assertTrue(part["layout"]["courtyard"])
+                if evidence == "anchored-row":
+                    self.assertGreater(fit["offset"], fit["height"] / 2)
 
     def test_inventory_and_scoring(self):
         fp = dict(id="1", reference="R1", package="0603", models=[], dnp=False)

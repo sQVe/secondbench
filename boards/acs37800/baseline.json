@@ -7,7 +7,7 @@
       }
     },
     "geometry": "cfa2319cbc3369ac7ac3cdfc6dfb02427c39038aea781de505d375b89cbf0620",
-    "outcomesSha256": "1ca92e40cbc110748b9a2f0ca40014856fd122d90145887638b256a940f77c34",
+    "outcomesSha256": "41d416b09a3786e721a1aff8643607d816a0cc398a0a115f150d873e34637690",
     "summary": {
       "areaMm2": 143.01,
       "bodies": 15,
@@ -25,7 +25,8 @@
         "loaded": 15
       },
       "outcomes": {
-        "omitted": 30,
+        "layout-only": 2,
+        "omitted": 28,
         "pads-only": 17,
         "step": 15
       },
@@ -39,51 +40,47 @@
   "standalone": {
     "failures": {
       "0a7d3129-7889-49b3-8fd9-fbe340b9d0c5": {
-        "issues": ["joint-count", "missing-body"],
+        "issues": ["joint-count"],
         "reference": "J7"
       },
       "7cdacba5-65b5-49a4-bf3a-e547ae0516e0": {
-        "issues": ["joint-count", "missing-body"],
+        "issues": ["joint-count"],
         "reference": "J3"
       },
       "b35484ad-d760-4bf3-a69b-c97c728375ce": {
         "issues": ["review-led-material"],
         "reference": "D1"
-      },
-      "c949a6b5-708f-4a0f-8250-eb4ecec335bc": {
-        "issues": ["joint-count", "missing-body"],
-        "reference": "U1"
       }
     },
     "geometry": "cfa2319cbc3369ac7ac3cdfc6dfb02427c39038aea781de505d375b89cbf0620",
-    "outcomesSha256": "017672f72e11bbc37ecd4086f6560f8f0dda2b14682a65fd8b3648170f8d5cfa",
+    "outcomesSha256": "ecd2a8af25a5ec4fb7d26adb1e48e73d47fa7bcf0f5430d41d05aea0c94e81ad",
     "summary": {
       "areaMm2": 143.01,
-      "bodies": 12,
-      "drawnBodies": 12,
+      "bodies": 15,
+      "drawnBodies": 15,
       "expectedJoints": 52,
       "footprints": 62,
       "issues": {
-        "joint-count": 3,
-        "missing-body": 3,
+        "joint-count": 2,
         "review-led-material": 1
       },
-      "joints": 24,
+      "joints": 48,
       "markings": {
-        "estimated": 10
+        "estimated": 11
       },
       "models": {
         "withheld": 15
       },
       "outcomes": {
-        "omitted": 30,
-        "pads-only": 20,
-        "procedural": 12
+        "layout-only": 2,
+        "omitted": 28,
+        "pads-only": 17,
+        "procedural": 15
       },
       "packages": 5,
       "population": 15,
-      "resolvedAreaMm2": 15.36,
-      "resolvedPackages": 3
+      "resolvedAreaMm2": 143.01,
+      "resolvedPackages": 5
     },
     "version": 1
   }

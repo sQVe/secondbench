@@ -10,7 +10,7 @@ import {
 
 import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
-import { components } from './assembly.ts';
+import { bodyContact, components } from './assembly.ts';
 import { cameras } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
 import { onTip, tipPixels } from './geometry.ts';
@@ -214,7 +214,7 @@ export const surface = (
         return null;
       }
 
-      const owner = stepContact(hit, z);
+      const owner = stepContact(hit, z) ?? bodyContact(hit);
       const contact = { x: local.x, y: -local.y, z: Math.max(0, z), back: flipped };
 
       return { ...contact, ...owner };

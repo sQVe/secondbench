@@ -3,9 +3,12 @@ import { Schema } from 'effect';
 const point = { x: Schema.Finite, y: Schema.Finite };
 const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
 
+const slot = Schema.optionalKey(Schema.Array(Schema.Struct(point)));
+
 const pad = Schema.Struct({
   ...point,
   outline,
+  slot,
   id: Schema.NonEmptyString,
   number: Schema.String,
   net: Schema.String,
@@ -21,6 +24,28 @@ const part = Schema.Struct({
   value: Schema.String,
   angle: Schema.Finite,
   mounted: Schema.Boolean,
+  layout: Schema.optionalKey(
+    Schema.Struct({
+      fabrication: outline,
+      courtyard: outline,
+      role: Schema.String,
+      dnp: Schema.Boolean,
+      excludedFromBom: Schema.Boolean,
+    }),
+  ),
+  fit: Schema.optionalKey(
+    Schema.Struct({
+      kind: Schema.NonEmptyString,
+      evidence: Schema.NonEmptyString,
+      width: Schema.Finite,
+      height: Schema.Finite,
+      offset: Schema.Finite,
+      offsetX: Schema.Finite,
+      axis: Schema.optionalKey(Schema.Int),
+      pitch: Schema.optionalKey(Schema.Finite),
+      opening: Schema.optionalKey(Schema.Int),
+    }),
+  ),
   models: Schema.Array(Schema.NonEmptyString),
   estimatedTerminals: Schema.optionalKey(
     Schema.Array(
@@ -67,7 +92,7 @@ export const boardSchema = Schema.Struct({
   ),
   ...face,
   back: Schema.Struct(face),
-  mounts: Schema.Array(Schema.Struct({ ...point, radius: Schema.Finite })),
+  mounts: Schema.Array(Schema.Struct({ ...point, slot, radius: Schema.Finite })),
   markings: Schema.Array(
     Schema.Struct({
       reference: Schema.String,

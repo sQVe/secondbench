@@ -11,7 +11,7 @@
       }
     },
     "geometry": "b66b67b8f6ea6c21c52fe662e1e6451aa386d98ec723bef14371dc66b67bfa55",
-    "outcomesSha256": "0ceccb2c66924d5da27aca36b95bd16714cd328f84d7969457b4c88b417f1cbe",
+    "outcomesSha256": "cd9151e17b9e630da86d56196e5d55b1d185b777ff10ec9183ef5b4a21885c72",
     "summary": {
       "areaMm2": 82.145,
       "bodies": 17,
@@ -30,7 +30,8 @@
         "loaded": 18
       },
       "outcomes": {
-        "omitted": 40,
+        "layout-only": 4,
+        "omitted": 36,
         "pads-only": 11,
         "step": 18
       },
@@ -56,20 +57,20 @@
         "reference": "J2"
       },
       "a5f2435b-f900-4475-be40-b09b2dee2068": {
-        "issues": ["family-conflict"],
+        "issues": ["footprint-conflict"],
         "reference": "L1"
       }
     },
     "geometry": "b66b67b8f6ea6c21c52fe662e1e6451aa386d98ec723bef14371dc66b67bfa55",
-    "outcomesSha256": "4ae9aa208c763e59ae34a36a536177ebdbcc2ddee57d3c29814a458c4e6b2625",
+    "outcomesSha256": "463f3c518aa33358d1c13140c909ac450c788e675c89325912c3bdd0f20946d3",
     "summary": {
       "areaMm2": 82.145,
-      "bodies": 17,
+      "bodies": 18,
       "drawnBodies": 18,
       "expectedJoints": 49,
       "footprints": 69,
       "issues": {
-        "family-conflict": 1,
+        "footprint-conflict": 1,
         "joint-count": 2,
         "review-led-material": 1
       },
@@ -81,14 +82,15 @@
         "withheld": 18
       },
       "outcomes": {
-        "omitted": 40,
+        "layout-only": 4,
+        "omitted": 36,
         "pads-only": 11,
         "procedural": 18
       },
       "packages": 8,
       "population": 18,
-      "resolvedAreaMm2": 79.645,
-      "resolvedPackages": 7
+      "resolvedAreaMm2": 82.145,
+      "resolvedPackages": 8
     },
     "version": 1
   }

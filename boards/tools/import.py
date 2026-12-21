@@ -8,6 +8,9 @@ import sys
 
 import pcbnew as k
 
+sys.path.insert(0, "/")
+from reconstruct import local, reconstruct, role
+
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -25,7 +28,6 @@ if mode == "standalone":
     pack = dict(title="Standalone preview", licence="Unpublished", credit="Standalone layout")
     notice = b"Private measurement only. No publication rights assumed."
 else:
-    sys.path.insert(0, "/")
     from steps import convert
     from terminals import candidates, match
 
@@ -87,13 +89,53 @@ def rings(polygons):
     return result
 
 
+def slot(pad):
+    size = pad.GetDrillSize()
+    if size.x == size.y:
+        return {}
+    shape = k.SHAPE_POLY_SET()
+    if not pad.TransformHoleToPolygon(shape, 0, 3000):
+        sys.exit("Invalid drill slot")
+    return dict(slot=rings(shape)[0])
+
+
+def drawings(fp, layer, angle):
+    center = fp.GetPosition()
+
+    def xy(p):
+        return local(mm(p.x-center.x), mm(p.y-center.y), angle)
+
+    lines = []
+    for item in fp.GraphicalItems():
+        if item.GetLayer() != layer or not isinstance(item, k.PCB_SHAPE):
+            continue
+        shape = item.GetShape()
+        if shape == k.SHAPE_T_SEGMENT:
+            lines.append([xy(item.GetStart()), xy(item.GetEnd())])
+        elif shape in (k.SHAPE_T_RECT, k.SHAPE_T_POLY):
+            corners = item.GetRectCorners() if shape == k.SHAPE_T_RECT else item.GetPolyPoints()
+            line = [xy(p) for p in corners]
+            if line:
+                lines.append(line + [line[0]])
+        else:
+            polygons = k.SHAPE_POLY_SET()
+            item.TransformShapeToPolygon(polygons, layer, 0, 5000, k.ERROR_INSIDE)
+            for i in range(polygons.OutlineCount()):
+                ring = polygons.Outline(i)
+                line = [xy(ring.CPoint(j)) for j in range(ring.PointCount())]
+                if shape == k.SHAPE_T_CIRCLE and line:
+                    line.append(line[0])
+                lines.append(line)
+    return lines
+
+
 def contact(pad, copper):
     polygons = k.SHAPE_POLY_SET()
     pad.TransformShapeToPolygon(polygons, copper, 0, 3000)
     size = pad.GetSize()
     drill = pad.GetDrillSize()
     return dict(**point(pad.GetPosition()), width=mm(size.x), height=mm(size.y),
-                outline=rings(polygons), drill=mm(drill.x), number=pad.GetNumber(),
+                outline=rings(polygons), drill=mm(min(drill.x, drill.y)), **slot(pad), number=pad.GetNumber(),
                 net=pad.GetNetname(), id=pad.m_Uuid.AsString())
 
 
@@ -101,10 +143,8 @@ mounts = []
 for footprint in board.GetFootprints():
     for pad in footprint.Pads():
         drill = pad.GetDrillSize()
-        if drill.x != drill.y:
-            sys.exit("Unsupported slotted mounting hole.")
         if drill.x:
-            mounts.append(dict(**point(pad.GetPosition()), radius=mm(drill.x)/2))
+            mounts.append(dict(**point(pad.GetPosition()), radius=mm(min(drill.x, drill.y))/2, **slot(pad)))
 
 
 if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():
@@ -139,14 +179,27 @@ def face(copper, mask, legend):
         angle = footprint.GetOrientationDegrees()
         mounted = footprint.GetLayer() == copper and not footprint.IsDNP()
         models = instances.get(footprint.m_Uuid.AsString(), []) if mounted else []
-        if not pads and not models:
+        on_face = footprint.GetLayer() == copper
+        if not pads and not models and not on_face:
             continue
         # KiCad mirrors local Y on the back. Rotate the symmetric package in board space.
-        if mounted and copper == k.B_Cu:
+        if on_face and copper == k.B_Cu:
             angle += 180
         part = dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
                     value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
                     angle=angle, pads=pads, mounted=mounted, models=models)
+        if on_face:
+            fab = drawings(footprint, k.F_Fab if copper == k.F_Cu else k.B_Fab,angle)
+            court = drawings(footprint, k.F_CrtYd if copper == k.F_Cu else k.B_CrtYd,angle)
+            if not pads and not models and not fab and not court and not footprint.IsDNP():
+                continue
+            part["layout"] = dict(fabrication=fab, courtyard=court, dnp=footprint.IsDNP(),
+                                  role=role(part["package"],part["reference"]),
+                                  excludedFromBom=bool(footprint.GetAttributes() & k.FP_EXCLUDE_FROM_BOM))
+            if mounted and not models:
+                estimate = reconstruct(part, fab, court)
+                if estimate:
+                    part["fit"] = estimate
         if len(models) == 1 and len(pads) >= 2 and not meshes[models[0]]["terminalFinish"]:
             key = models[0]
             if key not in detections:

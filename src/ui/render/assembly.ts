@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three';
+import type { BufferGeometry, Intersection, Object3D } from 'three';
 import { CanvasTexture, InstancedMesh, Matrix4, MeshStandardMaterial, SRGBColorSpace } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,7 +7,7 @@ import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { radians } from './geometry.ts';
 import { printKey } from './markings.ts';
-import { packageBody, heights, gap } from './packages.ts';
+import { packageBody, bodyDepth, gap } from './packages.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 type Mark = Board['markings'][number];
@@ -16,8 +16,18 @@ interface Batch {
   body: Body;
   mark: Mark | undefined;
   first: Part;
-  matrices: Matrix4[];
+  parts: Part[];
 }
+
+const owners = new WeakMap<Object3D, readonly Part[]>();
+
+export const bodyContact = (
+  hit: Intersection,
+): { meshRef: string; terminal: false } | undefined => {
+  const part = hit.instanceId === undefined ? undefined : owners.get(hit.object)?.[hit.instanceId];
+
+  return part ? { meshRef: part.reference, terminal: false } : undefined;
+};
 
 const half = 0.5;
 const segments = 3;
@@ -29,8 +39,8 @@ const transform = (part: Part, body: Body, depth: number) => {
   return new Matrix4()
     .makeRotationZ(angle)
     .setPosition(
-      part.x + Math.sin(angle) * body.offset,
-      -part.y - Math.cos(angle) * body.offset,
+      part.x + Math.cos(angle) * (body.offsetX ?? 0) + Math.sin(angle) * body.offset,
+      -part.y + Math.sin(angle) * (body.offsetX ?? 0) - Math.cos(angle) * body.offset,
       depth / 2 + gap,
     );
 };
@@ -65,13 +75,26 @@ const socketHousing = (width: number, height: number, depth: number) => {
   return mergeGeometries(panels);
 };
 
-const build = ({ body, first, mark, matrices }: Batch, back: boolean) => {
+const housing = (body: Body, depth: number) => {
+  const horizontal = body.axis === 0;
+
+  const geometry = horizontal
+    ? socketHousing(body.height, body.width, depth)
+    : socketHousing(body.width, body.height, depth);
+
+  const verticalAngle = body.opening === -1 ? Math.PI : 0;
+  const angle = horizontal ? ((body.opening ?? 1) * Math.PI) / 2 : verticalAngle;
+
+  return geometry.rotateZ(angle);
+};
+
+const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
   const width = body.core || body.width;
-  const depth = heights[body.kind] ?? 1;
+  const depth = bodyDepth(body);
 
   const geometry =
-    body.kind === 'socket'
-      ? socketHousing(width, body.height, depth)
+    body.kind === 'socket' && body.evidence !== 'opposing-rows'
+      ? housing(body, depth)
       : new RoundedBoxGeometry(width, body.height, depth, segments, bevel);
 
   const position = geometry.getAttribute('position');
@@ -92,13 +115,15 @@ const build = ({ body, first, mark, matrices }: Batch, back: boolean) => {
 
   const material = new MeshStandardMaterial({ map, ...finish });
 
-  const mesh = new InstancedMesh(geometry, material, matrices.length);
+  const mesh = new InstancedMesh(geometry, material, parts.length);
 
   mesh.castShadow = true;
   mesh.receiveShadow = true;
 
-  for (const [index, matrix] of matrices.entries()) {
-    mesh.setMatrixAt(index, matrix);
+  owners.set(mesh, parts);
+
+  for (const [index, part] of parts.entries()) {
+    mesh.setMatrixAt(index, transform(part, body, depth));
   }
 
   return mesh;
@@ -123,15 +148,15 @@ export const components = (
     }
 
     const mark = marks.get(part.reference);
-    const key = printKey(part, mark, back);
+    const key = JSON.stringify([printKey(part, mark, back), body]);
     let group = groups.get(key);
 
     if (!group) {
-      group = { body, mark, first: part, matrices: [] };
+      group = { body, mark, first: part, parts: [] };
       groups.set(key, group);
     }
 
-    group.matrices.push(transform(part, body, heights[body.kind] ?? 1));
+    group.parts.push(part);
   }
 
   return Array.from(groups.values(), (batch) => build(batch, back));

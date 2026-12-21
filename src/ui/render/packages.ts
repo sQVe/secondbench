@@ -7,9 +7,17 @@ interface Body {
   readonly height: number;
   readonly offset: number;
   readonly core: number;
+  readonly offsetX?: number;
+  readonly evidence?: string;
+  readonly axis?: number;
+  readonly opening?: number;
 }
 
-export const heights: Record<string, number> = {
+const heights: Record<string, number> = {
+  flex: 0.28,
+  neutral: 0.7,
+  through: 2,
+  inductor: 0.8,
   sensor: 2.5,
   socket: 2.9,
   chip: 1.04,
@@ -78,11 +86,7 @@ export const isSot23Triple = (part: Part): boolean =>
 const measuredBody = (part: Part): Body | null =>
   part.estimatedBody ? { ...part.estimatedBody, kind: 'chip', core: 0, offset: 0 } : null;
 
-export const packageBody = (part: Part): Body | null => {
-  if (!part.mounted) {
-    return null;
-  }
-
+const namedBody = (part: Part): Body | null => {
   const name = part.package.slice(part.package.lastIndexOf(':') + 1);
 
   if (Object.hasOwn(packages, name)) {
@@ -115,3 +119,77 @@ export const packageBody = (part: Part): Body | null => {
 
   return integratedCircuit(name) ?? measuredBody(part);
 };
+
+const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null): Body => {
+  if (known && fit.kind === 'neutral') {
+    return { ...known, offsetX: fit.offsetX, offset: fit.offset };
+  }
+
+  if (known?.kind === 'chip' && fit.kind === 'chip') {
+    return { ...known, ...fit };
+  }
+
+  if (fit.kind === 'socket') {
+    return { ...fit, core: 0, lead: 'socket' };
+  }
+
+  const passive = ['resistor', 'capacitor', 'inductor', 'led'].includes(fit.kind);
+
+  return { ...fit, core: passive ? fit.width * coreFraction : 0 };
+};
+
+const withinClearance = (part: Part, body: Body): boolean => {
+  const points = part.layout?.courtyard.flat() ?? [];
+  const minimumCorners = 4;
+
+  if (points.length < minimumCorners) {
+    return true;
+  }
+
+  const tolerance = 0.01;
+
+  const fits = (coordinates: number[], center: number, span: number) =>
+    center - span / 2 >= Math.min(...coordinates) - tolerance &&
+    center + span / 2 <= Math.max(...coordinates) + tolerance;
+
+  return (
+    fits(
+      points.map((p) => p.x),
+      body.offsetX ?? 0,
+      body.width,
+    ) &&
+    fits(
+      points.map((p) => p.y),
+      body.offset,
+      body.height,
+    )
+  );
+};
+
+export const packageBody = (part: Part): Body | null => {
+  if (!part.mounted) {
+    return null;
+  }
+
+  const known = namedBody(part);
+  const fit = part.fit;
+
+  if (part.models.length > 0) {
+    return known;
+  }
+
+  if (part.layout && part.layout.role !== 'unknown') {
+    return null;
+  }
+
+  const candidate = fit ? fittedBody(fit, known) : known;
+
+  return candidate && withinClearance(part, candidate) ? candidate : null;
+};
+
+const lowProfileDepth = 0.8;
+
+export const bodyDepth = (body: Body): number =>
+  body.kind === 'socket' && body.evidence === 'opposing-rows'
+    ? lowProfileDepth
+    : (heights[body.kind] ?? 1);
