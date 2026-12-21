@@ -32,18 +32,21 @@ const passiveSizes: Record<string, { width: number; height: number }> = {
 
 const coreFraction = 0.65;
 
+const qwiic: Body = {
+  kind: 'socket',
+  lead: 'socket',
+  width: 5.9,
+  height: 4.2,
+  offset: 2.6,
+  core: 0,
+};
+
 const packages: Record<string, Body> = {
   'SOT23-5': { kind: 'chip', width: 1.6, height: 2.9, offset: 0, core: 0 },
   'SOT-23-5': { kind: 'chip', width: 1.6, height: 2.9, offset: 0, core: 0 },
   'GM-X02': { kind: 'sensor', width: 5, height: 5, offset: 0, core: 0 },
-  'JST_1x04_P1.0mm_Horizontal_SMD': {
-    kind: 'socket',
-    lead: 'socket',
-    width: 5.9,
-    height: 4.2,
-    offset: 2.6,
-    core: 0,
-  },
+  'JST_1x04_P1.0mm_Horizontal_SMD': qwiic,
+  'JST_SMD_1.0mm-4_RA': qwiic,
 };
 
 const integratedCircuit = (name: string): Body | null => {

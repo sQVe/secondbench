@@ -3,8 +3,9 @@ import { Schema } from 'effect';
 
 import second from '../../../boards/bme280/board.json';
 import secondExamples from '../../../boards/bme280/examples.json';
+import breakout from '../../../boards/bmv080/board.json';
 import first from '../../../boards/gm702b/board.json';
-import { boardSchema } from '../../core/board.ts';
+import { boardFace, boardSchema } from '../../core/board.ts';
 import { estimatedJoints, pick } from './geometry.ts';
 import { packageBody } from './packages.ts';
 import { terminalMeshes, solderMeshes } from './solder.ts';
@@ -94,4 +95,32 @@ describe('Shared board pipeline', () => {
 
     expect(packageBody({ ...part, package: 'unknown' })).toBeNull();
   });
+});
+
+it('renders and picks real rear components while preserving plated contacts on both faces', () => {
+  const front = Schema.decodeSync(boardSchema)(breakout);
+  const rear = boardFace(front, true);
+  const socket = rear.parts.find((part) => part.reference === 'J1');
+  const capacitor = rear.parts.find((part) => part.reference === 'C5');
+  const header = front.parts.find((part) => part.reference === 'J2');
+
+  if (!socket || !capacitor || !header) {
+    throw new Error('Missing fixture parts');
+  }
+
+  expect(estimatedJoints(socket)).toHaveLength(4);
+  expect(estimatedJoints(capacitor)).toHaveLength(2);
+
+  for (const part of [socket, capacitor]) {
+    for (const { pad } of estimatedJoints(part)) {
+      expect(pick(rear, pad)?.pad?.id).toBe(pad.id);
+      expect(pick(front, pad)?.pad?.id).not.toBe(pad.id);
+    }
+  }
+
+  for (const pad of header.pads) {
+    const ring = { x: pad.x + pad.drill / 2 + 0.1, y: pad.y };
+    expect(pick(front, ring)?.pad?.id).toBe(pad.id);
+    expect(pick(rear, ring)?.pad?.id).toBe(pad.id);
+  }
 });
