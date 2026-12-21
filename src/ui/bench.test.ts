@@ -116,7 +116,7 @@ it.effect(
     }),
 );
 
-it.effect('keeps a probe while orbiting below the board and lifts it on F', () =>
+it.effect('keeps a probe when entering 3D and lifts it on F', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
     const probe = { ...examples.ring, back: false, z: 0 };
@@ -127,8 +127,6 @@ it.effect('keeps a probe while orbiting below the board and lifts it on F', () =
       .mounted(drawBoard, { ...probe, inspect: false, lift: false })
       .expectMount(drawBoard({ ...settings, fit: 0, probe }))
       .click(HtmlLocator.role('button', { name: '3D' }))
-      .expectMount(drawBoard(orbit))
-      .mounted(drawBoard, 'below')
       .expectMount(drawBoard(orbit))
       .mounted(drawBoard, 'flip')
       .expectMount(drawBoard({ ...orbit, back: true, probe: null }));

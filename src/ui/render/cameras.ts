@@ -23,15 +23,8 @@ const normal = new Vector3(0, 0, 1);
 
 const horizon = 0.15;
 
-export const orbitDepth = (orbit: Orbit, thickness: number): number => {
-  const cosine = Math.cos(orbit.tilt);
-  const fraction = Math.min(1, Math.max(-1, cosine / horizon));
-
-  return (thickness * (1 - fraction)) / 2;
-};
-
 export const cameras = (): {
-  frame: (view: Camera, size: Viewport, orbit: Orbit, depth?: number) => Lens;
+  frame: (view: Camera, size: Viewport, orbit: Orbit) => Lens;
   ray: (point: Point) => Raycaster;
   ground: (point: Point) => Point | null;
   project: (point: Vector3) => Point;
@@ -55,8 +48,7 @@ export const cameras = (): {
   };
 
   return {
-    frame(view, size, orbit, depth = 0) {
-      plane.constant = depth;
+    frame(view, size, orbit) {
       width = size.width;
       height = size.height;
       const span = height / view.scale;
@@ -75,7 +67,7 @@ export const cameras = (): {
         const target = new Vector3(
           (width / 2 - view.x) / view.scale,
           (view.y - height / 2) / view.scale,
-          -depth,
+          0,
         );
 
         const distance = Math.max(
@@ -105,10 +97,7 @@ export const cameras = (): {
       const line = ray(point).ray;
 
       // The board plane has no stable cursor intersection near the horizon.
-      if (
-        Math.abs(line.direction.z) < horizon ||
-        Math.abs(camera.position.z + plane.constant) < horizon
-      ) {
+      if (Math.abs(line.direction.z) < horizon || Math.abs(camera.position.z) < horizon) {
         return null;
       }
 

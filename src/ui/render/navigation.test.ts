@@ -1,6 +1,6 @@
 import { expect, it } from '@effect/vitest';
 
-import { framing, wheelScale } from './navigation.ts';
+import { framing, orbitTilt, wheelScale } from './navigation.ts';
 
 it('links Microscope and Boardview while keeping 3D navigation and fitting independent', () => {
   const views = framing({ width: 25, height: 20 });
@@ -54,4 +54,12 @@ it('unlinks at the current position and relinks from the most recent flat view e
   views.sync(true);
   expect(views.frame('Microscope', size)).toEqual(fit);
   expect(views.frame('3D', size)).toEqual(orbit);
+});
+
+it('stays on the selected face after repeated large orbit drags and reverses immediately', () => {
+  const low = orbitTilt(0.66, 320);
+  expect(low).toBeLessThan(Math.PI / 2);
+  expect(orbitTilt(low, 1000)).toBe(low);
+  expect(orbitTilt(low, -1)).toBeLessThan(low);
+  expect(orbitTilt(low, -1000)).toBeGreaterThan(0);
 });

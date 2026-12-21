@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Vector3 } from 'three';
 
-import { cameras, orbitDepth } from './cameras.ts';
+import { cameras } from './cameras.ts';
 
 describe('Bench cameras', () => {
   it('projects a raised contact back onto the same spot in the locked view', () => {
@@ -38,16 +38,11 @@ it('intersects a raised surface at the same board point after orbit and zoom', (
   }
 });
 
-it('avoids unstable pan near edge-on and targets the lower face when orbiting underneath', () => {
+it('avoids unstable pan near edge-on', () => {
   const rig = cameras();
   const size = { width: 800, height: 600 };
   const view = { x: 100, y: 100, scale: 20 };
   const edge = { tilt: 1.572, turn: 0 };
-  rig.frame(view, size, edge, orbitDepth(edge, 1.6));
+  rig.frame(view, size, edge);
   expect(rig.ground({ x: 400, y: 301 })).toBeNull();
-  const below = { tilt: 2.6, turn: 1 };
-  rig.frame(view, size, below, orbitDepth(below, 1.6));
-  const center = rig.project(new Vector3(15, -10, -1.6));
-  expect(center.x).toBeCloseTo(400);
-  expect(center.y).toBeCloseTo(300);
 });

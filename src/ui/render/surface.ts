@@ -11,7 +11,7 @@ import {
 import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
 import { components } from './assembly.ts';
-import { cameras, orbitDepth } from './cameras.ts';
+import { cameras } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
 import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
@@ -118,7 +118,6 @@ export const surface = (
   scene.add(root);
   let frame = 0;
   let flipped = false;
-  let visibleBack = false;
   let previous: Display | undefined;
   const light = microscope(renderer, scene, board);
 
@@ -140,7 +139,7 @@ export const surface = (
     const probe = display.probe;
     const technical = display.mode === 'Boardview';
 
-    tip.visible = probe?.back === visibleBack;
+    tip.visible = probe?.back === flipped;
 
     if (probe) {
       const z = technical ? 0 : (probe.z ?? 0);
@@ -188,13 +187,13 @@ export const surface = (
       }
 
       const local = root.worldToLocal(hit.point);
-      const z = visibleBack ? -local.z - board.thickness : local.z;
+      const z = flipped ? -local.z - board.thickness : local.z;
 
       if (z < -hitTolerance) {
         return null;
       }
 
-      return { x: local.x, y: -local.y, z: Math.max(0, z), back: visibleBack };
+      return { x: local.x, y: -local.y, z: Math.max(0, z), back: flipped };
     },
     onProbe(point) {
       if (!tip.visible) {
@@ -208,24 +207,20 @@ export const surface = (
     draw(view, display, orbit) {
       const technical = display.mode === 'Boardview';
       const physicalOrbit = display.mode === '3D' ? orbit : flat;
-      const underside = Math.cos(physicalOrbit.tilt) < 0;
 
       const animate =
         display.mode === '3D' && previous?.mode === '3D' && previous.back !== display.back;
 
       previous = display;
       flipped = display.back;
-      visibleBack = flipped !== underside;
       cancelAnimationFrame(frame);
       frame = 0;
       const angle = flipped ? Math.PI : 0;
-      const depth = orbitDepth(physicalOrbit, board.thickness);
 
       const camera = rig.frame(
         turnBoard(root, view, size.width, board, angle),
         size,
         physicalOrbit,
-        depth,
       );
 
       light.adjust(display.lighting);
@@ -245,7 +240,7 @@ export const surface = (
 
           const current = turnBoard(root, view, size.width, board, rotation);
 
-          renderer.render(scene, rig.frame(current, size, physicalOrbit, depth));
+          renderer.render(scene, rig.frame(current, size, physicalOrbit));
           frame = progress < 1 ? requestAnimationFrame(tick) : 0;
         };
 

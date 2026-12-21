@@ -1,9 +1,9 @@
 import { boardFace } from '../../core/board.ts';
-import { pick, unproject, zoom } from './geometry.ts';
+import { pick, radians, unproject, zoom } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import type { surface, Display, Contact } from './surface.ts';
 
-export type Interaction = Placement | 'flip' | 'above' | 'below';
+export type Interaction = Placement | 'flip';
 
 type Placement = Contact & {
   readonly lift: boolean;
@@ -19,7 +19,8 @@ interface Size {
 const initialOrbit = { tilt: 0.66, turn: 0.28 };
 const speed = 0.006;
 const minimumTilt = 0.01;
-const maximumTilt = Math.PI - minimumTilt;
+const limitDegrees = 72;
+const maximumTilt = radians(limitDegrees);
 const fitFraction = 0.84;
 const orbitFraction = 0.67;
 const maximumZoom = 10;
@@ -92,6 +93,9 @@ export const framing = (
     },
   };
 };
+
+export const orbitTilt = (tilt: number, delta: number): number =>
+  Math.max(minimumTilt, Math.min(maximumTilt, tilt + delta * speed));
 
 export const attach = (
   target: ReturnType<typeof surface>,
@@ -229,21 +233,7 @@ export const attach = (
       const next = { x: event.offsetX, y: event.offsetY };
 
       if (rotating) {
-        const below = orbit.tilt > Math.PI / 2;
-
-        orbit = {
-          turn: orbit.turn - x * speed,
-          tilt: Math.max(minimumTilt, Math.min(maximumTilt, orbit.tilt + y * speed)),
-        };
-
-        const nextBelow = orbit.tilt > Math.PI / 2;
-
-        if (below !== nextBelow) {
-          const direction = nextBelow ? 'below' : 'above';
-
-          send(direction);
-        }
-
+        orbit = { turn: orbit.turn - x * speed, tilt: orbitTilt(orbit.tilt, y) };
         draw();
       } else {
         const from = target.ground(start);

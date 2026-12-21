@@ -60,7 +60,6 @@ const benchMessage = UiSchema.TaggedEnum({
   Choose: { tool },
   Fit: {},
   Flip: {},
-  Orbit: { below: Schema.Boolean },
   ToggleSync: {},
   Mode: { mode: viewMode },
   Adjust: { control, value: Schema.Finite },
@@ -129,15 +128,13 @@ const viewDetails = (
     mode: typeof viewMode.Type;
     linked: boolean;
     referenceBack: boolean;
-    below: boolean;
     back: boolean;
     selection: typeof point.Type | null;
   },
 ) => {
   const reference = model.mode === 'Boardview' && !model.linked;
   const back = reference ? model.referenceBack : model.back;
-  const reverse = model.mode === '3D' && model.below;
-  const orientation = back !== reverse ? 'Back' : 'Front';
+  const orientation = back ? 'Back' : 'Front';
   const selectionBoard = boardFace(board, model.selection?.back ?? back);
   const net = resolvePad(selectionBoard, model.selection?.padId ?? null).pad?.net ?? '';
   const flipLabel = reference ? 'Flip drawing' : 'Flip board';
@@ -154,7 +151,6 @@ export const bench = Html.component({
   model: Schema.Struct({
     ...display,
     referenceBack: Schema.Boolean,
-    below: Schema.Boolean,
     boardArea: Schema.NullOr(boardAreaSize),
     tool,
     selection: Schema.NullOr(point),
@@ -165,7 +161,6 @@ export const bench = Html.component({
     mode: 'Microscope',
     back: false,
     referenceBack: false,
-    below: false,
     linked: true,
     lighting: defaults,
     boardArea: null,
@@ -198,9 +193,7 @@ export const bench = Html.component({
         probe: null,
       });
     },
-    Orbit: (step, { below }) => step.evolve({ below }),
-    Fit: (step) =>
-      step.evolve({ fit: step.model.fit + 1, below: step.model.mode !== '3D' && step.model.below }),
+    Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
     Place: (step, { back, x, y, inspect, lift, padId, z }) => {
       const location = { back, x, y, padId, z: z ?? 0 };
 
@@ -237,10 +230,6 @@ export const bench = Html.component({
       Mount.map((result) => {
         if (result === 'flip') {
           return benchMessage.Flip();
-        }
-
-        if (typeof result === 'string') {
-          return benchMessage.Orbit({ below: result === 'below' });
         }
 
         return benchMessage.Place(result);
