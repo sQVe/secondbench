@@ -2,8 +2,9 @@ import { Context, Effect, Layer, Queue, Stream } from 'effect';
 
 import type { Board } from '../../core/board.ts';
 import { attach } from './navigation.ts';
-import type { Display, Placement } from './navigation.ts';
+import type { Placement } from './navigation.ts';
 import { surface } from './surface.ts';
+import type { Display } from './surface.ts';
 export { pick } from './geometry.ts';
 
 const create = (target: ReturnType<typeof surface>) => {

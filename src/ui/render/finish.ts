@@ -4,6 +4,10 @@ import { packageBody } from './packages.ts';
 
 type Brush = CanvasRenderingContext2D;
 
+type Mark = Board['markings'][number];
+
+type Body = NonNullable<ReturnType<typeof packageBody>>;
+
 const pixelsPerMillimetre = 144;
 const plating = 0.07;
 
@@ -111,7 +115,7 @@ const contacts = (brush: Brush, board: Board) => {
 };
 
 const sensor = (brush: Brush, size: number) => {
-  metal(brush, size, ['#5e6062', '#d9d4c9', '#8b8b88', '#b4b1a9', '#55565a']);
+  brush.fillStyle = '#848784';
   brush.beginPath();
   brush.roundRect(-size / 2, -size / 2, size, size, pinWidth);
   brush.fill();
@@ -170,63 +174,6 @@ const pinOne = (brush: Brush, shape: string) => {
   brush.fill();
 };
 
-const packageSurface = (
-  brush: Brush,
-  part: Part,
-  body: NonNullable<ReturnType<typeof packageBody>>,
-) => {
-  const passive = body.core > 0;
-
-  brush.save();
-  brush.translate(part.x, part.y);
-  brush.rotate(-radians(part.angle));
-  brush.translate(0, body.offset);
-  const width = passive ? body.core : body.width;
-  const height = body.height;
-
-  brush.shadowColor = '#310603ce';
-  const scale = brush.getTransform();
-  const resolution = Math.hypot(scale.a, scale.b);
-  const blurMillimetres = 0.125;
-  const offsetMillimetres = 0.11;
-
-  brush.shadowBlur = resolution * blurMillimetres;
-  brush.shadowOffsetY = resolution * offsetMillimetres;
-  metal(brush, height, ['#49474a', '#232327', '#141416']);
-  brush.beginPath();
-  brush.roundRect(-width / 2, -height / 2, width, height, bevel);
-  brush.fill();
-  brush.shadowColor = 'transparent';
-
-  housing(brush, body);
-
-  if (body.kind === 'sensor') {
-    sensor(brush, width);
-  }
-
-  if (passive && body.kind !== 'resistor') {
-    const colors =
-      body.kind === 'led'
-        ? ['#cdb490', '#f9f0d7', '#dc955e']
-        : ['#ae8967', '#d7ba94', '#c8a47f', '#a37d5a'];
-
-    const angle = radians(part.angle);
-    const dx = -Math.sin(angle);
-    const dy = Math.cos(angle);
-    const reach = (Math.abs(dx) * width + Math.abs(dy) * height) / 2;
-    const light = brush.createLinearGradient(-dx * reach, -dy * reach, dx * reach, dy * reach);
-
-    colors.forEach((color, index) => {
-      light.addColorStop(index / (colors.length - 1), color);
-    });
-
-    brush.fillStyle = light;
-    brush.fillRect(-width / 2, -height / 2, width, height);
-  }
-
-  brush.restore();
-};
-
 const letterStyle = (body: NonNullable<ReturnType<typeof packageBody>>) => {
   if (body.core) {
     return { size: 0.55, width: 0.88, offset: 0, ink: '#e6e8df' };
@@ -243,93 +190,143 @@ const letterStyle = (body: NonNullable<ReturnType<typeof packageBody>>) => {
   return { size: 0.91, width: 2.05, offset: 0.36, ink: '#a09f99' };
 };
 
-const lettering = (brush: Brush, board: Board) => {
-  for (const mark of board.markings) {
-    const part = board.parts.find((candidate) => candidate.reference === mark.reference);
+const lettering = (brush: Brush, part: Part, body: Body, mark: Mark) => {
+  const first = part.pads.find((pad) => pad.number === '1');
 
-    if (!part) {
-      continue;
-    }
-
-    const body = packageBody(part);
-
-    if (!body) {
-      continue;
-    }
-
+  if (mark.pinOne !== undefined && first) {
     brush.save();
-    brush.translate(part.x, part.y);
-    const first = part.pads.find((pad) => pad.number === '1');
+    const pin = local(first, part, radians(part.angle));
 
-    if (mark.pinOne !== undefined && first) {
-      brush.save();
-      const angle = radians(part.angle);
-      const pin = local(first, part, angle);
-
-      brush.rotate(-angle);
-      const signX = Math.sign(pin.x) || 1;
-      const signY = Math.sign(pin.y) || 1;
-
-      brush.scale(signX, signY);
-      brush.translate(body.width / 2 - pinWidth, body.height / 2 - pinWidth);
-      pinOne(brush, mark.pinOne);
-      brush.restore();
-    }
-
-    brush.rotate(radians(mark.angle));
-    const style = letterStyle(body);
-
-    brush.font = 'bold ' + style.size + 'px monospace';
-    brush.textAlign = 'center';
-    brush.textBaseline = 'middle';
-    brush.fillStyle = style.ink;
-    brush.fillText(mark.text, 0, style.offset, style.width);
+    brush.scale(Math.sign(pin.x) || 1, Math.sign(pin.y) || 1);
+    brush.translate(body.width / 2 - pinWidth, body.height / 2 - pinWidth);
+    pinOne(brush, mark.pinOne);
     brush.restore();
   }
+
+  brush.rotate(radians(mark.angle + part.angle));
+  const style = letterStyle(body);
+
+  brush.font = 'bold ' + style.size + 'px monospace';
+  brush.textAlign = 'center';
+  brush.textBaseline = 'middle';
+  brush.fillStyle = style.ink;
+  brush.fillText(mark.text, 0, style.offset, style.width);
 };
 
-const bodies = (brush: Brush, board: Board) => {
-  for (const part of board.parts) {
-    const body = packageBody(part);
-
-    if (body) {
-      packageSurface(brush, part, body);
-    }
-  }
-};
-
-export const finish = (board: Board, textureLimit: number): HTMLCanvasElement => {
+const paint = (width: number, height: number, limit: number) => {
   const canvas = document.createElement('canvas');
+  const resolution = Math.min(pixelsPerMillimetre, limit / Math.max(width, height));
 
-  const budget = 4096;
-
-  const resolution = Math.min(
-    pixelsPerMillimetre,
-    Math.min(budget, textureLimit) / Math.max(board.width, board.height),
-  );
-
-  canvas.width = Math.ceil(board.width * resolution);
-  canvas.height = Math.ceil(board.height * resolution);
+  canvas.width = Math.ceil(width * resolution);
+  canvas.height = Math.ceil(height * resolution);
   const brush = canvas.getContext('2d');
 
   if (!brush) {
     throw new Error('Missing canvas context');
   }
 
-  brush.scale(canvas.width / board.width, canvas.height / board.height);
+  brush.scale(canvas.width / width, canvas.height / height);
+
+  return brush;
+};
+
+export const packagePrint = (part: Part, body: Body, mark: Mark | undefined): HTMLCanvasElement => {
+  const limit = 1024;
+  const width = body.core || body.width;
+  const brush = paint(width, body.height, limit);
+
+  brush.fillStyle = '#24252a';
+
+  if (body.kind === 'capacitor') {
+    brush.fillStyle = '#c39870';
+  }
+
+  if (body.kind === 'led') {
+    brush.fillStyle = '#eee1bb';
+  }
+
+  if (body.kind === 'sensor') {
+    brush.fillStyle = '#848784';
+  }
+
+  brush.fillRect(0, 0, width, body.height);
+  brush.translate(width / 2, body.height / 2);
+  housing(brush, body);
+
+  if (body.kind === 'sensor') {
+    sensor(brush, width);
+  }
+
+  if (mark) {
+    lettering(brush, part, body, mark);
+  }
+
+  return brush.canvas;
+};
+
+const diagram = (brush: Brush, board: Board, net: string) => {
+  brush.fillStyle = '#12242c';
+  brush.fillRect(0, 0, board.width, board.height);
+  layer(brush, board.copper, '#265464');
+  brush.lineWidth = 0.045;
+  brush.strokeStyle = '#8cced1';
+  brush.font = 'bold 0.48px monospace';
+  brush.textAlign = 'center';
+  brush.textBaseline = 'middle';
+
+  for (const part of board.parts) {
+    const body = packageBody(part);
+
+    for (const pad of part.pads) {
+      brush.save();
+      const matched = net !== '' && pad.net === net;
+
+      brush.fillStyle = matched ? '#73ffbb' : '#e7b970';
+      brush.clip(pathOf(pad.outline), 'evenodd');
+      brush.fillRect(0, 0, board.width, board.height);
+      brush.restore();
+    }
+
+    brush.save();
+    brush.translate(part.x, part.y);
+
+    if (body) {
+      brush.rotate(-radians(part.angle));
+      brush.translate(0, body.offset);
+      brush.strokeRect(-body.width / 2, -body.height / 2, body.width, body.height);
+      brush.rotate(radians(part.angle));
+    }
+
+    const labelWidth = brush.measureText(part.reference).width;
+    const labelHeight = 0.59;
+
+    brush.fillStyle = '#12242c';
+    brush.fillRect(-labelWidth / 2, -labelHeight / 2, labelWidth, labelHeight);
+    brush.fillStyle = '#f6fafb';
+    brush.fillText(part.reference, 0, 0);
+    brush.restore();
+  }
+};
+
+export const finish = (
+  board: Board,
+  textureLimit: number,
+  technical: boolean,
+  net = '',
+): HTMLCanvasElement => {
+  const budget = 4096;
+  const brush = paint(board.width, board.height, Math.min(budget, textureLimit));
+
   brush.clip(pathOf(board.outline), 'evenodd');
-  brush.fillStyle = '#aa1715';
-  brush.fillRect(0, 0, board.width, board.height);
-  layer(brush, board.copper, '#d32e26');
-  const light = brush.createLinearGradient(0, 0, board.width, board.height);
 
-  light.addColorStop(0, '#ffb79230');
-  light.addColorStop(1, '#4e001133');
-  brush.fillStyle = light;
-  brush.fillRect(0, 0, board.width, board.height);
-  contacts(brush, board);
-  bodies(brush, board);
-  lettering(brush, board);
+  if (technical) {
+    diagram(brush, board, net);
+  } else {
+    brush.fillStyle = '#aa1715';
+    brush.fillRect(0, 0, board.width, board.height);
+    layer(brush, board.copper, '#d32e26');
+    contacts(brush, board);
+  }
 
-  return canvas;
+  return brush.canvas;
 };

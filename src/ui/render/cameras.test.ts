@@ -1,0 +1,39 @@
+import { describe, expect, it } from '@effect/vitest';
+import { Vector3 } from 'three';
+
+import { cameras } from './cameras.ts';
+
+describe('Bench cameras', () => {
+  it('projects a raised contact back onto the same spot in the locked view', () => {
+    const rig = cameras();
+
+    const camera = rig.frame(
+      { x: 10, y: 15, scale: 20 },
+      { width: 800, height: 600 },
+      { tilt: 0, turn: 0 },
+    );
+
+    const screen = new Vector3(12, -5, 1).project(camera);
+    expect((screen.x + 1) * 400).toBeCloseTo(250);
+    expect((1 - screen.y) * 300).toBeCloseTo(115);
+  });
+});
+
+it('intersects a raised surface at the same board point after orbit and zoom', () => {
+  const rig = cameras();
+  const contact = new Vector3(12, -5, 1.3);
+
+  for (const scale of [20, 200]) {
+    rig.frame(
+      { x: 400 - 12 * scale, y: 300 - 5 * scale, scale },
+      { width: 800, height: 600 },
+      { tilt: 0.74, turn: -1.1 },
+    );
+
+    const screen = rig.project(contact);
+    const ray = rig.ray(screen).ray;
+    expect(ray.distanceToPoint(contact)).toBeCloseTo(0);
+    const ground = rig.ground(screen);
+    expect(ground?.x).not.toBeCloseTo(contact.x);
+  }
+});

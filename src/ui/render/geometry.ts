@@ -150,13 +150,32 @@ const underBody = (part: Part, point: Point) => {
   return Math.abs(x) <= body.width / 2 && Math.abs(y - body.offset) <= body.height / 2;
 };
 
-export const pick = (board: Board, point: Point): { part: Part | null; pad: Pad | null } | null => {
+const exposedPad = (part: Part, point: Point) =>
+  part.pads.find(
+    (candidate) =>
+      contains(candidate.outline, point) &&
+      Math.hypot(point.x - candidate.x, point.y - candidate.y) >= candidate.drill / 2,
+  );
+
+export const pick = (
+  board: Board,
+  point: Point,
+  technical = false,
+): { part: Part | null; pad: Pad | null } | null => {
   if (!contains(board.outline, point)) {
     return null;
   }
 
   for (const part of board.parts) {
-    const joint = estimatedJoints(part).find((candidate) => onJoint(candidate, point));
+    const pad = exposedPad(part, point);
+
+    if (technical && pad) {
+      return { part, pad };
+    }
+
+    const joint = technical
+      ? undefined
+      : estimatedJoints(part).find((candidate) => onJoint(candidate, point));
 
     if (joint) {
       return { part, pad: joint.pad };
@@ -165,12 +184,6 @@ export const pick = (board: Board, point: Point): { part: Part | null; pad: Pad 
     if (underBody(part, point)) {
       return { part, pad: null };
     }
-
-    const pad = part.pads.find(
-      (candidate) =>
-        contains(candidate.outline, point) &&
-        Math.hypot(point.x - candidate.x, point.y - candidate.y) >= candidate.drill / 2,
-    );
 
     if (pad) {
       return { part, pad };

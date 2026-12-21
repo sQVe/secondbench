@@ -1,19 +1,19 @@
-import { onTip, pick, unproject, zoom } from './geometry.ts';
+import { pick, zoom } from './geometry.ts';
 import type { Point } from './geometry.ts';
-import type { surface } from './surface.ts';
+import type { surface, Display, Contact } from './surface.ts';
 
-export type Placement = Point & {
+export type Placement = Contact & {
   readonly lift: boolean;
   readonly inspect: boolean;
   readonly padId: string | null;
 };
 
-export interface Display {
-  readonly fit: number;
-  readonly probe: Point | null;
-}
-
+const initialOrbit = { tilt: 0.66, turn: 0.28 };
+const speed = 0.006;
+const maximumTilt = 1.23;
+const minimumTilt = 0.01;
 const fitFraction = 0.84;
+const orbitFraction = 0.67;
 const maximumZoom = 10;
 const wheelSensitivity = 0.0015;
 const dragThreshold = 4;
@@ -30,9 +30,11 @@ export const attach = (
   let display = initial;
   let view = { x: 0, y: 0, scale: 1 };
   let minimum = 1;
+  let orbit = initialOrbit;
+  const saved = new Map<Display['mode'], { view: typeof view; minimum: number }>();
 
   const draw = () => {
-    target.draw(view, display.probe);
+    target.draw(view, display, orbit);
   };
 
   const fit = () => {
@@ -43,8 +45,14 @@ export const attach = (
       return;
     }
 
+    if (display.mode === '3D') {
+      orbit = initialOrbit;
+    }
+
     target.resize(width, height);
-    minimum = Math.min(width / board.width, height / board.height) * fitFraction;
+    const fraction = display.mode === '3D' ? orbitFraction : fitFraction;
+
+    minimum = Math.min(width / board.width, height / board.height) * fraction;
 
     view = {
       x: (width - board.width * minimum) / 2,
@@ -55,7 +63,20 @@ export const attach = (
     draw();
   };
 
-  const observer = new ResizeObserver(fit);
+  const pan = (from: Point, to: Point) => {
+    view = {
+      ...view,
+      x: view.x + (to.x - from.x) * view.scale,
+      y: view.y + (to.y - from.y) * view.scale,
+    };
+
+    draw();
+  };
+
+  const observer = new ResizeObserver(() => {
+    saved.clear();
+    fit();
+  });
 
   observer.observe(node);
   const controller = new AbortController();
@@ -71,14 +92,26 @@ export const attach = (
         Math.max(minimum / 2, view.scale * Math.exp(-event.deltaY * wheelSensitivity)),
       );
 
-      view = zoom(view, { x: event.offsetX, y: event.offsetY }, scale);
+      const anchor = { x: event.offsetX, y: event.offsetY };
+      const before = target.ground(anchor);
+
+      view = zoom(view, anchor, scale);
       draw();
+
+      if (display.mode === '3D' && before) {
+        const after = target.ground(anchor);
+
+        if (after) {
+          pan(before, after);
+        }
+      }
     },
     { signal, passive: false },
   );
 
   let start: Point | null = null;
   let dragging = false;
+  let rotating = false;
 
   canvas.addEventListener(
     'pointerdown',
@@ -90,6 +123,7 @@ export const attach = (
       canvas.setPointerCapture(event.pointerId);
       start = { x: event.offsetX, y: event.offsetY };
       dragging = event.button === 1;
+      rotating = display.mode === '3D' && !dragging && !event.shiftKey;
     },
     { signal },
   );
@@ -109,9 +143,25 @@ export const attach = (
       }
 
       dragging = true;
-      view = { ...view, x: view.x + x, y: view.y + y };
-      start = { x: event.offsetX, y: event.offsetY };
-      draw();
+      const next = { x: event.offsetX, y: event.offsetY };
+
+      if (rotating) {
+        orbit = {
+          turn: orbit.turn - x * speed,
+          tilt: Math.max(minimumTilt, Math.min(maximumTilt, orbit.tilt + y * speed)),
+        };
+
+        draw();
+      } else {
+        const from = target.ground(start);
+        const to = target.ground(next);
+
+        if (from && to) {
+          pan(from, to);
+        }
+      }
+
+      start = next;
     },
     { signal },
   );
@@ -124,15 +174,17 @@ export const attach = (
       }
 
       if (!dragging) {
-        const point = unproject(view, start);
-        const hit = pick(board, point);
+        const inspect = event.shiftKey || display.mode === 'Boardview';
+        const lift = !inspect && target.onProbe(start);
+        const point = lift ? display.probe : target.locate(start);
+        const hit = point ? pick(board, point, display.mode === 'Boardview') : null;
 
-        if (hit) {
+        if (hit && point) {
           send({
             ...point,
-            lift: onTip(display.probe, point, view.scale),
+            lift,
             padId: hit.pad?.id ?? null,
-            inspect: event.shiftKey,
+            inspect,
           });
         }
       }
@@ -154,9 +206,23 @@ export const attach = (
     update(next: Display) {
       const reset = next.fit !== display.fit;
 
+      const changed = next.mode !== display.mode;
+
+      if (changed) {
+        saved.set(display.mode, { view, minimum });
+        const previous = saved.get(next.mode);
+
+        if (previous) {
+          view = previous.view;
+          minimum = previous.minimum;
+        }
+      }
+
       display = next;
 
-      if (reset) {
+      const first = changed && !saved.has(next.mode);
+
+      if (reset || first) {
         fit();
       } else {
         draw();

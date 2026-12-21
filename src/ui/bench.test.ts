@@ -6,6 +6,12 @@ import examples from '../../boards/gm702b/examples.json';
 import board from '../../boards/gm702b/front.json';
 import { bench, drawBoard, measureBoardArea } from './bench.ts';
 
+const settings = {
+  net: '',
+  mode: 'Top',
+  lighting: { brightness: 100, reflection: 80, angle: 0 },
+} as const;
+
 const status = HtmlLocator.role('status');
 
 describe('Bench', () => {
@@ -18,7 +24,7 @@ describe('Bench', () => {
         .expect(status)
         .toHaveText('Measuring the board area.')
         .expectMount(measureBoardArea())
-        .expectMount(drawBoard({ fit: 0, probe: null }))
+        .expectMount(drawBoard({ ...settings, fit: 0, probe: null }))
         .mounted(measureBoardArea, size)
         .expect(status)
         .toHaveText('Board area: 800 by 600 pixels.');
@@ -29,15 +35,32 @@ describe('Bench', () => {
 it.effect('keeps the physical contact when inspecting another part', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
-    const { ring: probe, sensor } = examples;
+    const { ring, sensor } = examples;
+    const probe = { ...ring, z: 0 };
 
     scene
       .expectMount(measureBoardArea())
       .mounted(drawBoard, { ...probe, inspect: false, lift: false })
-      .expectMount(drawBoard({ fit: 0, probe }))
+      .expectMount(drawBoard({ ...settings, fit: 0, probe }))
       .mounted(drawBoard, { x: sensor.x, y: sensor.y, padId: null, inspect: true, lift: false })
-      .expectMount(drawBoard({ fit: 0, probe }))
+      .expectMount(drawBoard({ ...settings, fit: 0, probe }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(new RegExp(sensor.value, 'u'));
+  }),
+);
+
+it.effect('preserves a raised probe when switching between views', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const probe = { ...examples.lead, z: 0.18 };
+
+    scene
+      .expectMount(measureBoardArea())
+      .mounted(drawBoard, { ...probe, inspect: false, lift: false })
+      .expectMount(drawBoard({ ...settings, fit: 0, probe }))
+      .click(HtmlLocator.role('button', { name: '3D' }))
+      .expectMount(drawBoard({ ...settings, mode: '3D', fit: 0, probe }))
+      .click(HtmlLocator.role('button', { name: 'Boardview' }))
+      .expectMount(drawBoard({ ...settings, mode: 'Boardview', fit: 0, probe }));
   }),
 );

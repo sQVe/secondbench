@@ -13,6 +13,7 @@ describe('Front surface', () => {
 
   it('connects both rows of exposed IC leads to their pads without widening the copper', () => {
     expect(pick(board, examples.lead)?.pad?.id).toBe(examples.lead.padId);
+    expect(pick(board, examples.lead, true)?.pad).toBeNull();
     expect(pick(board, examples.oppositeLead)?.pad?.id).toBe(examples.oppositeLead.padId);
     expect(pick(board, examples.besideLead)?.pad).toBeNull();
     expect(pick(board, examples.housing)?.pad).toBeNull();
@@ -53,4 +54,9 @@ describe('Front surface', () => {
     const next = zoom(camera, anchor, 80);
     expect(unproject(next, anchor)).toEqual({ x: 3.7, y: 2.5 });
   });
+});
+
+it('can inspect a covered land in Boardview while keeping it unreachable on the bench', () => {
+  expect(pick(board, examples.sensor, true)?.pad?.number).toBe('2');
+  expect(pick(board, examples.sensor)?.pad).toBeNull();
 });

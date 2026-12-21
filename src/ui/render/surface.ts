@@ -1,27 +1,37 @@
 import {
-  CanvasTexture,
   CircleGeometry,
-  InstancedMesh,
-  Matrix4,
+  Group,
   Mesh,
   MeshBasicMaterial,
-  NeutralToneMapping,
-  OrthographicCamera,
-  PlaneGeometry,
-  PMREMGenerator,
   Scene,
-  SRGBColorSpace,
+  Vector3,
   WebGLRenderer,
 } from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import type { Board } from '../../core/board.ts';
-import { finish } from './finish.ts';
-import { drills, tipPixels } from './geometry.ts';
+import { components } from './assembly.ts';
+import { cameras } from './cameras.ts';
+import type { Orbit } from './cameras.ts';
+import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
+import { microscope } from './lighting.ts';
+import type { Lighting } from './lighting.ts';
 import { solderMeshes } from './solder.ts';
+import { substrate } from './substrate.ts';
+
+export type Contact = Point & { readonly z?: number };
+
+export interface Display {
+  readonly fit: number;
+  readonly net: string;
+  readonly probe: Contact | null;
+  readonly lighting: Lighting;
+  readonly mode: 'Top' | '3D' | 'Boardview';
+}
 
 const circleSegments = 32;
+const flat = { turn: 0, tilt: 0 };
+const hitTolerance = 0.00001;
 
 export const surface = (
   board: Board,
@@ -29,106 +39,112 @@ export const surface = (
   board: Board;
   canvas: HTMLCanvasElement;
   resize: (width: number, height: number) => void;
-  draw: (view: Camera, probe: Point | null) => void;
+  draw: (view: Camera, display: Display, orbit: Orbit) => void;
+  ground: (point: Point) => Point | null;
+  locate: (point: Point) => Contact | null;
+  onProbe: (point: Point) => boolean;
   dispose: () => void;
 } => {
+  const origin = new Vector3();
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   const scene = new Scene();
-  const room = new RoomEnvironment();
-  const generator = new PMREMGenerator(renderer);
-  const environment = generator.fromScene(room, 0, undefined, undefined, { size: 64 });
-
-  generator.dispose();
-  room.dispose();
-  scene.environment = environment.texture;
-  scene.environmentIntensity = 0.82;
-  renderer.toneMapping = NeutralToneMapping;
-  scene.environmentRotation.y = 0.25;
-  scene.environmentRotation.x = -0.1;
+  const rig = cameras();
+  const laminate = substrate(board, renderer.capabilities.maxTextureSize);
+  const parts = components(board);
   const solder = solderMeshes(board);
+  const assembly = new Group();
 
-  scene.add(...solder);
-  const camera = new OrthographicCamera(0, 1, 1, 0);
-
-  camera.position.z = 3;
-  const texture = new CanvasTexture(finish(board, renderer.capabilities.maxTextureSize));
-
-  texture.colorSpace = SRGBColorSpace;
-
-  const face = new Mesh(
-    new PlaneGeometry(board.width, board.height),
-    new MeshBasicMaterial({ toneMapped: false, map: texture, transparent: true }),
-  );
-
-  face.position.set(board.width / 2, -board.height / 2, 0);
-
-  const openings = drills(board);
-
-  const holes = new InstancedMesh(
-    new CircleGeometry(1, circleSegments),
-    new MeshBasicMaterial({ toneMapped: false, color: '#101416' }),
-    openings.length,
-  );
-
-  for (const [index, opening] of openings.entries()) {
-    const matrix = new Matrix4()
-      .makeScale(opening.radius, opening.radius, 1)
-      .setPosition(opening.x, -opening.y, 1);
-
-    holes.setMatrixAt(index, matrix);
-  }
+  assembly.add(...parts, ...solder);
+  scene.add(laminate.mesh, assembly);
+  const light = microscope(renderer, scene, board);
 
   const tip = new Mesh(
     new CircleGeometry(1, circleSegments),
-    new MeshBasicMaterial({ toneMapped: false, color: '#ff5146' }),
+    new MeshBasicMaterial({
+      toneMapped: false,
+      color: '#ff5146',
+      depthTest: false,
+      transparent: true,
+    }),
   );
 
-  scene.add(face, holes, tip);
+  tip.renderOrder = 1;
+  scene.add(tip);
+  let size = { width: 1, height: 1 };
 
   return {
     board,
     canvas: renderer.domElement,
-    resize(width: number, height: number) {
+    ground: rig.ground,
+    resize(width, height) {
+      size = { width, height };
       renderer.setPixelRatio(window.devicePixelRatio);
       renderer.setSize(width, height, false);
     },
-    draw(view: Camera, probe: Point | null) {
-      camera.left = -view.x / view.scale;
-      camera.top = view.y / view.scale;
-      camera.right = camera.left + renderer.domElement.clientWidth / view.scale;
-      camera.bottom = camera.top - renderer.domElement.clientHeight / view.scale;
-      camera.updateProjectionMatrix();
+    locate(point) {
+      const targets = assembly.visible ? [assembly, laminate.mesh] : [laminate.mesh];
+      const hit = rig.ray(point).intersectObjects(targets, true)[0];
+
+      if (!hit || hit.point.z < -hitTolerance) {
+        return null;
+      }
+
+      return { x: hit.point.x, y: -hit.point.y, z: Math.max(0, hit.point.z) };
+    },
+    onProbe(point) {
+      if (!tip.visible) {
+        return false;
+      }
+
+      const marker = rig.project(tip.position);
+
+      return onTip(marker, point, 1);
+    },
+    draw(view, display, orbit) {
+      const technical = display.mode === 'Boardview';
+      const physicalOrbit = display.mode === '3D' ? orbit : flat;
+      const camera = rig.frame(view, size, physicalOrbit);
+
+      light.adjust(display.lighting);
+      laminate.show(technical, display.net);
+      assembly.visible = !technical;
+      const probe = display.probe;
+
       tip.visible = probe !== null;
 
       if (probe) {
-        const radius = tipPixels / view.scale;
+        const z = technical ? 0 : (probe.z ?? 0);
 
-        tip.scale.set(radius, radius, 1);
-        tip.position.set(probe.x, -probe.y, 2);
+        tip.position.set(probe.x, -probe.y, z);
+        tip.quaternion.copy(camera.quaternion);
+        const depth = -origin.copy(tip.position).applyMatrix4(camera.matrixWorldInverse).z;
+        const units = camera.projectionMatrix.elements[5];
+        const factor = display.mode === '3D' ? depth : 1;
+
+        tip.scale.setScalar((tipPixels * 2 * factor) / (size.height * units));
       }
 
       renderer.render(scene, camera);
     },
     dispose() {
-      for (const mesh of solder) {
+      for (const mesh of [...solder, ...parts]) {
         mesh.dispose();
         mesh.geometry.dispose();
       }
 
-      const finishMaterial = solder[0]?.material;
+      for (const mesh of parts) {
+        mesh.material.map?.dispose();
+        mesh.material.dispose();
+      }
 
-      finishMaterial?.bumpMap?.dispose();
-      finishMaterial?.dispose();
+      const metal = solder[0]?.material;
 
-      environment.dispose();
-      holes.dispose();
-      holes.geometry.dispose();
-      holes.material.dispose();
+      metal?.bumpMap?.dispose();
+      metal?.dispose();
+      light.dispose();
+      laminate.dispose();
       tip.geometry.dispose();
       tip.material.dispose();
-      face.geometry.dispose();
-      face.material.dispose();
-      texture.dispose();
       renderer.dispose();
     },
   };

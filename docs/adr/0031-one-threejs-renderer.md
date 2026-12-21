@@ -18,6 +18,11 @@ docking a panel does not rebuild buffers. Each view attaches through one mount, 
 stable pad ID from the board pack. A pure function turns the board, projection and selection into
 instance buffers, so it can be tested without WebGL.
 
+Top and 3D share one board assembly and microscope lighting. Top locks an orthographic camera for
+precise probing, and the orbit camera uses perspective. Both pick the nearest visible surface.
+Boardview hides the assembly to expose the imported lands for inspection and cannot move the probe.
+Estimated package dimensions and lighting never change board data or electrical behavior.
+
 ## Consequences
 
 All board views share one rendering stack and one picking model. 2D drawing in three.js needs more

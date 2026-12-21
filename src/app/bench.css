@@ -68,9 +68,10 @@ canvas {
   cursor: crosshair;
 }
 canvas {
-  filter: drop-shadow(0 3px #8f854e) drop-shadow(0 13px 15px #0007);
+  filter: drop-shadow(0 10px 12px #0007);
 }
 aside {
+  overflow: auto;
   border-left: 1px solid #393e43;
   padding: 0 18px;
 }
@@ -79,11 +80,11 @@ h2 {
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: #acb6bd;
-  padding: 22px 0 12px;
+  padding: 14px 0 7px;
 }
 h2:not(:first-child) {
   border-top: 1px solid #3b4146;
-  margin-top: 24px;
+  margin-top: 14px;
 }
 h2:nth-of-type(2)::before {
   content: '';
@@ -109,9 +110,6 @@ footer {
   color: #b0b9c0;
   border-top: 1px solid #393e43;
 }
-aside {
-  overflow: auto;
-}
 details {
   margin-top: 16px;
   font-size: 12px;
@@ -127,4 +125,56 @@ aside a {
   display: block;
   color: #ffda99;
   padding: 6px 0;
+}
+aside section {
+  margin-top: 16px;
+  border-top: 1px solid #3b4146;
+  margin-bottom: 16px;
+}
+aside label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 13px;
+  margin: 6px 0 11px;
+  gap: 4px;
+}
+aside label span {
+  font-variant-numeric: tabular-nums;
+  color: #ffda99;
+}
+aside input {
+  grid-column: 1/-1;
+  width: 100%;
+  margin: 0;
+  accent-color: #e4b770;
+  cursor: pointer;
+}
+aside button {
+  font-size: 12px;
+  padding: 4px 10px;
+}
+header button:nth-of-type(3) {
+  margin-right: 18px;
+}
+header button {
+  padding: 7px 12px;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 950px) {
+  header {
+    gap: 4px;
+    padding: 0 10px;
+  }
+  header button {
+    padding: 7px;
+  }
+  header span {
+    font-size: 12px;
+  }
+  h1 {
+    margin-right: 4px;
+  }
 }
