@@ -34,9 +34,32 @@ h1 {
   letter-spacing: -0.7px;
   margin-right: 24px;
 }
-.board-face {
+.face-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.board-faces {
+  display: flex;
+  position: relative;
+  margin-right: 14px;
+}
+header .face-option {
+  padding: 7px 9px;
+  color: #b9c3c9;
+  background: transparent;
+  border-color: transparent;
+}
+header .face-option:disabled {
   color: #ffda99;
-  font-size: 13px;
+  opacity: 1;
+  font-weight: 600;
+}
+header .face-option:enabled:hover {
+  background: #41474d;
+  color: white;
 }
 header button {
   white-space: nowrap;
@@ -178,6 +201,7 @@ aside button {
   gap: 4px;
   margin-right: 5px;
 }
+header .face-flip,
 header .view-lock {
   position: absolute;
   inset: 100% 0 auto;
@@ -192,10 +216,12 @@ header .view-lock {
 .view-lock[aria-pressed='true'] {
   color: #f0bf72;
 }
+.face-flip:hover,
 .view-lock:hover {
   color: #fff1d2;
   background: #ffffff09;
 }
+.face-flip::after,
 .view-lock::after {
   content: '';
   position: absolute;
@@ -206,6 +232,7 @@ header .view-lock {
   border-radius: 0 0 4px 4px;
   mask: linear-gradient(to right, black calc(50% - 12px), transparent 0 calc(50% + 12px), black 0);
 }
+.face-flip::before,
 .view-lock::before {
   content: '';
   width: 15px;
@@ -213,6 +240,11 @@ header .view-lock {
   background: currentColor;
   mask: center / contain no-repeat
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3M12 15v2'/%3E%3C/svg%3E");
+}
+.face-flip::before {
+  width: 18px;
+  height: 18px;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16l-4-4M20 16H4l4 4'/%3E%3C/svg%3E");
 }
 .view-lock[aria-pressed='false']::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V6a4 4 0 0 1 8 0M12 15v2'/%3E%3C/svg%3E");

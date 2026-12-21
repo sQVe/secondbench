@@ -282,7 +282,7 @@ export const bench = Html.component({
     const light = html.section
       .class('light')
       .children(
-        html.h2('Microscope'),
+        html.h2('Lighting'),
         slider('brightness', 'Brightness'),
         slider('reflection', 'Reflection'),
         slider('angle', 'Light angle'),
@@ -304,22 +304,40 @@ export const bench = Html.component({
 
     const views = html.div.class('board-views').children(flatViews, modeButton('3D'));
 
+    const side = (name: string) => {
+      const current = orientation === name;
+      const pressed = current ? 'true' : 'false';
+
+      return html.button
+        .class('face-option')
+        .attr('aria-pressed', pressed)
+        .disabled(current)
+        .on('click', benchMessage.Flip())
+        .children(name);
+    };
+
     const flip = html.button
+      .class('face-flip')
+      .attr('aria-label', flipLabel)
       .attr('title', flipLabel + ' (F)')
       .attr('aria-keyshortcuts', 'F')
-      .on('click', benchMessage.Flip())
-      .children(flipLabel);
+      .on('click', benchMessage.Flip());
 
-    const faceLabel = html.strong
-      .class('board-face')
+    const announcement = html.span
+      .class('face-announcement')
       .attr('aria-live', 'polite')
       .children(orientation);
+
+    const faces = html.div
+      .class('board-faces')
+      .attr('role', 'group')
+      .attr('aria-label', flipLabel)
+      .children(side('Front'), side('Back'), flip, announcement);
 
     const bar = html.header(
       html.h1('secondbench'),
       html.span(board.title),
-      faceLabel,
-      flip,
+      faces,
       views,
       button('Probe'),
       button('Inspect'),

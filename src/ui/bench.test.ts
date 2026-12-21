@@ -132,3 +132,20 @@ it.effect('keeps a probe when entering 3D and lifts it on F', () =>
       .expectMount(drawBoard({ ...orbit, back: true, probe: null }));
   }),
 );
+
+it.effect('selects either face from the toolbar and keeps the Lighting panel', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const initial = { ...settings, fit: 0, probe: null };
+
+    scene
+      .expectMount(measureBoardArea())
+      .expectMount(drawBoard(initial))
+      .click(HtmlLocator.role('button', { name: 'Back' }))
+      .expectMount(drawBoard({ ...initial, back: true }))
+      .click(HtmlLocator.role('button', { name: 'Front' }))
+      .expectMount(drawBoard(initial))
+      .expect(HtmlLocator.role('heading', { name: 'Lighting' }))
+      .toHaveText('Lighting');
+  }),
+);

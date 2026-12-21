@@ -38,6 +38,7 @@ const portDiameter = 0.56;
 const bevel = 0.15;
 const pinWidth = 0.32;
 
+const exposedMetal = '#b5bab7';
 const silver = ['#555459', '#c3c0b9', '#fffef2', '#918e8d', '#e4dfd4', '#696667'];
 
 const layer = (brush: Brush, paths: readonly string[], color: string) => {
@@ -95,7 +96,7 @@ const contacts = (brush: Brush, board: Board) => {
 
   for (const pad of board.parts.flatMap((part) => part.pads)) {
     brush.save();
-    const colors = pad.drill ? silver : ['#939897', '#c4cac6', '#b5bab7', '#9ea39f'];
+    const colors = pad.drill ? silver : ['#939897', '#c4cac6', exposedMetal, '#9ea39f'];
 
     const outline = pathOf(pad.outline);
 
@@ -340,7 +341,7 @@ export const finish = (
     layer(brush, board.copper, '#d32e26');
     brush.save();
     brush.clip(new Path2D(board.openings.join(' ')), 'evenodd');
-    layer(brush, board.copper, '#baa781');
+    layer(brush, board.copper, exposedMetal);
     brush.restore();
     contacts(brush, board);
   }
