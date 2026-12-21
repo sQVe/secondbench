@@ -3,6 +3,6 @@
   "licence": "CC BY-SA 4.0",
   "credit": "Adapted from SparkFun Electronics SEN-26554 v01. Two-sided geometry extracted and appearance estimated.",
   "sha256": "61e73529a8efe079beb329f90d07973c74fb7e505f3dfd4bbaabb86fc0fa20ed",
-  "modelCatalog": "0ae43e0c7ec40950bfd0a39f455ebbc3d8db619855f546e51d85547d169246dd",
+  "modelCatalog": "c901793163bc420eb0e866200e35c36d42eca747a62820719c7a8878a2d64c74",
   "modelNotice": "\n\nSTEP models adapted into meshes from SparkFun Electronics, https://github.com/sparkfun/SparkFun-KiCad-Libraries/tree/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Capacitors © 2017 and resistors © 2018 kicad StepUp. These KiCad models are CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/) with the exception and notices retained in the STEP headers."
 }

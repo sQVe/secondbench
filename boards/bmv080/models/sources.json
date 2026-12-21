@@ -34,6 +34,8 @@
   "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Sensor/BMV080.STEP": {
     "file": "BMV080.step.gz",
     "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Sensor.3dshapes/BMV080.step",
-    "sha256": "57a9cded8a7e6784abb9ea9f363589a276fc362ea7980ffda49f20bbfefda0d1"
+    "sha256": "57a9cded8a7e6784abb9ea9f363589a276fc362ea7980ffda49f20bbfefda0d1",
+    "estimatePassives": true,
+    "opticalFinish": "ffffff"
   }
 }

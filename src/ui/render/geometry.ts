@@ -82,7 +82,7 @@ const extent = (pad: Pad, angle: number) => {
 };
 
 // A single span across the pad must never bridge a cutout or a drill.
-const solidLand = (pad: Pad) => {
+export const solidLand = (pad: Pad): boolean => {
   const [ring] = pad.outline;
 
   if (!ring || pad.outline.length !== 1 || pad.drill > 0) {

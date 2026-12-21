@@ -12,8 +12,11 @@ import {
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
 import type { Board } from '../../core/board.ts';
+import { contactJoints } from './contacts.ts';
+import type { WetJoint } from './contacts.ts';
 import { estimatedJoints } from './geometry.ts';
 import type { Joint } from './geometry.ts';
+import type { StepMesh } from './step.ts';
 import { fillet, land, pin, endCap } from './wetting.ts';
 type Solder = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 
@@ -52,10 +55,14 @@ const solderTexture = () => {
   return texture;
 };
 
-const batches = (joints: Joint[], material: MeshStandardMaterial, surface: 'lead' | 'solder') => {
+const batches = (
+  joints: WetJoint[],
+  material: MeshStandardMaterial,
+  surface: 'lead' | 'solder',
+) => {
   const groups = Map.groupBy(joints, (joint) => {
     if (joint.profile !== 'termination') {
-      return JSON.stringify(land(joint));
+      return JSON.stringify([land(joint), joint.foot]);
     }
 
     const dimensions = [joint.depth, joint.contactLength, joint.width];
@@ -104,8 +111,14 @@ export const terminalMeshes = (board: Board): Solder[] => {
   return batches(joints, material, 'lead');
 };
 
-export const solderMeshes = (board: Board): Solder[] => {
-  const joints = board.parts.flatMap(estimatedJoints);
+export const solderMeshes = (board: Board, models: readonly StepMesh[] = []): Solder[] => {
+  const contacts = contactJoints(models);
+
+  const fallback = board.parts
+    .flatMap(estimatedJoints)
+    .filter((joint) => !contacts.has(joint.pad.id));
+
+  const joints = [...fallback, ...contacts.values()];
 
   if (joints.length === 0) {
     return [];

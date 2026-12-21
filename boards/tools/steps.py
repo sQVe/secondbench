@@ -12,6 +12,8 @@ import subprocess
 import numpy as np
 import pcbnew as k
 
+from appearance import optical_window, passive_finishes
+
 
 def transform(node):
     if "matrix" in node:
@@ -78,9 +80,18 @@ def unpack(data, templates):
             indices.append(read(p["indices"]).astype("<u4") + count)
             count += len(xyz)
         if count:
-            result[name] = dict(file=file, terminalFinish=entry.get("terminalFinish", ""), terminalMaxZ=entry.get("terminalMaxZ"), positions=encode(positions, "<f4"),
-                                normals=encode(normals, "i1"), colors=encode(colors, "u1"),
-                                indices=encode(indices, "<u4"))
+            mesh = dict(file=file, terminalFinish=entry.get("terminalFinish", ""),
+                        terminalMaxZ=entry.get("terminalMaxZ"), positions=encode(positions, "<f4"),
+                        normals=encode(normals, "i1"), colors=encode(colors, "u1"),
+                        indices=encode(indices, "<u4"))
+            if entry.get("estimatePassives") or entry.get("opticalFinish"):
+                xyz, normal, tint = map(np.concatenate, (positions, normals, colors))
+                if entry.get("estimatePassives"):
+                    passive_finishes(xyz, normal, np.concatenate(indices).reshape(-1, 3), tint)
+                if entry.get("opticalFinish"):
+                    mesh["window"] = optical_window(xyz, normal, tint, entry["opticalFinish"])
+                mesh["estimatedColors"] = encode([tint], "u1")
+            result[name] = mesh
     return result
 
 

@@ -1,0 +1,101 @@
+import type { Pad, Part } from '../../core/board.ts';
+import { local, radians, solidLand } from './geometry.ts';
+import type { Joint, Point } from './geometry.ts';
+import { packageBody } from './packages.ts';
+import { terminalPoints } from './step.ts';
+import type { StepMesh } from './step.ts';
+
+type Vertex = Point & { readonly z: number };
+
+interface Foot {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+  rise: number;
+}
+
+export type WetJoint = Joint & { readonly foot?: Foot };
+
+const precision = 5;
+const rounded = (value: number) => Number(value.toFixed(precision));
+
+const footprint = (points: readonly Vertex[], part: Part, pad: Pad): WetJoint | undefined => {
+  const angle = radians(part.angle);
+  const center = local(pad, part, angle);
+  const outline = pad.outline.flat().map((p) => local(p, pad, angle));
+  const halfX = Math.max(...outline.map((p) => p.x));
+  const halfY = Math.max(...outline.map((p) => p.y));
+
+  const metal = points
+    .map((p) => ({ x: p.x - center.x, y: p.y + center.y, z: p.z }))
+    .filter((p) => Math.abs(p.x) <= halfX && Math.abs(p.y) <= halfY);
+
+  if (metal.length === 0) {
+    return undefined;
+  }
+
+  const xs = metal.map((p) => p.x);
+  const ys = metal.map((p) => p.y);
+  const zs = metal.map((p) => p.z);
+  const clearance = 0.04;
+
+  const foot = {
+    left: rounded(Math.min(...xs)),
+    right: rounded(Math.max(...xs)),
+    bottom: rounded(Math.min(...ys)),
+    top: rounded(Math.max(...ys)),
+    rise: rounded(Math.max(...zs)),
+  };
+
+  if (Math.min(...zs) > clearance || foot.left === foot.right || foot.bottom === foot.top) {
+    return undefined;
+  }
+
+  return {
+    x: pad.x,
+    y: pad.y,
+    angle: -angle,
+    pad,
+    profile: 'socket',
+    foot,
+    width: 1,
+    length: 1,
+    depth: foot.rise,
+    contactLength: 0,
+  };
+};
+
+const addFeet = (joints: Map<string, WetJoint>, points: readonly Vertex[], part: Part) => {
+  for (const pad of part.pads.filter(solidLand)) {
+    const joint = footprint(points, part, pad);
+
+    if (joint) {
+      joints.set(pad.id, joint);
+    }
+  }
+};
+
+export const contactJoints = (models: readonly StepMesh[]): Map<string, WetJoint> => {
+  const joints = new Map<string, WetJoint>();
+
+  for (const mesh of models) {
+    const terminals = terminalPoints(mesh);
+
+    if (!terminals) {
+      continue;
+    }
+
+    for (const part of terminals.parts) {
+      const body = packageBody(part);
+
+      if (body && body.kind !== 'socket') {
+        continue;
+      }
+
+      addFeet(joints, terminals.points, part);
+    }
+  }
+
+  return joints;
+};

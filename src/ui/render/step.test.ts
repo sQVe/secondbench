@@ -6,6 +6,7 @@ import breakout from '../../../boards/bmv080/board.json';
 import gas from '../../../boards/gm702b/board.json';
 import { boardFace } from '../../core/board.ts';
 import { pick } from './geometry.ts';
+import { solderMeshes } from './solder.ts';
 import { stepContact, stepMeshes } from './step.ts';
 
 it('keeps the original pads accessible only on exposed connector terminals', () => {
@@ -48,4 +49,55 @@ it('shares repeated STEP geometry, drops coincident artwork and allows unmapped 
   expect(front.find((mesh) => mesh.name.includes('FPC'))?.count).toBe(1);
   expect(front.find((mesh) => mesh.name.includes('BMV080'))?.count).toBe(1);
   expect(stepMeshes(legacy, false)).toEqual([]);
+});
+
+it('wets the four socket leads and both retaining tabs on each mounting face', () => {
+  for (const [board, back] of [
+    [breakout, true],
+    [gas, false],
+  ] as const) {
+    const face = boardFace(board, back);
+    const parts = face.parts.filter((part) => part.reference === 'J1');
+    const socket = { ...face, parts };
+    const meshes = solderMeshes(socket, stepMeshes(socket, back));
+    const pads = parts.flatMap((part) => part.pads);
+    expect(pads).toHaveLength(6);
+    expect(meshes.reduce((sum, mesh) => sum + mesh.count, 0)).toBe(6);
+
+    for (const pad of pads) {
+      const at = (x: number, y: number) =>
+        new Raycaster(new Vector3(x, -y, 2), new Vector3(0, 0, -1)).intersectObjects(meshes)[0]
+          ?.point.z;
+
+      expect(at(pad.x, pad.y)).toBeGreaterThan(0.1);
+      expect(at(pad.x, pad.y + pad.width / 2 + 0.02)).toBeUndefined();
+    }
+  }
+});
+
+it('keeps estimated optical and passive finishes separate from probeable metal', () => {
+  const models = stepMeshes(breakout, false);
+  const lens = models.find((mesh) => mesh.material.map !== null);
+
+  if (!lens) {
+    throw new Error('Missing optical window');
+  }
+
+  const uv = lens.geometry.getAttribute('uv');
+  const color = lens.geometry.getAttribute('color');
+  const vertices = Array.from({ length: uv.count }, (_, i) => i);
+  expect(vertices.filter((i) => uv.getX(i) > 0).length).toBeGreaterThan(12);
+
+  expect(vertices.some((i) => color.getX(i) > color.getY(i) && color.getY(i) > color.getZ(i))).toBe(
+    true,
+  );
+
+  const ray = new Raycaster(new Vector3(20, -4, 5), new Vector3(0, 0, -1));
+  const hit = ray.intersectObject(lens)[0];
+
+  if (!hit) {
+    throw new Error('Missing sensor');
+  }
+
+  expect(stepContact(hit, hit.point.z)?.terminal).toBe(false);
 });

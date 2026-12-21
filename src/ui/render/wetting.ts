@@ -2,12 +2,13 @@ import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape } from '
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import type { WetJoint } from './contacts.ts';
 import { leadHalfWidth, local } from './geometry.ts';
 import type { Joint, Point } from './geometry.ts';
 import { capOverlap, gap } from './packages.ts';
 
 const heel = 0.32;
-const foot = 0.62;
+const toePosition = 0.62;
 const footTop = 0.109;
 const rows = 40;
 const columns = 24;
@@ -72,7 +73,7 @@ const height = (u: number, v: number) => {
   const curvature = 3;
   const side = Math.abs(v * 2 - 1);
   const sideFall = Math.max(0, (side - neck) / (1 - neck));
-  const toeFall = Math.max(0, (u - foot) / (1 - foot));
+  const toeFall = Math.max(0, (u - toePosition) / (1 - toePosition));
   const heelFall = Math.max(0, (shoulder - u) / shoulder);
   const fall = Math.min(1, Math.hypot(sideFall, toeFall + heelFall));
   const crown = wetHeight + heelRise * Math.exp(-(((u - shoulder) / shoulderLength) ** 2));
@@ -112,7 +113,41 @@ const capHeight = (joint: Joint, x: number, y: number, u: number, v: number) => 
   return film + wet * (base + joint.depth * climb * shoulder * (1 - fall) ** curvature);
 };
 
-export const fillet = (points: Point[], joint: Joint): BufferGeometry => {
+const contactHeight = (
+  foot: NonNullable<WetJoint['foot']>,
+  x: number,
+  y: number,
+  u: number,
+  v: number,
+) => {
+  const edge = Math.min(u, 1 - u, v, 1 - v);
+  const film = 0.002;
+  const base = 0.022;
+  const radius = 0.29;
+  const crest = 0.085;
+  const spread = 0.18;
+  const rounding = 0.04;
+  const dx = Math.max(foot.left - x, x - foot.right) + rounding;
+  const dy = Math.max(foot.bottom - y, y - foot.top) + rounding;
+
+  const distance =
+    Math.hypot(Math.max(0, dx), Math.max(0, dy)) + Math.min(0, Math.max(dx, dy)) - rounding;
+
+  const slope = Math.max(0, 1 - Math.max(0, distance) / radius);
+  const wet = Math.min(1, edge / spread);
+
+  return film + wet * (base + (foot.rise + crest) * slope ** 2);
+};
+
+const surfaceHeight = (joint: WetJoint, x: number, y: number, u: number, v: number) => {
+  if (joint.foot) {
+    return contactHeight(joint.foot, x, y, u, v);
+  }
+
+  return joint.profile === 'termination' ? capHeight(joint, x, y, u, v) : height(u, v);
+};
+
+export const fillet = (points: Point[], joint: WetJoint): BufferGeometry => {
   const { start, length } = bounds(points);
   const vertices: number[] = [];
   const uv: number[] = [];
@@ -128,7 +163,7 @@ export const fillet = (points: Point[], joint: Joint): BufferGeometry => {
       const v = col / columns;
       const y = low + (high - low) * v;
 
-      const z = joint.profile === 'termination' ? capHeight(joint, x, y, u, v) : height(u, v);
+      const z = surfaceHeight(joint, x, y, u, v);
 
       vertices.push(x, y, z);
       uv.push(u, v);
@@ -154,7 +189,7 @@ export const fillet = (points: Point[], joint: Joint): BufferGeometry => {
 export const pin = (points: Point[]): BufferGeometry => {
   const { start, length } = bounds(points);
   const bend = start + heel * length;
-  const end = start + foot * length;
+  const end = start + toePosition * length;
   const shape = new Shape();
   const bevelThickness = 0.035;
   const half = leadHalfWidth - bevelThickness;

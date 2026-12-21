@@ -12,14 +12,54 @@ import type { Object3D, Intersection } from 'three';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { radians } from './geometry.ts';
+import { windowMap } from './optics.ts';
 import { packageBody } from './packages.ts';
 
 type Asset = Board['meshes'][string];
 type Mark = Board['markings'][number];
-type StepMesh = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
+export type StepMesh = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 const owners = new WeakMap<Object3D, { parts: Part[]; asset: Asset; colors: Uint8Array }>();
 const dimensions = 3;
 const bytes = (text: string) => Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
+
+const finishAt = (colors: Uint8Array, index: number) => {
+  const start = index * dimensions;
+  const radix = 16;
+
+  return Array.from(colors.subarray(start, start + dimensions), (value) =>
+    value.toString(radix).padStart(2, '0'),
+  ).join('');
+};
+
+export const terminalPoints = (
+  mesh: StepMesh,
+): { parts: Part[]; points: { x: number; y: number; z: number }[] } | undefined => {
+  const owner = owners.get(mesh);
+
+  if (!owner || owner.asset.terminalFinish === '') {
+    return undefined;
+  }
+
+  const positions = mesh.geometry.getAttribute('position');
+  const points = [];
+  const seatingHeight = 0.22;
+  const maxHeight = Math.min(owner.asset.terminalMaxZ ?? Infinity, seatingHeight);
+  const clearance = 0.02;
+
+  for (let i = 0; i < positions.count; i++) {
+    const z = positions.getZ(i);
+
+    if (z < -clearance || z > maxHeight) {
+      continue;
+    }
+
+    if (finishAt(owner.colors, i) === owner.asset.terminalFinish) {
+      points.push({ x: positions.getX(i), y: positions.getY(i), z });
+    }
+  }
+
+  return { parts: owner.parts, points };
+};
 
 // A reviewed finish identifies candidate terminal faces, never an electrical net.
 export const stepContact = (
@@ -38,13 +78,7 @@ export const stepContact = (
     return undefined;
   }
 
-  const start = hit.face.a * dimensions;
-  const radix = 16;
-
-  const finish = Array.from(owner.colors.subarray(start, start + dimensions), (value) =>
-    value.toString(radix).padStart(2, '0'),
-  ).join('');
-
+  const finish = finishAt(owner.colors, hit.face.a);
   const lowEnough = owner.asset.terminalMaxZ === null || elevation <= owner.asset.terminalMaxZ;
 
   return {
@@ -145,7 +179,14 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
     });
 
     const colors = bytes(asset.colors);
-    const mesh = new InstancedMesh(geometryFor(asset, back, colors), material, parts.length);
+    const tint = asset.estimatedColors === undefined ? colors : bytes(asset.estimatedColors);
+    const geometry = geometryFor(asset, back, tint);
+
+    if (asset.window) {
+      material.map = windowMap(geometry, asset.window, back);
+    }
+
+    const mesh = new InstancedMesh(geometry, material, parts.length);
 
     mesh.name = asset.file;
     mesh.castShadow = true;
@@ -159,7 +200,7 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
 
       mesh.setMatrixAt(index, matrix);
 
-      if (mark) {
+      if (mark && !asset.window) {
         printMark(mesh, part, mark, back);
       }
     }

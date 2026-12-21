@@ -43,8 +43,9 @@ const flat = { turn: 0, tilt: 0 };
 const hitTolerance = 0.00001;
 
 const populate = (board: Board, back: boolean) => {
-  const parts = [...components(board, back), ...stepMeshes(board, back)];
-  const solder = solderMeshes(board);
+  const models = stepMeshes(board, back);
+  const parts = [...components(board, back), ...models];
+  const solder = solderMeshes(board, models);
 
   const leads = terminalMeshes({
     ...board,

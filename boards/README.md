@@ -35,3 +35,7 @@ supply a pad ID. Without a reviewed finish, the model blocks probes.
 
 Slotted drills are rejected. Visual estimates do not establish electrical connectivity or validate a
 diagnostic case.
+
+For simplified assemblies, estimatePassives looks for paired end bands around a raised rectangular
+body. opticalFinish identifies a reviewed barrel colour with a recessed circular window. These
+optional finishes change only the display. Probe picking always uses the source colours.

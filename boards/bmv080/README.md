@@ -11,3 +11,7 @@ The [shared importer](../README.md) places the sensor flex assembly, U1 flex soc
 socket and passives from [pinned STEP sources](models/sources.json). See [pack credits](pack.json)
 and the original model headers for attribution and licence terms. Solder, finishes and probe
 surfaces are estimates. No electrical behavior has been validated.
+
+The
+[assembly photo](https://docs.sparkfun.com/SparkFun_Particulate_Matter_Sensor_Breakout_BMV080/assets/img/BMV080_Annotated.jpg)
+informs the estimated lens and passive finishes. The STEP model supplies a flat optical window.

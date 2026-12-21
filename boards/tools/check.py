@@ -5,10 +5,16 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
+import numpy as np
+
 tools = Path(__file__).resolve().parent
+sys.path.insert(0, str(tools))
+sys.dont_write_bytecode = True
+from appearance import optical_window, passive_finishes
 
 
 def extract(pack):
@@ -16,6 +22,22 @@ def extract(pack):
 
 
 class ImportTest(unittest.TestCase):
+    def test_passive_bevels(self):
+        points = np.array([[-.2, -.12, .68], [.2, -.12, .68], [.2, .12, .68],
+                           [.21, -.14, .7], [.29, -.14, .7], [.29, .14, .7],
+                           [-.21, -.14, .7], [-.29, -.14, .7], [-.29, .14, .7],
+                           [.3, -.14, .55], [.3, .14, .55], [.4, .17, .4]])
+        normals = np.array([[0, 0, 127]] * 9 + [[127, 0, 0]] * 3)
+        colors = np.zeros_like(points)
+        passive_finishes(points, normals, np.arange(12).reshape(-1, 3), colors)
+        self.assertGreater(colors[3, 0], colors[0, 0])
+        np.testing.assert_array_equal(colors[[9, 10, 11]], colors[[3, 4, 5]])
+
+    def test_missing_optical_finish(self):
+        points = np.zeros((3, 3))
+        with self.assertRaisesRegex(ValueError, "Missing reviewed optical finish"):
+            optical_window(points, points, points, "ffffff")
+
     def test_geometry(self):
         packs = list(tools.parent.glob("*/pack.json"))
         self.assertGreaterEqual(len(packs), 2)
