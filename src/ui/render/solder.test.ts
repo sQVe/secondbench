@@ -6,6 +6,25 @@ import { estimatedJoints, pick } from './geometry.ts';
 import { solderMeshes } from './solder.ts';
 
 describe('Solder geometry', () => {
+  it('covers the standard lead with a single fillet that widens just outside the housing', () => {
+    const parts = board.parts.filter((part) => part.package.includes('SOT23'));
+    const pins = parts.flatMap(estimatedJoints);
+    const meshes = solderMeshes({ ...board, parts });
+    expect(meshes).toHaveLength(1);
+    const [mesh] = meshes;
+
+    if (!mesh) {
+      throw new Error('Missing standard joints');
+    }
+
+    expect(mesh.count).toBe(pins.length);
+    const positions = mesh.geometry.getAttribute('position');
+    const indices = Array.from({ length: positions.count }, (_, index) => index);
+    const early = indices.filter((index) => positions.getX(index) < 0.2);
+    const span = early.map((index) => positions.getY(index));
+    expect(Math.max(...span) - Math.min(...span)).toBeGreaterThan(1.3);
+  });
+
   it('uses one continuous metal surface per fine-pitch or connector pin', () => {
     const parts = board.parts.filter(
       (part) => part.package.includes('TSSOP') || part.package.includes('JST_'),

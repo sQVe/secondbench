@@ -113,6 +113,7 @@ export const surface = (
       for (const mesh of solder) {
         mesh.dispose();
         mesh.geometry.dispose();
+        mesh.material.bumpMap?.dispose();
         mesh.material.dispose();
       }
 
