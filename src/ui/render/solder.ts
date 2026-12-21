@@ -13,41 +13,20 @@ import {
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
 import type { Board } from '../../core/board.ts';
-import { estimatedJoints, leadFraction } from './geometry.ts';
+import { estimatedJoints } from './geometry.ts';
 import type { Joint } from './geometry.ts';
 import profiles from './solderProfiles.json';
-type Profile = typeof profiles.termination;
+import { fillet, land, pin } from './wetting.ts';
 type Solder = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 
 // Distance and across are fractions of the joint length and width. Estimated height is in mm.
-const { section, termination, gullWing } = profiles;
+const { section, termination } = profiles;
 const cornerPower = 6;
 const dimensions = 3;
 const edgeHeight = 0.002;
 const corner = 0.16;
-const toeRounding = 0.135;
 
 const shoulder = 0.5;
-
-const leadProfile = (kind: Joint['profile']): Profile => {
-  if (kind === 'termination') {
-    return termination;
-  }
-
-  if (kind === 'standard') {
-    return gullWing;
-  }
-
-  const ratio = leadFraction.standard / leadFraction[kind];
-  // Preserve the neck width, then flare to the same fraction of the copper pad.
-  const widest = Math.max(...gullWing.map((row) => row.spread));
-
-  return gullWing.map(({ distance, height, spread }) => {
-    const coverage = (spread - 1) / (widest - 1);
-
-    return { distance, height, spread: spread + coverage * (ratio - 1) * widest };
-  });
-};
 
 const meniscus = (distance: number, across: number) => {
   const amplitude = 0.009;
@@ -56,16 +35,15 @@ const meniscus = (distance: number, across: number) => {
   return amplitude * Math.sin(distance * ripples + across) * Math.cos(across * ripples - distance);
 };
 
-const sweep = (profile: Profile) => {
+const sweep = () => {
   const vertices: number[] = [];
   const coordinates: number[] = [];
   const triangles: number[] = [];
   const stride = section.length;
-  const rounding = profile === termination ? corner : toeRounding;
 
-  for (const [row, { distance, height, spread }] of profile.entries()) {
+  for (const [row, { distance, height, spread }] of termination.entries()) {
     for (const [column, { across, rise }] of section.entries()) {
-      const round = rounding * distance ** cornerPower * (across * 2) ** cornerPower;
+      const round = corner * distance ** cornerPower * (across * 2) ** cornerPower;
 
       const lateral = across * spread;
       const surface = meniscus(distance, across) * (1 - distance ** cornerPower);
@@ -137,6 +115,48 @@ const solderTexture = () => {
   return texture;
 };
 
+const batches = (joints: Joint[], material: MeshStandardMaterial, surface: 'lead' | 'solder') => {
+  const groups = Map.groupBy(joints, (joint) =>
+    joint.profile === 'termination' ? 'cap' : JSON.stringify(land(joint)),
+  );
+
+  const meshes: Solder[] = [];
+
+  for (const batch of groups.values()) {
+    const first = batch[0];
+
+    if (!first) {
+      continue;
+    }
+
+    const build = surface === 'lead' ? pin : fillet;
+    const geometry = first.profile === 'termination' ? sweep() : build(land(first));
+    const mesh = new InstancedMesh(geometry, material, batch.length);
+
+    for (const [index, joint] of batch.entries()) {
+      mesh.setMatrixAt(index, placement(joint));
+    }
+
+    meshes.push(mesh);
+  }
+
+  return meshes;
+};
+
+export const leadMeshes = (board: Board): Solder[] => {
+  const joints = board.parts
+    .flatMap(estimatedJoints)
+    .filter((joint) => joint.profile !== 'termination');
+
+  if (joints.length === 0) {
+    return [];
+  }
+
+  const material = new MeshStandardMaterial({ color: '#adb0ad', roughness: 0.47, metalness: 0.76 });
+
+  return batches(joints, material, 'lead');
+};
+
 export const solderMeshes = (board: Board): Solder[] => {
   const joints = board.parts.flatMap(estimatedJoints);
 
@@ -152,26 +172,5 @@ export const solderMeshes = (board: Board): Solder[] => {
     bumpScale: 0.85,
   });
 
-  const meshes: Solder[] = [];
-
-  const batches = Map.groupBy(joints, (joint) => joint.profile);
-
-  for (const kind of ['termination', 'standard', 'fine', 'socket'] as const) {
-    const batch = batches.get(kind);
-
-    if (!batch) {
-      continue;
-    }
-
-    const geometry = sweep(leadProfile(kind));
-    const mesh = new InstancedMesh(geometry, material, batch.length);
-
-    for (const [index, joint] of batch.entries()) {
-      mesh.setMatrixAt(index, placement(joint));
-    }
-
-    meshes.push(mesh);
-  }
-
-  return meshes;
+  return batches(joints, material, 'solder');
 };

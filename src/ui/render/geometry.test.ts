@@ -15,6 +15,8 @@ describe('Front surface', () => {
     expect(pick(board, examples.lead)?.pad?.id).toBe(examples.lead.padId);
     expect(pick(board, examples.lead, true)?.pad).toBeNull();
     expect(pick(board, examples.oppositeLead)?.pad?.id).toBe(examples.oppositeLead.padId);
+    const gap = { x: examples.lead.x, y: examples.lead.y + 0.1062 };
+    expect(pick(board, gap)?.pad).toBeNull();
     expect(pick(board, examples.besideLead)?.pad).toBeNull();
     expect(pick(board, examples.housing)?.pad).toBeNull();
   });

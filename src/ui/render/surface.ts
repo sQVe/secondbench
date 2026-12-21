@@ -16,7 +16,7 @@ import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
-import { solderMeshes } from './solder.ts';
+import { leadMeshes, solderMeshes } from './solder.ts';
 import { substrate } from './substrate.ts';
 
 export type Contact = Point & { readonly z?: number };
@@ -52,9 +52,10 @@ export const surface = (
   const laminate = substrate(board, renderer.capabilities.maxTextureSize);
   const parts = components(board);
   const solder = solderMeshes(board);
+  const leads = leadMeshes(board);
   const assembly = new Group();
 
-  assembly.add(...parts, ...solder);
+  assembly.add(...parts, ...leads, ...solder);
   scene.add(laminate.mesh, assembly);
   const light = microscope(renderer, scene, board);
 
@@ -127,7 +128,7 @@ export const surface = (
       renderer.render(scene, camera);
     },
     dispose() {
-      for (const mesh of [...solder, ...parts]) {
+      for (const mesh of [...solder, ...leads, ...parts]) {
         mesh.dispose();
         mesh.geometry.dispose();
       }
@@ -141,6 +142,7 @@ export const surface = (
 
       metal?.bumpMap?.dispose();
       metal?.dispose();
+      leads[0]?.material.dispose();
       light.dispose();
       laminate.dispose();
       tip.geometry.dispose();

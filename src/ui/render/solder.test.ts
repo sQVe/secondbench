@@ -1,9 +1,9 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Vector3 } from 'three';
+import { Raycaster, Vector3 } from 'three';
 
 import board from '../../../boards/gm702b/front.json';
 import { estimatedJoints, pick } from './geometry.ts';
-import { solderMeshes } from './solder.ts';
+import { leadMeshes, solderMeshes } from './solder.ts';
 
 describe('Solder geometry', () => {
   it('shares the textured solder finish across leads and passive ends', () => {
@@ -65,10 +65,10 @@ describe('Solder geometry', () => {
       const positions = mesh.geometry.getAttribute('position');
       const heights = Array.from({ length: positions.count }, (_, index) => positions.getZ(index));
       const centerline = heights.filter((_, index) => positions.getY(index) === 0);
-      const shoulder = centerline.at(0);
+      const shoulder = Math.max(...centerline);
       const toe = centerline.at(-1);
 
-      if (shoulder === undefined || toe === undefined) {
+      if (toe === undefined) {
         throw new Error('Missing joint centerline');
       }
 
@@ -130,5 +130,40 @@ it('keeps the rounded toes facing up across every joint profile', () => {
     }
 
     expect(minimum).toBeGreaterThan(0);
+  }
+});
+
+it('buries the lead foot in solder and wets the rest of the pad without covering the mask', () => {
+  const leads = leadMeshes(board);
+  const pools = solderMeshes(board);
+
+  const pins = board.parts
+    .flatMap(estimatedJoints)
+    .filter((joint) => joint.profile !== 'termination');
+
+  expect(leads.reduce((count, mesh) => count + mesh.count, 0)).toBe(pins.length);
+
+  for (const joint of pins) {
+    const at = (distance: number) =>
+      new Raycaster(
+        new Vector3(
+          joint.x + Math.cos(joint.angle) * distance,
+          -joint.y - Math.sin(joint.angle) * distance,
+          1,
+        ),
+        new Vector3(0, 0, -1),
+      );
+
+    const center = at(joint.contactLength);
+    const metal = center.intersectObjects(leads)[0]?.point.z;
+    const solder = center.intersectObjects(pools)[0]?.point.z;
+    expect(metal).toBeDefined();
+    expect(solder).toBeGreaterThan(metal ?? Infinity);
+    const reach = joint.length - joint.contactLength;
+    const toe = at(joint.contactLength + reach * 0.95);
+    expect(toe.intersectObjects(leads)).toHaveLength(0);
+    expect(toe.intersectObjects(pools).length).toBeGreaterThan(0);
+    const beyond = at(joint.contactLength + reach * 1.03);
+    expect(beyond.intersectObjects(pools)).toHaveLength(0);
   }
 });

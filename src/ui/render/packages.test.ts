@@ -27,10 +27,13 @@ describe('Shared board pipeline', () => {
     expect(estimatedJoints(left)).toHaveLength(2);
     expect(estimatedJoints(right)).toHaveLength(2);
 
-    const shapes = boards.map(
-      (board) => solderMeshes(board)[0]?.geometry.getAttribute('position').array,
-    );
+    const shapes = [left, right].map((part) => {
+      const [capacitor] = solderMeshes({ ...first, parts: [part] });
 
+      return capacitor?.geometry.getAttribute('position').array;
+    });
+
+    expect(shapes[0]).toBeDefined();
     expect(shapes[0]).toEqual(shapes[1]);
   });
 

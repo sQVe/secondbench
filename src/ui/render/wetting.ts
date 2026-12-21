@@ -1,0 +1,153 @@
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape } from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+
+import { leadHalfWidth, local } from './geometry.ts';
+import type { Joint, Point } from './geometry.ts';
+
+const heel = 0.32;
+const foot = 0.62;
+const footTop = 0.109;
+const rows = 40;
+const columns = 24;
+const dimensions = 3;
+const inset = 0.001;
+const precision = 5;
+
+// Coordinates share the instance transform of the pin, with the pad in its actual footprint position.
+export const land = (joint: Joint): Point[] => {
+  const points = joint.pad.outline.flat().map((point) => {
+    const p = local(point, joint, -joint.angle);
+
+    return {
+      x: Number((p.x / joint.length).toFixed(precision)),
+      y: Number((-p.y / joint.width).toFixed(precision)),
+    };
+  });
+
+  const first = points.reduce((best, p) => {
+    const lower = p.x === best.x && p.y < best.y;
+
+    return p.x < best.x || lower ? p : best;
+  });
+
+  const index = points.indexOf(first);
+
+  return [...points.slice(index), ...points.slice(0, index)];
+};
+
+const bounds = (points: Point[]) => {
+  const xs = points.map((point) => point.x);
+  const start = Math.min(...xs);
+  const length = Math.max(...xs) - start;
+
+  return { start, length };
+};
+
+const span = (points: Point[], x: number) => {
+  const cuts: number[] = [];
+  let previous = points.at(-1);
+
+  for (const point of points) {
+    if (previous && previous.x > x !== point.x > x) {
+      cuts.push(previous.y + ((point.y - previous.y) * (x - previous.x)) / (point.x - previous.x));
+    }
+
+    previous = point;
+  }
+
+  return { low: Math.min(...cuts), high: Math.max(...cuts) };
+};
+
+// The solder wets the entire land, climbing the bend and flowing down to the toe.
+const height = (u: number, v: number) => {
+  const film = 0.002;
+  const heelRise = 0.12;
+  const shoulder = 0.21;
+  const shoulderLength = 0.14;
+  const floor = 0.018;
+  const wetHeight = 0.157;
+  const neck = 0.34;
+  const curvature = 3;
+  const side = Math.abs(v * 2 - 1);
+  const sideFall = Math.max(0, (side - neck) / (1 - neck));
+  const toeFall = Math.max(0, (u - foot) / (1 - foot));
+  const heelFall = Math.max(0, (shoulder - u) / shoulder);
+  const fall = Math.min(1, Math.hypot(sideFall, toeFall + heelFall));
+  const crown = wetHeight + heelRise * Math.exp(-(((u - shoulder) / shoulderLength) ** 2));
+  const wet = Math.min(1, u * rows, (1 - u) * rows, v * columns, (1 - v) * columns);
+  const slope = 1 - fall * fall;
+
+  return film + wet * (floor + (crown - floor) * slope ** curvature);
+};
+
+export const fillet = (points: Point[]): BufferGeometry => {
+  const { start, length } = bounds(points);
+  const vertices: number[] = [];
+  const uv: number[] = [];
+  const indices: number[] = [];
+  const stride = columns + 1;
+
+  for (let row = 0; row <= rows; row++) {
+    const u = row / rows;
+    const x = start + length * (inset + u * (1 - 2 * inset));
+    const { low, high } = span(points, x);
+
+    for (let col = 0; col <= columns; col++) {
+      const v = col / columns;
+      const y = low + (high - low) * v;
+
+      vertices.push(x, y, height(u, v));
+      uv.push(u, v);
+
+      if (row && col) {
+        const i = row * stride + col;
+
+        indices.push(i - stride - 1, i - 1, i, i - stride - 1, i, i - stride);
+      }
+    }
+  }
+
+  const geometry = new BufferGeometry();
+
+  geometry.setAttribute('position', new Float32BufferAttribute(vertices, dimensions));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+
+  return geometry;
+};
+
+export const pin = (points: Point[]): BufferGeometry => {
+  const { start, length } = bounds(points);
+  const bend = start + heel * length;
+  const end = start + foot * length;
+  const shape = new Shape();
+  const bevelThickness = 0.035;
+  const half = leadHalfWidth - bevelThickness;
+  const top = 0.36;
+  const gauge = 0.08;
+  const entry = -0.025;
+  const curve = 0.45;
+  const knee = 0.52;
+
+  shape.moveTo(entry, top);
+  shape.bezierCurveTo(bend * curve, top, bend * knee, footTop, bend, footTop);
+  shape.lineTo(end, footTop);
+  shape.lineTo(end, footTop - gauge);
+  shape.lineTo(bend, footTop - gauge);
+  shape.bezierCurveTo(bend * knee, footTop - gauge, bend * curve, top - gauge, entry, top - gauge);
+  shape.closePath();
+
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: 2 * half,
+    bevelSegments: 3,
+    bevelThickness,
+    bevelSize: 0.012,
+    curveSegments: 24,
+  });
+
+  geometry.translate(0, 0, -half);
+  geometry.rotateX(Math.PI / 2);
+
+  return toCreasedNormals(geometry);
+};

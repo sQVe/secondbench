@@ -54,12 +54,11 @@ const contains = (rings: Board['outline'], point: Point) => {
   return inside;
 };
 
-export const leadFraction = { socket: 0.46, fine: 0.59, standard: 0.65 };
+export const leadHalfWidth = 0.375;
+const leadFraction = { socket: 0.46, fine: 0.59, standard: 0.65 };
 
 const jointStyle = (body: NonNullable<ReturnType<typeof packageBody>>): Joint['profile'] =>
   body.core > 0 ? 'termination' : (body.lead ?? 'standard');
-
-const toeFraction = 0.9;
 
 const jointRoot = (
   socket: boolean,
@@ -81,6 +80,40 @@ const extent = (pad: Pad, angle: number) => {
   return { reach, breadth };
 };
 
+// A single span across the pad must never bridge a cutout or a drill.
+const solidLand = (pad: Pad) => {
+  const [ring] = pad.outline;
+
+  if (!ring || pad.outline.length !== 1 || pad.drill > 0) {
+    return false;
+  }
+
+  let direction = 0;
+
+  for (const [index, a] of ring.entries()) {
+    const b = ring[(index + 1) % ring.length];
+    const c = ring[(index + 2) % ring.length];
+
+    if (!b || !c) {
+      return false;
+    }
+
+    const turn = Math.sign((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x));
+
+    if (turn === 0) {
+      continue;
+    }
+
+    if (direction !== 0 && turn !== direction) {
+      return false;
+    }
+
+    direction = turn;
+  }
+
+  return direction !== 0;
+};
+
 export const estimatedJoints = (part: Part): Joint[] => {
   const body = packageBody(part);
 
@@ -99,7 +132,9 @@ export const estimatedJoints = (part: Part): Joint[] => {
   const start = passive ? body.core / 2 : body.width / 2;
   const joints: Joint[] = [];
 
-  for (const pad of part.pads) {
+  const pads = passive ? part.pads : part.pads.filter(solidLand);
+
+  for (const pad of pads) {
     const center = local(pad, part, angle);
 
     if (socket && Math.abs(center.y) > body.height / 2) {
@@ -112,7 +147,6 @@ export const estimatedJoints = (part: Part): Joint[] => {
     const jointAngle = heading - angle;
     const { reach, breadth } = extent(pad, jointAngle);
     const distance = Math.hypot(center.x - root.x, center.y - root.y);
-    const toe = passive ? reach : reach * toeFraction;
     const profile = jointStyle(body);
     const width = profile === 'termination' ? body.height : breadth * leadFraction[profile];
     const contactLength = passive ? body.width / 2 - start : distance;
@@ -124,7 +158,7 @@ export const estimatedJoints = (part: Part): Joint[] => {
       y: part.y + position.y,
       angle: jointAngle,
       width,
-      length: distance + toe,
+      length: distance + reach,
       contactLength,
     });
   }
@@ -135,7 +169,9 @@ export const estimatedJoints = (part: Part): Joint[] => {
 const onJoint = (joint: Joint, point: Point) => {
   const { x, y } = local(point, joint, -joint.angle);
 
-  return x >= 0 && x <= joint.contactLength && Math.abs(y) <= joint.width / 2;
+  const half = joint.profile === 'termination' ? joint.width / 2 : joint.width * leadHalfWidth;
+
+  return x >= 0 && x <= joint.contactLength && Math.abs(y) <= half;
 };
 
 const underBody = (part: Part, point: Point) => {
