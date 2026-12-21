@@ -235,23 +235,18 @@ export const bench = Html.component({
         reset,
       );
 
-    const syncHint = model.linked
-      ? 'Stop sharing pan and zoom between Top and Boardview'
-      : 'Share pan and zoom between Top and Boardview';
-
     const synced = model.linked ? 'true' : 'false';
 
     const lock = html.button
       .class('view-lock')
       .attr('aria-label', 'Sync Top and Boardview')
       .attr('aria-pressed', synced)
-      .attr('title', syncHint)
-      .on('click', benchMessage.ToggleSync())
-      .children('Sync');
+      .attr('title', 'Synchronize pan and zoom')
+      .on('click', benchMessage.ToggleSync());
 
     const flatViews = html.div
       .class('flat-views')
-      .children(lock, modeButton('Top'), modeButton('Boardview'));
+      .children(modeButton('Top'), modeButton('Boardview'), lock);
 
     const views = html.div.class('board-views').children(flatViews, modeButton('3D'));
 
