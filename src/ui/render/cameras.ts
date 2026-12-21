@@ -20,14 +20,23 @@ const far = 10000;
 const elevation = 100;
 const minimumDistance = 13;
 const normal = new Vector3(0, 0, 1);
-const plane = new Plane(normal, 0);
+
+const horizon = 0.15;
+
+export const orbitDepth = (orbit: Orbit, thickness: number): number => {
+  const cosine = Math.cos(orbit.tilt);
+  const fraction = Math.min(1, Math.max(-1, cosine / horizon));
+
+  return (thickness * (1 - fraction)) / 2;
+};
 
 export const cameras = (): {
-  frame: (view: Camera, size: Viewport, orbit: Orbit) => Lens;
+  frame: (view: Camera, size: Viewport, orbit: Orbit, depth?: number) => Lens;
   ray: (point: Point) => Raycaster;
   ground: (point: Point) => Point | null;
   project: (point: Vector3) => Point;
 } => {
+  const plane = new Plane(normal, 0);
   const top = new OrthographicCamera(0, 1, 1, 0, near, far);
   const angled = new PerspectiveCamera(field, 1, near, far);
   const raycaster = new Raycaster();
@@ -46,7 +55,8 @@ export const cameras = (): {
   };
 
   return {
-    frame(view, size, orbit) {
+    frame(view, size, orbit, depth = 0) {
+      plane.constant = depth;
       width = size.width;
       height = size.height;
       const span = height / view.scale;
@@ -65,7 +75,7 @@ export const cameras = (): {
         const target = new Vector3(
           (width / 2 - view.x) / view.scale,
           (view.y - height / 2) / view.scale,
-          0,
+          -depth,
         );
 
         const distance = Math.max(
@@ -92,7 +102,17 @@ export const cameras = (): {
     },
     ray,
     ground(point) {
-      const hit = ray(point).ray.intersectPlane(plane, new Vector3());
+      const line = ray(point).ray;
+
+      // The board plane has no stable cursor intersection near the horizon.
+      if (
+        Math.abs(line.direction.z) < horizon ||
+        Math.abs(camera.position.z + plane.constant) < horizon
+      ) {
+        return null;
+      }
+
+      const hit = line.intersectPlane(plane, new Vector3());
 
       return hit ? { x: hit.x, y: -hit.y } : null;
     },

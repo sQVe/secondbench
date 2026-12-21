@@ -18,10 +18,14 @@ docking a panel does not rebuild buffers. Each view attaches through one mount, 
 stable pad ID from the board pack. A pure function turns the board, projection and selection into
 instance buffers, so it can be tested without WebGL.
 
-Top and 3D share one board assembly and microscope lighting. Top locks an orthographic camera for
-precise probing, and the orbit camera uses perspective. Both pick the nearest visible surface.
-Boardview hides the assembly to expose the imported lands for inspection and cannot move the probe.
-Estimated package dimensions and lighting never change board data or electrical behavior.
+Microscope and 3D share one board assembly and lighting. Microscope locks an orthographic camera
+for precise probing, and the orbit camera uses perspective. Both pick the nearest visible surface.
+Boardview hides the assembly to expose the imported lands for inspection and cannot place a probe.
+Linked views share side, center and magnification. An independent drawing may show the opposite
+side, and relinking follows the physical board. Only a physical flip lifts handheld probes.
+
+Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
+faces. Estimated package dimensions and lighting never change board data or electrical behavior.
 
 ## Consequences
 

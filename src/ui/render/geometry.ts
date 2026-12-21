@@ -244,14 +244,7 @@ export const zoom = (camera: Camera, anchor: Point, scale: number): Camera => {
   return { x: anchor.x - point.x * scale, y: anchor.y - point.y * scale, scale };
 };
 
-export const drills = (board: Board): readonly (Point & { radius: number })[] => [
-  ...board.mounts,
-  ...board.parts.flatMap((part) =>
-    part.pads
-      .filter((pad) => pad.drill > 0)
-      .map((pad) => ({ x: pad.x, y: pad.y, radius: pad.drill / 2 })),
-  ),
-];
+export const drills = (board: Board): readonly (Point & { radius: number })[] => board.mounts;
 
 export const tipPixels = 5;
 

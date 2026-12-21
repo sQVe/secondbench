@@ -1,4 +1,4 @@
-"""Extract a reviewed front layer using KiCad 10's board geometry."""
+"""Extract both faces of a reviewed layout using KiCad 10's board geometry."""
 
 import hashlib
 import json
@@ -76,45 +76,57 @@ def rings(polygons):
     return result
 
 
-def contact(pad):
+def contact(pad, copper):
     polygons = k.SHAPE_POLY_SET()
-    pad.TransformShapeToPolygon(polygons, k.F_Cu, 0, 3000)
+    pad.TransformShapeToPolygon(polygons, copper, 0, 3000)
     size = pad.GetSize()
     drill = pad.GetDrillSize()
-    if drill.x != drill.y:
-        sys.exit("Slotted drill requires an explicit cutout.")
     return dict(**point(pad.GetPosition()), width=mm(size.x), height=mm(size.y),
                 outline=rings(polygons), drill=mm(drill.x), number=pad.GetNumber(),
                 net=pad.GetNetname(), id=pad.m_Uuid.AsString())
 
 
-parts = []
 mounts = []
 for footprint in board.GetFootprints():
-    pads = []
     for pad in footprint.Pads():
-        if pad.GetAttribute() == k.PAD_ATTRIB_NPTH:
-            drill = pad.GetDrillSize()
-            if drill.x != drill.y:
-                sys.exit("Unsupported slotted mounting hole.")
+        drill = pad.GetDrillSize()
+        if drill.x != drill.y:
+            sys.exit("Unsupported slotted mounting hole.")
+        if drill.x:
             mounts.append(dict(**point(pad.GetPosition()), radius=mm(drill.x)/2))
-        elif pad.IsOnLayer(k.F_Cu) and pad.IsOnLayer(k.F_Mask):
-            pads.append(contact(pad))
-    if not pads:
-        continue
-    parts.append(dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
-                      value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
-                      angle=footprint.GetOrientationDegrees(), pads=pads,
-                      front=footprint.GetLayer() == k.F_Cu))
 
-vias = [dict(**point(via.GetPosition()), drill=mm(via.GetDrillValue()),
-             tented=via.IsTented(k.F_Cu))
-        for via in board.GetTracks() if isinstance(via, k.PCB_VIA) and via.IsOnLayer(k.F_Cu)]
-silk = layer(k.F_SilkS)
-silk.BooleanSubtract(layer(k.F_Mask))
+
+def face(copper, mask, legend):
+    parts = []
+    for footprint in board.GetFootprints():
+        pads = [contact(pad, copper) for pad in footprint.Pads()
+                if pad.GetAttribute() != k.PAD_ATTRIB_NPTH
+                and pad.IsOnLayer(copper) and pad.IsOnLayer(mask)]
+        if not pads:
+            continue
+        angle = footprint.GetOrientationDegrees()
+        mounted = footprint.GetLayer() == copper
+        # KiCad mirrors local Y on the back. Rotate the symmetric package in board space.
+        if mounted and copper == k.B_Cu:
+            angle += 180
+        parts.append(dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
+                          value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
+                          angle=angle, pads=pads, mounted=mounted))
+    vias = [dict(**point(via.GetPosition()), drill=mm(via.GetDrillValue()),
+                 tented=via.IsTented(copper))
+            for via in board.GetTracks() if isinstance(via, k.PCB_VIA) and via.IsOnLayer(copper)]
+    silk = layer(legend)
+    openings = layer(mask)
+    silk.BooleanSubtract(openings)
+    return dict(parts=parts, vias=vias, copper=paths(layer(copper)),
+                silk=paths(silk), openings=paths(openings))
+
+
 marks = Path("/markings.json")
 print(json.dumps(dict(width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),
-                      outline=rings(outline), parts=parts, vias=vias, mounts=mounts,
-                      copper=paths(layer(k.F_Cu)), silk=paths(silk),
+                      outline=rings(outline), mounts=mounts,
+                      thickness=mm(board.GetDesignSettings().GetBoardThickness()),
+                      **face(k.F_Cu, k.F_Mask, k.F_SilkS),
+                      back=face(k.B_Cu, k.B_Mask, k.B_SilkS),
                       title=pack["title"], licence=pack["licence"], credit=pack["credit"],
                       notice=notice.decode(), markings=json.loads(marks.read_text()) if marks.exists() else [])))

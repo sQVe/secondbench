@@ -2,14 +2,14 @@ import { Context, Effect, Layer, Queue, Stream } from 'effect';
 
 import type { Board } from '../../core/board.ts';
 import { attach } from './navigation.ts';
-import type { Placement } from './navigation.ts';
+import type { Interaction } from './navigation.ts';
 import { surface } from './surface.ts';
 import type { Display } from './surface.ts';
 export { pick } from './geometry.ts';
 
 const create = (target: ReturnType<typeof surface>) => {
   return (node: HTMLElement, initial: Display, changes: Stream.Stream<Display>) => {
-    const connect = Effect.fnUntraced(function* (queue: Queue.Enqueue<Placement>) {
+    const connect = Effect.fnUntraced(function* (queue: Queue.Enqueue<Interaction>) {
       const connection = yield* Effect.acquireRelease(
         Effect.sync(() =>
           attach(target, node, initial, (point) => Queue.offerUnsafe(queue, point)),
@@ -27,7 +27,7 @@ const create = (target: ReturnType<typeof surface>) => {
       ).pipe(Effect.forkScoped);
     });
 
-    return Stream.callback<Placement>(connect);
+    return Stream.callback<Interaction>(connect);
   };
 };
 

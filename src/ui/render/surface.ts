@@ -8,9 +8,10 @@ import {
   WebGLRenderer,
 } from 'three';
 
+import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
 import { components } from './assembly.ts';
-import { cameras } from './cameras.ts';
+import { cameras, orbitDepth } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
 import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
@@ -19,20 +20,73 @@ import type { Lighting } from './lighting.ts';
 import { terminalMeshes, solderMeshes } from './solder.ts';
 import { substrate } from './substrate.ts';
 
-export type Contact = Point & { readonly z?: number };
+export type Contact = Point & { readonly back: boolean; readonly z?: number };
 
 export interface Display {
+  readonly back: boolean;
   readonly linked: boolean;
   readonly fit: number;
   readonly net: string;
   readonly probe: Contact | null;
   readonly lighting: Lighting;
-  readonly mode: 'Top' | '3D' | 'Boardview';
+  readonly mode: 'Microscope' | '3D' | 'Boardview';
 }
 
 const circleSegments = 32;
 const flat = { turn: 0, tilt: 0 };
 const hitTolerance = 0.00001;
+
+const populate = (board: Board, back: boolean) => {
+  const parts = components(board, back);
+  const solder = solderMeshes(board);
+  const leads = terminalMeshes(board);
+  const group = new Group();
+
+  for (const mesh of [...parts, ...leads, ...solder]) {
+    group.add(mesh);
+  }
+
+  return {
+    group,
+    dispose() {
+      for (const mesh of [...solder, ...leads, ...parts]) {
+        mesh.dispose();
+        mesh.geometry.dispose();
+      }
+
+      for (const mesh of parts) {
+        mesh.material.map?.dispose();
+        mesh.material.dispose();
+      }
+
+      const metal = solder[0]?.material;
+
+      metal?.bumpMap?.dispose();
+      metal?.dispose();
+      leads[0]?.material.dispose();
+    },
+  };
+};
+
+// Keep the inspected board coordinate under the camera while the slab turns about its midplane.
+export const turnBoard = (
+  root: Group,
+  view: Camera,
+  width: number,
+  board: Board,
+  angle: number,
+): Camera => {
+  const middle = board.width / 2;
+  const half = board.thickness / 2;
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+
+  root.rotation.y = angle;
+  root.position.set(middle * (1 - cosine) + half * sine, 0, middle * sine + half * (cosine - 1));
+  const offset = width / 2 - view.x - middle * view.scale;
+
+  return { ...view, x: view.x + offset * (1 - cosine) };
+};
 
 export const surface = (
   board: Board,
@@ -51,13 +105,21 @@ export const surface = (
   const scene = new Scene();
   const rig = cameras();
   const laminate = substrate(board, renderer.capabilities.maxTextureSize);
-  const parts = components(board);
-  const solder = solderMeshes(board);
-  const leads = terminalMeshes(board);
-  const assembly = new Group();
+  const front = populate(board, false);
+  const rear = populate(boardFace(board, true), true);
 
-  assembly.add(...parts, ...leads, ...solder);
-  scene.add(laminate.mesh, assembly);
+  rear.group.position.z = -board.thickness;
+  rear.group.scale.z = -1;
+  const assembly = new Group();
+  const root = new Group();
+
+  assembly.add(front.group, rear.group);
+  root.add(laminate.mesh, assembly);
+  scene.add(root);
+  let frame = 0;
+  let flipped = false;
+  let visibleBack = false;
+  let previous: Display | undefined;
   const light = microscope(renderer, scene, board);
 
   const tip = new Mesh(
@@ -74,24 +136,65 @@ export const surface = (
   scene.add(tip);
   let size = { width: 1, height: 1 };
 
+  const showProbe = (display: Display, camera: ReturnType<typeof rig.frame>) => {
+    const probe = display.probe;
+    const technical = display.mode === 'Boardview';
+
+    tip.visible = probe?.back === visibleBack;
+
+    if (probe) {
+      const z = technical ? 0 : (probe.z ?? 0);
+
+      const elevation = probe.back ? -board.thickness - z : z;
+
+      tip.position.set(probe.x, -probe.y, elevation);
+      root.localToWorld(tip.position);
+      tip.quaternion.copy(camera.quaternion);
+      const depth = -origin.copy(tip.position).applyMatrix4(camera.matrixWorldInverse).z;
+      const units = camera.projectionMatrix.elements[5];
+      const factor = display.mode === '3D' ? depth : 1;
+
+      tip.scale.setScalar((tipPixels * 2 * factor) / (size.height * units));
+    }
+  };
+
   return {
     board,
     canvas: renderer.domElement,
-    ground: rig.ground,
+    ground(point) {
+      const hit = rig.ground(point);
+
+      if (!hit || !flipped) {
+        return hit;
+      }
+
+      return { x: board.width - hit.x, y: hit.y };
+    },
     resize(width, height) {
       size = { width, height };
       renderer.setPixelRatio(window.devicePixelRatio);
       renderer.setSize(width, height, false);
     },
     locate(point) {
-      const targets = assembly.visible ? [assembly, laminate.mesh] : [laminate.mesh];
-      const hit = rig.ray(point).intersectObjects(targets, true)[0];
-
-      if (!hit || hit.point.z < -hitTolerance) {
+      if (frame) {
         return null;
       }
 
-      return { x: hit.point.x, y: -hit.point.y, z: Math.max(0, hit.point.z) };
+      const targets = assembly.visible ? [root] : [laminate.mesh];
+      const hit = rig.ray(point).intersectObjects(targets, true)[0];
+
+      if (!hit) {
+        return null;
+      }
+
+      const local = root.worldToLocal(hit.point);
+      const z = visibleBack ? -local.z - board.thickness : local.z;
+
+      if (z < -hitTolerance) {
+        return null;
+      }
+
+      return { x: local.x, y: -local.y, z: Math.max(0, z), back: visibleBack };
     },
     onProbe(point) {
       if (!tip.visible) {
@@ -105,45 +208,56 @@ export const surface = (
     draw(view, display, orbit) {
       const technical = display.mode === 'Boardview';
       const physicalOrbit = display.mode === '3D' ? orbit : flat;
-      const camera = rig.frame(view, size, physicalOrbit);
+      const underside = Math.cos(physicalOrbit.tilt) < 0;
+
+      const animate =
+        display.mode === '3D' && previous?.mode === '3D' && previous.back !== display.back;
+
+      previous = display;
+      flipped = display.back;
+      visibleBack = flipped !== underside;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      const angle = flipped ? Math.PI : 0;
+      const depth = orbitDepth(physicalOrbit, board.thickness);
+
+      const camera = rig.frame(
+        turnBoard(root, view, size.width, board, angle),
+        size,
+        physicalOrbit,
+        depth,
+      );
 
       light.adjust(display.lighting);
-      laminate.show(technical, display.net);
+      laminate.show(technical, display.net, display.back);
       assembly.visible = !technical;
-      const probe = display.probe;
+      showProbe(display, camera);
 
-      tip.visible = probe !== null;
+      if (animate && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const start = performance.now();
+        const duration = 340;
 
-      if (probe) {
-        const z = technical ? 0 : (probe.z ?? 0);
+        const tick = (now: number) => {
+          const progress = Math.min(1, Math.max(0, (now - start) / duration));
 
-        tip.position.set(probe.x, -probe.y, z);
-        tip.quaternion.copy(camera.quaternion);
-        const depth = -origin.copy(tip.position).applyMatrix4(camera.matrixWorldInverse).z;
-        const units = camera.projectionMatrix.elements[5];
-        const factor = display.mode === '3D' ? depth : 1;
+          const rotation =
+            angle + ((flipped ? -1 : 1) * Math.PI * (1 + Math.cos(progress * Math.PI))) / 2;
 
-        tip.scale.setScalar((tipPixels * 2 * factor) / (size.height * units));
+          const current = turnBoard(root, view, size.width, board, rotation);
+
+          renderer.render(scene, rig.frame(current, size, physicalOrbit, depth));
+          frame = progress < 1 ? requestAnimationFrame(tick) : 0;
+        };
+
+        tick(start);
+      } else {
+        renderer.render(scene, camera);
       }
-
-      renderer.render(scene, camera);
     },
     dispose() {
-      for (const mesh of [...solder, ...leads, ...parts]) {
-        mesh.dispose();
-        mesh.geometry.dispose();
-      }
-
-      for (const mesh of parts) {
-        mesh.material.map?.dispose();
-        mesh.material.dispose();
-      }
-
-      const metal = solder[0]?.material;
-
-      metal?.bumpMap?.dispose();
-      metal?.dispose();
-      leads[0]?.material.dispose();
+      cancelAnimationFrame(frame);
+      front.dispose();
+      rear.dispose();
       light.dispose();
       laminate.dispose();
       tip.geometry.dispose();

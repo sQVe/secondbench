@@ -190,7 +190,7 @@ const letterStyle = (body: NonNullable<ReturnType<typeof packageBody>>) => {
   return { size: 0.91, width: 2.05, offset: 0.36, ink: '#a09f99' };
 };
 
-const lettering = (brush: Brush, part: Part, body: Body, mark: Mark) => {
+const lettering = (brush: Brush, part: Part, body: Body, mark: Mark, back: boolean) => {
   const first = part.pads.find((pad) => pad.number === '1');
 
   if (mark.pinOne !== undefined && first) {
@@ -203,7 +203,10 @@ const lettering = (brush: Brush, part: Part, body: Body, mark: Mark) => {
     brush.restore();
   }
 
-  brush.rotate(radians(mark.angle + part.angle));
+  const direction = back ? -1 : 1;
+
+  brush.rotate(radians(part.angle + direction * mark.angle));
+  brush.scale(direction, 1);
   const style = letterStyle(body);
 
   brush.font = 'bold ' + style.size + 'px monospace';
@@ -230,7 +233,12 @@ const paint = (width: number, height: number, limit: number) => {
   return brush;
 };
 
-export const packagePrint = (part: Part, body: Body, mark: Mark | undefined): HTMLCanvasElement => {
+export const packagePrint = (
+  part: Part,
+  body: Body,
+  mark: Mark | undefined,
+  back: boolean,
+): HTMLCanvasElement => {
   const limit = 1024;
   const width = body.core || body.width;
   const brush = paint(width, body.height, limit);
@@ -258,13 +266,13 @@ export const packagePrint = (part: Part, body: Body, mark: Mark | undefined): HT
   }
 
   if (mark) {
-    lettering(brush, part, body, mark);
+    lettering(brush, part, body, mark, back);
   }
 
   return brush.canvas;
 };
 
-const diagram = (brush: Brush, board: Board, net: string) => {
+const diagram = (brush: Brush, board: Board, net: string, back: boolean) => {
   brush.fillStyle = '#12242c';
   brush.fillRect(0, 0, board.width, board.height);
   layer(brush, board.copper, '#265464');
@@ -297,6 +305,10 @@ const diagram = (brush: Brush, board: Board, net: string) => {
       brush.rotate(radians(part.angle));
     }
 
+    if (back) {
+      brush.scale(-1, 1);
+    }
+
     const labelWidth = brush.measureText(part.reference).width;
     const labelHeight = 0.59;
 
@@ -313,6 +325,7 @@ export const finish = (
   textureLimit: number,
   technical: boolean,
   net = '',
+  back = false,
 ): HTMLCanvasElement => {
   const budget = 4096;
   const brush = paint(board.width, board.height, Math.min(budget, textureLimit));
@@ -320,11 +333,15 @@ export const finish = (
   brush.clip(pathOf(board.outline), 'evenodd');
 
   if (technical) {
-    diagram(brush, board, net);
+    diagram(brush, board, net, back);
   } else {
     brush.fillStyle = '#aa1715';
     brush.fillRect(0, 0, board.width, board.height);
     layer(brush, board.copper, '#d32e26');
+    brush.save();
+    brush.clip(new Path2D(board.openings.join(' ')), 'evenodd');
+    layer(brush, board.copper, '#baa781');
+    brush.restore();
     contacts(brush, board);
   }
 

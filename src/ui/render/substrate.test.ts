@@ -1,9 +1,9 @@
 import { expect, it } from '@effect/vitest';
 import { Raycaster, Mesh, Vector3 } from 'three';
 
+import board from '../../../boards/gm702b/board.json';
 import examples from '../../../boards/gm702b/examples.json';
-import board from '../../../boards/gm702b/front.json';
-import { laminate } from './substrate.ts';
+import { laminate, sided } from './substrate.ts';
 
 it('eases the outer rim within the imported bounds and keeps the drill open', () => {
   const geometry = laminate(board);
@@ -37,3 +37,25 @@ it.each([
     }
   }
 });
+
+it.each([true, false])(
+  'assigns opposite cap normals to separate artwork for technical=%s',
+  (technical) => {
+    const geometry = sided(board, technical);
+    const normals = geometry.getAttribute('normal');
+    const positions = geometry.getAttribute('position');
+    const faces = geometry.groups.filter((group) => group.materialIndex !== 1);
+    expect(faces.map((group) => group.materialIndex)).toEqual([2, 0]);
+
+    for (const face of faces) {
+      const back = face.materialIndex === 2;
+      const elevation = back ? -board.thickness : 0;
+      const sign = back ? -1 : 1;
+
+      for (let i = face.start; i < face.start + face.count; i += 3) {
+        expect(positions.getZ(i)).toBeCloseTo(elevation);
+        expect(normals.getZ(i)).toBeCloseTo(sign);
+      }
+    }
+  },
+);

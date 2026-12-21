@@ -1,4 +1,4 @@
-# Import a front view
+# Import both board faces
 
 Only the owner imports reviewed boards. Keep each source, notice, revision link and trust notes in
 its own pack. The offline importer uses bubblewrap and KiCad 10's Python bindings (tested on
@@ -13,7 +13,7 @@ its own pack. The offline importer uses bubblewrap and KiCad 10's Python binding
 
 ```sh
 pack=boards/gm702b
-sh boards/tools/import.sh "$pack" > "$pack/front.tmp" && mv "$pack/front.tmp" "$pack/front.json"
+sh boards/tools/import.sh "$pack" > "$pack/board.tmp" && mv "$pack/board.tmp" "$pack/board.json"
 pnpm format
 python3 -I boards/tools/check.py
 ```
@@ -21,6 +21,6 @@ python3 -I boards/tools/check.py
 The app discovers packs at build time. Open a board from the inspector or use `?board=gm702b`.
 Switching boards clears local probe and inspection state.
 
-The front view uses KiCad's closed outline, stored copper fills and clipped silk. It displays
-unknown footprints as pads only. Slotted drills are rejected. Visual estimates do not establish
-electrical connectivity or validate a diagnostic case.
+Each face uses KiCad's closed outline, stored copper fills and clipped silk. It displays unknown
+footprints as pads only. Slotted drills are rejected. Visual estimates do not establish electrical
+connectivity or validate a diagnostic case.

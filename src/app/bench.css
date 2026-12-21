@@ -34,7 +34,17 @@ h1 {
   letter-spacing: -0.7px;
   margin-right: 24px;
 }
+.board-face {
+  color: #ffda99;
+  font-size: 13px;
+}
+header button {
+  white-space: nowrap;
+}
 header > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin-right: auto;
   color: #b9c3c9;
 }
@@ -214,7 +224,7 @@ button:disabled {
   opacity: 0.55;
   cursor: default;
 }
-@media (max-width: 950px) {
+@media (max-width: 1100px) {
   header {
     gap: 4px;
     padding-inline: 10px;

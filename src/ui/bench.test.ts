@@ -2,14 +2,15 @@ import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 
+import board from '../../boards/gm702b/board.json';
 import examples from '../../boards/gm702b/examples.json';
-import board from '../../boards/gm702b/front.json';
 import { bench, drawBoard, measureBoardArea } from './bench.ts';
 
 const settings = {
   net: '',
-  mode: 'Top',
+  mode: 'Microscope',
   linked: true,
+  back: false,
   lighting: { brightness: 100, reflection: 80, angle: 0 },
 } as const;
 
@@ -37,13 +38,20 @@ it.effect('keeps the physical contact when inspecting another part', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
     const { ring, sensor } = examples;
-    const probe = { ...ring, z: 0 };
+    const probe = { ...ring, back: false, z: 0 };
 
     scene
       .expectMount(measureBoardArea())
       .mounted(drawBoard, { ...probe, inspect: false, lift: false })
       .expectMount(drawBoard({ ...settings, fit: 0, probe }))
-      .mounted(drawBoard, { x: sensor.x, y: sensor.y, padId: null, inspect: true, lift: false })
+      .mounted(drawBoard, {
+        back: false,
+        x: sensor.x,
+        y: sensor.y,
+        padId: null,
+        inspect: true,
+        lift: false,
+      })
       .expectMount(drawBoard({ ...settings, fit: 0, probe }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(new RegExp(sensor.value, 'u'));
@@ -53,7 +61,7 @@ it.effect('keeps the physical contact when inspecting another part', () =>
 it.effect('preserves a raised probe when switching between views', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
-    const probe = { ...examples.lead, z: 0.18 };
+    const probe = { ...examples.lead, back: false, z: 0.18 };
 
     scene
       .expectMount(measureBoardArea())
@@ -69,7 +77,7 @@ it.effect('preserves a raised probe when switching between views', () =>
 it.effect('toggles view sync without changing the active view', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
-    const toggle = HtmlLocator.role('button', { name: 'Sync Top and Boardview' });
+    const toggle = HtmlLocator.role('button', { name: 'Sync Microscope and Boardview' });
     const initial = { ...settings, fit: 0, probe: null };
 
     scene
@@ -79,5 +87,50 @@ it.effect('toggles view sync without changing the active view', () =>
       .expectMount(drawBoard({ ...initial, linked: false }))
       .click(toggle)
       .expectMount(drawBoard(initial));
+  }),
+);
+
+it.effect(
+  'lifts the handheld probe when flipping a linked view but preserves it for a drawing flip',
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+      const probe = { ...examples.ring, back: false, z: 0 };
+      const drawing = { ...settings, mode: 'Boardview', fit: 0, probe } as const;
+      const toggle = HtmlLocator.role('button', { name: 'Sync Microscope and Boardview' });
+
+      scene
+        .expectMount(measureBoardArea())
+        .mounted(drawBoard, { ...probe, inspect: false, lift: false })
+        .expectMount(drawBoard({ ...settings, fit: 0, probe }))
+        .click(HtmlLocator.role('button', { name: 'Boardview' }))
+        .expectMount(drawBoard(drawing))
+        .click(toggle)
+        .expectMount(drawBoard({ ...drawing, linked: false }))
+        .click(HtmlLocator.role('button', { name: 'Flip drawing' }))
+        .expectMount(drawBoard({ ...drawing, linked: false, back: true }))
+        .click(toggle)
+        .expectMount(drawBoard(drawing))
+        .click(HtmlLocator.role('button', { name: 'Flip board' }))
+        .expectMount(drawBoard({ ...drawing, back: true, probe: null }));
+    }),
+);
+
+it.effect('keeps a probe while orbiting below the board and lifts it on F', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const probe = { ...examples.ring, back: false, z: 0 };
+    const orbit = { ...settings, mode: '3D', fit: 0, probe } as const;
+
+    scene
+      .expectMount(measureBoardArea())
+      .mounted(drawBoard, { ...probe, inspect: false, lift: false })
+      .expectMount(drawBoard({ ...settings, fit: 0, probe }))
+      .click(HtmlLocator.role('button', { name: '3D' }))
+      .expectMount(drawBoard(orbit))
+      .mounted(drawBoard, 'below')
+      .expectMount(drawBoard(orbit))
+      .mounted(drawBoard, 'flip')
+      .expectMount(drawBoard({ ...orbit, back: true, probe: null }));
   }),
 );

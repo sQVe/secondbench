@@ -67,7 +67,7 @@ const integratedCircuit = (name: string): Body | null => {
 };
 
 export const packageBody = (part: Part): Body | null => {
-  if (!part.front) {
+  if (!part.mounted) {
     return null;
   }
 

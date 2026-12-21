@@ -1,9 +1,9 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Schema } from 'effect';
 
+import second from '../../../boards/bme280/board.json';
 import secondExamples from '../../../boards/bme280/examples.json';
-import second from '../../../boards/bme280/front.json';
-import first from '../../../boards/gm702b/front.json';
+import first from '../../../boards/gm702b/board.json';
 import { boardSchema } from '../../core/board.ts';
 import { estimatedJoints, pick } from './geometry.ts';
 import { packageBody } from './packages.ts';

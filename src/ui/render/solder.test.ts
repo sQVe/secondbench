@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Raycaster, Vector3 } from 'three';
 
-import board from '../../../boards/gm702b/front.json';
+import board from '../../../boards/gm702b/board.json';
 import { estimatedJoints, pick } from './geometry.ts';
 import { terminalMeshes, solderMeshes } from './solder.ts';
 

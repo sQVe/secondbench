@@ -23,10 +23,18 @@ class ImportTest(unittest.TestCase):
                 result = extract(manifest.parent)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 actual = json.loads(result.stdout)
-                self.assertEqual(actual, json.loads(manifest.with_name("front.json").read_text()))
+                self.assertEqual(actual, json.loads(manifest.with_name("board.json").read_text()))
                 ids = [pad["id"] for part in actual["parts"] for pad in part["pads"]]
                 self.assertEqual(len(ids), len(set(ids)))
                 self.assertTrue(actual["outline"])
+                back = actual["back"]
+                self.assertIn("copper", back)
+                self.assertGreater(actual["thickness"], 0)
+                reverse = [pad for part in back["parts"] for pad in part["pads"]]
+                self.assertEqual(len(reverse), len({pad["id"] for pad in reverse}))
+                for pad in reverse:
+                    if pad["id"] in ids:
+                        self.assertGreater(pad["drill"], 0)
 
     def test_refusal(self):
         source = next(tools.parent.glob("*/pack.json")).parent

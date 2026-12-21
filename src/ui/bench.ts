@@ -2,7 +2,7 @@ import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { boardSchema } from '../core/board.ts';
+import { boardSchema, boardFace } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
 import { Renderer, pick } from './render/render.ts';
 
@@ -20,6 +20,7 @@ export const measureBoardArea = Mount.make(
 );
 
 const point = Schema.Struct({
+  back: Schema.Boolean,
   x: Schema.Finite,
   y: Schema.Finite,
   padId: Schema.NullOr(Schema.String),
@@ -27,7 +28,7 @@ const point = Schema.Struct({
 });
 
 const tool = Schema.Literals(['Probe', 'Inspect']);
-const viewMode = Schema.Literals(['Top', 'Boardview', '3D']);
+const viewMode = Schema.Literals(['Microscope', 'Boardview', '3D']);
 const control = Schema.Literals(['brightness', 'reflection', 'angle']);
 const limits = { minimum: 20, brightness: 200, reflection: 100, angle: 360 };
 const defaults = { brightness: 100, reflection: 80, angle: 0 };
@@ -39,6 +40,7 @@ const lighting = Schema.Struct({
 });
 
 const display = {
+  back: Schema.Boolean,
   linked: Schema.Boolean,
   mode: viewMode,
   lighting,
@@ -57,6 +59,8 @@ const benchMessage = UiSchema.TaggedEnum({
   MeasuredBoardArea: { size: boardAreaSize },
   Choose: { tool },
   Fit: {},
+  Flip: {},
+  Orbit: { below: Schema.Boolean },
   ToggleSync: {},
   Mode: { mode: viewMode },
   Adjust: { control, value: Schema.Finite },
@@ -69,6 +73,10 @@ const measuredBoardArea = measureBoardArea().pipe(
 );
 
 const resolvePad = (board: Board, id: string | null) => {
+  if (id === null) {
+    return { part: undefined, pad: undefined };
+  }
+
   const part = board.parts.find((candidate) => candidate.pads.some((pad) => pad.id === id));
   const pad = part?.pads.find((candidate) => candidate.id === id);
 
@@ -87,7 +95,8 @@ const describe = (board: Board, location: typeof point.Type | null) => {
     return 'Solder mask or opening';
   }
 
-  const part = hit.part.reference + ' · ' + hit.part.value;
+  const side = location.back ? 'Back' : 'Front';
+  const part = side + ' · ' + hit.part.reference + ' · ' + hit.part.value;
 
   if (location.padId === null || !hit.pad || hit.pad.number === '') {
     return part;
@@ -98,17 +107,42 @@ const describe = (board: Board, location: typeof point.Type | null) => {
   return part + ' · Pad ' + hit.pad.number + net;
 };
 
-const contact = (board: Board, location: typeof point.Type | null) => {
+const contact = (pack: Board, location: typeof point.Type | null) => {
   if (!location) {
     return 'Lifted';
   }
 
+  const board = boardFace(pack, location.back);
   const { part, pad } = resolvePad(board, location.padId);
 
   const prefix = pad && pad.number !== '' ? 'Pad ' + pad.number + ' · ' : '';
   const name = part ? prefix + part.reference : 'No exposed pad';
 
-  return name + ' · ' + location.x.toFixed(2) + ', ' + location.y.toFixed(2) + ' mm';
+  const side = location.back ? 'Back' : 'Front';
+
+  return side + ' · ' + name + ' · ' + location.x.toFixed(2) + ', ' + location.y.toFixed(2) + ' mm';
+};
+
+const viewDetails = (
+  board: Board,
+  model: {
+    mode: typeof viewMode.Type;
+    linked: boolean;
+    referenceBack: boolean;
+    below: boolean;
+    back: boolean;
+    selection: typeof point.Type | null;
+  },
+) => {
+  const reference = model.mode === 'Boardview' && !model.linked;
+  const back = reference ? model.referenceBack : model.back;
+  const reverse = model.mode === '3D' && model.below;
+  const orientation = back !== reverse ? 'Back' : 'Front';
+  const selectionBoard = boardFace(board, model.selection?.back ?? back);
+  const net = resolvePad(selectionBoard, model.selection?.padId ?? null).pad?.net ?? '';
+  const flipLabel = reference ? 'Flip drawing' : 'Flip board';
+
+  return { back, net, selectionBoard, flipLabel, orientation };
 };
 
 export const bench = Html.component({
@@ -119,6 +153,8 @@ export const bench = Html.component({
   }),
   model: Schema.Struct({
     ...display,
+    referenceBack: Schema.Boolean,
+    below: Schema.Boolean,
     boardArea: Schema.NullOr(boardAreaSize),
     tool,
     selection: Schema.NullOr(point),
@@ -126,7 +162,10 @@ export const bench = Html.component({
   message: benchMessage,
 }).make({
   init: () => ({
-    mode: 'Top',
+    mode: 'Microscope',
+    back: false,
+    referenceBack: false,
+    below: false,
     linked: true,
     lighting: defaults,
     boardArea: null,
@@ -142,10 +181,28 @@ export const bench = Html.component({
     Adjust: (step, { control: setting, value }) =>
       step.evolve({ lighting: { ...step.model.lighting, [setting]: value } }),
     ResetLighting: (step) => step.evolve({ lighting: defaults }),
-    ToggleSync: (step) => step.evolve({ linked: !step.model.linked }),
-    Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
-    Place: (step, { x, y, inspect, lift, padId, z }) => {
-      const location = { x, y, padId, z: z ?? 0 };
+    ToggleSync: (step) =>
+      step.evolve({ linked: !step.model.linked, referenceBack: step.model.back }),
+    Flip: (step) => {
+      const { mode, linked, back, referenceBack } = step.model;
+
+      if (mode === 'Boardview' && !linked) {
+        return step.evolve({ referenceBack: !referenceBack });
+      }
+
+      const drawing = linked ? !back : referenceBack;
+
+      return step.evolve({
+        back: !back,
+        referenceBack: drawing,
+        probe: null,
+      });
+    },
+    Orbit: (step, { below }) => step.evolve({ below }),
+    Fit: (step) =>
+      step.evolve({ fit: step.model.fit + 1, below: step.model.mode !== '3D' && step.model.below }),
+    Place: (step, { back, x, y, inspect, lift, padId, z }) => {
+      const location = { back, x, y, padId, z: z ?? 0 };
 
       if (inspect || step.model.tool === 'Inspect') {
         return step.evolve({ selection: location });
@@ -166,21 +223,29 @@ export const bench = Html.component({
         ? 'Measuring the board area.'
         : `Board area: ${model.boardArea.width} by ${model.boardArea.height} pixels.`;
 
-    const selected = model.selection?.padId;
-
-    const net =
-      selected !== undefined && selected !== null
-        ? (resolvePad(board, selected).pad?.net ?? '')
-        : '';
+    const { back, net, selectionBoard, flipLabel, orientation } = viewDetails(board, model);
 
     const mount = drawBoard({
       net,
+      back,
       mode: model.mode,
       linked: model.linked,
       lighting: model.lighting,
       fit: model.fit,
       probe: model.probe,
-    }).pipe(Mount.map((result) => benchMessage.Place(result)));
+    }).pipe(
+      Mount.map((result) => {
+        if (result === 'flip') {
+          return benchMessage.Flip();
+        }
+
+        if (typeof result === 'string') {
+          return benchMessage.Orbit({ below: result === 'below' });
+        }
+
+        return benchMessage.Place(result);
+      }),
+    );
 
     const button = (name: typeof tool.Type) => {
       const pressed = model.tool === name ? 'true' : 'false';
@@ -239,20 +304,33 @@ export const bench = Html.component({
 
     const lock = html.button
       .class('view-lock')
-      .attr('aria-label', 'Sync Top and Boardview')
+      .attr('aria-label', 'Sync Microscope and Boardview')
       .attr('aria-pressed', synced)
-      .attr('title', 'Synchronize pan and zoom')
+      .attr('title', 'Synchronize side, pan and zoom')
       .on('click', benchMessage.ToggleSync());
 
     const flatViews = html.div
       .class('flat-views')
-      .children(modeButton('Top'), modeButton('Boardview'), lock);
+      .children(modeButton('Microscope'), modeButton('Boardview'), lock);
 
     const views = html.div.class('board-views').children(flatViews, modeButton('3D'));
 
+    const flip = html.button
+      .attr('title', flipLabel + ' (F)')
+      .attr('aria-keyshortcuts', 'F')
+      .on('click', benchMessage.Flip())
+      .children(flipLabel);
+
+    const faceLabel = html.strong
+      .class('board-face')
+      .attr('aria-live', 'polite')
+      .children(orientation);
+
     const bar = html.header(
       html.h1('secondbench'),
-      html.span(board.title + '  /  Front'),
+      html.span(board.title),
+      faceLabel,
+      flip,
       views,
       button('Probe'),
       button('Inspect'),
@@ -274,14 +352,16 @@ export const bench = Html.component({
         ? html.p('Select a pad to highlight its net in green. This view is for inspection only.')
         : light;
 
+    const count = new Set([...board.parts, ...board.back.parts].map((part) => part.reference)).size;
+
     const panel = html.aside(
       html.h2('Inspector'),
-      html.p(describe(board, model.selection)),
+      html.p(describe(selectionBoard, model.selection)),
       html.h2('Red probe'),
       html.p(contact(board, model.probe)),
       controls,
       html.h2('Board pack'),
-      html.p(`${board.width} × ${board.height} mm · ${board.parts.length} footprints`),
+      html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
       html.p('KiCad geometry · Estimated finishes and bodies · No electrical simulation'),
       terms,
       html.h2('Open board'),
@@ -298,6 +378,6 @@ export const bench = Html.component({
       hint = 'Click to inspect · Drag to pan · Wheel to zoom · Reference only';
     }
 
-    return html.main(bar, area, panel, html.footer(html.span(hint), status));
+    return html.main(bar, area, panel, html.footer(html.span(hint + ' · F to flip'), status));
   },
 });

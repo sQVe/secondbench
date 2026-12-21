@@ -1,8 +1,11 @@
+import { boardFace } from '../../core/board.ts';
 import { pick, unproject, zoom } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import type { surface, Display, Contact } from './surface.ts';
 
-export type Placement = Contact & {
+export type Interaction = Placement | 'flip' | 'above' | 'below';
+
+type Placement = Contact & {
   readonly lift: boolean;
   readonly inspect: boolean;
   readonly padId: string | null;
@@ -15,8 +18,8 @@ interface Size {
 
 const initialOrbit = { tilt: 0.66, turn: 0.28 };
 const speed = 0.006;
-const maximumTilt = 1.23;
 const minimumTilt = 0.01;
+const maximumTilt = Math.PI - minimumTilt;
 const fitFraction = 0.84;
 const orbitFraction = 0.67;
 const maximumZoom = 10;
@@ -42,13 +45,13 @@ export const framing = (
   const positions = new Map<Display['mode'], Camera | undefined>();
   let center = { x: 0, y: 0 };
   let linked = true;
-  let lastFlat: 'Top' | 'Boardview' = 'Top';
+  let lastFlat: 'Microscope' | 'Boardview' = 'Microscope';
 
   const save = (mode: Display['mode'], focus: Camera | undefined) => {
     positions.set(mode, focus);
 
     if (linked && mode !== '3D') {
-      const other = mode === 'Top' ? 'Boardview' : 'Top';
+      const other = mode === 'Microscope' ? 'Boardview' : 'Microscope';
 
       positions.set(other, focus);
     }
@@ -94,7 +97,7 @@ export const attach = (
   target: ReturnType<typeof surface>,
   node: HTMLElement,
   initial: Display,
-  send: (point: Placement) => void,
+  send: (point: Interaction) => void,
 ): { update: (next: Display) => void; detach: () => void } => {
   const { canvas, board } = target;
 
@@ -139,6 +142,27 @@ export const attach = (
   const controller = new AbortController();
   const { signal } = controller;
 
+  globalThis.addEventListener(
+    'keydown',
+    (event) => {
+      const modified = event.ctrlKey || event.metaKey || event.altKey;
+
+      if (event.key.toLowerCase() !== 'f' || event.repeat || modified) {
+        return;
+      }
+
+      if (event.target instanceof HTMLElement) {
+        if (event.target.isContentEditable || event.target.matches('input, textarea, select')) {
+          return;
+        }
+      }
+
+      event.preventDefault();
+      send('flip');
+    },
+    { signal },
+  );
+
   canvas.addEventListener(
     'wheel',
     (event) => {
@@ -151,7 +175,10 @@ export const attach = (
       const anchor = { x: event.offsetX, y: event.offsetY };
       const before = target.ground(anchor);
 
-      views.move(display.mode, zoom(view, anchor, scale));
+      const mirrored = display.back ? { x: size.width - anchor.x, y: anchor.y } : anchor;
+      const cursor = before ? mirrored : { x: size.width / 2, y: size.height / 2 };
+
+      views.move(display.mode, zoom(view, cursor, scale));
       draw();
 
       if (display.mode === '3D' && before) {
@@ -202,10 +229,20 @@ export const attach = (
       const next = { x: event.offsetX, y: event.offsetY };
 
       if (rotating) {
+        const below = orbit.tilt > Math.PI / 2;
+
         orbit = {
           turn: orbit.turn - x * speed,
           tilt: Math.max(minimumTilt, Math.min(maximumTilt, orbit.tilt + y * speed)),
         };
+
+        const nextBelow = orbit.tilt > Math.PI / 2;
+
+        if (below !== nextBelow) {
+          const direction = nextBelow ? 'below' : 'above';
+
+          send(direction);
+        }
 
         draw();
       } else {
@@ -233,7 +270,10 @@ export const attach = (
         const inspect = event.shiftKey || display.mode === 'Boardview';
         const lift = !inspect && target.onProbe(start);
         const point = lift ? display.probe : target.locate(start);
-        const hit = point ? pick(board, point, display.mode === 'Boardview') : null;
+
+        const hit = point
+          ? pick(boardFace(board, point.back), point, display.mode === 'Boardview')
+          : null;
 
         if (hit && point) {
           send({

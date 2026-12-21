@@ -20,9 +20,17 @@ const part = Schema.Struct({
   package: Schema.String,
   value: Schema.String,
   angle: Schema.Finite,
-  front: Schema.Boolean,
+  mounted: Schema.Boolean,
   pads: Schema.Array(pad),
 });
+
+const face = {
+  copper: Schema.Array(Schema.String),
+  silk: Schema.Array(Schema.String),
+  parts: Schema.Array(part),
+  vias: Schema.Array(Schema.Struct({ ...point, drill: Schema.Finite, tented: Schema.Boolean })),
+  openings: Schema.Array(Schema.String),
+};
 
 export const boardSchema = Schema.Struct({
   title: Schema.NonEmptyString,
@@ -32,10 +40,9 @@ export const boardSchema = Schema.Struct({
   width: Schema.Finite,
   height: Schema.Finite,
   outline,
-  copper: Schema.Array(Schema.String),
-  silk: Schema.Array(Schema.String),
-  parts: Schema.Array(part),
-  vias: Schema.Array(Schema.Struct({ ...point, drill: Schema.Finite, tented: Schema.Boolean })),
+  thickness: Schema.Finite,
+  ...face,
+  back: Schema.Struct(face),
   mounts: Schema.Array(Schema.Struct({ ...point, radius: Schema.Finite })),
   markings: Schema.Array(
     Schema.Struct({
@@ -50,3 +57,6 @@ export const boardSchema = Schema.Struct({
 export type Board = typeof boardSchema.Type;
 export type Part = typeof part.Type;
 export type Pad = typeof pad.Type;
+
+export const boardFace = (board: Board, back: boolean): Board =>
+  back ? { ...board, ...board.back } : board;

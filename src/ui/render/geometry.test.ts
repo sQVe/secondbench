@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 
+import board from '../../../boards/gm702b/board.json';
 import examples from '../../../boards/gm702b/examples.json';
-import board from '../../../boards/gm702b/front.json';
 import { drills, onTip, pick, unproject, zoom } from './geometry.ts';
 
 describe('Front surface', () => {

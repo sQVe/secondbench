@@ -12,7 +12,7 @@ if (!(root instanceof HTMLElement)) {
 }
 
 const manifests = import.meta.glob('../../boards/*/pack.json', { eager: true, import: 'default' });
-const loaders = import.meta.glob('../../boards/*/front.json', { import: 'default' });
+const loaders = import.meta.glob('../../boards/*/board.json', { import: 'default' });
 
 const manifest = Schema.Struct({
   title: Schema.String,
@@ -22,7 +22,7 @@ const manifest = Schema.Struct({
 const catalog = Object.entries(manifests).map(([path, data]) => {
   const entry = Schema.decodeUnknownSync(manifest)(data);
   const id = path.split('/').toReversed()[1];
-  const load = loaders[path.replace('pack.json', 'front.json')];
+  const load = loaders[path.replace('pack.json', 'board.json')];
 
   if (id === undefined || !load) {
     throw new Error('Incomplete board pack ' + path);

@@ -64,7 +64,7 @@ const socketHousing = (width: number, height: number, depth: number) => {
   return mergeGeometries(panels);
 };
 
-const build = ({ body, first, mark, matrices }: Batch) => {
+const build = ({ body, first, mark, matrices }: Batch, back: boolean) => {
   const width = body.core || body.width;
   const depth = heights[body.kind] ?? 1;
 
@@ -80,7 +80,7 @@ const build = ({ body, first, mark, matrices }: Batch) => {
     uv.setXY(i, position.getX(i) / width + half, position.getY(i) / body.height + half);
   }
 
-  const map = new CanvasTexture(packagePrint(first, body, mark));
+  const map = new CanvasTexture(packagePrint(first, body, mark, back));
 
   map.colorSpace = SRGBColorSpace;
   const metal = body.kind === 'sensor';
@@ -103,7 +103,10 @@ const build = ({ body, first, mark, matrices }: Batch) => {
   return mesh;
 };
 
-export const components = (board: Board): InstancedMesh<BufferGeometry, MeshStandardMaterial>[] => {
+export const components = (
+  board: Board,
+  back: boolean,
+): InstancedMesh<BufferGeometry, MeshStandardMaterial>[] => {
   const groups = new Map<string, Batch>();
   const marks = new Map(board.markings.map((mark) => [mark.reference, mark]));
 
@@ -126,5 +129,5 @@ export const components = (board: Board): InstancedMesh<BufferGeometry, MeshStan
     group.matrices.push(transform(part, body, heights[body.kind] ?? 1));
   }
 
-  return Array.from(groups.values(), build);
+  return Array.from(groups.values(), (batch) => build(batch, back));
 };

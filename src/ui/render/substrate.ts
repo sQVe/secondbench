@@ -19,11 +19,11 @@ import {
 } from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
+import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
 import { finish } from './finish.ts';
 import { drills } from './geometry.ts';
 
-const thickness = 1.6;
 const segments = 24;
 
 const corner = 0.32;
@@ -31,14 +31,15 @@ const rim = 0.075;
 const shoulder = 0.022;
 const tile = 8;
 
-const profile = [
-  [0, rim],
-  [shoulder, shoulder],
-  [rim, 0],
-  [thickness - rim, 0],
-  [thickness - shoulder, shoulder],
-  [thickness, rim],
-] as const;
+const rimProfile = (thickness: number) =>
+  [
+    [0, rim],
+    [shoulder, shoulder],
+    [rim, 0],
+    [thickness - rim, 0],
+    [thickness - shoulder, shoulder],
+    [thickness, rim],
+  ] as const;
 
 const pointKey = (x: number, y: number) => Math.fround(x) + ',' + Math.fround(y);
 
@@ -186,6 +187,8 @@ const extrude = (board: Board, technical: boolean): ExtrudeGeometry => {
   const offsets = new Map<string, Vector2>();
   const shapes = contours(board);
   const outlines = technical ? shapes : shapes.map((shape) => rounded(shape, offsets));
+  const thickness = board.thickness;
+  const profile = rimProfile(thickness);
   const steps = technical ? 1 : profile.length - 1;
 
   const geometry = new ExtrudeGeometry(outlines, {
@@ -272,54 +275,87 @@ export const laminate = (board: Board, technical = false): ExtrudeGeometry => {
   return geometry;
 };
 
+// ExtrudeGeometry emits the bottom triangles first in each pair of cap groups.
+export const sided = (board: Board, technical: boolean): ExtrudeGeometry => {
+  const geometry = laminate(board, technical);
+  const groups = geometry.groups.slice();
+
+  geometry.clearGroups();
+
+  for (const group of groups) {
+    if (group.materialIndex === 0) {
+      const count = group.count / 2;
+
+      geometry.addGroup(group.start, count, 2);
+      geometry.addGroup(group.start + count, count, 0);
+    } else {
+      geometry.addGroup(group.start, group.count, 1);
+    }
+  }
+
+  return geometry;
+};
+
 export const substrate = (
   board: Board,
   limit: number,
 ): {
   mesh: Mesh<ExtrudeGeometry, (MeshStandardMaterial | MeshBasicMaterial)[]>;
-  show: (technical: boolean, net: string) => void;
+  show: (technical: boolean, net: string, back: boolean) => void;
   dispose: () => void;
 } => {
-  const texture = new CanvasTexture(finish(board, limit, false));
+  const coating = (back: boolean) => {
+    const texture = new CanvasTexture(finish(boardFace(board, back), limit, false));
 
-  texture.colorSpace = SRGBColorSpace;
-  const mask = new MeshStandardMaterial({ map: texture, roughness: 0.62, metalness: 0.07 });
+    texture.colorSpace = SRGBColorSpace;
+
+    return new MeshStandardMaterial({ map: texture, roughness: 0.62, metalness: 0.07 });
+  };
+
+  const mask = coating(false);
+  const reverse = coating(true);
   const edge = machinedEdge();
-  const physical = laminate(board);
+  const physical = sided(board, false);
   let reference: ExtrudeGeometry | undefined;
   const diagram = new MeshBasicMaterial({ toneMapped: false });
 
   const mesh = new Mesh<ExtrudeGeometry, (MeshStandardMaterial | MeshBasicMaterial)[]>(physical, [
     mask,
     edge,
+    reverse,
   ]);
 
   mesh.receiveShadow = true;
   let highlighted = '';
+  let diagramBack = false;
 
   return {
     mesh,
-    show(technical, net) {
-      const changed = highlighted !== net || !diagram.map;
+    show(technical, net, back) {
+      const changed = diagramBack !== back || highlighted !== net || !diagram.map;
 
       if (technical && changed) {
         highlighted = net;
+        diagramBack = back;
         diagram.map?.dispose();
-        diagram.map = new CanvasTexture(finish(board, limit, true, net));
+        diagram.map = new CanvasTexture(finish(boardFace(board, back), limit, true, net, back));
         diagram.map.colorSpace = SRGBColorSpace;
       }
 
       if (technical) {
-        reference ??= laminate(board, true);
+        reference ??= sided(board, true);
       }
 
       mesh.geometry = technical && reference ? reference : physical;
       mesh.material[0] = technical ? diagram : mask;
+      mesh.material[2] = technical ? diagram : reverse;
     },
     dispose() {
       diagram.map?.dispose();
       diagram.dispose();
-      texture.dispose();
+      mask.map?.dispose();
+      reverse.map?.dispose();
+      reverse.dispose();
       edge.map?.dispose();
       edge.dispose();
       mask.dispose();
