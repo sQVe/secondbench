@@ -2,8 +2,9 @@
 
 Review criteria for [ADR 0001](../adr/0001-realism-means-behavior.md),
 [ADR 0005](../adr/0005-ai-cases-from-enumerated-faults.md),
-[ADR 0013](../adr/0013-verification-evidence-independent-of-notebook-and-hints.md) and
-[ADR 0014](../adr/0014-rework-by-tool-choice-with-separate-removal-and-fitting.md).
+[ADR 0013](../adr/0013-verify-repairs-from-recorded-evidence.md),
+[ADR 0014](../adr/0014-train-rework-by-tool-choice.md) and
+[ADR 0038](../adr/0038-case-advice-only-through-hints.md).
 
 ## Direction
 

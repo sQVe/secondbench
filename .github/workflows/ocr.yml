@@ -6,6 +6,8 @@ on:
 
 jobs:
   review:
+    # A fork PR gets no repository secrets, and the review fails without a model token.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
       pull-requests: write

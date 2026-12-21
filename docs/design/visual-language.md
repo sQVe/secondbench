@@ -1,8 +1,9 @@
 # Visual language
 
-Review criteria for [ADR 0008](../adr/0008-effect-ui-and-threejs-views.md),
-[ADR 0011](../adr/0011-server-owns-the-bench-session.md) and
-[ADR 0015](../adr/0015-board-first-desktop-workspace-with-fixed-instrument-rack.md).
+Review criteria for [ADR 0008](../adr/0008-effect-ui-for-panels.md),
+[ADR 0011](../adr/0011-server-owns-the-bench-session.md),
+[ADR 0015](../adr/0015-board-first-workspace-with-fixed-rack.md) and
+[ADR 0042](../adr/0042-icon-only-board-badges.md).
 
 ## Direction
 

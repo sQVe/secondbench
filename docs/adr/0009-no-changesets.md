@@ -1,11 +1,11 @@
-# ADR 0009: No changesets
+# ADR 0009: Use no changesets or release versions
 
 **Date**: 2026-12-05\
 **Status**: Accepted
 
 ## Context
 
-secondbench is a hosted app. No one installs it as a package, so no consumer reads a changelog or a
+secondbench is a hosted app. No one installs it as a package, so no one reads a changelog or a
 version number.
 
 ## Decision
@@ -14,16 +14,8 @@ secondbench uses no changesets and no release versions. A merge to `main` is the
 
 ## Consequences
 
-### Positive
-
-- No changeset file per PR.
-
-### Negative
-
-- No generated changelog for users.
+PRs need no changeset file. Users get no generated changelog.
 
 ## Alternatives considered
 
-### Changesets as in published stomme packages
-
-Rejected because nothing is published.
+Changesets, as in published stomme packages, only help when something is published.

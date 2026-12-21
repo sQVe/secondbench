@@ -1,4 +1,4 @@
-# ADR 0006: Better Auth on the server, login required
+# ADR 0006: Log users in with Better Auth on our own server
 
 **Date**: 2026-12-05\
 **Status**: Accepted
@@ -10,22 +10,15 @@ bounded. Progress also needs an account. The service is free, so a per-user auth
 
 ## Decision
 
-Users log in through Better Auth, which runs in our own server and database, with GitHub, Google and
-magic-link sign-in.
+Login is required. Users log in through Better Auth, which runs in our own server and database, with
+GitHub, Google and magic-link sign-in.
 
 ## Consequences
 
-### Positive
-
-- No vendor account, per-user price or data outside our server.
-- Contributors can run the whole stack locally.
-
-### Negative
-
-- We run and patch the auth code ourselves.
+There is no vendor account, per-user price or user data outside our server, and contributors can run
+the whole stack locally. We run and patch the auth code ourselves.
 
 ## Alternatives considered
 
-### A hosted auth service, such as Clerk or WorkOS
-
-Rejected because it adds a vendor, a future cost and user data outside our server.
+A hosted auth service, such as Clerk or WorkOS, adds a vendor, a future cost and user data outside
+our server.

@@ -24,6 +24,7 @@
     "style:check": "stomme-style",
     "style:fix": "stomme-style --fix",
     "knip": "knip",
+    "prepare": "[ -x node_modules/.bin/vp ] || exit 0; vp config --hooks --no-agent",
     "test": "pnpm build:engine && vp test run"
   },
   "packageManager": "pnpm@12.3.4",
@@ -33,7 +34,7 @@
     "@sqve/stomme": "0.9.0",
     "@sqve/stomme-style": "5.0.3",
     "@types/node": "24.13.3",
-    "knip": "6.37.0",
+    "knip": "6.49.0",
     "typescript": "7.0.2",
     "vite-plus": "1.8.0",
     "vitest": "5.1.1"

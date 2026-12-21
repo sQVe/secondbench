@@ -84,5 +84,6 @@ export default defineConfig({
   },
   test: {
     include: ['{src,server,tests}/**/*.test.ts'],
+    setupFiles: ['tests/errorEquality.ts'],
   },
 });

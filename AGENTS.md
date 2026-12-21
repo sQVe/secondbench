@@ -1,49 +1,23 @@
 # secondbench
 
-A free, open-source board-level electronics repair simulator, hosted on the owner's server. Users
-build repair experience without buying faulty boards: they open a real board, read its complaint,
-probe it with simulated instruments, rework it and prove the fix. Read the
-[development guide](docs/development.md) for setup and checks, and the
-[ADR index](docs/adr/README.md) before you change a decision.
+A free, open-source board-level electronics repair simulator. Read
+[the development guide](docs/development.md) for local setup and verification.
 
-## Realism
-
-- Diagnostic behavior must be realistic. Numbers must be plausible to an experienced repair
-  technician but need not match one bench. See [ADR 0001](docs/adr/0001-realism-means-behavior.md).
-- Every reading comes from one simulated fault state, so all instruments agree.
-- Behavior signatures are the acceptance tests for realism. Never weaken a signature to make a case
-  pass; fix the model or withhold the case.
-- Every model value carries a provenance label: `datasheet`, `ibis`, `measured`, `estimated` or
-  `vendor-reference`. Never invent a value without the `estimated` label.
-- Never change ngspice or add a per-board fudge factor to match a reading.
-
-## Architecture
-
-[ADR 0007](docs/adr/0007-one-package-with-stomme-roles.md) holds the layout, and `stomme.toml`
-holds the module table.
-
-- `src/core/` holds the domain: board model, circuit description, faults, instruments, event layer,
-  thermal, signatures, the bench session and its projection. It does no browser or server I/O and
-  never imports Effect UI.
-- `src/ui/` holds the bench views and the renderer service. `src/kit/` holds our design system.
-  `src/app/` is the browser entry. `src/cli/` holds the owner tools.
-- `server/` holds the HTTP and RPC server, auth, the bench sessions and the simulation service. It
-  has its own `tsconfig.json`. `server/engine/` drives ngspice.
-- The server owns each bench session; the browser holds a projection without fault state. See
+- Read [the ADR index](docs/adr/README.md) before you change a decision.
+- Never send fault state to the browser. It holds only the projection. See
   [ADR 0011](docs/adr/0011-server-owns-the-bench-session.md).
-- Lint rules bar browser code (`src/app`, `src/kit`, `src/ui`) from importing Node built-ins,
-  `server/`, `cli`, or the `core` modules `faults`, `circuit`, `library`, `session` and `thermal`.
-- Never pass raw text from a KiCad file to ngspice. Build decks from parsed values only.
-
-## Data and licences
-
-- Code is MIT.
-- `models/` holds the part-model library, MIT. A `vendor-reference` or ODbL-derived value needs a
-  licence review file.
-- `signatures/` holds behavior signatures. Cite repair sources and paraphrase them; never copy
-  CC BY-SA text.
-- `boards/<board>/` holds one board pack with its own `LICENSE` and notices. Never move board data
-  out of its pack.
+- Never weaken a behavior signature to make a case pass. Fix the model or withhold the case. See
+  [ADR 0016](docs/adr/0016-behavior-signatures-are-acceptance-tests.md).
+- Never invent a model value without the `estimated` label. See
+  [ADR 0025](docs/adr/0025-label-model-value-provenance.md).
+- Never change ngspice or add a per-board fudge factor to match a reading. See
+  [ADR 0018](docs/adr/0018-fix-mismatches-in-the-models.md).
+- Never pass raw text from a KiCad file to ngspice. See
+  [ADR 0020](docs/adr/0020-decks-from-parsed-values.md).
+- Never move board data out of its pack in `boards/<board>/`. See
+  [ADR 0026](docs/adr/0026-board-packs-with-own-licence.md).
+- Cite repair sources in `signatures/` and paraphrase them. Never copy CC BY-SA text. See
+  [ADR 0016](docs/adr/0016-behavior-signatures-are-acceptance-tests.md).
 
 <!-- prettier-ignore-start -->
 <!-- stomme:start -->

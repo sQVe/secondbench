@@ -1,8 +1,10 @@
 # Instruments
 
 Review criteria for [ADR 0001](../adr/0001-realism-means-behavior.md),
-[ADR 0002](../adr/0002-ngspice-sessions-on-the-server.md) and
-[ADR 0012](../adr/0012-separate-selection-active-lead-and-panel-focus.md).
+[ADR 0002](../adr/0002-native-ngspice-on-the-server.md),
+[ADR 0012](../adr/0012-keep-focus-selection-and-active-lead-independent.md),
+[ADR 0035](../adr/0035-place-leads-without-snapping.md) and
+[ADR 0036](../adr/0036-keep-power-under-explicit-control.md).
 
 ## Direction
 
