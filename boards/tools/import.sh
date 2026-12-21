@@ -1,8 +1,11 @@
 #!/bin/sh
 set -eu
 tools=$(cd "$(dirname "$0")" && pwd)
-cd "${1:?Pass the path to a board pack}"
 mode=${2:-publish}
+if [ "$mode" != preview ]; then
+  cd "${1:?Pass the path to a board pack}"
+  exec < board.kicad_pcb
+fi
 case "$mode" in
   publish|enriched)
     set -- \
@@ -14,16 +17,17 @@ case "$mode" in
       --ro-bind "$PWD/LICENSE" /LICENSE --ro-bind "$PWD/pack.json" /pack.json \
       --ro-bind-try "$PWD/markings.json" /markings.json ;;
   standalone) set -- ;;
-  *) echo 'Expected publish, standalone or enriched' >&2; exit 2 ;;
+  preview) set -- --ro-bind "$tools/preview.py" /preview.py ;;
+  *) echo 'Expected publish, standalone, enriched or preview' >&2; exit 2 ;;
 esac
-bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent --new-session \
+exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent --new-session \
   --ro-bind-try /usr/bin/_pcbnew.kiface /usr/bin/_pcbnew.kiface \
   --ro-bind /usr/bin/python3 /usr/bin/python3 --ro-bind /usr/lib /usr/lib \
   --ro-bind-try /usr/lib64 /usr/lib64 --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 \
   --ro-bind-try /usr/share/kicad /usr/share/kicad --dev /dev --proc /proc \
-  --size 536870912 --tmpfs /tmp --setenv OPENBLAS_NUM_THREADS 1 --setenv HOME /tmp --chdir /tmp \
+  --size 536870912 --tmpfs /tmp --setenv GLIBC_TUNABLES glibc.malloc.arena_max=2 --setenv OPENBLAS_NUM_THREADS 1 --setenv HOME /tmp --chdir /tmp \
   --ro-bind "$tools/stackup.py" /stackup.py \
   --ro-bind "$tools/placement.py" /placement.py \
   --ro-bind "$tools/reconstruct.py" /reconstruct.py \
   --ro-bind "$tools/import.py" /import.py \
-  "$@" --remount-ro / /usr/bin/python3 -I /import.py "$mode" < board.kicad_pcb
+  "$@" --remount-ro / /usr/bin/python3 -I /import.py "$mode"

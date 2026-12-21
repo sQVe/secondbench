@@ -62,3 +62,18 @@ it('can inspect a covered land in Boardview while keeping it unreachable on the 
   expect(pick(board, examples.sensor, true)?.pad?.number).toBe('2');
   expect(pick(board, examples.sensor)?.pad).toBeNull();
 });
+
+it('resolves a body by footprint identity even when references repeat', () => {
+  const part = board.parts[0];
+
+  if (!part) {
+    throw new Error('Missing fixture');
+  }
+
+  const first = { ...part, reference: 'R?', footprintId: 'first' };
+  const second = { ...first, footprintId: 'second' };
+  const preview = { ...board, parts: [first, second] };
+  const hit = { x: 2, y: 2, meshRef: 'second', terminal: false };
+  expect(pick(preview, hit, true)?.part).toBe(second);
+  expect(pick(preview, { ...hit, x: -1 }, true)?.part).toBe(second);
+});

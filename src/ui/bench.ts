@@ -2,7 +2,7 @@ import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { boardSchema, boardFace } from '../core/board.ts';
+import { boardSchema, boardFace, footprintKey } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
 import { Renderer, pick, resolvePlacement, coating } from './render/render.ts';
 
@@ -199,6 +199,7 @@ export const bench = Html.component({
   name: 'Bench',
   props: Schema.Struct({
     board: boardSchema,
+    privateView: Schema.optionalKey(Schema.Boolean),
     choices: Schema.Array(Schema.Struct({ title: Schema.String, href: Schema.String })),
   }),
   model: Schema.Struct({
@@ -272,7 +273,7 @@ export const bench = Html.component({
     },
   },
   view: (html, model) => {
-    const { board, choices } = html.props;
+    const { board, choices, privateView } = html.props;
 
     const sizeText =
       model.boardArea === null
@@ -423,7 +424,12 @@ export const bench = Html.component({
         ? html.p('Select a pad to highlight its net in green. This view is for inspection only.')
         : light;
 
-    const count = new Set([...board.parts, ...board.back.parts].map((part) => part.reference)).size;
+    const count = new Set([...board.parts, ...board.back.parts].map(footprintKey)).size;
+
+    const details =
+      privateView === true ? html.a.attr('href', '/').children('Close private preview') : terms;
+
+    const source = privateView === true ? 'Private layout' : 'Board pack';
 
     const panel = html.aside(
       html.h2('Inspector'),
@@ -431,11 +437,11 @@ export const bench = Html.component({
       html.h2('Red probe'),
       html.p(contact(board, model.probe)),
       controls,
-      html.h2('Board pack'),
+      html.h2(source),
       html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
       html.p(coating(boardFace(board, model.back)).description),
       html.p('KiCad geometry · Estimated component finishes · No electrical simulation'),
-      terms,
+      details,
       html.h2('Open board'),
       ...links,
     );

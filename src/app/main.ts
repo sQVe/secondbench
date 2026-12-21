@@ -1,7 +1,8 @@
-import { Effect, Layer, Schema } from 'effect';
+import { Deferred, Effect, Layer, Schema } from 'effect';
 import { BrowserHost } from 'effect/ui/html';
 
 import { boardSchema } from '../core/board.ts';
+import type { Board } from '../core/board.ts';
 import { bench } from '../ui/bench.ts';
 import { Renderer } from '../ui/render/render.ts';
 
@@ -42,14 +43,64 @@ if (!selected) {
   throw new Error('No board pack installed');
 }
 
-const board = Schema.decodeUnknownSync(boardSchema)(await selected.load());
+const privateView = import.meta.env.DEV && new URLSearchParams(location.search).has('preview');
+
+const chooseFile = Effect.gen(function* () {
+  const { preview } = yield* Effect.promise(() => import('../ui/preview.ts'));
+  const selectedBoard = yield* Deferred.make<Board>();
+
+  yield* BrowserHost.mountEffect(preview, {}, root, {
+    onEmit: ({ board }) => Deferred.doneUnsafe(selectedBoard, Effect.succeed(board)),
+  });
+
+  return yield* Deferred.await(selectedBoard);
+}).pipe(Effect.scoped);
 
 const choices = catalog
-  .filter((entry) => entry !== selected)
+  .filter((entry) => privateView || entry !== selected)
   .map((entry) => ({ title: entry.title, href: '?board=' + encodeURIComponent(entry.id) }));
 
-const application = BrowserHost.mount(bench, { board, choices }, root).pipe(
-  Layer.provide(Renderer.layer(board)),
-);
+if (import.meta.env.DEV && !privateView) {
+  choices.unshift({ title: 'Open private KiCad layout', href: '?preview' });
+}
 
-Layer.launch(application).pipe(Effect.runFork);
+const start = Effect.gen(function* () {
+  const board = privateView
+    ? yield* chooseFile
+    : yield* Effect.promise(selected.load).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(boardSchema)),
+        Effect.orDie,
+      );
+
+  const application = BrowserHost.mount(bench, { board, choices, privateView }, root).pipe(
+    Layer.provide(Renderer.layer(board)),
+  );
+
+  const show = Layer.launch(application);
+
+  return yield* privateView
+    ? show.pipe(
+        Effect.timeoutOption('30 minutes'),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            location.replace('/?preview');
+          }),
+        ),
+      )
+    : show;
+});
+
+const fiber = Effect.runFork(start);
+
+if (privateView) {
+  window.addEventListener('pagehide', () => {
+    fiber.interruptUnsafe();
+    root.replaceChildren();
+  });
+
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      location.reload();
+    }
+  });
+}

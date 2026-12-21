@@ -11,6 +11,7 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { printKey } from './markings.ts';
@@ -37,7 +38,7 @@ export const bodyContact = (
 ): { meshRef: string; terminal: false } | undefined => {
   const part = hit.instanceId === undefined ? undefined : owners.get(hit.object)?.[hit.instanceId];
 
-  return part ? { meshRef: part.reference, terminal: false } : undefined;
+  return part ? { meshRef: footprintKey(part), terminal: false } : undefined;
 };
 
 const half = 0.5;

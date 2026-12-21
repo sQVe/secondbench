@@ -1,4 +1,4 @@
-"""Extract both faces of a reviewed layout using KiCad 10's board geometry."""
+"""Extract both faces using KiCad 10's board geometry."""
 
 import hashlib
 import json
@@ -6,9 +6,28 @@ import resource
 from pathlib import Path
 import sys
 
+preview = sys.argv[1] == "preview"
+mode = "standalone" if preview else sys.argv[1]
+limit = (4 if preview else 32) * 1024**2
+for kind, maximum in (
+    (resource.RLIMIT_AS, (2 if preview else 4) * 1024**3),
+    (resource.RLIMIT_CPU, 15 if preview else 120),
+    (resource.RLIMIT_FSIZE, 64 * 1024**2),
+    (resource.RLIMIT_NOFILE, 256),
+    (resource.RLIMIT_CORE, 0),
+):
+    resource.setrlimit(kind, (maximum, maximum))
+
+source = sys.stdin.buffer.read(limit + 1)
+if len(source) > limit:
+    sys.exit(12)
+sys.path.insert(0, "/")
+if preview:
+    from preview import check_layout, check_geometry
+    check_layout(source)
+
 import pcbnew as k
 
-sys.path.insert(0, "/")
 from stackup import appearance, face_finish
 from placement import local, placement_angle
 from reconstruct import reconstruct, role
@@ -25,8 +44,6 @@ licences = {
     ("CC BY-SA 4.0", "60ff0c64f197db99b0f4fe6fbcd2de308117cdd791d99a86edfcaa5c10a82bc6"),
     ("MIT", "8594692bd210dc95139ed54e8ec72bc1f13ca8f02cfd3adad26ee425ef4280b5"),
 }
-mode = sys.argv[1]
-source = sys.stdin.buffer.read()
 if mode == "standalone":
     pack = dict(title="Standalone preview", licence="Unpublished", credit="Standalone layout")
     notice = b"Private measurement only. No publication rights assumed."
@@ -43,10 +60,17 @@ else:
 
 Path("board.kicad_pcb").write_bytes(source)
 stack = appearance(source)
-board = k.LoadBoard("board.kicad_pcb")
+try:
+    board = k.LoadBoard("board.kicad_pcb")
+except (OSError, RuntimeError):
+    if preview:
+        sys.exit(10)
+    raise
+if preview and board is None:
+    sys.exit(10)
 outline = k.SHAPE_POLY_SET()
 if not board.GetBoardPolygonOutlines(outline, False):
-    sys.exit("Board needs a closed outline.")
+    sys.exit(11 if preview else "Board needs a closed outline.")
 bounds = outline.BBox()
 origin = bounds.GetOrigin()
 
@@ -165,7 +189,13 @@ def footprint_info(fp):
 
 
 # Record references before conversion rewrites model paths inside the sandbox.
-inventory = [footprint_info(fp) for fp in board.GetFootprints()] if mode != "publish" else []
+if preview:
+    footprints = board.GetFootprints()
+    if len(footprints) > 500 or sum(len(fp.Pads()) for fp in footprints) > 2000:
+        sys.exit(12)
+    if len(mounts) > 300 or len(board.GetTracks()) > 30000:
+        sys.exit(12)
+inventory = [footprint_info(fp) for fp in board.GetFootprints()] if not preview and mode != "publish" else []
 audit = {fp["id"]: fp["models"] for fp in inventory}
 if mode == "standalone":
     meshes, instances, failed = {}, {}, set()
@@ -234,10 +264,16 @@ result = dict(
     markings=json.loads(marks.read_text()) if marks.exists() else [],
 )
 
-if mode != "publish":
+if preview:
+    result["title"] = "Private preview"
+    check_geometry(result)
+elif mode != "publish":
     result = dict(mode=mode, source=digest(source), kicad=k.GetBuildVersion(), board=result,
                   inventory=inventory, catalog=pack.get("modelCatalog"),
                   markings=digest(marks.read_bytes()) if marks.exists() else None,
                   extractorMaxRssKiB=max(resource.getrusage(who).ru_maxrss
                               for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)))
-print(json.dumps(result))
+payload = json.dumps(result, allow_nan=False)
+if preview and len(payload) >= 12 * 1024**2:
+    sys.exit(12)
+print(payload)

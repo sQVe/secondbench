@@ -10,8 +10,9 @@ model passed under one in ten hardware-engineering benchmark tasks.
 
 ## Decision
 
-Boards come from real open-hardware KiCad projects. Only the owner imports boards at launch; users
-play published boards and cases. Reference circuit blocks, such as one regulator stage, come later.
+Only the owner publishes boards and cases, using real open-hardware KiCad projects. Signed-in users
+can inspect a private layout. A preview never creates a case, runs a solver or contributes to shared
+models.
 
 ## Consequences
 

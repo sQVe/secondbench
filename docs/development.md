@@ -24,6 +24,16 @@
 8. Set your editor to start `pnpm exec effect-tsgo tsc --lsp --stdio` as its only TypeScript
    language server, so it shows the same Effect diagnostics as the check.
 
+## Try a private layout
+
+Run `pnpm dev` on Linux with KiCad 10, its system Python bindings and a systemd user session. Open
+`http://localhost:5173/?preview` and request a sign-in link. For local development Better Auth
+writes the link to the owner-only file shown on screen. Open the link within five minutes.
+
+Choose one `.kicad_pcb` file up to 4 MiB without embedded assets. Close the preview or reload to
+discard it. It expires after 30 minutes. The development server accepts only localhost. Run
+`python3 -I boards/tools/check.py` for the offline importer tests.
+
 ## Update a branch
 
 Run `git fetch origin` and `git rebase origin/main` to bring a branch up to date. During a merge,

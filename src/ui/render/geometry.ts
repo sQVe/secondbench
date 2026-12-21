@@ -1,3 +1,4 @@
+import { footprintKey } from '../../core/board.ts';
 import type { Board, Part, Pad } from '../../core/board.ts';
 import { capOverlap, packageBody, bodyDepth } from './packages.ts';
 
@@ -231,7 +232,7 @@ const exposedPad = (part: Part, point: Point) =>
 const candidates = (board: Board, reference?: string) =>
   reference === undefined
     ? board.parts
-    : board.parts.filter((part) => part.reference === reference);
+    : board.parts.filter((part) => footprintKey(part) === reference);
 
 const matchedPad = (part: Part, point: Point & { readonly terminal?: boolean }, id: string) => {
   if (point.terminal !== true) {
@@ -257,7 +258,7 @@ const jointAt = (part: Part, point: Point, technical: boolean) =>
     : estimatedJoints(part).find((candidate) => onJoint(candidate, point));
 
 const overOpening = (board: Board, ref?: string) => {
-  const part = board.parts.find((candidate) => candidate.reference === ref);
+  const part = board.parts.find((candidate) => footprintKey(candidate) === ref);
 
   return part ? { part, pad: null } : null;
 };

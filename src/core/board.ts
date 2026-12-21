@@ -18,6 +18,7 @@ const pad = Schema.Struct({
 });
 
 const part = Schema.Struct({
+  footprintId: Schema.optionalKey(Schema.NonEmptyString),
   ...point,
   reference: Schema.String,
   package: Schema.String,
@@ -132,6 +133,9 @@ export const boardSchema = Schema.Struct({
 export type Board = typeof boardSchema.Type;
 export type Part = typeof part.Type;
 export type Pad = typeof pad.Type;
+
+export const footprintKey = (placement: Part): string =>
+  placement.footprintId ?? placement.reference;
 
 export const boardFace = (board: Board, back: boolean): Board =>
   back ? { ...board, ...board.back } : board;

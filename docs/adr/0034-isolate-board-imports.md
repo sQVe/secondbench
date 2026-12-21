@@ -10,7 +10,9 @@ Their files are untrusted input to the importer.
 
 ## Decision
 
-Imports of third-party repositories run in a container with no network and no secrets.
+All imports run in a container with no network and no secrets. A private layout gets no pack mounts
+or STEP conversion. Run one job at a time in a resource-limited systemd scope. Reject the import if
+isolation fails. Cap input, geometry and output before handing the result to the viewer.
 
 ## Consequences
 

@@ -1,6 +1,8 @@
 import { format, lint, vitest } from '@sqve/stomme-style';
 import { defineConfig } from 'vite-plus';
 
+import { previewServer } from './server/preview.ts';
+
 const browserCode = ['src/app/**', 'src/kit/**', 'src/ui/**'];
 
 const nodeOnlyImports = [
@@ -39,6 +41,17 @@ if (!Array.isArray(effectTestBlocks) || effectTestBlocks.length === 0) {
 }
 
 export default defineConfig({
+  plugins: [
+    {
+      name: 'local-board-preview',
+      configureServer(server) {
+        const previews = previewServer();
+
+        server.middlewares.use(previews.middleware);
+        server.httpServer?.once('close', () => void previews.dispose());
+      },
+    },
+  ],
   lint: {
     extends: [lint, vitest],
     ignorePatterns: ['dist/**'],

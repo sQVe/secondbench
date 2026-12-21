@@ -7,6 +7,7 @@ import {
 } from 'three';
 import type { MeshStandardMaterial, Object3D, Intersection } from 'three';
 
+import { footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { printKey } from './markings.ts';
@@ -110,15 +111,15 @@ export const stepContact = (
     );
 
     return foot
-      ? { meshRef: part.reference, terminal: true, estimatedPadId: foot.padId }
-      : { meshRef: part.reference, terminal: false };
+      ? { meshRef: footprintKey(part), terminal: true, estimatedPadId: foot.padId }
+      : { meshRef: footprintKey(part), terminal: false };
   }
 
   const finish = finishAt(owner.colors, hit.face.a);
   const lowEnough = owner.asset.terminalMaxZ === null || elevation <= owner.asset.terminalMaxZ;
 
   return {
-    meshRef: part.reference,
+    meshRef: footprintKey(part),
     terminal: owner.asset.terminalFinish === finish && lowEnough,
   };
 };

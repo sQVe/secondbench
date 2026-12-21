@@ -3,14 +3,19 @@
 import re
 
 
-def appearance(source):
-    stack = []
-    result = {}
-    tokens = re.finditer(rb'"(?:[^"\\]|\\.)*"|;[^\n]*|[()]|[^\s()"]+', source)
+def layout_tokens(source):
+    tokens = re.finditer(rb'"(?:[^"\\]|\\.)*"|;[^\n]*|[()]|[^\s()"]+|"', source)
     for match in tokens:
         token = match.group()
         if token.startswith(b";"):
             continue
+        yield token
+
+
+def appearance(source):
+    stack = []
+    result = {}
+    for token in layout_tokens(source):
         if token == b"(":
             stack.append([])
         elif token == b")" and stack:
