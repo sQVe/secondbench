@@ -16,6 +16,7 @@ def digest(data):
 
 
 licences = {
+    ("CC BY-SA 4.0", "e6560063f9b94f2bc9230cd3079a50a077b4c5e04a1137299850e8aa0e73dc85"),
     ("CC BY-SA 4.0", "cc2731bed1b3d28242eaa4bc9992864b28650bdc69fb4c558ce6e0b7bfc74680"),
     ("CC BY-SA 4.0", "60ff0c64f197db99b0f4fe6fbcd2de308117cdd791d99a86edfcaa5c10a82bc6"),
     ("MIT", "8594692bd210dc95139ed54e8ec72bc1f13ca8f02cfd3adad26ee425ef4280b5"),
