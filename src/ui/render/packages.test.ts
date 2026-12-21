@@ -7,10 +7,10 @@ import first from '../../../boards/gm702b/front.json';
 import { boardSchema } from '../../core/board.ts';
 import { estimatedJoints, pick } from './geometry.ts';
 import { packageBody } from './packages.ts';
-import { solderMeshes } from './solder.ts';
+import { terminalMeshes, solderMeshes } from './solder.ts';
 
 describe('Shared board pipeline', () => {
-  it('decodes both packs and uses the same passive dimensions and solder profiles', () => {
+  it('decodes both packs and keeps matching end caps while adapting solder to different pad sizes', () => {
     const boards = [first, second].map((data) => Schema.decodeSync(boardSchema)(data));
 
     const packages = boards.map((board) =>
@@ -28,13 +28,20 @@ describe('Shared board pipeline', () => {
     expect(estimatedJoints(right)).toHaveLength(2);
 
     const shapes = [left, right].map((part) => {
-      const [capacitor] = solderMeshes({ ...first, parts: [part] });
+      const [capacitor] = terminalMeshes({ ...first, parts: [part] });
 
       return capacitor?.geometry.getAttribute('position').array;
     });
 
     expect(shapes[0]).toBeDefined();
     expect(shapes[0]).toEqual(shapes[1]);
+
+    const pools = [left, right].map(
+      (part) =>
+        solderMeshes({ ...first, parts: [part] })[0]?.geometry.getAttribute('position').array,
+    );
+
+    expect(pools[0]).not.toEqual(pools[1]);
   });
 
   it('keeps the second board’s contact identities and shields the leadless sensor', () => {

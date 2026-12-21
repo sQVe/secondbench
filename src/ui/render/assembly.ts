@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
 import { radians } from './geometry.ts';
-import { packageBody } from './packages.ts';
+import { packageBody, heights, gap } from './packages.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 type Mark = Board['markings'][number];
@@ -18,17 +18,6 @@ interface Batch {
   matrices: Matrix4[];
 }
 
-const heights: Record<string, number> = {
-  sensor: 2.5,
-  socket: 2.9,
-  chip: 1.04,
-  leadless: 0.93,
-  capacitor: 0.56,
-  resistor: 0.42,
-  led: 0.55,
-};
-
-const gap = 0.035;
 const half = 0.5;
 const segments = 3;
 const bevel = 0.078;

@@ -16,7 +16,7 @@ import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
-import { leadMeshes, solderMeshes } from './solder.ts';
+import { terminalMeshes, solderMeshes } from './solder.ts';
 import { substrate } from './substrate.ts';
 
 export type Contact = Point & { readonly z?: number };
@@ -52,7 +52,7 @@ export const surface = (
   const laminate = substrate(board, renderer.capabilities.maxTextureSize);
   const parts = components(board);
   const solder = solderMeshes(board);
-  const leads = leadMeshes(board);
+  const leads = terminalMeshes(board);
   const assembly = new Group();
 
   assembly.add(...parts, ...leads, ...solder);

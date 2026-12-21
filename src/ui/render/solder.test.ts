@@ -3,7 +3,7 @@ import { Raycaster, Vector3 } from 'three';
 
 import board from '../../../boards/gm702b/front.json';
 import { estimatedJoints, pick } from './geometry.ts';
-import { leadMeshes, solderMeshes } from './solder.ts';
+import { terminalMeshes, solderMeshes } from './solder.ts';
 
 describe('Solder geometry', () => {
   it('shares the textured solder finish across leads and passive ends', () => {
@@ -134,7 +134,8 @@ it('keeps the rounded toes facing up across every joint profile', () => {
 });
 
 it('buries the lead foot in solder and wets the rest of the pad without covering the mask', () => {
-  const leads = leadMeshes(board);
+  const parts = board.parts.filter((part) => estimatedJoints(part)[0]?.profile !== 'termination');
+  const leads = terminalMeshes({ ...board, parts });
   const pools = solderMeshes(board);
 
   const pins = board.parts
@@ -165,5 +166,41 @@ it('buries the lead foot in solder and wets the rest of the pad without covering
     expect(toe.intersectObjects(pools).length).toBeGreaterThan(0);
     const beyond = at(joint.contactLength + reach * 1.03);
     expect(beyond.intersectObjects(pools)).toHaveLength(0);
+  }
+});
+
+it('seats each passive end cap in a separate solder pool that falls towards the pad edge', () => {
+  const parts = board.parts.filter((part) => estimatedJoints(part)[0]?.profile === 'termination');
+  const passives = { ...board, parts };
+  const caps = terminalMeshes(passives);
+  const pools = solderMeshes(passives);
+  const joints = parts.flatMap(estimatedJoints);
+  expect(joints.length).toBeGreaterThan(0);
+  expect(caps.reduce((sum, mesh) => sum + mesh.count, 0)).toBe(joints.length);
+
+  for (const joint of joints) {
+    const at = (d: number) =>
+      new Raycaster(
+        new Vector3(joint.x + Math.cos(joint.angle) * d, -joint.y - Math.sin(joint.angle) * d, 1),
+        new Vector3(0, 0, -1),
+      );
+
+    const seam = at(-0.015).intersectObjects(caps)[0]?.point;
+
+    if (!seam) {
+      throw new Error('Missing end cap seam');
+    }
+
+    expect(pick(board, { x: seam.x, y: -seam.y })?.pad?.id).toBe(joint.pad.id);
+    const contact = at(joint.contactLength * 0.9);
+    const cap = contact.intersectObjects(caps)[0]?.point.z;
+    const wet = contact.intersectObjects(pools)[0]?.point.z;
+    expect(cap).toBeGreaterThan(wet ?? Infinity);
+    expect(wet).toBeGreaterThan(0.1);
+    const toe = at(joint.length * 0.9);
+    expect(toe.intersectObjects(caps)).toHaveLength(0);
+    expect(toe.intersectObjects(pools)[0]?.point.z).toBeLessThan(wet ?? 0);
+    const mask = at(joint.length * 1.03);
+    expect(mask.intersectObjects(pools)).toHaveLength(0);
   }
 });

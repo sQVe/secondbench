@@ -9,6 +9,20 @@ interface Body {
   readonly core: number;
 }
 
+export const heights: Record<string, number> = {
+  sensor: 2.5,
+  socket: 2.9,
+  chip: 1.04,
+  leadless: 0.93,
+  capacitor: 0.56,
+  resistor: 0.42,
+  led: 0.55,
+};
+
+export const capOverlap = 0.03;
+
+export const gap = 0.035;
+
 const passiveSizes: Record<string, { width: number; height: number }> = {
   '0402': { width: 1, height: 0.5 },
   '0603': { width: 1.6, height: 0.8 },

@@ -1,10 +1,9 @@
+import type { BufferGeometry } from 'three';
 import {
-  BufferGeometry,
   DataTexture,
   RedFormat,
   LinearFilter,
   LinearMipmapLinearFilter,
-  Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
@@ -15,73 +14,11 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import type { Board } from '../../core/board.ts';
 import { estimatedJoints } from './geometry.ts';
 import type { Joint } from './geometry.ts';
-import profiles from './solderProfiles.json';
-import { fillet, land, pin } from './wetting.ts';
+import { fillet, land, pin, endCap } from './wetting.ts';
 type Solder = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 
-// Distance and across are fractions of the joint length and width. Estimated height is in mm.
-const { section, termination } = profiles;
-const cornerPower = 6;
-const dimensions = 3;
-const edgeHeight = 0.002;
-const corner = 0.16;
-
-const shoulder = 0.5;
-
-const meniscus = (distance: number, across: number) => {
-  const amplitude = 0.009;
-  const ripples = 16;
-
-  return amplitude * Math.sin(distance * ripples + across) * Math.cos(across * ripples - distance);
-};
-
-const sweep = () => {
-  const vertices: number[] = [];
-  const coordinates: number[] = [];
-  const triangles: number[] = [];
-  const stride = section.length;
-
-  for (const [row, { distance, height, spread }] of termination.entries()) {
-    for (const [column, { across, rise }] of section.entries()) {
-      const round = corner * distance ** cornerPower * (across * 2) ** cornerPower;
-
-      const lateral = across * spread;
-      const surface = meniscus(distance, across) * (1 - distance ** cornerPower);
-      const z = edgeHeight + (height + surface - edgeHeight) * rise;
-
-      vertices.push(distance - round, lateral, z);
-
-      coordinates.push(distance, across + shoulder);
-
-      if (row && column) {
-        const index = row * stride + column;
-
-        triangles.push(
-          index - stride - 1,
-          index - 1,
-          index,
-          index - stride - 1,
-          index,
-          index - stride,
-        );
-      }
-    }
-  }
-
-  const geometry = new BufferGeometry();
-
-  geometry.setAttribute('position', new Float32BufferAttribute(vertices, dimensions));
-
-  geometry.setAttribute('uv', new Float32BufferAttribute(coordinates, 2));
-
-  geometry.setIndex(triangles);
-  geometry.computeVertexNormals();
-
-  return geometry;
-};
-
-const placement = (joint: Joint) => {
-  const scale = new Vector3(joint.length, joint.width, 1);
+const placement = (joint: Joint, cap: boolean) => {
+  const scale = cap ? new Vector3(1, 1, 1) : new Vector3(joint.length, joint.width, 1);
 
   return new Matrix4().makeRotationZ(-joint.angle).scale(scale).setPosition(joint.x, -joint.y, 0);
 };
@@ -116,9 +53,17 @@ const solderTexture = () => {
 };
 
 const batches = (joints: Joint[], material: MeshStandardMaterial, surface: 'lead' | 'solder') => {
-  const groups = Map.groupBy(joints, (joint) =>
-    joint.profile === 'termination' ? 'cap' : JSON.stringify(land(joint)),
-  );
+  const groups = Map.groupBy(joints, (joint) => {
+    if (joint.profile !== 'termination') {
+      return JSON.stringify(land(joint));
+    }
+
+    const dimensions = [joint.depth, joint.contactLength, joint.width];
+
+    const key = surface === 'lead' ? dimensions : [dimensions, joint.length, land(joint)];
+
+    return JSON.stringify(key);
+  });
 
   const meshes: Solder[] = [];
 
@@ -129,12 +74,16 @@ const batches = (joints: Joint[], material: MeshStandardMaterial, surface: 'lead
       continue;
     }
 
-    const build = surface === 'lead' ? pin : fillet;
-    const geometry = first.profile === 'termination' ? sweep() : build(land(first));
+    const points = land(first);
+    const terminal = () => (first.profile === 'termination' ? endCap(first) : pin(points));
+    const geometry = surface === 'lead' ? terminal() : fillet(points, first);
     const mesh = new InstancedMesh(geometry, material, batch.length);
 
     for (const [index, joint] of batch.entries()) {
-      mesh.setMatrixAt(index, placement(joint));
+      mesh.setMatrixAt(
+        index,
+        placement(joint, surface === 'lead' && first.profile === 'termination'),
+      );
     }
 
     meshes.push(mesh);
@@ -143,10 +92,8 @@ const batches = (joints: Joint[], material: MeshStandardMaterial, surface: 'lead
   return meshes;
 };
 
-export const leadMeshes = (board: Board): Solder[] => {
-  const joints = board.parts
-    .flatMap(estimatedJoints)
-    .filter((joint) => joint.profile !== 'termination');
+export const terminalMeshes = (board: Board): Solder[] => {
+  const joints = board.parts.flatMap(estimatedJoints);
 
   if (joints.length === 0) {
     return [];

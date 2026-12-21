@@ -1,8 +1,10 @@
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { leadHalfWidth, local } from './geometry.ts';
 import type { Joint, Point } from './geometry.ts';
+import { capOverlap, gap } from './packages.ts';
 
 const heel = 0.32;
 const foot = 0.62;
@@ -80,7 +82,37 @@ const height = (u: number, v: number) => {
   return film + wet * (floor + (crown - floor) * slope ** curvature);
 };
 
-export const fillet = (points: Point[]): BufferGeometry => {
+export const endCap = (joint: Joint): BufferGeometry => {
+  const radius = 0.075;
+  const segments = 4;
+
+  const length = joint.contactLength + capOverlap;
+  const geometry = new RoundedBoxGeometry(length, joint.width, joint.depth, segments, radius);
+
+  geometry.translate(length / 2 - capOverlap, 0, gap + joint.depth / 2);
+
+  return geometry;
+};
+
+const capHeight = (joint: Joint, x: number, y: number, u: number, v: number) => {
+  const film = 0.002;
+  const base = 0.028;
+  const climb = 0.72;
+  const side = 0.5;
+  const sideWidth = 0.14;
+  const edge = joint.contactLength / joint.length;
+  const toe = Math.max(0, x - edge) / Math.max(inset, 1 - edge);
+  const flank = Math.max(0, Math.abs(y) - side) / sideWidth;
+  const inner = Math.max(0, -x / edge);
+  const shoulder = Math.max(0, 1 - inner) ** 2;
+  const fall = Math.min(1, Math.hypot(toe, flank));
+  const wet = Math.min(1, u * rows, (1 - u) * rows, v * columns, (1 - v) * columns);
+  const curvature = 4;
+
+  return film + wet * (base + joint.depth * climb * shoulder * (1 - fall) ** curvature);
+};
+
+export const fillet = (points: Point[], joint: Joint): BufferGeometry => {
   const { start, length } = bounds(points);
   const vertices: number[] = [];
   const uv: number[] = [];
@@ -96,7 +128,9 @@ export const fillet = (points: Point[]): BufferGeometry => {
       const v = col / columns;
       const y = low + (high - low) * v;
 
-      vertices.push(x, y, height(u, v));
+      const z = joint.profile === 'termination' ? capHeight(joint, x, y, u, v) : height(u, v);
+
+      vertices.push(x, y, z);
       uv.push(u, v);
 
       if (row && col) {

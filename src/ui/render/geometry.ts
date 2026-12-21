@@ -1,5 +1,5 @@
 import type { Board, Part, Pad } from '../../core/board.ts';
-import { packageBody } from './packages.ts';
+import { capOverlap, packageBody, heights } from './packages.ts';
 
 export interface Point {
   readonly x: number;
@@ -10,6 +10,7 @@ export interface Joint extends Point {
   readonly pad: Pad;
   readonly angle: number;
   readonly length: number;
+  readonly depth: number;
   readonly contactLength: number;
   readonly width: number;
   readonly profile: 'termination' | 'fine' | 'socket' | 'standard';
@@ -132,7 +133,7 @@ export const estimatedJoints = (part: Part): Joint[] => {
   const start = passive ? body.core / 2 : body.width / 2;
   const joints: Joint[] = [];
 
-  const pads = passive ? part.pads : part.pads.filter(solidLand);
+  const pads = part.pads.filter(solidLand);
 
   for (const pad of pads) {
     const center = local(pad, part, angle);
@@ -159,6 +160,7 @@ export const estimatedJoints = (part: Part): Joint[] => {
       angle: jointAngle,
       width,
       length: distance + reach,
+      depth: heights[body.kind] ?? 1,
       contactLength,
     });
   }
@@ -171,7 +173,10 @@ const onJoint = (joint: Joint, point: Point) => {
 
   const half = joint.profile === 'termination' ? joint.width / 2 : joint.width * leadHalfWidth;
 
-  return x >= 0 && x <= joint.contactLength && Math.abs(y) <= half;
+  const seamTolerance = 1e-9;
+  const start = joint.profile === 'termination' ? -capOverlap / 2 - seamTolerance : 0;
+
+  return x >= start && x <= joint.contactLength && Math.abs(y) <= half;
 };
 
 const underBody = (part: Part, point: Point) => {
