@@ -24,7 +24,7 @@
     "style:check": "stomme-style",
     "style:fix": "stomme-style --fix",
     "knip": "knip",
-    "prepare": "vp config --hooks --no-agent",
+    "prepare": "[ -x node_modules/.bin/vp ] || exit 0; vp config --hooks --no-agent",
     "test": "pnpm build:engine && vp test run"
   },
   "packageManager": "pnpm@12.3.4",

@@ -7,7 +7,7 @@ export GIT_INDEX_FILE GIT_DIR
 
 snapshot=$(mktemp -d)
 trap 'rm -rf "$snapshot"' EXIT
-git checkout-index --all --prefix="$snapshot/"
+git checkout-index --all --ignore-skip-worktree-bits --prefix="$snapshot/"
 cd "$snapshot"
 export GIT_WORK_TREE="$PWD"
 
