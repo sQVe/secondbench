@@ -23,9 +23,9 @@ type Solder = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 const { section, termination, gullWing } = profiles;
 const cornerPower = 6;
 const dimensions = 3;
-const edgeHeight = 0.024;
+const edgeHeight = 0.002;
 const corner = 0.16;
-const toeRounding = 0.065;
+const toeRounding = 0.135;
 
 const shoulder = 0.5;
 
@@ -68,7 +68,7 @@ const sweep = (profile: Profile) => {
       const round = rounding * distance ** cornerPower * (across * 2) ** cornerPower;
 
       const lateral = across * spread;
-      const surface = meniscus(distance, across);
+      const surface = meniscus(distance, across) * (1 - distance ** cornerPower);
       const z = edgeHeight + (height + surface - edgeHeight) * rise;
 
       vertices.push(distance - round, lateral, z);

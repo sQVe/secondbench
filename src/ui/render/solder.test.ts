@@ -97,3 +97,38 @@ describe('Solder geometry', () => {
     expect(pads).toEqual(new Set(joints.map((joint) => joint.pad.id)));
   });
 });
+
+it('tapers the sides and toe of every fillet down to the pad', () => {
+  for (const mesh of solderMeshes(board)) {
+    const positions = mesh.geometry.getAttribute('position');
+    const uv = mesh.geometry.getAttribute('uv');
+
+    const indices = Array.from({ length: positions.count }, (_, index) => index);
+    const rim = indices.filter((i) => uv.getY(i) === 0 || uv.getY(i) === 1 || uv.getX(i) === 1);
+    expect(rim.length).toBeGreaterThan(0);
+    expect(Math.max(...rim.map((i) => positions.getZ(i)))).toBeLessThan(0.005);
+  }
+});
+
+it('keeps the rounded toes facing up across every joint profile', () => {
+  for (const mesh of solderMeshes(board)) {
+    const positions = mesh.geometry.getAttribute('position');
+    const indices = mesh.geometry.getIndex();
+
+    if (!indices) {
+      throw new Error('Missing fillet triangles');
+    }
+
+    const vertex = (i: number) => new Vector3().fromBufferAttribute(positions, indices.getX(i));
+    let minimum = Infinity;
+
+    for (let i = 0; i < indices.count; i += 3) {
+      const a = vertex(i);
+      const b = vertex(i + 1).sub(a);
+      const c = vertex(i + 2).sub(a);
+      minimum = Math.min(minimum, b.cross(c).z);
+    }
+
+    expect(minimum).toBeGreaterThan(0);
+  }
+});
