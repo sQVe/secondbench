@@ -20,6 +20,8 @@ export const measureBoardArea = Mount.make(
 );
 
 const point = Schema.Struct({
+  meshRef: Schema.optionalKey(Schema.String),
+  terminal: Schema.optionalKey(Schema.Boolean),
   back: Schema.Boolean,
   x: Schema.Finite,
   y: Schema.Finite,
@@ -95,7 +97,8 @@ const describe = (board: Board, location: typeof point.Type | null) => {
   }
 
   const side = location.back ? 'Back' : 'Front';
-  const part = side + ' · ' + hit.part.reference + ' · ' + hit.part.value;
+  const source = hit.part.models.length > 0 ? ' · STEP model' : '';
+  const part = side + ' · ' + hit.part.reference + ' · ' + hit.part.value + source;
 
   if (location.padId === null || !hit.pad || hit.pad.number === '') {
     return part;
@@ -194,8 +197,11 @@ export const bench = Html.component({
       });
     },
     Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
-    Place: (step, { back, x, y, inspect, lift, padId, z }) => {
-      const location = { back, x, y, padId, z: z ?? 0 };
+    Place: (step, { meshRef, terminal, back, x, y, inspect, lift, padId, z }) => {
+      const base = { back, x, y, padId, z: z ?? 0 };
+
+      const location =
+        meshRef === undefined ? base : { ...base, meshRef, terminal: terminal === true };
 
       if (inspect || step.model.tool === 'Inspect') {
         return step.evolve({ selection: location });
@@ -370,7 +376,7 @@ export const bench = Html.component({
       controls,
       html.h2('Board pack'),
       html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
-      html.p('KiCad geometry · Estimated finishes and bodies · No electrical simulation'),
+      html.p('KiCad geometry · Estimated finishes and fallback bodies · No electrical simulation'),
       terms,
       html.h2('Open board'),
       ...links,

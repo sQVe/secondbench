@@ -18,9 +18,15 @@ import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
 import { terminalMeshes, solderMeshes } from './solder.ts';
+import { stepMeshes, stepContact } from './step.ts';
 import { substrate } from './substrate.ts';
 
-export type Contact = Point & { readonly back: boolean; readonly z?: number };
+export type Contact = Point & {
+  readonly meshRef?: string;
+  readonly terminal?: boolean;
+  readonly back: boolean;
+  readonly z?: number;
+};
 
 export interface Display {
   readonly back: boolean;
@@ -37,9 +43,14 @@ const flat = { turn: 0, tilt: 0 };
 const hitTolerance = 0.00001;
 
 const populate = (board: Board, back: boolean) => {
-  const parts = components(board, back);
+  const parts = [...components(board, back), ...stepMeshes(board, back)];
   const solder = solderMeshes(board);
-  const leads = terminalMeshes(board);
+
+  const leads = terminalMeshes({
+    ...board,
+    parts: board.parts.filter((part) => part.models.length === 0),
+  });
+
   const group = new Group();
 
   for (const mesh of [...parts, ...leads, ...solder]) {
@@ -55,6 +66,7 @@ const populate = (board: Board, back: boolean) => {
       }
 
       for (const mesh of parts) {
+        mesh.material.emissiveMap?.dispose();
         mesh.material.map?.dispose();
         mesh.material.dispose();
       }
@@ -126,7 +138,10 @@ export const surface = (
     new MeshBasicMaterial({
       toneMapped: false,
       color: '#ff5146',
-      depthTest: false,
+      depthTest: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
       transparent: true,
     }),
   );
@@ -193,7 +208,10 @@ export const surface = (
         return null;
       }
 
-      return { x: local.x, y: -local.y, z: Math.max(0, z), back: flipped };
+      const owner = stepContact(hit, z);
+      const contact = { x: local.x, y: -local.y, z: Math.max(0, z), back: flipped };
+
+      return { ...contact, ...owner };
     },
     onProbe(point) {
       if (!tip.visible) {

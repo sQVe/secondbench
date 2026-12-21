@@ -25,6 +25,11 @@ place a probe. Linked views share side, center and magnification. An independent
 the opposite side, and relinking follows the physical board. Only a physical flip lifts handheld
 probes.
 
+The offline importer uses KiCad to tessellate reviewed STEP models inside the board sandbox. The
+renderer reuses geometry across placements and falls back to estimated packages or bare pads for
+missing references. Model surfaces can occlude a pad. Only reviewed terminal surfaces over a pad or
+joint can select that contact. Solder and material response remain visual estimates.
+
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces. Estimated package dimensions and lighting never change board data or electrical behavior.
 

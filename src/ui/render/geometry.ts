@@ -198,19 +198,30 @@ const exposedPad = (part: Part, point: Point) =>
       Math.hypot(point.x - candidate.x, point.y - candidate.y) >= candidate.drill / 2,
   );
 
+const candidates = (board: Board, reference?: string) =>
+  reference === undefined
+    ? board.parts
+    : board.parts.filter((part) => part.reference === reference);
+
 export const pick = (
   board: Board,
-  point: Point,
+  point: Point & { readonly meshRef?: string; readonly terminal?: boolean },
   technical = false,
 ): { part: Part | null; pad: Pad | null } | null => {
   if (!contains(board.outline, point)) {
     return null;
   }
 
-  for (const part of board.parts) {
+  const direct = technical || point.terminal === true;
+
+  for (const part of candidates(board, point.meshRef)) {
+    if (point.terminal === false) {
+      return { part, pad: null };
+    }
+
     const pad = exposedPad(part, point);
 
-    if (technical && pad) {
+    if (direct && pad) {
       return { part, pad };
     }
 

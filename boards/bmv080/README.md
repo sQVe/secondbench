@@ -7,7 +7,7 @@ and
 The unchanged layout and the two-sided extraction in board.json are
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [LICENSE](LICENSE).
 
-The [shared importer](../README.md) reads the bare breakout layout, including the rear capacitors
-and Qwiic connector. Bodies, solder and finishes are estimates. U1 shows the flex connector pads
-only. The separate sensor, flex cable and enclosure are outside the layout. No electrical behavior
-has been validated.
+The [shared importer](../README.md) places the sensor flex assembly, U1 flex socket, rear Qwiic
+socket and passives from [pinned STEP sources](models/sources.json). See [pack credits](pack.json)
+and the original model headers for attribution and licence terms. Solder, finishes and probe
+surfaces are estimates. No electrical behavior has been validated.

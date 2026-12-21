@@ -8,6 +8,8 @@ bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent
   --ro-bind-try /usr/lib64 /usr/lib64 --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 \
   --ro-bind-try /usr/share/kicad /usr/share/kicad --dev /dev --proc /proc \
   --tmpfs /tmp --setenv HOME /tmp --chdir /tmp \
+  --ro-bind-try "$PWD/models" /models --ro-bind "$tools/steps.py" /steps.py \
+  --ro-bind /usr/bin/kicad-cli /usr/bin/kicad-cli \
   --ro-bind "$PWD/LICENSE" /LICENSE --ro-bind "$tools/import.py" /import.py \
   --ro-bind "$PWD/pack.json" /pack.json --ro-bind-try "$PWD/markings.json" /markings.json \
   --remount-ro / /usr/bin/python3 -I /import.py < board.kicad_pcb

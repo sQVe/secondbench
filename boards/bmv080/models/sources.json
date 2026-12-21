@@ -1,0 +1,39 @@
+{
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Capacitor/C_0402_1005Metric.step": {
+    "file": "C_0402_1005Metric.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Capacitor.3dshapes/C_0402_1005Metric.step",
+    "sha256": "03e44c4b2b727b8d4b6b1fd598cbd12dd5e614f1dfeefa96a92a07e3a3b312a2",
+    "terminalFinish": "a5a392"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Capacitor/C_0603_1608Metric.step": {
+    "file": "C_0603_1608Metric.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Capacitor.3dshapes/C_0603_1608Metric.step",
+    "sha256": "4857b3dc717675bf1fb22edda622ac3b3ae03cf44d81eefaf3fa3ba3a86d84c1",
+    "terminalFinish": "a5a392"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Connector/FPC_0.3mm-13_MOLEX_503566-1302.step": {
+    "file": "FPC_0.3mm-13_MOLEX_503566-1302.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Connector.3dshapes/FPC_0.3mm-13_MOLEX_503566-1302.step",
+    "sha256": "afa60996e3ffa22d7407c9773b95ef36b2ac99bcb9933b79ba53c948eeeeebb6",
+    "terminalFinish": "85888a",
+    "terminalMaxZ": 0.2
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Connector/Qwiic-Horizontal.STEP": {
+    "file": "Qwiic-Horizontal.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Connector.3dshapes/Qwiic-Horizontal.step",
+    "sha256": "febe44e5224e172d92499d119e3ba38c7b1f8103bd8f7b9b7f722262cf49ab00",
+    "terminalFinish": "676767",
+    "terminalMaxZ": 0.66
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Resistor/R_0402_1005Metric.step": {
+    "file": "R_0402_1005Metric.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Resistor.3dshapes/R_0402_1005Metric.step",
+    "sha256": "91507e5af4251cb4ef38e04889c9b98da29904432bd83786bba13ae9b605eacb",
+    "terminalFinish": "a5a392"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Sensor/BMV080.STEP": {
+    "file": "BMV080.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Sensor.3dshapes/BMV080.step",
+    "sha256": "57a9cded8a7e6784abb9ea9f363589a276fc362ea7980ffda49f20bbfefda0d1"
+  }
+}

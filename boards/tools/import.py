@@ -7,6 +7,9 @@ import sys
 
 import pcbnew as k
 
+sys.path.insert(0, "/")
+from steps import convert
+
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -97,22 +100,29 @@ for footprint in board.GetFootprints():
             mounts.append(dict(**point(pad.GetPosition()), radius=mm(drill.x)/2))
 
 
+if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():
+    sys.exit("Missing STEP attribution.")
+
+meshes, instances = convert(board, pack.get("modelCatalog"))
+
+
 def face(copper, mask, legend):
     parts = []
     for footprint in board.GetFootprints():
         pads = [contact(pad, copper) for pad in footprint.Pads()
                 if pad.GetAttribute() != k.PAD_ATTRIB_NPTH
                 and pad.IsOnLayer(copper) and pad.IsOnLayer(mask)]
-        if not pads:
-            continue
         angle = footprint.GetOrientationDegrees()
-        mounted = footprint.GetLayer() == copper
+        mounted = footprint.GetLayer() == copper and not footprint.IsDNP()
+        models = instances.get(footprint.m_Uuid.AsString(), []) if mounted else []
+        if not pads and not models:
+            continue
         # KiCad mirrors local Y on the back. Rotate the symmetric package in board space.
         if mounted and copper == k.B_Cu:
             angle += 180
         parts.append(dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
                           value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
-                          angle=angle, pads=pads, mounted=mounted))
+                          angle=angle, pads=pads, mounted=mounted, models=models))
     vias = [dict(**point(via.GetPosition()), drill=mm(via.GetDrillValue()),
                  tented=via.IsTented(copper))
             for via in board.GetTracks() if isinstance(via, k.PCB_VIA) and via.IsOnLayer(copper)]
@@ -125,9 +135,9 @@ def face(copper, mask, legend):
 
 marks = Path("/markings.json")
 print(json.dumps(dict(width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),
-                      outline=rings(outline), mounts=mounts,
+                      outline=rings(outline), mounts=mounts, meshes=meshes,
                       thickness=mm(board.GetDesignSettings().GetBoardThickness()),
                       **face(k.F_Cu, k.F_Mask, k.F_SilkS),
                       back=face(k.B_Cu, k.B_Mask, k.B_SilkS),
                       title=pack["title"], licence=pack["licence"], credit=pack["credit"],
-                      notice=notice.decode(), markings=json.loads(marks.read_text()) if marks.exists() else [])))
+                      notice=notice.decode() + pack.get("modelNotice", ""), markings=json.loads(marks.read_text()) if marks.exists() else [])))

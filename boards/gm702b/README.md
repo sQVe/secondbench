@@ -15,9 +15,10 @@ drills, pad UUIDs, nets and positions in millimetres from the upper left. The bo
 rectangular outline and right-angle rotations. The six header holes are open.
 
 [SparkFun’s front photo](https://www.sparkfun.com/media/catalog/product/3/2/32070-Carbon-Monoxide-Gas-Sensor-GM702B-Front.jpg)
-supplies visible package markings. Codes can vary between production runs. The lettering, body
-sizes, connector offsets, colours, lead shapes, solder and shadows are estimated. Probes can touch
-exposed chip leads and passive terminations. Insulating bodies block access. No electrical model or
-measurements are included.
+supplies visible package markings. Codes can vary between production runs. The connectors, ICs, LED
+and passives use [pinned STEP sources](models/sources.json). See [pack credits](pack.json) and the
+original model headers for attribution and licence terms. The sensor body, lettering, finishes,
+solder and shadows are estimated. Probes can touch exposed chip leads and passive terminations.
+Insulating bodies block access. No electrical model or measurements are included.
 
 See the [shared import instructions](../README.md).

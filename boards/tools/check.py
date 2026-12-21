@@ -1,5 +1,6 @@
 """Regenerate each pack offline and exercise the approval guards with disposable inputs."""
 
+import gzip
 import json
 from pathlib import Path
 import shutil
@@ -35,6 +36,25 @@ class ImportTest(unittest.TestCase):
                 for pad in reverse:
                     if pad["id"] in ids:
                         self.assertGreater(pad["drill"], 0)
+
+    def test_unreviewed_models(self):
+        source = next(tools.parent.glob("*/models/sources.json")).parent.parent
+        with tempfile.TemporaryDirectory() as folder:
+            pack = Path(folder)
+            for name in ("LICENSE", "board.kicad_pcb", "pack.json"):
+                shutil.copyfile(source / name, pack / name)
+            models = shutil.copytree(source / "models", pack / "models")
+            for path in models.glob("*.step.gz"):
+                path.write_bytes(gzip.compress(b"changed"))
+            result = extract(pack)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"Unreviewed STEP revision", result.stderr)
+            self.assertEqual(result.stdout, b"")
+            (models / "sources.json").write_text("{}")
+            result = extract(pack)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"Unreviewed model catalog", result.stderr)
+            self.assertEqual(result.stdout, b"")
 
     def test_refusal(self):
         source = next(tools.parent.glob("*/pack.json")).parent

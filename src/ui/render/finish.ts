@@ -239,10 +239,18 @@ export const packagePrint = (
   body: Body,
   mark: Mark | undefined,
   back: boolean,
+  inkOnly = false,
 ): HTMLCanvasElement => {
   const limit = 1024;
   const width = body.core || body.width;
   const brush = paint(width, body.height, limit);
+
+  if (inkOnly && mark) {
+    brush.translate(width / 2, body.height / 2);
+    lettering(brush, part, body, mark, back);
+
+    return brush.canvas;
+  }
 
   brush.fillStyle = '#24252a';
 

@@ -21,6 +21,7 @@ const part = Schema.Struct({
   value: Schema.String,
   angle: Schema.Finite,
   mounted: Schema.Boolean,
+  models: Schema.Array(Schema.NonEmptyString),
   pads: Schema.Array(pad),
 });
 
@@ -41,6 +42,18 @@ export const boardSchema = Schema.Struct({
   height: Schema.Finite,
   outline,
   thickness: Schema.Finite,
+  meshes: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      file: Schema.NonEmptyString,
+      terminalFinish: Schema.String,
+      terminalMaxZ: Schema.NullOr(Schema.Finite),
+      positions: Schema.NonEmptyString,
+      normals: Schema.NonEmptyString,
+      colors: Schema.NonEmptyString,
+      indices: Schema.NonEmptyString,
+    }),
+  ),
   ...face,
   back: Schema.Struct(face),
   mounts: Schema.Array(Schema.Struct({ ...point, radius: Schema.Finite })),

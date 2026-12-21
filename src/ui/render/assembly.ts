@@ -111,6 +111,10 @@ export const components = (
   const marks = new Map(board.markings.map((mark) => [mark.reference, mark]));
 
   for (const part of board.parts) {
+    if (part.models.length > 0) {
+      continue;
+    }
+
     const body = packageBody(part);
 
     if (!body) {

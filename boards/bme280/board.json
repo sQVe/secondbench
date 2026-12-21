@@ -16,6 +16,7 @@
     { "x": 3.0, "y": 10.12, "radius": 0.5 },
     { "x": 3.0, "y": 12.66, "radius": 0.5 }
   ],
+  "meshes": {},
   "thickness": 1.6,
   "parts": [
     {
@@ -103,7 +104,8 @@
           "id": "6bb4d151-5660-4296-82fe-962fe0c4ffc6"
         }
       ],
-      "mounted": true
+      "mounted": true,
+      "models": []
     },
     {
       "x": 8.2,
@@ -190,7 +192,8 @@
           "id": "367027ec-6ff2-4a4b-954f-ceba2a242f2b"
         }
       ],
-      "mounted": true
+      "mounted": true,
+      "models": []
     },
     {
       "x": 11.0,
@@ -277,7 +280,8 @@
           "id": "4eee3e48-5bf6-44cd-b204-f2c71b379e19"
         }
       ],
-      "mounted": true
+      "mounted": true,
+      "models": []
     },
     {
       "x": 8.625,
@@ -364,7 +368,8 @@
           "id": "39cb320a-11e0-4661-9b9f-5d1b7ceaeb85"
         }
       ],
-      "mounted": true
+      "mounted": true,
+      "models": []
     },
     {
       "x": 14.0,
@@ -451,7 +456,8 @@
           "id": "cc641e18-0510-4d95-8a13-bad8e66e7dd8"
         }
       ],
-      "mounted": true
+      "mounted": true,
+      "models": []
     },
     {
       "x": 17.0,
@@ -538,7 +544,8 @@
           "id": "a889a80e-f0da-4d2e-8d59-5899a424f5f4"
         }
       ],
-      "mounted": true
+      "mounted": true,
+      "models": []
     },
     {
       "x": 14.0,
@@ -821,7 +828,8 @@
           "id": "b522de7e-06f6-49b0-8b92-415a06f8115a"
         }
       ],
-      "mounted": true
+      "mounted": true,
+      "models": []
     },
     {
       "x": 3.0,
@@ -1070,7 +1078,8 @@
           "id": "9e62da0b-1bbb-40a3-8b4b-c97d385d1f94"
         }
       ],
-      "mounted": true
+      "mounted": true,
+      "models": []
     }
   ],
   "vias": [
@@ -1443,7 +1452,8 @@
             "id": "9e62da0b-1bbb-40a3-8b4b-c97d385d1f94"
           }
         ],
-        "mounted": false
+        "mounted": false,
+        "models": []
       }
     ],
     "vias": [
