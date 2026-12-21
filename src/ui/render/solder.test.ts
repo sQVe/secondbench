@@ -6,6 +6,25 @@ import { estimatedJoints, pick } from './geometry.ts';
 import { solderMeshes } from './solder.ts';
 
 describe('Solder geometry', () => {
+  it('shares the textured solder finish across leads and passive ends', () => {
+    const meshes = solderMeshes(board);
+    const [first] = meshes;
+
+    if (!first) {
+      throw new Error('Missing solder');
+    }
+
+    expect(first.material.bumpMap).not.toBeNull();
+
+    for (const mesh of meshes) {
+      expect(mesh.material).toBe(first.material);
+
+      expect(mesh.geometry.getAttribute('uv').count).toBe(
+        mesh.geometry.getAttribute('position').count,
+      );
+    }
+  });
+
   it('covers the standard lead with a single fillet that widens just outside the housing', () => {
     const parts = board.parts.filter((part) => part.package.includes('SOT23'));
     const pins = parts.flatMap(estimatedJoints);

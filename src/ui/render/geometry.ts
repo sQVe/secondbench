@@ -54,7 +54,7 @@ const contains = (rings: Board['outline'], point: Point) => {
   return inside;
 };
 
-const leadFraction = { socket: 0.46, fine: 0.59, standard: 0.65 };
+export const leadFraction = { socket: 0.46, fine: 0.59, standard: 0.65 };
 
 const jointStyle = (body: NonNullable<ReturnType<typeof packageBody>>): Joint['profile'] =>
   body.core > 0 ? 'termination' : (body.lead ?? 'standard');

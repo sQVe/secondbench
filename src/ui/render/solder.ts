@@ -13,7 +13,7 @@ import {
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
 import type { Board } from '../../core/board.ts';
-import { estimatedJoints } from './geometry.ts';
+import { estimatedJoints, leadFraction } from './geometry.ts';
 import type { Joint } from './geometry.ts';
 import profiles from './solderProfiles.json';
 type Profile = typeof profiles.termination;
@@ -27,14 +27,26 @@ const edgeHeight = 0.024;
 const corner = 0.16;
 const toeRounding = 0.065;
 
-// The stamped lead keeps its width as the solder wets the surrounding pad.
 const shoulder = 0.5;
-const seam = 0.4;
 
-const contour = (across: number, spread: number) => {
-  const fraction = Math.max(0, Math.abs(across) - seam) / (shoulder - seam);
+const leadProfile = (kind: Joint['profile']): Profile => {
+  if (kind === 'termination') {
+    return termination;
+  }
 
-  return across + Math.sign(across) * shoulder * (spread - 1) * fraction;
+  if (kind === 'standard') {
+    return gullWing;
+  }
+
+  const ratio = leadFraction.standard / leadFraction[kind];
+  // Preserve the neck width, then flare to the same fraction of the copper pad.
+  const widest = Math.max(...gullWing.map((row) => row.spread));
+
+  return gullWing.map(({ distance, height, spread }) => {
+    const coverage = (spread - 1) / (widest - 1);
+
+    return { distance, height, spread: spread + coverage * (ratio - 1) * widest };
+  });
 };
 
 const meniscus = (distance: number, across: number) => {
@@ -44,27 +56,24 @@ const meniscus = (distance: number, across: number) => {
   return amplitude * Math.sin(distance * ripples + across) * Math.cos(across * ripples - distance);
 };
 
-const sweep = (profile: Profile, stamped: boolean) => {
+const sweep = (profile: Profile) => {
   const vertices: number[] = [];
   const coordinates: number[] = [];
   const triangles: number[] = [];
-  const crossSection = stamped ? profiles.stampedSection : section;
-  const stride = crossSection.length;
+  const stride = section.length;
   const rounding = profile === termination ? corner : toeRounding;
 
   for (const [row, { distance, height, spread }] of profile.entries()) {
-    for (const [column, { across, rise }] of crossSection.entries()) {
+    for (const [column, { across, rise }] of section.entries()) {
       const round = rounding * distance ** cornerPower * (across * 2) ** cornerPower;
 
-      const lateral = stamped ? contour(across, spread) : across * spread;
-      const surface = profile === gullWing ? meniscus(distance, across) : 0;
+      const lateral = across * spread;
+      const surface = meniscus(distance, across);
       const z = edgeHeight + (height + surface - edgeHeight) * rise;
 
       vertices.push(distance - round, lateral, z);
 
-      if (profile === gullWing) {
-        coordinates.push(distance, across + shoulder);
-      }
+      coordinates.push(distance, across + shoulder);
 
       if (row && column) {
         const index = row * stride + column;
@@ -85,9 +94,7 @@ const sweep = (profile: Profile, stamped: boolean) => {
 
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, dimensions));
 
-  if (coordinates.length > 0) {
-    geometry.setAttribute('uv', new Float32BufferAttribute(coordinates, 2));
-  }
+  geometry.setAttribute('uv', new Float32BufferAttribute(coordinates, 2));
 
   geometry.setIndex(triangles);
   geometry.computeVertexNormals();
@@ -130,49 +137,40 @@ const solderTexture = () => {
   return texture;
 };
 
-const batch = (profile: Profile, joints: Joint[]) => {
-  const finish = { color: '#cdd0cd', metalness: 0.82, roughness: 0.56 };
-
-  const stamped = profile === profiles.fine || profile === profiles.socket;
-  const metal = stamped ? { color: '#b0b3b0', metalness: 0.88, roughness: 0.37 } : finish;
-  const material = new MeshStandardMaterial(metal);
-
-  if (profile === gullWing) {
-    material.bumpMap = solderTexture();
-    material.bumpScale = 0.85;
-    material.roughness = 0.45;
-  }
-
-  const mesh = new InstancedMesh(sweep(profile, stamped), material, joints.length);
-
-  for (const [index, joint] of joints.entries()) {
-    mesh.setMatrixAt(index, placement(joint));
-  }
-
-  return mesh;
-};
-
 export const solderMeshes = (board: Board): Solder[] => {
   const joints = board.parts.flatMap(estimatedJoints);
 
-  const leads = joints.filter((joint) => joint.profile === 'standard');
-  const ends = joints.filter((joint) => joint.profile === 'termination');
+  if (joints.length === 0) {
+    return [];
+  }
+
+  const material = new MeshStandardMaterial({
+    color: '#cdd0cd',
+    metalness: 0.82,
+    roughness: 0.45,
+    bumpMap: solderTexture(),
+    bumpScale: 0.85,
+  });
+
   const meshes: Solder[] = [];
 
-  if (ends.length > 0) {
-    meshes.push(batch(termination, ends));
-  }
+  const batches = Map.groupBy(joints, (joint) => joint.profile);
 
-  if (leads.length > 0) {
-    meshes.push(batch(gullWing, leads));
-  }
+  for (const kind of ['termination', 'standard', 'fine', 'socket'] as const) {
+    const batch = batches.get(kind);
 
-  for (const name of ['fine', 'socket'] as const) {
-    const pins = joints.filter((joint) => joint.profile === name);
-
-    if (pins.length > 0) {
-      meshes.push(batch(profiles[name], pins));
+    if (!batch) {
+      continue;
     }
+
+    const geometry = sweep(leadProfile(kind));
+    const mesh = new InstancedMesh(geometry, material, batch.length);
+
+    for (const [index, joint] of batch.entries()) {
+      mesh.setMatrixAt(index, placement(joint));
+    }
+
+    meshes.push(mesh);
   }
 
   return meshes;
