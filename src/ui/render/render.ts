@@ -1,10 +1,10 @@
 import { Context, Effect, Layer, Queue, Stream } from 'effect';
 
+import type { Board } from '../../core/board.ts';
 import { attach } from './navigation.ts';
 import type { Display, Placement } from './navigation.ts';
 import { surface } from './surface.ts';
-
-export { board, pick } from './geometry.ts';
+export { pick } from './geometry.ts';
 
 const create = (target: ReturnType<typeof surface>) => {
   return (node: HTMLElement, initial: Display, changes: Stream.Stream<Display>) => {
@@ -30,14 +30,18 @@ const create = (target: ReturnType<typeof surface>) => {
   };
 };
 
-const live = Effect.acquireRelease(Effect.sync(surface), (target) =>
-  Effect.sync(() => {
-    target.dispose();
-  }),
-).pipe(Effect.map(create));
+const live = (board: Board) =>
+  Effect.acquireRelease(
+    Effect.sync(() => surface(board)),
+    (target) =>
+      Effect.sync(() => {
+        target.dispose();
+      }),
+  ).pipe(Effect.map(create));
 
 export class Renderer extends Context.Service<Renderer, ReturnType<typeof create>>()(
   'secondbench/ui/render/Renderer',
 ) {
-  static readonly layer = Layer.effect(Renderer, live);
+  static readonly layer = (board: Board): Layer.Layer<Renderer> =>
+    Layer.effect(Renderer, live(board));
 }

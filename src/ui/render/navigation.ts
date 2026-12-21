@@ -1,4 +1,4 @@
-import { board, onTip, pick, unproject, zoom } from './geometry.ts';
+import { onTip, pick, unproject, zoom } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import type { surface } from './surface.ts';
 
@@ -24,7 +24,7 @@ export const attach = (
   initial: Display,
   send: (point: Placement) => void,
 ): { update: (next: Display) => void; detach: () => void } => {
-  const { canvas } = target;
+  const { canvas, board } = target;
 
   node.append(canvas);
   let display = initial;
@@ -125,7 +125,7 @@ export const attach = (
 
       if (!dragging) {
         const point = unproject(view, start);
-        const hit = pick(point);
+        const hit = pick(board, point);
 
         if (hit) {
           send({

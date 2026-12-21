@@ -123,3 +123,8 @@ summary {
 pre {
   white-space: pre-wrap;
 }
+aside a {
+  display: block;
+  color: #ffda99;
+  padding: 6px 0;
+}

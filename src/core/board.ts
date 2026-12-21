@@ -1,0 +1,52 @@
+import { Schema } from 'effect';
+
+const point = { x: Schema.Finite, y: Schema.Finite };
+const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
+
+const pad = Schema.Struct({
+  ...point,
+  outline,
+  id: Schema.NonEmptyString,
+  number: Schema.String,
+  net: Schema.String,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  drill: Schema.Finite,
+});
+
+const part = Schema.Struct({
+  ...point,
+  reference: Schema.String,
+  package: Schema.String,
+  value: Schema.String,
+  angle: Schema.Finite,
+  front: Schema.Boolean,
+  pads: Schema.Array(pad),
+});
+
+export const boardSchema = Schema.Struct({
+  title: Schema.NonEmptyString,
+  licence: Schema.NonEmptyString,
+  notice: Schema.NonEmptyString,
+  credit: Schema.NonEmptyString,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  outline,
+  copper: Schema.Array(Schema.String),
+  silk: Schema.Array(Schema.String),
+  parts: Schema.Array(part),
+  vias: Schema.Array(Schema.Struct({ ...point, drill: Schema.Finite, tented: Schema.Boolean })),
+  mounts: Schema.Array(Schema.Struct({ ...point, radius: Schema.Finite })),
+  markings: Schema.Array(
+    Schema.Struct({
+      reference: Schema.String,
+      text: Schema.String,
+      angle: Schema.Finite,
+      pinOne: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+
+export type Board = typeof boardSchema.Type;
+export type Part = typeof part.Type;
+export type Pad = typeof pad.Type;

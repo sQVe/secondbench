@@ -3,6 +3,7 @@ import { Effect } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 
 import examples from '../../boards/gm702b/examples.json';
+import board from '../../boards/gm702b/front.json';
 import { bench, drawBoard, measureBoardArea } from './bench.ts';
 
 const status = HtmlLocator.role('status');
@@ -10,7 +11,7 @@ const status = HtmlLocator.role('status');
 describe('Bench', () => {
   it.effect('shows the board area size once it is measured', () =>
     Effect.gen(function* () {
-      const scene = yield* HtmlScene.make(bench, {});
+      const scene = yield* HtmlScene.make(bench, { board, choices: [] });
       const size = { width: 800, height: 600 };
 
       scene
@@ -27,7 +28,7 @@ describe('Bench', () => {
 
 it.effect('keeps the physical contact when inspecting another part', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, {});
+    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
     const { ring: probe, sensor } = examples;
 
     scene

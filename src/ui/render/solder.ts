@@ -7,14 +7,15 @@ import {
   Vector3,
 } from 'three';
 
-import { board, estimatedJoints } from './geometry.ts';
+import type { Board } from '../../core/board.ts';
+import { estimatedJoints } from './geometry.ts';
 import type { Joint } from './geometry.ts';
 import profiles from './solderProfiles.json';
 type Profile = typeof profiles.termination;
 type Solder = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 
 // Distance and across are fractions of the joint length and width. Estimated height is in mm.
-const { section, termination, gullWing } = profiles;
+const { section, termination, gullWing, foot } = profiles;
 const cornerPower = 6;
 const dimensions = 3;
 const edgeHeight = 0.024;
@@ -25,11 +26,11 @@ const sweep = (profile: Profile) => {
   const triangles: number[] = [];
   const stride = section.length;
 
-  for (const [row, { distance, height }] of profile.entries()) {
+  for (const [row, { distance, height, spread }] of profile.entries()) {
     for (const [column, { across, rise }] of section.entries()) {
       const round = corner * distance ** cornerPower * (across * 2) ** cornerPower;
 
-      vertices.push(distance - round, across, edgeHeight + (height - edgeHeight) * rise);
+      vertices.push(distance - round, across * spread, edgeHeight + (height - edgeHeight) * rise);
 
       if (row && column) {
         const index = row * stride + column;
@@ -56,15 +57,18 @@ const sweep = (profile: Profile) => {
 };
 
 const placement = (joint: Joint) => {
-  const horizontal = joint.direction < 0 ? Math.PI : 0;
-  const angle = joint.vertical ? (-joint.direction * Math.PI) / 2 : horizontal;
   const scale = new Vector3(joint.length, joint.width, 1);
 
-  return new Matrix4().makeRotationZ(angle).scale(scale).setPosition(joint.x, -joint.y, 0);
+  return new Matrix4().makeRotationZ(-joint.angle).scale(scale).setPosition(joint.x, -joint.y, 0);
 };
 
 const batch = (profile: Profile, joints: Joint[]) => {
-  const material = new MeshStandardMaterial({ color: '#e4e6e3', metalness: 0.86, roughness: 0.4 });
+  const finish =
+    profile === foot
+      ? { color: '#b4baba', metalness: 0.76, roughness: 0.47 }
+      : { color: '#cdd0cd', metalness: 0.82, roughness: 0.56 };
+
+  const material = new MeshStandardMaterial(finish);
   const mesh = new InstancedMesh(sweep(profile), material, joints.length);
 
   for (const [index, joint] of joints.entries()) {
@@ -74,17 +78,20 @@ const batch = (profile: Profile, joints: Joint[]) => {
   return mesh;
 };
 
-export const solderMeshes = (): Solder[] => {
+export const solderMeshes = (board: Board): Solder[] => {
   const joints = board.parts.flatMap(estimatedJoints);
 
-  return [
-    batch(
-      termination,
-      joints.filter((joint) => joint.passive),
-    ),
-    batch(
-      gullWing,
-      joints.filter((joint) => !joint.passive),
-    ),
-  ];
+  const leads = joints.filter((joint) => !joint.passive);
+  const ends = joints.filter((joint) => joint.passive);
+  const meshes: Solder[] = [];
+
+  if (ends.length > 0) {
+    meshes.push(batch(termination, ends));
+  }
+
+  if (leads.length > 0) {
+    meshes.push(batch(gullWing, leads), batch(foot, leads));
+  }
+
+  return meshes;
 };

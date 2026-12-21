@@ -15,14 +15,18 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+import type { Board } from '../../core/board.ts';
 import { finish } from './finish.ts';
-import { board, drills, tipPixels } from './geometry.ts';
+import { drills, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { solderMeshes } from './solder.ts';
 
 const circleSegments = 32;
 
-export const surface = (): {
+export const surface = (
+  board: Board,
+): {
+  board: Board;
   canvas: HTMLCanvasElement;
   resize: (width: number, height: number) => void;
   draw: (view: Camera, probe: Point | null) => void;
@@ -39,26 +43,26 @@ export const surface = (): {
   scene.environment = environment.texture;
   scene.environmentIntensity = 0.82;
   renderer.toneMapping = NeutralToneMapping;
-  scene.environmentRotation.y = 0.56;
-  scene.environmentRotation.x = -0.24;
-  const solder = solderMeshes();
+  scene.environmentRotation.y = 0.25;
+  scene.environmentRotation.x = -0.1;
+  const solder = solderMeshes(board);
 
   scene.add(...solder);
   const camera = new OrthographicCamera(0, 1, 1, 0);
 
   camera.position.z = 3;
-  const texture = new CanvasTexture(finish());
+  const texture = new CanvasTexture(finish(board, renderer.capabilities.maxTextureSize));
 
   texture.colorSpace = SRGBColorSpace;
 
   const face = new Mesh(
     new PlaneGeometry(board.width, board.height),
-    new MeshBasicMaterial({ toneMapped: false, map: texture }),
+    new MeshBasicMaterial({ toneMapped: false, map: texture, transparent: true }),
   );
 
   face.position.set(board.width / 2, -board.height / 2, 0);
 
-  const openings = drills();
+  const openings = drills(board);
 
   const holes = new InstancedMesh(
     new CircleGeometry(1, circleSegments),
@@ -82,6 +86,7 @@ export const surface = (): {
   scene.add(face, holes, tip);
 
   return {
+    board,
     canvas: renderer.domElement,
     resize(width: number, height: number) {
       renderer.setPixelRatio(window.devicePixelRatio);

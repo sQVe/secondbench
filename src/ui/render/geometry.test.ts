@@ -1,20 +1,21 @@
 import { describe, expect, it } from '@effect/vitest';
 
 import examples from '../../../boards/gm702b/examples.json';
-import { board, drills, onTip, pick, unproject, zoom } from './geometry.ts';
+import board from '../../../boards/gm702b/front.json';
+import { drills, onTip, pick, unproject, zoom } from './geometry.ts';
 
 describe('Front surface', () => {
   it('exposes the metal termination but excludes the ceramic body', () => {
-    expect(pick(examples.endCap)?.pad?.id).toBe(examples.endCap.padId);
-    expect(pick(examples.ceramic)?.pad).toBeNull();
-    expect(pick(examples.besideToe)?.pad).toBeNull();
+    expect(pick(board, examples.endCap)?.pad?.id).toBe(examples.endCap.padId);
+    expect(pick(board, examples.ceramic)?.pad).toBeNull();
+    expect(pick(board, examples.besideToe)?.pad).toBeNull();
   });
 
   it('connects both rows of exposed IC leads to their pads without widening the copper', () => {
-    expect(pick(examples.lead)?.pad?.id).toBe(examples.lead.padId);
-    expect(pick(examples.oppositeLead)?.pad?.id).toBe(examples.oppositeLead.padId);
-    expect(pick(examples.besideLead)?.pad).toBeNull();
-    expect(pick(examples.housing)?.pad).toBeNull();
+    expect(pick(board, examples.lead)?.pad?.id).toBe(examples.lead.padId);
+    expect(pick(board, examples.oppositeLead)?.pad?.id).toBe(examples.oppositeLead.padId);
+    expect(pick(board, examples.besideLead)?.pad).toBeNull();
+    expect(pick(board, examples.housing)?.pad).toBeNull();
   });
 
   it('only lifts within the visible tip at any zoom', () => {
@@ -25,25 +26,25 @@ describe('Front surface', () => {
   });
 
   it('keeps individual pad identities even on a shared net', () => {
-    expect(drills()).toHaveLength(examples.drills);
+    expect(drills(board)).toHaveLength(examples.drills);
     const pads = board.parts.flatMap((part) => part.pads);
     expect(new Set(pads.map((pad) => pad.id)).size).toBe(examples.pads);
-    expect(pick(examples.ring)?.pad?.id).toBe(examples.ring.padId);
-    expect(pick(examples.resistor)?.pad?.id).toBe(examples.resistor.padId);
+    expect(pick(board, examples.ring)?.pad?.id).toBe(examples.ring.padId);
+    expect(pick(board, examples.resistor)?.pad?.id).toBe(examples.resistor.padId);
   });
 
   it('excludes the bore, rounded corners, covered lands and space outside the outline', () => {
-    expect(pick(examples.bore)?.pad).toBeNull();
-    expect(pick(examples.outsideCircle)?.pad).toBeNull();
-    expect(pick(examples.outsideCorner)?.pad).toBeNull();
-    expect(pick(examples.sensor)?.part?.reference).toBe(examples.sensor.reference);
-    expect(pick(examples.sensor)?.pad).toBeNull();
-    expect(pick({ x: -0.01, y: 0 })).toBeNull();
+    expect(pick(board, examples.bore)?.pad).toBeNull();
+    expect(pick(board, examples.outsideCircle)?.pad).toBeNull();
+    expect(pick(board, examples.outsideCorner)?.pad).toBeNull();
+    expect(pick(board, examples.sensor)?.part?.reference).toBe(examples.sensor.reference);
+    expect(pick(board, examples.sensor)?.pad).toBeNull();
+    expect(pick(board, { x: -0.01, y: 0 })).toBeNull();
   });
 
   it('uses the offset connector housing and excludes the mounting holes', () => {
-    expect(pick(examples.socket)?.part?.reference).toBe(examples.socket.reference);
-    expect(pick(examples.mount)?.pad).toBeNull();
+    expect(pick(board, examples.socket)?.part?.reference).toBe(examples.socket.reference);
+    expect(pick(board, examples.mount)?.pad).toBeNull();
   });
 
   it('keeps the physical point under the cursor through zoom after panning', () => {

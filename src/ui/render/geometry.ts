@@ -1,18 +1,14 @@
-import board from '../../../boards/gm702b/front.json';
+import type { Board, Part, Pad } from '../../core/board.ts';
+import { packageBody } from './packages.ts';
 
 export interface Point {
   readonly x: number;
   readonly y: number;
 }
 
-type Part = (typeof board.parts)[number];
-
-type Pad = Part['pads'][number];
-
 export interface Joint extends Point {
   readonly pad: Pad;
-  readonly vertical: boolean;
-  readonly direction: number;
+  readonly angle: number;
   readonly length: number;
   readonly contactLength: number;
   readonly width: number;
@@ -20,99 +16,137 @@ export interface Joint extends Point {
 }
 
 export type Camera = Point & { readonly scale: number };
+const degrees = 180;
 
-export { board };
+export const radians = (angle: number): number => (angle * Math.PI) / degrees;
 
-const quarterTurn = 90;
+const rotate = (point: Point, angle: number) => {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
 
-export const estimatedBody = (
-  part: Part,
-): (Point & { kind: string; width: number; height: number }) | null => {
-  const body = part.estimatedBody;
-
-  if (!body) {
-    return null;
-  }
-
-  const direction = Math.sign(part.angle);
-  const rotated = Math.abs(part.angle) === quarterTurn;
-
-  return {
-    kind: body.kind,
-    x: part.x + direction * body.offset,
-    y: part.y,
-    width: rotated ? body.height : body.width,
-    height: rotated ? body.width : body.height,
-  };
+  return { x: c * point.x - s * point.y, y: s * point.x + c * point.y };
 };
 
-const leadFraction = 0.6;
-const toeFraction = 0.23;
+export const local = (point: Point, origin: Point, angle: number): Point =>
+  rotate({ x: point.x - origin.x, y: point.y - origin.y }, angle);
 
-export const coreWidth = 1.04;
+const contains = (rings: Board['outline'], point: Point) => {
+  let inside = false;
+
+  for (const ring of rings) {
+    let last = ring.at(-1);
+
+    if (!last) {
+      continue;
+    }
+
+    for (const next of ring) {
+      if (next.y > point.y !== last.y > point.y) {
+        const crossing = ((last.x - next.x) * (point.y - next.y)) / (last.y - next.y) + next.x;
+
+        inside = inside !== point.x < crossing;
+      }
+
+      last = next;
+    }
+  }
+
+  return inside;
+};
+
+const leadFraction = 0.65;
+const toeFraction = 0.9;
+
+const jointRoot = (
+  socket: boolean,
+  center: Point,
+  start: number,
+  body: NonNullable<ReturnType<typeof packageBody>>,
+) =>
+  socket
+    ? { x: center.x, y: body.offset - body.height / 2 }
+    : { x: Math.sign(center.x) * start, y: center.y };
+
+const extent = (pad: Pad, angle: number) => {
+  const span = pad.outline.flat().map((point) => local(point, pad, -angle));
+  const reach = Math.max(...span.map((point) => point.x));
+
+  const breadth =
+    Math.max(...span.map((point) => point.y)) - Math.min(...span.map((point) => point.y));
+
+  return { reach, breadth };
+};
 
 export const estimatedJoints = (part: Part): Joint[] => {
-  const body = estimatedBody(part);
+  const body = packageBody(part);
 
   if (!body) {
     return [];
   }
 
-  const passive = ['resistor', 'capacitor', 'led'].includes(body.kind);
+  const passive = body.core > 0;
+  const socket = body.kind === 'socket';
 
-  if (!passive && body.kind !== 'chip') {
+  if (!passive && !socket && body.kind !== 'chip') {
     return [];
   }
 
-  const vertical = passive && body.height > body.width;
-  const start = passive ? coreWidth / 2 : body.width / 2;
+  const angle = radians(part.angle);
+  const start = passive ? body.core / 2 : body.width / 2;
+  const joints: Joint[] = [];
 
-  const halfBody = Math.max(body.width, body.height) / 2;
+  for (const pad of part.pads) {
+    const center = local(pad, part, angle);
 
-  return part.pads.map((pad) => {
-    const delta = vertical ? pad.y - body.y : pad.x - body.x;
-    const direction = Math.sign(delta);
-    const reach = vertical ? pad.height : pad.width;
-    const toe = passive ? reach / 2 : reach * toeFraction;
+    if (socket && Math.abs(center.y) > body.height / 2) {
+      continue;
+    }
 
-    return {
+    const root = jointRoot(socket, center, start, body);
+    const position = rotate(root, -angle);
+    const heading = Math.atan2(center.y - root.y, center.x - root.x);
+    const jointAngle = heading - angle;
+    const { reach, breadth } = extent(pad, jointAngle);
+    const distance = Math.hypot(center.x - root.x, center.y - root.y);
+    const toe = passive ? reach : reach * toeFraction;
+    const width = passive ? body.height : breadth * leadFraction;
+    const contactLength = passive ? body.width / 2 - start : distance;
+
+    joints.push({
       pad,
-      vertical,
-      direction,
       passive,
-      x: vertical ? pad.x : body.x + direction * start,
-      y: vertical ? body.y + direction * start : pad.y,
-      width: passive ? Math.min(body.width, body.height) : pad.height * leadFraction,
-      length: Math.abs(delta) + toe - start,
-      contactLength: (passive ? halfBody : Math.abs(delta)) - start,
-    };
-  });
+      x: part.x + position.x,
+      y: part.y + position.y,
+      angle: jointAngle,
+      width,
+      length: distance + toe,
+      contactLength,
+    });
+  }
+
+  return joints;
 };
 
 const onJoint = (joint: Joint, point: Point) => {
-  const x = point.x - joint.x;
-  const y = point.y - joint.y;
-  const along = (joint.vertical ? y : x) * joint.direction;
-  const across = joint.vertical ? x : y;
+  const { x, y } = local(point, joint, -joint.angle);
 
-  return along >= 0 && along <= joint.contactLength && Math.abs(across) <= joint.width / 2;
+  return x >= 0 && x <= joint.contactLength && Math.abs(y) <= joint.width / 2;
 };
 
-const touches = (pad: Pad, point: Point) => {
-  const x = Math.abs(point.x - pad.x);
-  const y = Math.abs(point.y - pad.y);
-  const cornerX = Math.max(0, x - pad.width / 2 + pad.radius);
-  const cornerY = Math.max(0, y - pad.height / 2 + pad.radius);
+const underBody = (part: Part, point: Point) => {
+  const body = packageBody(part);
 
-  return Math.hypot(x, y) >= pad.drill / 2 && Math.hypot(cornerX, cornerY) <= pad.radius;
-};
-
-export const pick = (point: Point): { part: Part | null; pad: Pad | null } | null => {
-  if (point.x < 0 || point.x > board.width) {
-    return null;
+  if (!body) {
+    return false;
   }
 
-  if (point.y < 0 || point.y > board.height) {
+  const { x, y } = local(point, part, radians(part.angle));
+
+  return Math.abs(x) <= body.width / 2 && Math.abs(y - body.offset) <= body.height / 2;
+};
+
+export const pick = (board: Board, point: Point): { part: Part | null; pad: Pad | null } | null => {
+  if (!contains(board.outline, point)) {
     return null;
   }
 
@@ -123,17 +157,15 @@ export const pick = (point: Point): { part: Part | null; pad: Pad | null } | nul
       return { part, pad: joint.pad };
     }
 
-    const body = estimatedBody(part);
-
-    if (
-      body &&
-      Math.abs(point.x - body.x) <= body.width / 2 &&
-      Math.abs(point.y - body.y) <= body.height / 2
-    ) {
+    if (underBody(part, point)) {
       return { part, pad: null };
     }
 
-    const pad = part.pads.find((candidate) => touches(candidate, point));
+    const pad = part.pads.find(
+      (candidate) =>
+        contains(candidate.outline, point) &&
+        Math.hypot(point.x - candidate.x, point.y - candidate.y) >= candidate.drill / 2,
+    );
 
     if (pad) {
       return { part, pad };
@@ -153,7 +185,7 @@ export const zoom = (camera: Camera, anchor: Point, scale: number): Camera => {
   return { x: anchor.x - point.x * scale, y: anchor.y - point.y * scale, scale };
 };
 
-export const drills = (): readonly (Point & { radius: number })[] => [
+export const drills = (board: Board): readonly (Point & { radius: number })[] => [
   ...board.mounts,
   ...board.parts.flatMap((part) =>
     part.pads

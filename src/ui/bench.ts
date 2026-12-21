@@ -2,8 +2,9 @@ import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import notice from '../../boards/gm702b/LICENSE?raw';
-import { Renderer, board, pick } from './render/render.ts';
+import { boardSchema } from '../core/board.ts';
+import type { Board } from '../core/board.ts';
+import { Renderer, pick } from './render/render.ts';
 
 const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
@@ -45,12 +46,12 @@ const measuredBoardArea = measureBoardArea().pipe(
   Mount.map((size) => benchMessage.MeasuredBoardArea({ size })),
 );
 
-const describe = (location: typeof point.Type | null) => {
+const describe = (board: Board, location: typeof point.Type | null) => {
   if (!location) {
     return 'Select a component or pad.';
   }
 
-  const hit = pick(location);
+  const hit = pick(board, location);
 
   if (!hit?.part) {
     return 'Solder mask or opening';
@@ -67,7 +68,7 @@ const describe = (location: typeof point.Type | null) => {
   return part + ' · Pad ' + hit.pad.number + net;
 };
 
-const contact = (location: typeof point.Type | null) => {
+const contact = (board: Board, location: typeof point.Type | null) => {
   if (!location) {
     return 'Lifted';
   }
@@ -86,6 +87,10 @@ const contact = (location: typeof point.Type | null) => {
 
 export const bench = Html.component({
   name: 'Bench',
+  props: Schema.Struct({
+    board: boardSchema,
+    choices: Schema.Array(Schema.Struct({ title: Schema.String, href: Schema.String })),
+  }),
   model: Schema.Struct({
     ...display,
     boardArea: Schema.NullOr(boardAreaSize),
@@ -114,6 +119,8 @@ export const bench = Html.component({
     },
   },
   view: (html, model) => {
+    const { board, choices } = html.props;
+
     const sizeText =
       model.boardArea === null
         ? 'Measuring the board area.'
@@ -138,7 +145,7 @@ export const bench = Html.component({
 
     const bar = html.header(
       html.h1('secondbench'),
-      html.span('SparkFun GM-702B  /  Front'),
+      html.span(board.title + '  /  Front'),
       button('Probe'),
       button('Inspect'),
       fit,
@@ -147,22 +154,24 @@ export const bench = Html.component({
     const area = html.div.class('board-area').onMount(measuredBoardArea).children(surface);
 
     const terms = html.details(
-      html.summary('Board licence · CC BY-SA 4.0'),
-      html.p(
-        'Adapted from SparkFun SEN-32070 v10. Front geometry extracted and appearance estimated.',
-      ),
-      html.pre(notice),
+      html.summary('Board licence · ' + board.licence),
+      html.p(board.credit),
+      html.pre(board.notice),
     );
+
+    const links = choices.map((choice) => html.a.attr('href', choice.href).children(choice.title));
 
     const panel = html.aside(
       html.h2('Inspector'),
-      html.p(describe(model.selection)),
+      html.p(describe(board, model.selection)),
       html.h2('Red probe'),
-      html.p(contact(model.probe)),
+      html.p(contact(board, model.probe)),
       html.h2('Board pack'),
       html.p(`${board.width} × ${board.height} mm · ${board.parts.length} footprints`),
       html.p('KiCad geometry · Estimated finishes and bodies · No electrical simulation'),
       terms,
+      html.h2('Open board'),
+      ...links,
     );
 
     return html.main(

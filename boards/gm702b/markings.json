@@ -1,76 +1,10 @@
 [
-  {
-    "reference": "R2",
-    "text": "01C",
-    "angle": -90,
-    "size": 0.55,
-    "width": 0.88,
-    "offset": 0,
-    "ink": "#e6e8df"
-  },
-  {
-    "reference": "R3",
-    "text": "472",
-    "angle": 0,
-    "size": 0.55,
-    "width": 0.88,
-    "offset": 0,
-    "ink": "#e6e8df"
-  },
-  {
-    "reference": "R4",
-    "text": "222",
-    "angle": 0,
-    "size": 0.55,
-    "width": 0.88,
-    "offset": 0,
-    "ink": "#e6e8df"
-  },
-  {
-    "reference": "R5",
-    "text": "222",
-    "angle": 180,
-    "size": 0.55,
-    "width": 0.88,
-    "offset": 0,
-    "ink": "#e6e8df"
-  },
-  {
-    "reference": "R6",
-    "text": "472",
-    "angle": 0,
-    "size": 0.55,
-    "width": 0.88,
-    "offset": 0,
-    "ink": "#e6e8df"
-  },
-  {
-    "reference": "IC2",
-    "text": "3R=7Y2",
-    "angle": -90,
-    "size": 0.65,
-    "width": 1.94,
-    "offset": -0.12,
-    "ink": "#b9ad91",
-    "pinOne": "triangle"
-  },
-  {
-    "reference": "IC3",
-    "text": "X38C",
-    "angle": -90,
-    "size": 0.91,
-    "width": 2.05,
-    "offset": 0.36,
-    "ink": "#a09f99",
-    "pinOne": "dot"
-  },
-  {
-    "reference": "U1",
-    "text": "GM-702B",
-    "angle": 0,
-    "size": 0.51,
-    "width": 2.6,
-    "offset": -1.96,
-    "ink": "#f5eedb"
-  }
+  { "reference": "R2", "text": "01C", "angle": -90 },
+  { "reference": "R3", "text": "472", "angle": 0 },
+  { "reference": "R4", "text": "222", "angle": 0 },
+  { "reference": "R5", "text": "222", "angle": 180 },
+  { "reference": "R6", "text": "472", "angle": 0 },
+  { "reference": "IC2", "text": "3R=7Y2", "angle": -90, "pinOne": "triangle" },
+  { "reference": "IC3", "text": "X38C", "angle": -90, "pinOne": "dot" },
+  { "reference": "U1", "text": "GM-702B", "angle": 0 }
 ]

@@ -20,8 +20,4 @@ sizes, connector offsets, colours, lead shapes, solder and shadows are estimated
 exposed chip leads and passive terminations. Insulating bodies block access. No electrical model or
 measurements are included.
 
-## Reproduce
-
-Only regeneration needs bubblewrap and KiCad 10 with its pcbnew Python bindings (tested on 10.0.9).
-Run `sh boards/gm702b/import.sh > boards/gm702b/front.json` then `pnpm format`. Run
-`python3 -I boards/gm702b/check.py` to compare geometry and verify refusal of changed inputs.
+See the [shared import instructions](../README.md).

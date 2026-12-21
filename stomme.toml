@@ -11,7 +11,11 @@ kit = "src/kit"
 
 [modules.app]
 path = "src/app/main.ts"
-imports = ["render", "ui"]
+imports = ["board", "render", "ui"]
+
+[modules.board]
+path = "src/core/board.ts"
+imports = []
 
 [modules.circuit]
 path = "src/core/circuit.ts"
@@ -23,7 +27,7 @@ imports = ["circuit", "simulation"]
 
 [modules.render]
 path = "src/ui/render"
-imports = []
+imports = ["board"]
 
 [modules.server]
 path = "server/server.ts"
@@ -39,7 +43,7 @@ imports = ["circuit"]
 
 [modules.ui]
 path = "src/ui/bench.ts"
-imports = ["render"]
+imports = ["board", "render"]
 
 [modules.voltmeter]
 path = "src/core/voltmeter.ts"
