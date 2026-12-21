@@ -49,8 +49,8 @@ opticalFinish identifies the barrel of a recessed window.
 
 The importer estimates paired passive ends and shallow rounded panels from geometry, even on
 unrecognised models. These estimates leave source colours and probe access unchanged. They do not
-establish material composition, markings, electrical connectivity or diagnostic behavior. Slotted
-drills are rejected.
+establish material composition, markings, electrical connectivity or diagnostic behavior. Oval
+drills keep their slot contour on both faces.
 
 Observed package markings take priority. The renderer estimates resistor codes from representable
 values and uses short part numbers when the top code is unknown. The SS and CE estimates follow
@@ -69,6 +69,15 @@ Each pack's expectations.json lists the expected mounted parts, nominal body dim
 solder connections per part. Derive these from the assembly and package data independently of the
 renderer. Count retaining tabs and hidden joints. Exclude open headers, jumpers, fiducials and test
 points. Include a separate flex assembly even if its outline has no pads.
+
+Each pack's probes.json records independent physical checks in board coordinates, in mm from the
+outline origin. Use the same coordinates on both faces. Set back to true for rear checks and padId
+to the expected pad UUID or null for a blocked point. A wrong pad or a contact at a blocked point
+fails even when recording. Reports list missed contacts separately.
+
+Review overlap candidates before accepting a new baseline. The check compares oriented 3D bounds on
+each face and projects them over other footprints' pads. Mating connectors can share space within
+those bounds. A warning alone cannot establish physical interference.
 
 Bodies counts drawn parts without a known family conflict. Packages counts distinct footprint names
 with all expected bodies resolved. Area weights those bodies by their estimated rectangular area.

@@ -1,3 +1,4 @@
+import type { Intersection } from 'three';
 import {
   CircleGeometry,
   Group,
@@ -44,8 +45,18 @@ const circleSegments = 32;
 const flat = { turn: 0, tilt: 0 };
 const hitTolerance = 0.00001;
 
-const populate = (board: Board, back: boolean) => {
-  const marked = markedBoard(board, back);
+export const populate = (
+  board: Board,
+  back: boolean,
+): {
+  group: Group;
+  parts: ReturnType<typeof components>;
+  models: ReturnType<typeof stepMeshes>;
+  dispose: () => void;
+} => {
+  const marked =
+    typeof document === 'undefined' ? { ...board, markings: [] } : markedBoard(board, back);
+
   const models = stepMeshes(marked, back);
   const parts = [...components(marked, back), ...models];
   const solder = solderMeshes(board, models);
@@ -58,12 +69,19 @@ const populate = (board: Board, back: boolean) => {
 
   const group = new Group();
 
+  if (back) {
+    group.position.z = -board.thickness;
+    group.scale.z = -1;
+  }
+
   for (const mesh of [...parts, ...leads, ...solder, ...lands]) {
     group.add(mesh);
   }
 
   return {
     group,
+    parts,
+    models,
     dispose() {
       for (const mesh of [...solder, ...leads, ...parts, ...lands]) {
         mesh.dispose();
@@ -106,6 +124,24 @@ export const turnBoard = (
   return { ...view, x: view.x + offset * (1 - cosine) };
 };
 
+export const hitContact = (
+  root: Group,
+  hit: Intersection,
+  thickness: number,
+  back: boolean,
+): Contact | null => {
+  const local = root.worldToLocal(hit.point.clone());
+  const z = back ? -local.z - thickness : local.z;
+
+  if (z < -hitTolerance) {
+    return null;
+  }
+
+  const owner = stepContact(hit, z) ?? bodyContact(hit);
+
+  return { x: local.x, y: -local.y, z: Math.max(0, z), back, ...owner };
+};
+
 export const surface = (
   board: Board,
 ): {
@@ -126,8 +162,6 @@ export const surface = (
   const front = populate(board, false);
   const rear = populate(boardFace(board, true), true);
 
-  rear.group.position.z = -board.thickness;
-  rear.group.scale.z = -1;
   const assembly = new Group();
   const root = new Group();
 
@@ -207,17 +241,7 @@ export const surface = (
         return null;
       }
 
-      const local = root.worldToLocal(hit.point);
-      const z = flipped ? -local.z - board.thickness : local.z;
-
-      if (z < -hitTolerance) {
-        return null;
-      }
-
-      const owner = stepContact(hit, z) ?? bodyContact(hit);
-      const contact = { x: local.x, y: -local.y, z: Math.max(0, z), back: flipped };
-
-      return { ...contact, ...owner };
+      return hitContact(root, hit, board.thickness, flipped);
     },
     onProbe(point) {
       if (!tip.visible) {

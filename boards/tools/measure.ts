@@ -8,13 +8,13 @@ import type { Board, Part } from '../../src/core/board.ts';
 import { estimatedMark } from '../../src/ui/render/markings.ts';
 import { packageBody } from '../../src/ui/render/packages.ts';
 import { solderJoints } from '../../src/ui/render/solder.ts';
-import { stepMeshes } from '../../src/ui/render/step.ts';
+import { populate } from '../../src/ui/render/surface.ts';
+import { overlaps, probeSchema, sample } from './audit.ts';
 
 const resolve = (board: Board, back: boolean) => {
   const face = boardFace(board, back);
-  // Lettering needs the DOM. It does not change the mesh used to match feet.
-  const meshes = stepMeshes({ ...face, markings: [] }, back);
-  const plan = solderJoints(face, meshes);
+  const assembly = populate(face, back);
+  const plan = solderJoints(face, assembly.models);
   const joints = new Map(plan.map((joint) => [joint.pad.id, joint]));
   const marks = new Map(face.markings.map((mark) => [mark.reference, mark]));
 
@@ -44,10 +44,19 @@ const resolve = (board: Board, back: boolean) => {
     };
   };
 
-  return face.parts.map(measure);
+  return { assembly, parts: face.parts.map(measure), review: overlaps(face, assembly) };
 };
 
 const input: unknown = await json(stdin);
-const board = Schema.decodeUnknownSync(boardSchema)(input);
+const request = Schema.Struct({ board: boardSchema, probes: Schema.Array(probeSchema) });
+const { board, probes } = Schema.decodeUnknownSync(request)(input);
+const front = resolve(board, false);
+const rear = resolve(board, true);
+const rays = sample(board, front.assembly, rear.assembly, probes);
 
-stdout.write(JSON.stringify([resolve(board, false), resolve(board, true)]));
+stdout.write(
+  JSON.stringify({
+    faces: [front.parts, rear.parts],
+    audit: { front: front.review, back: rear.review, rays },
+  }),
+);

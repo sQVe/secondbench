@@ -3,7 +3,6 @@ import {
   BufferGeometry,
   CanvasTexture,
   InstancedMesh,
-  Matrix4,
   MeshStandardMaterial,
   SRGBColorSpace,
 } from 'three';
@@ -11,10 +10,10 @@ import type { Object3D, Intersection } from 'three';
 
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
-import { radians } from './geometry.ts';
 import { printKey } from './markings.ts';
 import { finishMap } from './optics.ts';
 import { packageBody } from './packages.ts';
+import { placement } from './placement.ts';
 
 type Asset = Board['meshes'][string];
 type Mark = Board['markings'][number];
@@ -38,6 +37,8 @@ const finishAt = (colors: Uint8Array, index: number) => {
     value.toString(radix).padStart(2, '0'),
   ).join('');
 };
+
+export const stepParts = (mesh: Object3D): readonly Part[] | undefined => owners.get(mesh)?.parts;
 
 export const terminalSets = (mesh: StepMesh): TerminalSet[] => {
   const owner = owners.get(mesh);
@@ -235,11 +236,7 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
     owners.set(mesh, { parts, asset, colors });
 
     for (const [index, part] of parts.entries()) {
-      const matrix = new Matrix4()
-        .makeRotationZ(radians(part.angle))
-        .setPosition(part.x, -part.y, 0);
-
-      mesh.setMatrixAt(index, matrix);
+      mesh.setMatrixAt(index, placement(part));
     }
 
     const first = parts[0];

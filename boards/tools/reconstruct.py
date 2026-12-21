@@ -1,13 +1,8 @@
 """Fit estimated bodies in footprint coordinates (millimetres, Y down)."""
 
-from math import cos, sin, radians
+from placement import local
 from statistics import median
 import re
-
-
-def local(x, y, angle):
-    c, s = cos(radians(angle)), sin(radians(angle))
-    return dict(x=round(c * x - s * y, 5), y=round(s * x + c * y, 5))
 
 
 def bounds(points):

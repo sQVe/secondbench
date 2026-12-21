@@ -17,6 +17,7 @@ sys.path.insert(0, str(tools))
 sys.dont_write_bytecode = True
 from appearance import optical_window, passive_finishes, raised_panels
 from profiles import resolver
+from check_scene import SceneTest
 from reconstruct import local, reconstruct
 from baseline import describe, expectations, summarize, snapshot, source_geometry
 from terminals import candidates, match
@@ -148,7 +149,7 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(summary["resolvedPackages"], 0)
         self.assertEqual(summary["resolvedAreaMm2"], 1.28)
         self.assertEqual((summary["joints"], summary["expectedJoints"]), (2, 6))
-        record = dict(version=1, summary=summary, footprints=rows, geometry="layout")
+        record = dict(version=1, audit={}, summary=summary, footprints=rows, geometry="layout")
         self.assertEqual(snapshot(record), snapshot(dict(record, extractionMs=123)))
         changed = dict(record, footprints=[wrong, missing, dict(good, marking={"text": "472"})])
         self.assertNotEqual(snapshot(record), snapshot(changed))

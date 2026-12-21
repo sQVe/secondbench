@@ -5,9 +5,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
-import { radians } from './geometry.ts';
 import { printKey } from './markings.ts';
 import { packageBody, bodyDepth, gap } from './packages.ts';
+import { placement } from './placement.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 type Mark = Board['markings'][number];
@@ -21,6 +21,8 @@ interface Batch {
 
 const owners = new WeakMap<Object3D, readonly Part[]>();
 
+export const bodyParts = (mesh: Object3D): readonly Part[] | undefined => owners.get(mesh);
+
 export const bodyContact = (
   hit: Intersection,
 ): { meshRef: string; terminal: false } | undefined => {
@@ -32,18 +34,6 @@ export const bodyContact = (
 const half = 0.5;
 const segments = 3;
 const bevel = 0.078;
-
-const transform = (part: Part, body: Body, depth: number) => {
-  const angle = radians(part.angle);
-
-  return new Matrix4()
-    .makeRotationZ(angle)
-    .setPosition(
-      part.x + Math.cos(angle) * (body.offsetX ?? 0) + Math.sin(angle) * body.offset,
-      -part.y + Math.sin(angle) * (body.offsetX ?? 0) - Math.cos(angle) * body.offset,
-      depth / 2 + gap,
-    );
-};
 
 const socketHousing = (width: number, height: number, depth: number) => {
   const wall = 0.4;
@@ -104,9 +94,15 @@ const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
     uv.setXY(i, position.getX(i) / width + half, position.getY(i) / body.height + half);
   }
 
-  const map = new CanvasTexture(packagePrint(first, body, mark, back));
+  const map =
+    typeof document === 'undefined'
+      ? null
+      : new CanvasTexture(packagePrint(first, body, mark, back));
 
-  map.colorSpace = SRGBColorSpace;
+  if (map) {
+    map.colorSpace = SRGBColorSpace;
+  }
+
   const metal = body.kind === 'sensor';
 
   const finish = metal
@@ -122,8 +118,12 @@ const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
 
   owners.set(mesh, parts);
 
+  const center = new Matrix4().makeTranslation(body.offsetX ?? 0, -body.offset, depth / 2 + gap);
+
   for (const [index, part] of parts.entries()) {
-    mesh.setMatrixAt(index, transform(part, body, depth));
+    const matrix = placement(part).multiply(center);
+
+    mesh.setMatrixAt(index, matrix);
   }
 
   return mesh;

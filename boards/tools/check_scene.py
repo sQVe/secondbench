@@ -1,0 +1,86 @@
+"""Cross-check KiCad, model matching and physical raycasts on the same rear placement."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from baseline import measure
+from placement import model_origin
+
+tools = Path(__file__).resolve().parent
+fixture = tools.parent / "rear-test"
+
+
+def load(mode):
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        shutil.copyfile(fixture / "board.kicad_pcb", root / "board.kicad_pcb")
+        if mode == "enriched":
+            shutil.copyfile(fixture / "fixture.json", root / "pack.json")
+            shutil.copyfile(fixture / "LICENSE", root / "LICENSE")
+            models = root / "models"
+            models.mkdir()
+            for name in ("sources.json", "diode.step.gz"):
+                shutil.copyfile(fixture / name, models / name)
+        data = subprocess.check_output(["sh", tools / "import.sh", root, mode])
+        return json.loads(data)["board"]
+
+
+class SceneTest(unittest.TestCase):
+    def test_polarity_and_offset(self):
+        probes = json.loads((fixture / "probes.json").read_text())
+        for mode in ("standalone", "enriched"):
+            with self.subTest(mode=mode):
+                board = load(mode)
+                part = next(p for p in board["back"]["parts"] if p["reference"] == "D1")
+                self.assertEqual(part["angle"], 270)
+                self.assertEqual(
+                    {p["net"]: p["id"] for p in part["pads"]},
+                    {"K": probes[0]["padId"], "A": probes[1]["padId"]},
+                )
+                center = model_origin(part["x"], part["y"], 90, True, (0.2, 0.5, 0))
+                self.assertAlmostEqual(center[0], probes[2]["x"])
+                self.assertAlmostEqual(center[1], probes[2]["y"])
+                if mode == "enriched":
+                    self.assertEqual(len(part["models"]), 1)
+                    self.assertEqual(
+                        {t["padId"] for t in part["estimatedTerminals"]},
+                        {probes[0]["padId"], probes[1]["padId"]},
+                    )
+                else:
+                    self.assertEqual((part["fit"]["offsetX"], part["fit"]["offset"]), (-0.2, -0.5))
+                _, audit = measure(board, probes)
+                self.assertEqual([ray["actual"] for ray in audit["rays"]], [p["padId"] for p in probes])
+                self.assertEqual(audit["rays"][2]["reference"], "D1")
+                if mode == "enriched":
+                    # The stripe is raised on the cathode end only.
+                    self.assertAlmostEqual(audit["rays"][-2]["elevation"], 0.75, places=3)
+                    self.assertAlmostEqual(audit["rays"][-1]["elevation"], 0.7, places=3)
+                self.assertEqual(audit["back"], dict(collisions=[], overhangs=[]))
+
+    def test_wrong_contact_and_miss_are_distinct(self):
+        board = load("standalone")
+        cathode, anode, body, *_ = json.loads((fixture / "probes.json").read_text())
+        swapped = dict(cathode, padId=anode["padId"])
+        blocked = dict(anode, padId=None)
+        missed = dict(body, padId=cathode["padId"])
+        _, audit = measure(board, [swapped, blocked, missed])
+        self.assertEqual((audit["falseContacts"], audit["missedContacts"]), (2, 1))
+
+    def test_overlap_candidates(self):
+        board = load("standalone")
+        parts = board["back"]["parts"]
+        part = next(p for p in parts if p["reference"] == "D1")
+        for dx, collision in ((0.79, True), (0.8, False)):
+            with self.subTest(dx=dx):
+                twin = dict(part, reference="D2", footprintId="copy", x=part["x"] + dx, pads=[])
+                board["back"]["parts"] = [*parts, twin]
+                _, audit = measure(board, [])
+                self.assertEqual(audit["back"]["collisions"], ["D1 / D2"] if collision else [])
+        twin["x"] = part["x"]
+        twin["y"] = part["y"] + 0.4
+        _, audit = measure(board, [])
+        self.assertEqual(audit["back"]["overhangs"], ["D2 / " + part["pads"][0]["id"]])

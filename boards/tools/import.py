@@ -9,7 +9,8 @@ import sys
 import pcbnew as k
 
 sys.path.insert(0, "/")
-from reconstruct import local, reconstruct, role
+from placement import local, placement_angle
+from reconstruct import reconstruct, role
 
 
 def digest(data):
@@ -17,6 +18,7 @@ def digest(data):
 
 
 licences = {
+    ("MIT", "ebb3901744654906403da17bb02dc2c1886733a71f7f3b1cf966f2b67d2b2926"),
     ("CC BY-SA 4.0", "e6560063f9b94f2bc9230cd3079a50a077b4c5e04a1137299850e8aa0e73dc85"),
     ("CC BY-SA 4.0", "cc2731bed1b3d28242eaa4bc9992864b28650bdc69fb4c558ce6e0b7bfc74680"),
     ("CC BY-SA 4.0", "60ff0c64f197db99b0f4fe6fbcd2de308117cdd791d99a86edfcaa5c10a82bc6"),
@@ -176,15 +178,12 @@ def face(copper, mask, legend):
         pads = [contact(pad, copper) for pad in footprint.Pads()
                 if pad.GetAttribute() != k.PAD_ATTRIB_NPTH
                 and pad.IsOnLayer(copper) and pad.IsOnLayer(mask)]
-        angle = footprint.GetOrientationDegrees()
         mounted = footprint.GetLayer() == copper and not footprint.IsDNP()
         models = instances.get(footprint.m_Uuid.AsString(), []) if mounted else []
         on_face = footprint.GetLayer() == copper
         if not pads and not models and not on_face:
             continue
-        # KiCad mirrors local Y on the back. Rotate the symmetric package in board space.
-        if on_face and copper == k.B_Cu:
-            angle += 180
+        angle = placement_angle(footprint.GetOrientationDegrees(), on_face and copper == k.B_Cu)
         part = dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
                     value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
                     angle=angle, pads=pads, mounted=mounted, models=models)

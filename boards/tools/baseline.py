@@ -12,7 +12,7 @@ import time
 
 TOOLS = Path(__file__).resolve().parent
 MODES = ("standalone", "enriched")
-VERSION = 1
+VERSION = 2
 
 
 def digest(data):
@@ -22,7 +22,7 @@ def digest(data):
 def rules_digest():
     root = TOOLS.parents[1]
     files = [*TOOLS.glob("*.py"), TOOLS / "import.sh", TOOLS / "components.json",
-             TOOLS / "measure.ts", root / "src/core/board.ts", root / "pnpm-lock.yaml"]
+             TOOLS / "measure.ts", TOOLS / "audit.ts", root / "src/core/board.ts", root / "pnpm-lock.yaml"]
     files.extend(p for p in (root / "src/ui/render").glob("*.ts") if not p.name.endswith(".test.ts"))
     return digest(json.dumps([(str(p.relative_to(root)), digest(p.read_bytes()))
                               for p in sorted(files)]).encode())
@@ -53,17 +53,21 @@ def source_geometry(board):
     return digest(json.dumps(data, sort_keys=True).encode())
 
 
-def measure(board):
+def measure(board, probes):
     command = ["node", TOOLS / "measure.ts"]
-    run = subprocess.run(command, input=json.dumps(board).encode(), capture_output=True, timeout=90)
+    run = subprocess.run(command, input=json.dumps(dict(board=board, probes=probes)).encode(), capture_output=True, timeout=90)
     if run.returncode:
         raise ValueError("Renderer measurement failed: " + run.stderr.decode(errors="replace")[:500])
+    measurement = json.loads(run.stdout)
     measured = {}
-    for face, results in zip((board, board["back"]), json.loads(run.stdout), strict=True):
+    for face, results in zip((board, board["back"]), measurement["faces"], strict=True):
         for part, result in zip(face["parts"], results, strict=True):
             if part["mounted"]:
                 measured[part["footprintId"]] = (part, result)
-    return measured
+    audit = measurement["audit"]
+    audit["falseContacts"] = sum(r["actual"] is not None and r["actual"] != r["padId"] for r in audit["rays"])
+    audit["missedContacts"] = sum(r["actual"] is None and r["padId"] is not None for r in audit["rays"])
+    return measured, audit
 
 
 def describe(fp, placement, expected, meshes):
@@ -175,7 +179,13 @@ def report(pack, mode, rules):
     refs = Counter(fp["reference"] for fp in inventory)
     if any(refs[ref] != 1 for ref in expected) or len({fp["id"] for fp in inventory}) != len(inventory):
         raise ValueError("Missing or ambiguous reference in population or duplicate footprint ID")
-    measured = measure(board)
+    samples = (pack / "probes.json").read_bytes()
+    probes = json.loads(samples)
+    if not isinstance(probes, list) or not all(isinstance(p, dict) for p in probes):
+        raise ValueError("Invalid probe annotations")
+    if not any(p.get("padId") for p in probes) or not any(p.get("padId") is None for p in probes):
+        raise ValueError("Expected both accessible contacts and blocked probe samples")
+    measured, audit = measure(board, probes)
     rows = [describe(fp, measured.get(fp["id"]), expected.get(fp["reference"]), board["meshes"])
             for fp in inventory]
     if mode == "enriched":
@@ -185,11 +195,11 @@ def report(pack, mode, rules):
         if board != json.loads((pack / "board.json").read_text()):
             raise ValueError("Enriched extraction differs from published pack")
     return dict(version=VERSION, mode=mode, pack=pack.name, source=job["source"], rules=rules,
-                annotations=digest(annotation), catalog=job["catalog"], markings=job["markings"],
+                annotations=digest(annotation), probes=digest(samples), catalog=job["catalog"], markings=job["markings"],
                 kicad=job["kicad"], node=subprocess.check_output(["node", "-v"], text=True).strip(),
                 extractionMs=elapsed, extractorMaxRssKiB=job["extractorMaxRssKiB"],
                 python=platform.python_version(), totalMs=round((time.monotonic() - start) * 1000), geometry=source_geometry(board),
-                summary=summarize(rows), footprints=rows)
+                summary=summarize(rows), audit=audit, footprints=rows)
 
 
 def snapshot(report):
@@ -197,7 +207,7 @@ def snapshot(report):
     failures = {r["id"]: dict(reference=r["reference"], issues=r["issues"])
                 for r in report["footprints"] if r["issues"]}
     outcomes = digest(json.dumps(report["footprints"], sort_keys=True).encode())
-    return dict(summary=report["summary"], failures=failures, geometry=report["geometry"],
+    return dict(summary=report["summary"], audit=report["audit"], failures=failures, geometry=report["geometry"],
                 outcomesSha256=outcomes, version=report["version"])
 
 
@@ -220,11 +230,20 @@ def main():
             path = folder / (mode + ".json")
             try:
                 result = report(pack, mode, rules)
-                pair[mode] = snapshot(result)
+                audit = result["audit"]
+                if audit["falseContacts"]:
+                    print(pack.name, mode, "False probe contact", file=sys.stderr)
+                    errors += 1
+                else:
+                    pair[mode] = snapshot(result)
                 s = result["summary"]
                 print(f"{pack.name:11} {mode:11} {s['bodies']:2}/{s['population']:<5} "
                       f"{s['resolvedPackages']:2}/{s['packages']:<6} {s['resolvedAreaMm2']:6.1f}/{s['areaMm2']:<7.1f} "
                       f"{s['joints']:2}/{s['expectedJoints']:<4} {result['extractionMs']:5} {result['extractorMaxRssKiB']:9}")
+                faces = (audit["front"], audit["back"])
+                print("   Probes", len(audit["rays"]), "false", audit["falseContacts"],
+                      "missed", audit["missedContacts"], "possible collisions", sum(len(f["collisions"]) for f in faces),
+                      "overhangs", sum(len(f["overhangs"]) for f in faces))
                 for r in result["footprints"]:
                     if r["issues"]:
                         print("  ", r["reference"], ", ".join(r["issues"]))

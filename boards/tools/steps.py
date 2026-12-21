@@ -13,6 +13,7 @@ import numpy as np
 import pcbnew as k
 
 from appearance import estimate
+from placement import model_origin
 from profiles import profiles, resolver
 
 
@@ -99,12 +100,8 @@ def vector(v):
 
 
 def location(fp, offset):
-    angle = math.radians(fp.GetOrientationDegrees())
-    x, y, z = offset
-    if fp.GetLayer() == k.B_Cu:
-        y = -y
-    return (fp.GetPosition().x / 1e6 + math.cos(angle)*x - math.sin(angle)*y,
-            fp.GetPosition().y / 1e6 - math.sin(angle)*x - math.cos(angle)*y, z)
+    at = fp.GetPosition()
+    return model_origin(at.x / 1e6, at.y / 1e6, fp.GetOrientationDegrees(), fp.GetLayer() == k.B_Cu, offset)
 
 
 def convert(board, expected, audit):

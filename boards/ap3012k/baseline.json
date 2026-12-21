@@ -1,5 +1,46 @@
 {
   "enriched": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "eb049be5-4208-41cf-8157-96382623d678",
+          "back": false,
+          "elevation": 0.299,
+          "padId": "eb049be5-4208-41cf-8157-96382623d678",
+          "reference": "Q1",
+          "x": 15.1925,
+          "y": 2.5425
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 1.2,
+          "padId": null,
+          "reference": "Q1",
+          "x": 16.1925,
+          "y": 3.4925
+        },
+        {
+          "actual": null,
+          "back": true,
+          "elevation": 0,
+          "padId": null,
+          "reference": null,
+          "x": 15.1925,
+          "y": 2.5425
+        }
+      ]
+    },
     "failures": {
       "14c9b968-3614-4f10-acc7-4ae193d2c259": {
         "issues": ["review-led-material"],
@@ -40,9 +81,50 @@
       "resolvedAreaMm2": 79.645,
       "resolvedPackages": 7
     },
-    "version": 1
+    "version": 2
   },
   "standalone": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "eb049be5-4208-41cf-8157-96382623d678",
+          "back": false,
+          "elevation": 0.1606,
+          "padId": "eb049be5-4208-41cf-8157-96382623d678",
+          "reference": "Q1",
+          "x": 15.1925,
+          "y": 2.5425
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 1.075,
+          "padId": null,
+          "reference": "Q1",
+          "x": 16.1925,
+          "y": 3.4925
+        },
+        {
+          "actual": null,
+          "back": true,
+          "elevation": 0,
+          "padId": null,
+          "reference": null,
+          "x": 15.1925,
+          "y": 2.5425
+        }
+      ]
+    },
     "failures": {
       "14c9b968-3614-4f10-acc7-4ae193d2c259": {
         "issues": ["review-led-material"],
@@ -92,6 +174,6 @@
       "resolvedAreaMm2": 82.145,
       "resolvedPackages": 8
     },
-    "version": 1
+    "version": 2
   }
 }

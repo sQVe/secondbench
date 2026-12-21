@@ -22,6 +22,7 @@ bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent
   --ro-bind-try /usr/lib64 /usr/lib64 --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 \
   --ro-bind-try /usr/share/kicad /usr/share/kicad --dev /dev --proc /proc \
   --tmpfs /tmp --setenv HOME /tmp --chdir /tmp \
+  --ro-bind "$tools/placement.py" /placement.py \
   --ro-bind "$tools/reconstruct.py" /reconstruct.py \
   --ro-bind "$tools/import.py" /import.py \
   "$@" --remount-ro / /usr/bin/python3 -I /import.py "$mode" < board.kicad_pcb

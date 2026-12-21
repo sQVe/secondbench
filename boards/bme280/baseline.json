@@ -1,5 +1,46 @@
 {
   "enriched": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "0b3bb92e-f689-4150-8360-3f567de5319a",
+          "back": false,
+          "elevation": 0,
+          "padId": "0b3bb92e-f689-4150-8360-3f567de5319a",
+          "reference": "J1",
+          "x": 3.7,
+          "y": 2.5
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 0.965,
+          "padId": null,
+          "reference": "U1",
+          "x": 13,
+          "y": 6.525
+        },
+        {
+          "actual": null,
+          "back": true,
+          "elevation": null,
+          "padId": null,
+          "reference": null,
+          "x": 3,
+          "y": 2.5
+        }
+      ]
+    },
     "failures": {
       "3f350912-a3a7-40b2-9349-db0196f989bd": {
         "issues": ["joint-count"],
@@ -31,9 +72,50 @@
       "resolvedAreaMm2": 13.93,
       "resolvedPackages": 3
     },
-    "version": 1
+    "version": 2
   },
   "standalone": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "0b3bb92e-f689-4150-8360-3f567de5319a",
+          "back": false,
+          "elevation": 0,
+          "padId": "0b3bb92e-f689-4150-8360-3f567de5319a",
+          "reference": "J1",
+          "x": 3.7,
+          "y": 2.5
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 0.965,
+          "padId": null,
+          "reference": "U1",
+          "x": 13,
+          "y": 6.525
+        },
+        {
+          "actual": null,
+          "back": true,
+          "elevation": null,
+          "padId": null,
+          "reference": null,
+          "x": 3,
+          "y": 2.5
+        }
+      ]
+    },
     "failures": {
       "3f350912-a3a7-40b2-9349-db0196f989bd": {
         "issues": ["joint-count"],
@@ -65,6 +147,6 @@
       "resolvedAreaMm2": 13.93,
       "resolvedPackages": 3
     },
-    "version": 1
+    "version": 2
   }
 }

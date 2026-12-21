@@ -1,7 +1,7 @@
 """Estimate isolated surface-mount feet. No model names, colours or net data are used."""
 
 import base64
-import math
+from placement import model_axes
 
 import numpy as np
 
@@ -63,11 +63,7 @@ def match(part, back, detection):
     pads = [pad for pad in part["pads"] if not pad["drill"] and len(pad["outline"]) == 1]
     if len(feet) < 2 or len(feet) != len(pads):
         return
-    angle = math.radians(part["angle"])
-    c, s = math.cos(angle), math.sin(angle)
-    rotation = np.array([[c, -s], [-s, -c]])
-    if back:
-        rotation[0] *= -1
+    rotation = np.array(model_axes(part["angle"], back))
     leads = []
     for vertices, foot in feet:
         points = foot @ rotation + [part["x"], part["y"]]
