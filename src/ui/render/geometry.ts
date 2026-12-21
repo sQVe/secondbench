@@ -12,7 +12,7 @@ export interface Joint extends Point {
   readonly length: number;
   readonly contactLength: number;
   readonly width: number;
-  readonly passive: boolean;
+  readonly profile: 'termination' | 'fine' | 'socket' | 'standard';
 }
 
 export type Camera = Point & { readonly scale: number };
@@ -54,7 +54,11 @@ const contains = (rings: Board['outline'], point: Point) => {
   return inside;
 };
 
-const leadFraction = 0.65;
+const leadFraction = { socket: 0.46, fine: 0.59, standard: 0.65 };
+
+const jointStyle = (body: NonNullable<ReturnType<typeof packageBody>>): Joint['profile'] =>
+  body.core > 0 ? 'termination' : (body.lead ?? 'standard');
+
 const toeFraction = 0.9;
 
 const jointRoot = (
@@ -109,12 +113,13 @@ export const estimatedJoints = (part: Part): Joint[] => {
     const { reach, breadth } = extent(pad, jointAngle);
     const distance = Math.hypot(center.x - root.x, center.y - root.y);
     const toe = passive ? reach : reach * toeFraction;
-    const width = passive ? body.height : breadth * leadFraction;
+    const profile = jointStyle(body);
+    const width = profile === 'termination' ? body.height : breadth * leadFraction[profile];
     const contactLength = passive ? body.width / 2 - start : distance;
 
     joints.push({
       pad,
-      passive,
+      profile,
       x: part.x + position.x,
       y: part.y + position.y,
       angle: jointAngle,

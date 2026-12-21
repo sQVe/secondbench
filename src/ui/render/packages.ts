@@ -2,6 +2,7 @@ import type { Part } from '../../core/board.ts';
 
 interface Body {
   readonly kind: string;
+  readonly lead?: 'socket' | 'fine';
   readonly width: number;
   readonly height: number;
   readonly offset: number;
@@ -23,11 +24,32 @@ const packages: Record<string, Body> = {
   'GM-X02': { kind: 'sensor', width: 5, height: 5, offset: 0, core: 0 },
   'JST_1x04_P1.0mm_Horizontal_SMD': {
     kind: 'socket',
+    lead: 'socket',
     width: 5.9,
     height: 4.2,
     offset: 2.6,
     core: 0,
   },
+};
+
+const integratedCircuit = (name: string): Body | null => {
+  const dimensions = /(TSSOP|VSSOP|LGA|QFN|SOIC)-\d+_(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)mm/u.exec(name);
+
+  if (!dimensions) {
+    return null;
+  }
+
+  const width = Number(dimensions[2]);
+  const height = Number(dimensions[3]);
+
+  if (dimensions[1] === 'TSSOP' || dimensions[1] === 'VSSOP') {
+    return { kind: 'chip', width, height, offset: 0, core: 0, lead: 'fine' };
+  }
+
+  const leadless = dimensions[1] === 'LGA' || dimensions[1] === 'QFN';
+  const kind = leadless ? 'leadless' : 'chip';
+
+  return { kind, width, height, offset: 0, core: 0 };
 };
 
 export const packageBody = (part: Part): Body | null => {
@@ -57,14 +79,5 @@ export const packageBody = (part: Part): Body | null => {
     return { kind, width, height, offset: 0, core: width * coreFraction };
   }
 
-  const dimensions = /(TSSOP|VSSOP|LGA|QFN|SOIC)-\d+_(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)mm/u.exec(name);
-
-  if (!dimensions) {
-    return null;
-  }
-
-  const leadless = dimensions[1] === 'LGA' || dimensions[1] === 'QFN';
-  const kind = leadless ? 'leadless' : 'chip';
-
-  return { kind, width: Number(dimensions[2]), height: Number(dimensions[3]), offset: 0, core: 0 };
+  return integratedCircuit(name);
 };

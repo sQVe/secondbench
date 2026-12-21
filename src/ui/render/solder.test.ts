@@ -6,6 +6,22 @@ import { estimatedJoints, pick } from './geometry.ts';
 import { solderMeshes } from './solder.ts';
 
 describe('Solder geometry', () => {
+  it('uses one continuous metal surface per fine-pitch or connector pin', () => {
+    const parts = board.parts.filter(
+      (part) => part.package.includes('TSSOP') || part.package.includes('JST_'),
+    );
+
+    const pins = parts.flatMap(estimatedJoints);
+
+    const instances = solderMeshes({ ...board, parts }).reduce(
+      (total, mesh) => total + mesh.count,
+      0,
+    );
+
+    expect(pins.length).toBeGreaterThan(0);
+    expect(instances).toBe(pins.length);
+  });
+
   it('raises the shoulders above the toes and keeps both above the board', () => {
     for (const mesh of solderMeshes(board)) {
       const positions = mesh.geometry.getAttribute('position');
