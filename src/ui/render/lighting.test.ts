@@ -11,6 +11,7 @@ import {
 } from 'three';
 
 import board from '../../../boards/ap3012k/board.json';
+import { fakeContext } from './fixtures/fakeContext.ts';
 import { lightingChanges, microscope } from './lighting.ts';
 
 const front = { angle: 0, rotation: 0, populated: true, brightness: 100, reflection: 80 };
@@ -30,32 +31,6 @@ it.each([
 ] as const)('updates lighting for %s', (_reason, before, after, expected) => {
   expect(lightingChanges(before, after)).toEqual(expected);
 });
-
-const sampler = 0x8b_5e;
-
-// Runs the real three.js resource tracking without a GPU. Each program samples only the shared table.
-const fakeContext = (): WebGL2RenderingContext => {
-  const answers: Record<string, unknown> = {
-    getContextAttributes: () => ({}),
-    getShaderPrecisionFormat: () => ({ precision: 23 }),
-    getProgramInfoLog: () => '',
-    getShaderInfoLog: () => '',
-    getActiveUniform: () => ({ name: 'dfgLUT', type: sampler, size: 1 }),
-    getProgramParameter: (_program: unknown, name: string) =>
-      name === 'ACTIVE_ATTRIBUTES' ? 0 : 1,
-    getParameter: (name: string) => {
-      if (name === 'VERSION') {
-        return 'WebGL 2.0';
-      }
-
-      return name === 'SCISSOR_BOX' || name === 'VIEWPORT' ? [0, 0, 1, 1] : 16;
-    },
-  };
-
-  return new Proxy(answers, {
-    get: (target, key: string) => target[key] ?? (/^[A-Z]/u.test(key) ? key : () => ({})),
-  }) as unknown as WebGL2RenderingContext;
-};
 
 const trackTextures = () => {
   const held = new Map<unknown, Set<unknown>>();
@@ -100,12 +75,8 @@ it.each([
 ] as const)('leaves no texture holding a renderer closed %s', (_reason, events) => {
   vi.spyOn(console, 'log').mockReturnValue();
   const held = trackTextures();
-  const canvas = Object.assign(new EventTarget(), { width: 1, height: 1, style: {} });
-
-  const renderer = new WebGLRenderer({
-    canvas: canvas as unknown as HTMLCanvasElement,
-    context: fakeContext(),
-  });
+  const { canvas, context } = fakeContext();
+  const renderer = new WebGLRenderer({ canvas, context });
 
   const scene = new Scene();
   const mesh = new Mesh(new PlaneGeometry(), new MeshStandardMaterial());

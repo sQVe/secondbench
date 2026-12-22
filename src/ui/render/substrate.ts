@@ -351,7 +351,8 @@ export const substrate = (
       mesh.material[2] = technical ? diagram : reverse;
     },
     dispose() {
-      clearDiagram();
+      overlay?.dispose();
+      diagram.map?.dispose();
       diagram.dispose();
       mask.bumpMap?.dispose();
       reverse.bumpMap?.dispose();

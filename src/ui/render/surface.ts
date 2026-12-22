@@ -209,6 +209,19 @@ export const surface = (
   const screen = presentation(renderer, scene);
   let size = { width: 1, height: 1 };
 
+  // Disposal only frees GPU copies, so the next draw uploads the kept scene again. After a restore
+  // three.js forgets the old copies, so free them while the context is still lost.
+  const release = () => {
+    front.dispose();
+    rear.dispose();
+    laminate.dispose();
+    tip.geometry.dispose();
+    tip.material.dispose();
+    screen.dispose();
+  };
+
+  renderer.domElement.addEventListener('webglcontextlost', release);
+
   const aim = (view: Camera, display: Display, orbit: Orbit) => {
     const angle = display.back ? Math.PI : 0;
     const physicalOrbit = display.mode === '3D' ? orbit : flat;
@@ -357,13 +370,9 @@ export const surface = (
         cancelAnimationFrame(frame);
       }
 
-      front.dispose();
-      rear.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', release);
       light.dispose();
-      laminate.dispose();
-      tip.geometry.dispose();
-      tip.material.dispose();
-      screen.dispose();
+      release();
       renderer.dispose();
     },
   };

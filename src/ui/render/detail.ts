@@ -75,7 +75,7 @@ export const metalDetail = (): {
           }
         },
         dispose() {
-          mesh.geometry = original;
+          original.dispose();
           alternate?.dispose();
         },
       });

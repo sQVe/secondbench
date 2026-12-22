@@ -14,20 +14,23 @@ import board from '../../../boards/gm702b/board.json';
 import { metalDetail } from './detail.ts';
 import { populate } from './surface.ts';
 
-it('chooses the largest placement, reuses both levels and releases the alternate on disposal', () => {
+it('chooses the largest placement, reuses both levels and releases them without changing the view', () => {
   const full = new PlaneGeometry(1, 1, 40, 24);
   const mesh = new InstancedMesh(full, new MeshBasicMaterial(), 2);
   const detail = metalDetail();
   let releases = 0;
 
+  const released = () => {
+    releases++;
+  };
+
+  full.addEventListener('dispose', released);
   mesh.setMatrixAt(1, new Matrix4().makeScale(3, 1, 1));
 
   detail.add(mesh, 'full', () => {
     const simple = new PlaneGeometry();
 
-    simple.addEventListener('dispose', () => {
-      releases++;
-    });
+    simple.addEventListener('dispose', released);
 
     return simple;
   });
@@ -40,8 +43,10 @@ it('chooses the largest placement, reuses both levels and releases the alternate
   detail.show(5);
   expect(mesh.geometry).toBe(small);
   detail.dispose();
+  expect(mesh.geometry).toBe(small);
+  expect(releases).toBe(2);
+  detail.show(20);
   expect(mesh.geometry).toBe(full);
-  expect(releases).toBe(1);
 });
 
 it('keeps the original hit triangle and height while switching the visible solder grid', () => {

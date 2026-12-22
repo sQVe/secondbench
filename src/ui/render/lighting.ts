@@ -167,6 +167,9 @@ export const microscope = (
   let previous: LightFrame | undefined;
 
   const release = () => {
+    environment.dispose();
+    lamp.shadow.dispose();
+
     // Every renderer shares this table. On restore three.js forgets that the old context used it,
     // so its listener would keep the renderer alive after the board closes.
     if (reflectance instanceof Texture) {
@@ -176,7 +179,6 @@ export const microscope = (
 
   const restore = () => {
     // The environment was rendered into a GPU target and has no source image to upload again.
-    environment.dispose();
     ({ environment, reflectance } = studio(renderer));
     scene.environment = environment.texture;
     previous = undefined;
@@ -213,8 +215,7 @@ export const microscope = (
     dispose() {
       renderer.domElement.removeEventListener('webglcontextlost', release);
       renderer.domElement.removeEventListener('webglcontextrestored', restore);
-      environment.dispose();
-      lamp.shadow.dispose();
+      release();
     },
   };
 };
