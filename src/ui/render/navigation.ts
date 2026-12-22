@@ -136,6 +136,8 @@ export const attach = (
   let size = { width: 1, height: 1 };
   let orbit = initialOrbit;
   let view = views.frame(display.mode, size);
+  // A press may touch the board only while the view it started on stays in place.
+  let touching = false;
 
   const paint = () => {
     target.draw(view, display, orbit);
@@ -183,7 +185,14 @@ export const attach = (
   const controller = new AbortController();
   const { signal } = controller;
 
-  canvas.addEventListener('webglcontextrestored', draw, { signal });
+  canvas.addEventListener(
+    'webglcontextrestored',
+    () => {
+      touching = false;
+      draw();
+    },
+    { signal },
+  );
 
   globalThis.addEventListener(
     'keydown',
@@ -204,6 +213,7 @@ export const attach = (
       }
 
       event.preventDefault();
+      touching = false;
       send('flip');
     },
     { signal },
@@ -256,6 +266,7 @@ export const attach = (
       canvas.setPointerCapture(event.pointerId);
       start = { x: event.offsetX, y: event.offsetY };
       dragging = event.button === 1;
+      touching = !dragging;
       rotating = display.mode === '3D' && !dragging && !event.shiftKey;
     },
     { signal },
@@ -276,6 +287,7 @@ export const attach = (
       }
 
       dragging = true;
+      touching = false;
       const next = { x: event.offsetX, y: event.offsetY };
 
       if (rotating) {
@@ -302,7 +314,7 @@ export const attach = (
         return;
       }
 
-      if (!dragging) {
+      if (touching) {
         const inspect = event.shiftKey || display.mode === 'Boardview';
         const lift = !inspect && target.onProbe(start);
         const point = lift ? display.probe : target.locate(start);
@@ -340,6 +352,10 @@ export const attach = (
 
       if (next.linked !== display.linked) {
         views.sync(next.linked);
+      }
+
+      if (next.back !== display.back || next.mode !== display.mode) {
+        touching = false;
       }
 
       display = next;

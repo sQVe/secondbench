@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from '@effect/vitest';
-import { EventDispatcher, Group, InstancedMesh, MeshDepthMaterial, Vector3 } from 'three';
+import {
+  BufferGeometry,
+  EventDispatcher,
+  Group,
+  InstancedMesh,
+  MeshDepthMaterial,
+  Vector3,
+} from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import board from '../../../boards/gm702b/board.json';
@@ -156,7 +163,8 @@ const open = () => {
   };
 
   const picks = () => {
-    const points: Point[] = [];
+    // Every probe in these views sits at the center of the screen.
+    const points: Point[] = [{ x: viewport.width / 2, y: viewport.height / 2 }];
 
     for (let x = 20; x < viewport.width; x += 60) {
       for (let y = 20; y < viewport.height; y += 60) {
@@ -245,14 +253,16 @@ it('frees every resource before a restore and keeps picking exact across repeate
   expect(gpu.rejected).toEqual([]);
 });
 
-it.each(displays)('keeps the $mode view with back=$back on screen through a loss', (display) => {
+it.each(displays)('ignores the blank $mode view with back=$back until it returns', (display) => {
   const { view, show, picks } = open();
 
   show(display);
   const before = picks();
+  const blank = before.map(() => [null, false]);
 
+  expect(before[0]).toEqual([expect.objectContaining({ back: display.back }), true]);
   gpu.lose();
-  expect(picks()).toEqual(before);
+  expect(picks()).toEqual(blank);
   gpu.restore();
   expect(picks()).toEqual(before);
   show(display);
@@ -274,6 +284,7 @@ it.each(displays)(
     show(front);
     gpu.lose();
     show(display);
+    expect(picks()).toEqual(expected.map(() => [null, false]));
     expect(total()).toBe(0);
     gpu.restore();
     show(display);
@@ -305,7 +316,10 @@ it.each([
 
   view.dispose();
   expect(frames).toHaveLength(0);
+  const freed = vi.spyOn(BufferGeometry.prototype, 'dispose');
+
   gpu.lose();
+  expect(freed).not.toHaveBeenCalled();
   gpu.restore();
   expect(total()).toBe(0);
   expect(gpu.rejected).toEqual([]);

@@ -222,6 +222,9 @@ export const surface = (
 
   renderer.domElement.addEventListener('webglcontextlost', release);
 
+  // The canvas goes blank before the browser reports the loss.
+  const blank = () => renderer.getContext().isContextLost();
+
   const aim = (view: Camera, display: Display, orbit: Orbit) => {
     const angle = display.back ? Math.PI : 0;
     const physicalOrbit = display.mode === '3D' ? orbit : flat;
@@ -301,7 +304,7 @@ export const surface = (
       renderer.setSize(width, height, false);
     },
     locate(point) {
-      if (frame !== undefined) {
+      if (frame !== undefined || blank()) {
         return null;
       }
 
@@ -315,7 +318,7 @@ export const surface = (
       return hitContact(root, hit, board.thickness, flipped);
     },
     onProbe(point) {
-      if (!tip.visible) {
+      if (!tip.visible || blank()) {
         return false;
       }
 
