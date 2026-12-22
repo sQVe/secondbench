@@ -155,6 +155,7 @@ export const surface = (
   board: Board;
   canvas: HTMLCanvasElement;
   resize: (width: number, height: number) => void;
+  aim: (view: Camera, display: Display, orbit: Orbit) => void;
   draw: (view: Camera, display: Display, orbit: Orbit) => void;
   ground: (point: Point) => Point | null;
   locate: (point: Point) => Contact | null;
@@ -175,7 +176,7 @@ export const surface = (
   assembly.add(front.group, rear.group);
   root.add(laminate.mesh, assembly);
   scene.add(root);
-  let frame = 0;
+  let frame: number | undefined;
   let flipped = false;
   let previous: Display | undefined;
   const light = microscope(renderer, scene, board);
@@ -196,6 +197,20 @@ export const surface = (
   tip.renderOrder = 1;
   scene.add(tip);
   let size = { width: 1, height: 1 };
+
+  const aim = (view: Camera, display: Display, orbit: Orbit) => {
+    const angle = display.back ? Math.PI : 0;
+    const physicalOrbit = display.mode === '3D' ? orbit : flat;
+    const current = turnBoard(root, view, size.width, board, angle);
+
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      frame = undefined;
+      root.updateMatrixWorld(true);
+    }
+
+    return rig.frame(current, size, physicalOrbit);
+  };
 
   const showProbe = (display: Display, camera: ReturnType<typeof rig.frame>) => {
     const probe = display.probe;
@@ -221,6 +236,7 @@ export const surface = (
 
   return {
     board,
+    aim,
     canvas: renderer.domElement,
     ground(point) {
       const hit = rig.ground(point);
@@ -237,7 +253,7 @@ export const surface = (
       renderer.setSize(width, height, false);
     },
     locate(point) {
-      if (frame) {
+      if (frame !== undefined) {
         return null;
       }
 
@@ -261,22 +277,13 @@ export const surface = (
     },
     draw(view, display, orbit) {
       const technical = display.mode === 'Boardview';
-      const physicalOrbit = display.mode === '3D' ? orbit : flat;
 
       const animate =
         display.mode === '3D' && previous?.mode === '3D' && previous.back !== display.back;
 
       previous = display;
       flipped = display.back;
-      cancelAnimationFrame(frame);
-      frame = 0;
-      const angle = flipped ? Math.PI : 0;
-
-      const camera = rig.frame(
-        turnBoard(root, view, size.width, board, angle),
-        size,
-        physicalOrbit,
-      );
+      const camera = aim(view, display, orbit);
 
       light.adjust(display.lighting);
       laminate.show(technical, display.net, display.back);
@@ -284,6 +291,7 @@ export const surface = (
       showProbe(display, camera);
 
       if (animate && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const angle = flipped ? Math.PI : 0;
         const start = performance.now();
         const duration = 340;
 
@@ -295,8 +303,8 @@ export const surface = (
 
           const current = turnBoard(root, view, size.width, board, rotation);
 
-          renderer.render(scene, rig.frame(current, size, physicalOrbit));
-          frame = progress < 1 ? requestAnimationFrame(tick) : 0;
+          renderer.render(scene, rig.frame(current, size, orbit));
+          frame = progress < 1 ? requestAnimationFrame(tick) : undefined;
         };
 
         tick(start);
@@ -305,7 +313,10 @@ export const surface = (
       }
     },
     dispose() {
-      cancelAnimationFrame(frame);
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+      }
+
       front.dispose();
       rear.dispose();
       light.dispose();

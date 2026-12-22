@@ -97,6 +97,28 @@ export const framing = (
 export const orbitTilt = (tilt: number, delta: number): number =>
   Math.max(minimumTilt, Math.min(maximumTilt, tilt + delta * speed));
 
+export const paintOnFrame = (
+  clock: Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'>,
+  paint: () => void,
+): { request: () => void; cancel: () => void } => {
+  let pending: number | undefined;
+
+  return {
+    request() {
+      pending ??= clock.requestAnimationFrame(() => {
+        pending = undefined;
+        paint();
+      });
+    },
+    cancel() {
+      if (pending !== undefined) {
+        clock.cancelAnimationFrame(pending);
+        pending = undefined;
+      }
+    },
+  };
+};
+
 export const attach = (
   target: ReturnType<typeof surface>,
   node: HTMLElement,
@@ -114,9 +136,23 @@ export const attach = (
   let orbit = initialOrbit;
   let view = views.frame(display.mode, size);
 
-  const draw = () => {
-    view = views.frame(display.mode, size);
+  const paint = () => {
     target.draw(view, display, orbit);
+  };
+
+  const pending = paintOnFrame(globalThis, paint);
+
+  const draw = () => {
+    pending.cancel();
+    view = views.frame(display.mode, size);
+    paint();
+  };
+
+  // The next event needs the new projection even if the display hasn't refreshed yet.
+  const move = () => {
+    view = views.frame(display.mode, size);
+    target.aim(view, display, orbit);
+    pending.request();
   };
 
   const pan = (from: Point, to: Point) => {
@@ -126,7 +162,7 @@ export const attach = (
       y: view.y + (to.y - from.y) * view.scale,
     });
 
-    draw();
+    move();
   };
 
   const observer = new ResizeObserver(() => {
@@ -179,6 +215,10 @@ export const attach = (
 
       const scale = wheelScale(view.scale, minimum, event.deltaY);
 
+      if (scale === view.scale) {
+        return;
+      }
+
       const anchor = { x: event.offsetX, y: event.offsetY };
       const before = target.ground(anchor);
 
@@ -186,7 +226,7 @@ export const attach = (
       const cursor = before ? mirrored : { x: size.width / 2, y: size.height / 2 };
 
       views.move(display.mode, zoom(view, cursor, scale));
-      draw();
+      move();
 
       if (display.mode === '3D' && before) {
         const after = target.ground(anchor);
@@ -237,7 +277,7 @@ export const attach = (
 
       if (rotating) {
         orbit = { turn: orbit.turn - x * speed, tilt: orbitTilt(orbit.tilt, y) };
-        draw();
+        move();
       } else {
         const from = target.ground(start);
         const to = target.ground(next);
@@ -312,6 +352,7 @@ export const attach = (
       draw();
     },
     detach() {
+      pending.cancel();
       observer.disconnect();
       controller.abort();
       canvas.remove();

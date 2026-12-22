@@ -1,6 +1,56 @@
 import { expect, it } from '@effect/vitest';
 
-import { framing, orbitTilt, wheelScale } from './navigation.ts';
+import { framing, orbitTilt, paintOnFrame, wheelScale } from './navigation.ts';
+
+it('draws the latest input once per refresh and cancels superseded paints', () => {
+  const callbacks = new Map<number, FrameRequestCallback>();
+  const shown: number[] = [];
+  let next = 0;
+  let focus = 0;
+
+  const clock = {
+    requestAnimationFrame(callback: FrameRequestCallback) {
+      const id = next++;
+      callbacks.set(id, callback);
+
+      return id;
+    },
+    cancelAnimationFrame(id: number) {
+      callbacks.delete(id);
+    },
+  };
+
+  const refresh = () => {
+    const batch = [...callbacks.values()];
+    callbacks.clear();
+
+    for (const callback of batch) {
+      callback(0);
+    }
+  };
+
+  const frame = paintOnFrame(clock, () => {
+    shown.push(focus);
+  });
+
+  for (const value of [1, 2, 3, 4]) {
+    focus = value;
+    frame.request();
+  }
+
+  expect(shown).toEqual([]);
+  refresh();
+  expect(shown).toEqual([4]);
+  focus = 5;
+  frame.request();
+  frame.cancel();
+  refresh();
+  expect(shown).toEqual([4]);
+  focus = 6;
+  frame.request();
+  refresh();
+  expect(shown).toEqual([4, 6]);
+});
 
 it('links Microscope and Boardview while keeping 3D navigation and fitting independent', () => {
   const views = framing({ width: 25, height: 20 });
