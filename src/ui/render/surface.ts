@@ -212,6 +212,11 @@ export const surface = (
     return rig.frame(current, size, physicalOrbit);
   };
 
+  const render = (camera: ReturnType<typeof rig.frame>, lighting: Lighting) => {
+    light.adjust({ ...lighting, rotation: root.rotation.y, populated: assembly.visible });
+    renderer.render(scene, camera);
+  };
+
   const showProbe = (display: Display, camera: ReturnType<typeof rig.frame>) => {
     const probe = display.probe;
     const technical = display.mode === 'Boardview';
@@ -285,7 +290,6 @@ export const surface = (
       flipped = display.back;
       const camera = aim(view, display, orbit);
 
-      light.adjust(display.lighting);
       laminate.show(technical, display.net, display.back);
       assembly.visible = !technical;
       showProbe(display, camera);
@@ -303,13 +307,13 @@ export const surface = (
 
           const current = turnBoard(root, view, size.width, board, rotation);
 
-          renderer.render(scene, rig.frame(current, size, orbit));
+          render(rig.frame(current, size, orbit), display.lighting);
           frame = progress < 1 ? requestAnimationFrame(tick) : undefined;
         };
 
         tick(start);
       } else {
-        renderer.render(scene, camera);
+        render(camera, display.lighting);
       }
     },
     dispose() {

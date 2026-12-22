@@ -21,6 +21,29 @@ export interface Lighting {
   readonly angle: number;
 }
 
+interface LightFrame extends Lighting {
+  readonly rotation: number;
+  readonly populated: boolean;
+}
+
+export const lightingChanges = (
+  previous: LightFrame | undefined,
+  next: LightFrame,
+): { lamp: boolean; shadow: boolean; exposure: boolean; reflection: boolean } => {
+  if (!previous) {
+    return { lamp: true, shadow: true, exposure: true, reflection: true };
+  }
+
+  const lamp = previous.angle !== next.angle;
+
+  return {
+    lamp,
+    shadow: lamp || previous.rotation !== next.rotation || previous.populated !== next.populated,
+    exposure: previous.brightness !== next.brightness,
+    reflection: lamp || previous.reflection !== next.reflection,
+  };
+};
+
 const percent = 100;
 const metallicThreshold = 0.5;
 const studioStrength = 0.56;
@@ -48,11 +71,6 @@ export const reflections = (scene: Scene): ((strength: number) => void) => {
     for (const material of entries) {
       if (material instanceof MeshStandardMaterial && material.metalness > metallicThreshold) {
         materials.set(material, material.metalness);
-
-        // A shared mask and copper texture needs the softer scene light across both finishes.
-        if (!material.metalnessMap) {
-          material.envMap = scene.environment;
-        }
       }
     }
   });
@@ -63,6 +81,11 @@ export const reflections = (scene: Scene): ((strength: number) => void) => {
     for (const [material, metalness] of materials) {
       material.metalness = metalness * Math.min(1, strength);
 
+      // The combined mask and copper map uses the softer scene light across both finishes.
+      if (!material.metalnessMap) {
+        material.envMap = scene.environment;
+      }
+
       if (material.envMap) {
         material.envMapIntensity = studioStrength * strength;
         material.envMapRotation.copy(scene.environmentRotation);
@@ -71,14 +94,7 @@ export const reflections = (scene: Scene): ((strength: number) => void) => {
   };
 };
 
-export const microscope = (
-  renderer: WebGLRenderer,
-  scene: Scene,
-  board: Board,
-): {
-  adjust: (lighting: Lighting) => void;
-  dispose: () => void;
-} => {
+const studio = (renderer: WebGLRenderer) => {
   const room = new RoomEnvironment();
 
   const halo = { radius: 1.6, tube: 0.12, radial: 12, segments: 64, intensity: 5 };
@@ -96,9 +112,24 @@ export const microscope = (
 
   generator.dispose();
   room.dispose();
+
+  return environment;
+};
+
+export const microscope = (
+  renderer: WebGLRenderer,
+  scene: Scene,
+  board: Board,
+): {
+  adjust: (frame: LightFrame) => void;
+  dispose: () => void;
+} => {
+  let environment = studio(renderer);
+
   scene.environment = environment.texture;
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = PCFShadowMap;
   const fill = new AmbientLight('#ffffff', ambientStrength);
   const lamp = new DirectionalLight('#fffaf0', lampStrength);
@@ -122,22 +153,45 @@ export const microscope = (
   lamp.shadow.camera.updateProjectionMatrix();
   scene.add(lamp, lamp.target, fill);
   const reflect = reflections(scene);
+  let previous: LightFrame | undefined;
+
+  const restore = () => {
+    // The environment was rendered into a GPU target and has no source image to upload again.
+    environment.dispose();
+    environment = studio(renderer);
+    scene.environment = environment.texture;
+    previous = undefined;
+  };
+
+  renderer.domElement.addEventListener('webglcontextrestored', restore);
 
   return {
     adjust(settings) {
-      const angle = radians(settings.angle);
-      const reflection = settings.reflection / defaultReflection;
+      const changes = lightingChanges(previous, settings);
 
-      renderer.toneMappingExposure = settings.brightness / percent;
-      scene.environmentRotation.set(pitch, baseRotation, angle);
-      lamp.position.copy(lamp.target.position);
-      lamp.position.x += Math.sin(angle) * extent * slope;
-      lamp.position.y += Math.cos(angle) * extent * slope;
-      lamp.position.z = extent;
+      previous = settings;
+      renderer.shadowMap.needsUpdate ||= changes.shadow;
 
-      reflect(reflection);
+      if (changes.exposure) {
+        renderer.toneMappingExposure = settings.brightness / percent;
+      }
+
+      if (changes.lamp) {
+        const angle = radians(settings.angle);
+
+        scene.environmentRotation.set(pitch, baseRotation, angle);
+        lamp.position.copy(lamp.target.position);
+        lamp.position.x += Math.sin(angle) * extent * slope;
+        lamp.position.y += Math.cos(angle) * extent * slope;
+        lamp.position.z = extent;
+      }
+
+      if (changes.reflection) {
+        reflect(settings.reflection / defaultReflection);
+      }
     },
     dispose() {
+      renderer.domElement.removeEventListener('webglcontextrestored', restore);
       environment.dispose();
       lamp.shadow.dispose();
     },

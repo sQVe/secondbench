@@ -100,7 +100,10 @@ it('attenuates both plated faces and mixed STEP metal without applying studio li
   expect(chip.material.envMap).toBe(scene.environment);
   adjust(0);
   expect(chip.material.envMapIntensity).toBe(0);
+  scene.environment = new Texture();
   adjust(1);
+  expect(chip.material.envMap).toBe(scene.environment);
+  expect(front.envMap).toBeNull();
   expect(chip.material.metalness).toBe(1);
   expect(front.metalness).toBe(1);
 });

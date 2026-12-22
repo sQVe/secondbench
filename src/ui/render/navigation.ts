@@ -182,6 +182,8 @@ export const attach = (
   const controller = new AbortController();
   const { signal } = controller;
 
+  canvas.addEventListener('webglcontextrestored', draw, { signal });
+
   globalThis.addEventListener(
     'keydown',
     (event) => {
