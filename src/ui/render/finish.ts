@@ -265,7 +265,9 @@ const paint = (width: number, height: number, limit: number) => {
 
   canvas.width = Math.ceil(width * resolution);
   canvas.height = Math.ceil(height * resolution);
-  const brush = canvas.getContext('2d');
+  // Browsers can return an empty canvas from the GPU, after a large clip or once its process restarts.
+  // Frequent reads keep the artwork in main memory, so every texture upload has it.
+  const brush = canvas.getContext('2d', { willReadFrequently: true });
 
   if (!brush) {
     throw new Error('Missing canvas context');
