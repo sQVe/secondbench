@@ -107,10 +107,12 @@ const padDescription = (part: Part, pad: Pad) => {
   return number + net + copper;
 };
 
-const describe = (board: Board, location: typeof point.Type | null) => {
+const describe = (pack: Board, location: typeof point.Type | null) => {
   if (!location) {
     return 'Select a component or pad.';
   }
+
+  const board = boardFace(pack, location.back);
 
   const hit =
     location.padId === null ? pick(board, location, true) : resolvePad(board, location.padId, true);
@@ -127,7 +129,7 @@ const describe = (board: Board, location: typeof point.Type | null) => {
     hit.part.reference +
     ' · ' +
     hit.part.value +
-    evidence(board, hit.part, location.back);
+    evidence(pack, hit.part, location.back);
 
   if (location.padId === null || !hit.pad) {
     return part;
@@ -170,7 +172,7 @@ const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type
   const net = resolvePad(selectionBoard, model.selection?.padId ?? null, true).pad?.net ?? '';
   const scope = isReference(model) ? 'Drawing' : 'Board';
 
-  return { back, net, selectionBoard, scope, orientation };
+  return { back, net, scope, orientation };
 };
 
 const previewNotes = ({ omitted = [], repaired }: Board) => {
@@ -294,7 +296,7 @@ export const bench = Html.component({
         ? 'Measuring the board area.'
         : `Board area: ${model.boardArea.width} by ${model.boardArea.height} pixels.`;
 
-    const { back, net, selectionBoard, scope, orientation } = viewDetails(board, model);
+    const { back, net, scope, orientation } = viewDetails(board, model);
 
     const mount = drawBoard({
       net,
@@ -454,7 +456,7 @@ export const bench = Html.component({
     const panel = html.aside(
       ...warning,
       html.h2('Inspector'),
-      html.p(describe(selectionBoard, model.selection)),
+      html.p(describe(board, model.selection)),
       html.h2('Red probe'),
       html.p(contact(board, model.probe)),
       controls,

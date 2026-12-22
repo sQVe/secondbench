@@ -1,0 +1,119 @@
+import { expect, it } from '@effect/vitest';
+import { Schema } from 'effect';
+
+import data from '../../../boards/gm702b/board.json';
+import { boardSchema } from '../../core/board.ts';
+import { evidence } from './inspection.ts';
+
+const decode = Schema.decodeUnknownSync(boardSchema);
+
+const marked = (population: Record<string, unknown>) => {
+  const layout = {
+    role: 'unknown',
+    dnp: false,
+    excludedFromBom: false,
+    courtyard: [],
+    fabrication: [],
+    ...population,
+  };
+
+  const [part] = data.parts;
+
+  return decode({ ...data, parts: [{ ...part, mounted: false, models: [], layout }] });
+};
+
+const describePart = (population: Record<string, unknown>) => {
+  const board = marked(population);
+  const [part] = board.parts;
+
+  if (!part) {
+    throw new Error('Missing fixture');
+  }
+
+  return evidence(board, part, false);
+};
+
+it('tells a part KiCad flags from one that only its value or field marks', () => {
+  expect(describePart({ dnp: true })).toBe(' · Not populated');
+  expect(describePart({ dnpEvidence: 'value' })).toBe(' · Not populated, estimated from its value');
+  expect(describePart({ dnpEvidence: 'field' })).toBe(' · Not populated, estimated from its field');
+  expect(describePart({ dnp: true, dnpEvidence: 'value' })).toBe(' · Not populated');
+  expect(describePart({})).not.toContain('Not populated');
+});
+
+it('accepts no free text as the source of an estimate', () => {
+  for (const dnpEvidence of ['', 'flag', 'DNP: yes', true, null]) {
+    expect(() => marked({ dnpEvidence })).toThrow(/dnpEvidence/u);
+  }
+});
+
+const socket = {
+  x: 5,
+  y: 5,
+  reference: 'J1',
+  footprintId: 'socket',
+  package: 'Lab',
+  value: '',
+  angle: 0,
+  mounted: false,
+  models: [],
+  pads: [
+    { id: 'pin', number: '1', net: 'RX', x: 5, y: 5, width: 2, height: 2, drill: 1, outline: [] },
+  ],
+};
+
+const assembledAs = (population: Record<string, unknown>) => ({
+  ...socket,
+  layout: {
+    role: 'unknown',
+    dnp: false,
+    excludedFromBom: false,
+    courtyard: [],
+    fabrication: [],
+    ...population,
+  },
+});
+
+/** Describe one part from the front and then from the back, with other parts on the face behind it. */
+const fromEachFace = (part: typeof socket, behind: readonly (typeof socket)[]) =>
+  [false, true].map((back) => {
+    const [parts, rear] = back ? [behind, [part]] : [[part], behind];
+    const board = decode({ ...data, markings: [], parts, back: { ...data.back, parts: rear } });
+    const [seen] = back ? board.back.parts : board.parts;
+
+    return seen && evidence(board, seen, back);
+  });
+
+it('gives the same reason for an absent part from either face', () => {
+  for (const [population, text] of [
+    [{ dnp: true }, ' · Not populated'],
+    [{ dnpEvidence: 'value' }, ' · Not populated, estimated from its value'],
+    [{ dnpEvidence: 'field' }, ' · Not populated, estimated from its field'],
+    [{}, ''],
+  ] as const) {
+    expect(fromEachFace(socket, [assembledAs(population)])).toEqual([text, text]);
+  }
+});
+
+it('makes no claim about a pad whose owner on the other face is unclear', () => {
+  const owner = assembledAs({ dnp: true });
+
+  const unclear = [
+    [],
+    [socket],
+    [owner, owner],
+    [{ ...owner, footprintId: 'neighbour' }],
+    [{ ...owner, reference: 'X9' }],
+    [{ ...owner, x: 6 }],
+    [{ ...owner, y: 6 }],
+    [{ ...owner, pads: owner.pads.map((pad) => ({ ...pad, id: 'other' })) }],
+  ];
+
+  for (const behind of unclear) {
+    expect(fromEachFace(socket, behind)).toEqual(['', '']);
+  }
+
+  const own = ' · Not populated, estimated from its field';
+
+  expect(fromEachFace(assembledAs({ dnpEvidence: 'field' }), [owner])).toEqual([own, own]);
+});

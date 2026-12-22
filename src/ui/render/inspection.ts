@@ -1,3 +1,4 @@
+import { boardFace, boardviewPads, footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { resolvePlacement } from './markings.ts';
 
@@ -61,9 +62,46 @@ const populationNotes = (part: Part, info: ReturnType<typeof resolvePlacement>) 
   return notes;
 };
 
-export const evidence = (board: Board, part: Part, back: boolean): string => {
-  if (part.layout?.dnp === true) {
+const absence = (part: Part | undefined) => {
+  if (part?.layout?.dnp === true) {
     return ' · Not populated';
+  }
+
+  if (part?.layout?.dnpEvidence !== undefined) {
+    return ' · Not populated, estimated from its ' + part.layout.dnpEvidence;
+  }
+
+  return undefined;
+};
+
+const samePlacement = (a: Part, b: Part) => {
+  const together = a.x === b.x && a.y === b.y;
+
+  return together && a.reference === b.reference && footprintKey(a) === footprintKey(b);
+};
+
+/** Find the assembly side of a footprint seen from its other face. IDs and references can repeat. */
+const assembled = (board: Board, part: Part, back: boolean) => {
+  if (part.layout) {
+    return part;
+  }
+
+  const pads = boardviewPads(part);
+  const ids = new Set(pads.map((pad) => pad.id));
+
+  const owners = boardFace(board, !back).parts.filter(
+    (other) => samePlacement(other, part) && boardviewPads(other).some((pad) => ids.has(pad.id)),
+  );
+
+  return owners.length === 1 ? owners[0] : undefined;
+};
+
+/** Describe a part on one face. Pass the whole board, not one of its faces. */
+export const evidence = (board: Board, part: Part, back: boolean): string => {
+  const absent = absence(assembled(board, part, back));
+
+  if (absent !== undefined) {
+    return absent;
   }
 
   const info = resolvePlacement(board, part, back);
@@ -106,6 +144,10 @@ const outcome = (board: Board, part: Part, back: boolean) => {
     return 'dnp';
   }
 
+  if (part.layout?.dnpEvidence !== undefined) {
+    return 'estimatedDnp';
+  }
+
   if (!part.mounted || (part.layout?.role ?? 'unknown') !== 'unknown') {
     return 'bare';
   }
@@ -132,7 +174,7 @@ export const previewSummary = (board: Board): string => {
     return saved;
   }
 
-  const counts = { estimated: 0, envelope: 0, unknown: 0, dnp: 0, bare: 0 };
+  const counts = { estimated: 0, envelope: 0, unknown: 0, dnp: 0, estimatedDnp: 0, bare: 0 };
 
   // A through pad is present on both faces. Count only the assembly side.
   for (const [back, side] of [
@@ -158,6 +200,10 @@ export const previewSummary = (board: Board): string => {
 
   if (counts.dnp > 0) {
     notes.push(counts.dnp + ' DNP');
+  }
+
+  if (counts.estimatedDnp > 0) {
+    notes.push(counts.estimatedDnp + ' estimated DNP');
   }
 
   const result = notes.join(' · ');

@@ -35,7 +35,7 @@ from cases import described_size
 from connectors import straddle_plug
 from stackup import appearance, face_finish
 from placement import local, placement_angle
-from reconstruct import opposite_pair, reconstruct, role
+from reconstruct import opposite_pair, part_role, reconstruct, unpopulated
 
 
 def digest(data):
@@ -219,6 +219,13 @@ if preview:
     if len(board.GetTracks()) > 30000:
         sys.exit(12)
 
+# An explicit marker is only an estimate. Keep it apart from KiCad's own flag, and by position because IDs can repeat.
+dnp_evidence = {}
+for i, fp in enumerate(footprints):
+    marker = unpopulated(fp.GetValue(), [(field.GetName(), field.GetText()) for field in fp.GetFields()])
+    if marker and not fp.IsDNP():
+        dnp_evidence[i] = dict(dnpEvidence=marker)
+
 
 def machining_plan(cuts):
     # Overlapping bores form one opening. Preserve every source pad and drill independently.
@@ -290,9 +297,14 @@ if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():
 
 def footprint_info(i, fp):
     status = "withheld" if mode == "standalone" else "unresolved"
+    inferred = dnp_evidence.get(i, {})
+    if fp.IsDNP():
+        status = "dnp"
+    elif inferred:
+        status = "dnp-estimated"
     return dict(id=footprint_ids.get(i, fp.m_Uuid.AsString()), reference=fp.GetReference(), package=fp.GetFPIDAsString(),
-                value=fp.GetValue(), back=fp.GetLayer() == k.B_Cu, dnp=fp.IsDNP(),
-                models=[dict(reference=m.m_Filename, status="dnp" if fp.IsDNP() else status)
+                value=fp.GetValue(), back=fp.GetLayer() == k.B_Cu, dnp=fp.IsDNP(), **inferred,
+                models=[dict(reference=m.m_Filename, status=status)
                         for m in fp.Models() if m.m_Show],
                 pads=[identities.get((i, j), {}).get("id", pad.m_Uuid.AsString()) for j, pad in enumerate(fp.Pads())])
 
@@ -308,7 +320,7 @@ audit = {fp["id"]: fp["models"] for fp in inventory}
 if mode == "standalone":
     meshes, instances, failed = {}, {}, set()
 else:
-    meshes, instances, failed = convert(board, pack.get("modelCatalog"), audit)
+    meshes, instances, failed = convert(board, pack.get("modelCatalog"), audit, dnp_evidence)
 detections = {}
 placements = {}
 
@@ -316,7 +328,8 @@ placements = {}
 def projected_footprint(i, copper, legend, pads, copper_only):
     footprint = footprints[i]
     on_face = footprint.GetLayer() == copper
-    mounted = on_face and not footprint.IsDNP()
+    inferred = dnp_evidence.get(i, {})
+    mounted = on_face and not footprint.IsDNP() and not inferred
     models = instances.get(footprint.m_Uuid.AsString(), []) if mounted else []
     if not pads and not copper_only and not models and not on_face:
         return None
@@ -339,13 +352,14 @@ def projected_footprint(i, copper, legend, pads, copper_only):
         fab = drawings(footprint, k.F_Fab if copper == k.F_Cu else k.B_Fab, angle)
         court = drawings(footprint, k.F_CrtYd if copper == k.F_Cu else k.B_CrtYd, angle)
         # Private previews have no separate footprint inventory.
-        if not preview and not any((pads, copper_only, models, fab, court, footprint.IsDNP())):
+        if not preview and not any((pads, copper_only, models, fab, court, footprint.IsDNP(), inferred)):
             return None
         part["layout"] = dict(
             fabrication=fab,
             courtyard=court,
             dnp=footprint.IsDNP(),
-            role=role(part["package"], part["reference"]),
+            **inferred,
+            role=part_role(part),
             excludedFromBom=bool(footprint.GetAttributes() & k.FP_EXCLUDE_FROM_BOM),
         )
         if mounted:

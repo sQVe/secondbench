@@ -28,25 +28,34 @@ def pin_grid(pads, axis, count, spacing, pitch):
     return (across[0] + across[-1]) / 2, locations[0] - pitch / 2, locations[-1] + pitch / 2
 
 
-def vertical_header(name, pads, lands, fab):
-    match = re.search(
-        r"(?:^|:)pin(header|socket)_([12])x(\d{1,3})_p(\d{1,2}(?:\.\d+)?)mm_vertical(?:_|$)", name
-    )
-    if not match or not fab or len({d["number"] for d in lands if d["number"]}) != len(pads):
-        return None
-    kind = match[1]
+PIN_HEADER = re.compile(
+    r"(?:^|:)pin(header|socket)_([12])x(\d{1,3})_p(\d{1,2}(?:\.\d+)?)mm_(vertical|horizontal)(?:_|$)"
+)
+
+
+def header_grids(name, pads, lands):
+    """Place the pin grid the name promises on each axis that the numbered lands confirm."""
+    match = PIN_HEADER.search(name)
+    if not match or len({d["number"] for d in lands if d["number"]}) != len(pads):
+        return []
     count, per_row, pitch = int(match[2]), int(match[3]), float(match[4])
     if len(pads) != count * per_row or per_row < 2 or not 0.5 <= pitch <= 5.08:
-        return None
+        return []
     drilled = all(d["drill"] and not d.get("slot") for d in lands)
     if not drilled and any(d["drill"] for d in lands):
+        return []
+    spacing = (count - 1) * pitch if drilled else None
+    grids = [(axis, pin_grid(pads, axis, count, spacing, pitch)) for axis in (0, 1)]
+    return [(axis, grid) for axis, grid in grids if grid]
+
+
+def vertical_header(name, pads, lands, fab):
+    match = PIN_HEADER.search(name)
+    if not match or match[5] != "vertical" or not fab:
         return None
-    for axis in (0, 1):
-        spacing = (count - 1) * pitch if drilled else None
-        grid = pin_grid(pads, axis, count, spacing, pitch)
-        if not grid:
-            continue
-        mid, lo, hi = grid
+    kind, count, pitch = match[1], int(match[2]), float(match[4])
+    drilled = all(d["drill"] for d in lands)
+    for axis, (mid, lo, hi) in header_grids(name, pads, lands):
         if drilled:
             box = moulded_body(fab)
             if not box or abs(lo - box[1 - axis]) > 0.14 or abs(hi - box[3 - axis]) > 0.14:

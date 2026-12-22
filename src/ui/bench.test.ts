@@ -113,11 +113,18 @@ it.effect('explains private assembly estimates and counts each footprint once ac
       layout: { ...layout, dnp: true },
     };
 
+    const estimatedDnp = {
+      ...dnp,
+      reference: 'D4',
+      footprintId: 'marked',
+      layout: { ...layout, dnpEvidence: 'field' as const },
+    };
+
     const scene = yield* HtmlScene.make(bench, {
       board: {
         ...board,
         markings: [],
-        parts: [{ ...bare, mounted: false }, body, exposed, testpoint, dnp],
+        parts: [{ ...bare, mounted: false }, body, exposed, testpoint, dnp, estimatedDnp],
         back: { ...board.back, parts: [component] },
       },
       choices: [],
@@ -128,7 +135,9 @@ it.effect('explains private assembly estimates and counts each footprint once ac
 
     scene
       .expect(inspector)
-      .toHaveText(/1 estimated body · 1 envelope · 1 footprint shown as pads only · 1 DNP/u)
+      .toHaveText(
+        /1 estimated body · 1 envelope · 1 footprint shown as pads only · 1 DNP · 1 estimated DNP/u,
+      )
       .expectMount(measureBoardArea())
       .expectMount(drawBoard({ ...settings, fit: 0, probe: null }))
       .click(HtmlLocator.role('button', { name: 'Back' }))
@@ -508,5 +517,50 @@ it.effect('keeps a probe through late contacts while only the drawing is flipped
       .expectMount(drawBoard({ ...drawing, mode: 'Microscope', back: false }))
       .mounted(drawBoard, { ...contact, lift: true })
       .expectMount(drawBoard({ ...drawing, mode: 'Microscope', back: false, probe: null }));
+  }),
+);
+
+it.effect('names an unpopulated part when its through pad is inspected from the other face', () =>
+  Effect.gen(function* () {
+    const pad = board.parts.flatMap((p) => p.pads).find((p) => p.id === examples.ring.padId);
+
+    if (!pad) {
+      throw new Error('Missing fixture');
+    }
+
+    const socket = {
+      x: pad.x,
+      y: pad.y,
+      reference: 'J9',
+      footprintId: 'socket',
+      value: 'Socket',
+      package: 'Test',
+      models: [],
+      mounted: false,
+      pads: [{ ...pad, number: '2', net: 'TX' }],
+      angle: 0,
+    };
+
+    const layout = {
+      role: 'unknown',
+      dnp: false,
+      dnpEvidence: 'value' as const,
+      excludedFromBom: false,
+      courtyard: [],
+      fabrication: [],
+    };
+
+    const scene = yield* HtmlScene.make(bench, {
+      board: { ...board, parts: [socket], back: { ...board.back, parts: [{ ...socket, layout }] } },
+      choices: [],
+    });
+
+    scene
+      .expectMount(measureBoardArea())
+      .expectMount(drawBoard({ ...settings, fit: 0, probe: null }))
+      .mounted(drawBoard, { ...examples.ring, inspect: true, lift: false, back: false })
+      .expectMount(drawBoard({ ...settings, fit: 0, net: 'TX', probe: null }))
+      .expect(HtmlLocator.role('complementary'))
+      .toHaveText(/J9 · Socket · Not populated, estimated from its value · Pad 2 \/ TX/u);
   }),
 );

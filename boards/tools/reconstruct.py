@@ -1,6 +1,7 @@
 """Fit estimated bodies in footprint coordinates (millimetres, Y down)."""
 
 from collections import defaultdict
+from math import hypot
 import re
 from statistics import median
 
@@ -20,7 +21,15 @@ from cases import (
     tactile,
 )
 from connectors import card_socket, modular_jack, surface_shield, type_a, type_c, usb_opening
-from headers import boxed_header, dual_inline, socket_lip, top_entry, vertical_header, wire_housing
+from headers import (
+    boxed_header,
+    dual_inline,
+    header_grids,
+    socket_lip,
+    top_entry,
+    vertical_header,
+    wire_housing,
+)
 from land_patterns import (
     angled_connector,
     exposed_land,
@@ -117,11 +126,69 @@ def role(name, reference):
     return "unknown"
 
 
+def contact_bank(lands):
+    """Tell closely spaced numbered contacts from mounting pads and the holes of a bracket."""
+    contacts = [d for d in lands if d["number"] and not re.fullmatch(r"0|(?:sh|mp|mh).*", d["number"], re.I)]
+
+    def neighboured(contact):
+        return any(
+            other["number"] != contact["number"]
+            and hypot(other["x"] - contact["x"], other["y"] - contact["y"]) < 5.1
+            for other in contacts
+        )
+
+    return len({d["number"] for d in contacts}) >= 3 and all(map(neighboured, contacts))
+
+
+def part_role(part):
+    """Trust a jumper designator, library nickname or mounting-hole suffix only until the pads disprove it."""
+    name, reference = part["package"].lower(), part["reference"]
+    named = role(name, reference)
+    if named not in ("jumper", "mechanical"):
+        return named
+    item = name.partition(":")[2] or name
+    if named == "jumper":
+        pads = pad_geometry(part)
+        if pads and header_grids(item, pads, part["pads"]):
+            return role(item, re.sub(r"^jp(?=\d)", "", reference, flags=re.I))
+        return named
+    connector = re.search(r"(?:^|:)(?:conn(?:ector)?|d-?sub|idc|jst|pin(?:header|socket))(?:[-_:\d]|$)", name)
+    if connector and not item.startswith("mountinghole") and contact_bank(part["pads"]):
+        return role(item.replace("mountinghole", ""), reference)
+    return named
+
+
+def unpopulated(value, fields):
+    """Name what explicitly marks a part as not populated, unless another field disagrees or is unclear."""
+
+    def marks(text):
+        text = text.strip()
+        if text[:1] + text[-1:] in ("()", "[]"):
+            text = text[1:-1]
+        return bool(re.fullmatch(r"dnp|do[\s_-]+not[\s_-]+populate", text, re.I))
+
+    def says(text, *words):
+        return text.strip().lower() in words or marks(text)
+
+    filled = [(name.strip(), text) for name, text in fields if text.strip()]
+    answers = [says(text, "1", "true", "y", "yes") for name, text in filled if marks(name)]
+    agreed = all(
+        says(text, "0", "false", "n", "no")
+        for name, text in filled
+        if name.lower() in ("fitted", "populate", "populated")
+    )
+    if not agreed or not all(answers):
+        return None
+    if answers:
+        return "field"
+    return "value" if marks(value) else None
+
+
 def reconstruct(part, fab, court, silk=()):
     if (
         not part["mounted"]
         or len(part["package"]) > 256
-        or role(part["package"], part["reference"]) != "unknown"
+        or part_role(part) != "unknown"
     ):
         return None
     points = [p for line in court for p in line]

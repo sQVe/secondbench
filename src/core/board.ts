@@ -35,7 +35,10 @@ const part = Schema.Struct({
       fabrication: outline,
       courtyard: outline,
       role: Schema.String,
+      /** KiCad's own flag. */
       dnp: Schema.Boolean,
+      /** Where an explicit marker says so without the flag. This is an estimate. */
+      dnpEvidence: Schema.optionalKey(Schema.Literals(['value', 'field'])),
       excludedFromBom: Schema.Boolean,
       bodySizeMm: Schema.optionalKey(
         Schema.Struct({ width: Schema.Finite, height: Schema.Finite, depth: Schema.Finite }),

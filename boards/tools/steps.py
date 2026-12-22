@@ -192,15 +192,15 @@ def prepare(board, model, raw, template, root):
     (root / "template.json").write_text(json.dumps({name: template}))
 
 
-def verified_jobs(board, sources, audit, placements, failed):
+def verified_jobs(board, sources, audit, placements, failed, unfitted=()):
     resolve = resolver(sources)
     lookup = {}
     verified = set()
     placed = {}
     # Some layouts repeat the same connector on a mechanical outline. Prefer
     # the footprint with pads for coincident placements within 10 micrometres.
-    for fp in sorted(board.GetFootprints(), key=lambda item: not item.GetPadCount()):
-        if fp.IsDNP():
+    for i, fp in sorted(enumerate(board.GetFootprints()), key=lambda item: not item[1].GetPadCount()):
+        if fp.IsDNP() or i in unfitted:
             continue
         placement = fp.m_Uuid.AsString()
         for index, model in enumerate(m for m in fp.Models() if m.m_Show):
@@ -246,7 +246,7 @@ def verified_jobs(board, sources, audit, placements, failed):
             placements.append((placement, record, lookup[key]))
 
 
-def convert(board, expected, audit):
+def convert(board, expected, audit, unfitted=()):
     manifest = Path("/models/sources.json")
     if not expected:
         return {}, {}, set()
@@ -255,7 +255,7 @@ def convert(board, expected, audit):
         raise ValueError("Unreviewed model catalog")
     sources = json.loads(data)
     placements, failed = [], set()
-    jobs = verified_jobs(board, sources, audit, placements, failed)
+    jobs = verified_jobs(board, sources, audit, placements, failed, unfitted)
     meshes = export_models(jobs)
     instances = {}
     for placement, record, name in placements:

@@ -31,6 +31,10 @@ missing references. Model surfaces can occlude a pad. A probe can select an impo
 reviewed terminal or a uniquely matched foot on that pad. Solder and material response remain visual
 estimates.
 
+A part gets no body when KiCad flags it as not populated. An explicit marker in its value or fields
+also removes the body, but only as an estimate that names its source. Never record it as KiCad's own
+flag. If markers disagree, or only hint at it, keep the body. Pads, nets and holes never change.
+
 Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
 recognition rules are shared across packs. For unfamiliar models, the importer can match isolated
 feet to surface pads by geometry. Every foot and pad must have a unique counterpart. The renderer
