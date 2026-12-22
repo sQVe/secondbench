@@ -8,8 +8,9 @@ import {
   NeutralToneMapping,
   PCFShadowMap,
   PMREMGenerator,
+  Texture,
 } from 'three';
-import type { Scene, WebGLRenderer } from 'three';
+import type { IUniform, Scene, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import type { Board } from '../../core/board.ts';
@@ -107,13 +108,23 @@ const studio = (renderer: WebGLRenderer) => {
   ring.material.color.multiplyScalar(halo.intensity);
   ring.position.z = 2;
   room.add(ring);
+  let table: IUniform<unknown> | undefined;
+
+  room.traverse((object) => {
+    if (object instanceof Mesh && object.material instanceof MeshStandardMaterial) {
+      object.material.onBeforeCompile = ({ uniforms }) => {
+        table = uniforms.dfgLUT;
+      };
+    }
+  });
+
   const generator = new PMREMGenerator(renderer);
   const environment = generator.fromScene(room, 0, undefined, undefined, { size: 64 });
 
   generator.dispose();
   room.dispose();
 
-  return environment;
+  return { environment, reflectance: table?.value };
 };
 
 export const microscope = (
@@ -124,7 +135,7 @@ export const microscope = (
   adjust: (frame: LightFrame) => void;
   dispose: () => void;
 } => {
-  let environment = studio(renderer);
+  let { environment, reflectance } = studio(renderer);
 
   scene.environment = environment.texture;
   renderer.toneMapping = NeutralToneMapping;
@@ -155,14 +166,23 @@ export const microscope = (
   const reflect = reflections(scene);
   let previous: LightFrame | undefined;
 
+  const release = () => {
+    // Every renderer shares this table. On restore three.js forgets that the old context used it,
+    // so its listener would keep the renderer alive after the board closes.
+    if (reflectance instanceof Texture) {
+      reflectance.dispose();
+    }
+  };
+
   const restore = () => {
     // The environment was rendered into a GPU target and has no source image to upload again.
     environment.dispose();
-    environment = studio(renderer);
+    ({ environment, reflectance } = studio(renderer));
     scene.environment = environment.texture;
     previous = undefined;
   };
 
+  renderer.domElement.addEventListener('webglcontextlost', release);
   renderer.domElement.addEventListener('webglcontextrestored', restore);
 
   return {
@@ -191,6 +211,7 @@ export const microscope = (
       }
     },
     dispose() {
+      renderer.domElement.removeEventListener('webglcontextlost', release);
       renderer.domElement.removeEventListener('webglcontextrestored', restore);
       environment.dispose();
       lamp.shadow.dispose();
