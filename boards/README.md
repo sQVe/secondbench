@@ -31,11 +31,12 @@ Each face uses KiCad's closed outline, stored copper fills and clipped silk. Rev
 take precedence over estimated packages. Without a model, pad rows and fabrication outlines can
 support a body estimate. Courtyards limit its size. Unsupported footprints keep their pads.
 
-The importer converts each verified model and transform in a separate process. A conversion failure
-leaves the other models available and the inspector flags the missing asset. The cache lasts one
-import. It retains primitive ranges, source transforms and declared material properties. Mask, silk
-and metal finish come from the stackup when specified. The inspector labels fallback colors. LED
-lenses and package finishes are visual estimates. They convey no power state.
+The importer converts up to four verified models at once. Each worker has its own temporary files
+and KiCad settings. A conversion failure leaves the other models available and the inspector flags
+the missing asset. The cache lasts one import. It retains primitive ranges, source transforms and
+declared material properties. Mask, silk and metal finish come from the stackup when specified. The
+inspector labels fallback colors. LED lenses and package finishes are visual estimates. They convey
+no power state.
 
 ## Component recognition
 

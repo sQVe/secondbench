@@ -20,6 +20,7 @@ from profiles import resolver
 from check_scene import SceneTest
 from check_preview import PreviewTest
 from check_enrichment import EnrichmentTest
+from check_workers import WorkerTest
 from reconstruct import local, reconstruct
 from baseline import describe, expectations, summarize, snapshot, source_geometry
 from terminals import Foot, candidates, match

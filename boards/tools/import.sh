@@ -12,6 +12,7 @@ case "$mode" in
       --ro-bind "$tools/appearance.py" /appearance.py \
       --ro-bind "$tools/profiles.py" /profiles.py --ro-bind "$tools/components.json" /components.json \
       --ro-bind "$tools/terminals.py" /terminals.py --ro-bind "$tools/steps.py" /steps.py \
+      --ro-bind "$tools/step_jobs.py" /step_jobs.py \
       --ro-bind /usr/bin/kicad-cli /usr/bin/kicad-cli \
       --ro-bind-try "$PWD/models" /models \
       --ro-bind "$PWD/LICENSE" /LICENSE --ro-bind "$PWD/pack.json" /pack.json \

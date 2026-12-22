@@ -1,6 +1,7 @@
 """Tessellate approved STEP files with KiCad. No model path from a board is opened."""
 
 import base64
+from functools import partial
 import gzip
 import hashlib
 import math
@@ -8,9 +9,6 @@ import json
 from pathlib import Path
 import struct
 import subprocess
-import tempfile
-import signal
-import os
 import resource
 import sys
 
@@ -22,6 +20,7 @@ import pcbnew as k
 from appearance import estimate
 from placement import model_origin
 from profiles import profiles, resolver
+from step_jobs import export_models
 
 
 def transform(node):
@@ -167,56 +166,35 @@ def worker():
         check=True,
         stdout=subprocess.DEVNULL,
     )
+    Path("model.step").unlink()
     templates = json.loads(Path("template.json").read_text())
     meshes = unpack(Path("model.glb").read_bytes(), templates)
+    Path("model.glb").unlink()
     if meshes.keys() != templates.keys():
         raise ValueError("Missing geometry")
     Path("mesh.json").write_text(json.dumps(meshes, allow_nan=False))
 
 
-def tessellate(board, model, name, raw, template):
-    with tempfile.TemporaryDirectory(dir="/tmp") as work:
-        root = Path(work)
-        path = root / "model.step"
-        path.write_bytes(raw)
-        model.m_Filename = str(path)
-        scene = k.BOARD()
-        for drawing in board.GetDrawings():
-            if drawing.GetLayer() == k.Edge_Cuts:
-                scene.Add(drawing.Duplicate())
-        item = k.FOOTPRINT(scene)
-        item.SetReference(name)
-        item.Models().push_back(model)
-        scene.Add(item)
-        k.SaveBoard(str(root / "model.kicad_pcb"), scene)
-        (root / "template.json").write_text(json.dumps({name: template}))
-        with subprocess.Popen(
-            [sys.executable, "-I", "/steps.py"],
-            cwd=work,
-            start_new_session=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        ) as child:
-            try:
-                status = child.wait(timeout=45)
-            except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                return None
-        if status:
-            return None
-        return json.loads((root / "mesh.json").read_bytes())[name]
+def prepare(board, model, raw, template, root):
+    name = root.name
+    path = root / "model.step"
+    path.write_bytes(raw)
+    model.m_Filename = str(path)
+    scene = k.BOARD()
+    for drawing in board.GetDrawings():
+        if drawing.GetLayer() == k.Edge_Cuts:
+            scene.Add(drawing.Duplicate())
+    item = k.FOOTPRINT(scene)
+    item.SetReference(name)
+    item.Models().push_back(model)
+    scene.Add(item)
+    k.SaveBoard(str(root / "model.kicad_pcb"), scene)
+    (root / "template.json").write_text(json.dumps({name: template}))
 
 
-def convert(board, expected, audit):
-    manifest = Path("/models/sources.json")
-    if not expected:
-        return {}, {}, set()
-    data = manifest.read_bytes()
-    if hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError("Unreviewed model catalog")
-    sources = json.loads(data)
+def verified_jobs(board, sources, audit, placements, failed):
     resolve = resolver(sources)
-    meshes, lookup, instances, failed = {}, {}, {}, set()
+    lookup = {}
     verified = set()
     placed = {}
     # Some layouts repeat the same connector on a mechanical outline. Prefer
@@ -254,7 +232,7 @@ def convert(board, expected, audit):
             identity = (file, entry["sha256"])
             if identity not in verified or key not in lookup:
                 opener = gzip.open if file.lower().endswith(".gz") else open
-                with opener(manifest.parent / file, "rb") as stream:
+                with opener(Path("/models") / file, "rb") as stream:
                     raw = stream.read(32 * 1024 * 1024 + 1)
                 if len(raw) > 32 * 1024 * 1024 or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
                     raise ValueError("Unreviewed STEP revision: " + file)
@@ -263,17 +241,30 @@ def convert(board, expected, audit):
             if key not in lookup:
                 name = "M" + str(len(lookup))
                 template = (file, offset, profiles.get(entry["sha256"], {}))
-                mesh = tessellate(board, model, name, raw, template)
-                lookup[key] = name if mesh else None
-                if mesh:
-                    meshes[name] = mesh
-            name = lookup[key]
-            if name is None:
-                record["status"] = "conversion-failed"
-                failed.add(placement)
-                continue
-            record.update(status="loaded", mesh=name)
-            instances.setdefault(placement, []).append(name)
+                lookup[key] = name
+                yield name, partial(prepare, board, model, raw, template)
+            placements.append((placement, record, lookup[key]))
+
+
+def convert(board, expected, audit):
+    manifest = Path("/models/sources.json")
+    if not expected:
+        return {}, {}, set()
+    data = manifest.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("Unreviewed model catalog")
+    sources = json.loads(data)
+    placements, failed = [], set()
+    jobs = verified_jobs(board, sources, audit, placements, failed)
+    meshes = export_models(jobs)
+    instances = {}
+    for placement, record, name in placements:
+        if name not in meshes:
+            record["status"] = "conversion-failed"
+            failed.add(placement)
+            continue
+        record.update(status="loaded", mesh=name)
+        instances.setdefault(placement, []).append(name)
     return meshes, instances, failed
 
 
