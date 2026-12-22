@@ -39,11 +39,19 @@ from land_patterns import (
     perimeter,
     power_tab,
     radio_module,
-    rows,
     shield,
     socket,
     thermal_rows,
     triple,
+)
+from leadless import (
+    bent_leads,
+    drawn_case,
+    is_radio,
+    leadless_case,
+    names_leadless,
+    seated_variant,
+    spans,
 )
 from placement import local
 
@@ -233,16 +241,6 @@ def through_body(ref, pads, fab, envelope):
         return fit("through", "drilled-pair", (x + r, mid - r, y - r, mid + r))
 
 
-def leadless_body(pads, envelope):
-    if envelope:
-        return fit("leadless", "fabrication", envelope)
-    if len(pads) >= 4 and any(rows(pads, axis) for axis in (0, 1)):
-        corners = [
-            dict(x=x + i * w / 2, y=y + j * h / 2) for x, y, w, h in pads for i, j in [(-1, -1), (1, 1)]
-        ]
-        return fit("leadless", "pad-envelope", bounds(corners))
-
-
 def two_terminal(name, ref, pads, envelope):
     a, b = pads
     axis = int(abs(a[0] - b[0]) < 0.05)
@@ -317,10 +315,18 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
         anchored = socket(pads)
         if anchored:
             return anchored
-    if re.search(r"(^|[:_])([vt]?qfn|dfn|[wv]?son|lga|bga)(?:[-_\d]|$)", name):
-        return leadless_body(pads, envelope)
+    if names_leadless(name) and not connector:
+        if is_radio(name):
+            return neutral_body(ref, pads, fab, envelope)
+        if found := leadless_case(name, pads, fab, silk, envelope):
+            return fit("leadless", *found)
+        if not envelope or not bent_leads(pads, envelope):
+            return neutral_body(ref, pads, fab, envelope) if envelope and spans(pads, envelope) else None
+    if seat := seated_variant(name, pads, fab, envelope):
+        return seat
     if re.search(r"^package_(?:son|csp):|(?:^|[-_:])(?:t[di]son|vsonp|(?:lf|wl)?csp)(?:[-_\d]|$)", name):
-        return leadless_seat(pads, fab, envelope) or neutral_body(ref, pads, fab, envelope)
+        case = drawn_case(name, pads, fab, envelope) or envelope
+        return leadless_seat(pads, fab, case) or neutral_body(ref, pads, fab, envelope)
     result = paired_device(name, pads, envelope, clearance)
     if result:
         return result
@@ -406,9 +412,15 @@ def estimate(part, fab, silk, court, clearance):
             return modular_jack(name, result, pads, part["pads"], fab)
         if all(drilled):
             return through_body(ref, pads, fab, envelope)
-        if not envelope or not re.match(r"^(U|IC)\d", ref):
+        case = envelope
+        named = names_leadless(name)
+        if named:
+            lands = [p for p, hole in zip(pads, drilled) if not hole]
+            found = leadless_case(name, lands, fab, silk, envelope) if lands else None
+            case = found[1] if found else envelope
+        if not case or not (named or re.match(r"^(U|IC)\d", ref)):
             return None
-        pads = thermal_rows(pads, part["pads"], envelope)
+        pads = thermal_rows(pads, part["pads"], case)
         if not pads or len(pads) < 4:
             return None
 

@@ -1,0 +1,529 @@
+"""Check leadless bodies on invented packages: which lands they hide and which toes stay in reach."""
+
+import json
+from math import cos, radians, sin
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from time import perf_counter
+import unittest
+
+tools = Path(__file__).resolve().parent
+sys.path.insert(0, str(tools))
+sys.dont_write_bytecode = True
+from leadless_sweep import crooked, excuse, harm, joined, rounded, sweep
+from reconstruct import reconstruct
+
+ANGLES = (0, 90, 180, 270)
+
+
+def turn(x, y, angle):
+    c, s = cos(radians(angle)), sin(radians(angle))
+    return c * x + s * y, -s * x + c * y
+
+
+def land(number, x, y, width, height, drill=0):
+    return dict(number=str(number), at=(x, y), size=(width, height), drill=drill)
+
+
+def moved(pads, dx, dy):
+    return [dict(p, at=(p["at"][0] + dx, p["at"][1] + dy)) for p in pads]
+
+
+def rectangle(left, top, right, bottom):
+    corners = [(left, top), (right, top), (right, bottom), (left, bottom), (left, top)]
+    return [list(edge) for edge in zip(corners, corners[1:])]
+
+
+def chamfered(half, x=0, y=0):
+    corners = [(-half + 1, -half), (half, -half), (half, half), (-half, half), (-half, -half + 1)]
+    corners = [(a + x, b + y) for a, b in [*corners, corners[0]]]
+    return [list(edge) for edge in zip(corners, corners[1:])]
+
+
+def corner_marks(half, corners=((1, -1), (1, 1), (-1, 1))):
+    lines = []
+    for i, j in corners:
+        lines.append([(i * half, j * half), (i * (half - 0.4), j * half)])
+        lines.append([(i * half, j * half), (i * half, j * (half - 0.4))])
+    return lines
+
+
+def dot(x, y, radius=0.15):
+    return [(x + radius * cos(radians(a)), y + radius * sin(radians(a))) for a in range(0, 361, 15)]
+
+
+def quad(reach=2.4, count=4, pitch=0.5, length=0.8, thermal=2.0):
+    """Lay out four rows of lands around a thermal land. Each toe ends at `reach`."""
+    pads = []
+    for side in range(4):
+        for i in range(count):
+            along = (i - (count - 1) / 2) * pitch
+            x, y = turn(reach - length / 2, along, 90 * side)
+            size = (length, 0.25) if side % 2 == 0 else (0.25, length)
+            pads.append(land(len(pads) + 1, x, y, *size))
+    return [*pads, land("EP", 0, 0, thermal, thermal)] if thermal else pads
+
+
+def dual(reach=1.9, count=5, pitch=0.5, thermal=(1.6, 2.4)):
+    pads = []
+    for sign in (-1, 1):
+        for i in range(count):
+            y = (i - (count - 1) / 2) * pitch
+            pads.append(land(len(pads) + 1, sign * (reach - 0.4), y, 0.8, 0.25))
+    return [*pads, land("EP", 0, 0, *thermal)] if thermal else pads
+
+
+def grid(count=6, pitch=0.8, ball=0.4):
+    places = [(i - (count - 1) / 2) * pitch for i in range(count)]
+    return [land(f"{row}{column}", x, y, ball, ball) for row, y in enumerate(places) for column, x in enumerate(places)]
+
+
+def placed(name, pads, angle=0, ref="U3"):
+    lands = []
+    for i, p in enumerate(pads):
+        (x, y), (w, h) = p["at"], p["size"]
+        corners = [turn(x + a * w / 2, y + b * h / 2, angle) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        ring = [dict(x=30 + u, y=40 + v) for u, v in corners]
+        u, v = turn(x, y, angle)
+        lands.append(dict(id=str(i), number=p["number"], x=30 + u, y=40 + v, drill=p["drill"], outline=[ring]))
+    return dict(reference=ref, package=name, value="", mounted=True, angle=angle, x=30, y=40, pads=lands)
+
+
+def points(lines):
+    return [[dict(x=round(x, 5), y=round(y, 5)) for x, y in line] for line in lines]
+
+
+def estimate(name, pads, fab=(), silk=(), court=(), **placement):
+    part = placed(name, pads, **placement)
+    return reconstruct(part, points(fab), points(court), points(silk))
+
+
+def kind(*arguments, **options):
+    return (estimate(*arguments, **options) or {}).get("kind")
+
+
+def box(fit):
+    return tuple(fit[key] for key in ("offsetX", "offset", "width", "height"))
+
+
+def toes(pads, fit):
+    """List the lands that leave metal beside the body, where a probe can still reach."""
+    x, y, width, height = box(fit)
+    return [
+        p["number"]
+        for p in pads
+        if abs(p["at"][0] - x) + p["size"][0] / 2 > width / 2 + 0.01
+        or abs(p["at"][1] - y) + p["size"][1] / 2 > height / 2 + 0.01
+    ]
+
+
+class LeadlessTest(unittest.TestCase):
+    def assertBody(self, fit, x, y, width, height, evidence="fabrication"):
+        self.assertIsNotNone(fit)
+        self.assertEqual((fit["kind"], fit["evidence"]), ("leadless", evidence))
+        for actual, expected in zip(box(fit), (x, y, width, height)):
+            self.assertAlmostEqual(actual, expected, delta=0.011)
+
+    def test_marks_outside_the_case_do_not_widen_the_body(self):
+        pads = moved(quad(), 0.7, -0.35)
+        fab = [*chamfered(2, 0.7, -0.35), dot(-2, -2.7), [(-1.9, -2.5), (-1.7, -2.3)]]
+        for angle in ANGLES:
+            with self.subTest(angle=angle):
+                fit = estimate("Lab:QFN-16-1EP", pads, fab, angle=angle)
+                self.assertBody(fit, 0.7, -0.35, 4, 4)
+                self.assertEqual(toes(pads, fit), [str(i) for i in range(1, 17)])
+
+    def test_open_pin_one_corner_and_inner_drawings_keep_the_case(self):
+        corners = rectangle(-2, -2, 2, 2)
+        cut = [[(-1.2, -2), (2, -2)], *corners[1:3], [(-2, 2), (-2, -1.2)], dot(-2.6, -2.6)]
+        for extra in ([], rectangle(-1, -1, 1, 1), [[(-1.2, -2), (-2, -2.9)]]):
+            self.assertBody(estimate("Lab:VQFN-16", quad(), [*cut, *extra]), 0, 0, 4, 4)
+        self.assertBody(estimate("Lab:VQFN-16", quad(), [*corners, *rectangle(-1, -1, 1, 1)]), 0, 0, 4, 4)
+
+    def test_nested_outlines_use_the_one_that_holds_the_lands_closest(self):
+        body, lid = rectangle(-2.5, -2.5, 2.5, 2.5), rectangle(-1.9, -1.9, 1.9, 1.9)
+        self.assertBody(estimate("Lab:FCBGA-36", grid(), [*body, *lid]), 0, 0, 5, 5)
+        clearance = rectangle(-2.8, -2.8, 2.8, 2.8)
+        fit = estimate("Lab:QFN-16", quad(), [*rectangle(-2, -2, 2, 2), *clearance])
+        self.assertBody(fit, 0, 0, 4, 4)
+        self.assertEqual(len(toes(quad(), fit)), 16)
+
+    def test_prefixed_families_match_whole_tokens(self):
+        fab = rectangle(-2, -2, 2, 2)
+        for name in ("UFQFPN-16", "UFDFPN-16", "HVQFN16", "WFQFN-16", "28-MLF", "TDFN-16", "X2SON-16", "MLPQ-16"):
+            self.assertBody(estimate(f"Lab:{name}", quad(thermal=0), fab), 0, 0, 4, 4)
+        balls = rectangle(-2.5, -2.5, 2.5, 2.5)
+        for name in ("UFBGA-36", "TFBGA36", "TLGA-36"):
+            self.assertBody(estimate(f"Lab:{name}", grid(), balls), 0, 0, 5, 5)
+        for name in ("Jason-16", "Samsung_16", "Person_4"):
+            self.assertNotEqual(kind(f"Lab:{name}", quad(thermal=0), fab), "leadless")
+
+    def test_stated_size_needs_lands_that_suit_it(self):
+        for angle in ANGLES:
+            fit = estimate("Lab:QFN-16-1EP_4x4mm_P0.5mm_EP2x2mm", moved(quad(), -1.1, 0.4), angle=angle)
+            self.assertBody(fit, -1.1, 0.4, 4, 4, "stated-size")
+        self.assertBody(estimate("Lab:BGA-36_5.0x5.0mm_P0.8mm", grid()), 0, 0, 5, 5, "stated-size")
+        for size in ("6x6mm", "2.5x2.5mm", "4x4mm_5x5mm", "4x4", "EP4x4mm"):
+            self.assertIsNone(estimate(f"Lab:QFN-16_{size}", quad()), size)
+        lopsided = [dict(p, size=(1.6, 0.25)) if p["number"] == "1" else p for p in quad()]
+        self.assertIsNone(estimate("Lab:QFN-16_4x4mm", lopsided))
+        self.assertIsNone(estimate("Lab:QFN-16_4x4mm", quad(), court=rectangle(-1.9, -1.9, 1.9, 1.9)))
+
+    def test_stated_size_frees_the_toes_of_a_two_row_package(self):
+        pads = dual()
+        fit = estimate("Lab:DFN-10-1EP_3x3mm", pads)
+        self.assertBody(fit, 0, 0, 3, 3, "stated-size")
+        self.assertEqual(len(toes(pads, fit)), 10)
+        inset, bare = dual(reach=1.4, thermal=None), dual(thermal=None)
+        self.assertBody(estimate("Lab:DFN-10-1EP_3x3mm", inset), 0, 0, 2.8, 2.25, "pad-envelope")
+        for family in ("DFN", "TDFN", "UDFN", "USON", "XSON"):
+            self.assertIsNone(estimate(f"Lab:{family}-10", bare), family)
+        self.assertBody(estimate("Lab:LGA-10", bare), 0, 0, 3.8, 2.25, "pad-envelope")
+        self.assertIsNone(estimate("Lab:LGA-10-1EP", pads))
+        self.assertIsNone(estimate("Lab:DFN-10-1EP", pads))
+
+    def test_name_and_lands_outvote_a_distant_outline(self):
+        far = rectangle(-3.5, -3.5, 3.5, 3.5)
+        self.assertBody(estimate("Lab:QFN-16_4x4mm", quad(), far), 0, 0, 4, 4, "stated-size")
+        self.assertEqual(kind("Lab:QFN-16", quad(), rectangle(-8, -8, 8, 8)), "neutral")
+
+    def test_stated_size_outvotes_a_drawing_around_the_toes(self):
+        for angle in ANGLES:
+            for half in (2.56, 2.74, 2.76):
+                fit = estimate("Lab:QFN-16_4x4mm", quad(), rectangle(-half, -half, half, half), angle=angle)
+                self.assertBody(fit, 0, 0, 4, 4, "stated-size")
+                self.assertEqual(len(toes(quad(), fit)), 16)
+        nested = [*rectangle(-2, -2, 2, 2), *rectangle(-2.8, -2.8, 2.8, 2.8)]
+        fit = estimate("Lab:QFN-16_4x4mm", quad(2.6), nested)
+        self.assertEqual((*box(fit), len(toes(quad(2.6), fit))), (0, 0, 4, 4, 16))
+        # Pads that reach the walls of a drawing prove it, whatever the name says.
+        self.assertBody(estimate("Lab:QFN-16_4x4mm", quad(), rectangle(-2.54, -2.54, 2.54, 2.54)), 0, 0, 5.08, 5.08)
+        long = quad(length=1.0, thermal=1.6)
+        self.assertBody(estimate("Lab:QFN-16_3x3mm", long, rectangle(-2, -2, 2, 2)), 0, 0, 4, 4)
+        self.assertBody(estimate("Lab:QFN-16_4x4mm", quad(), rectangle(-2.05, -2.05, 2.05, 2.05)), 0, 0, 4.1, 4.1)
+
+    def test_silkscreen_needs_three_corners_that_the_lands_cross(self):
+        for angle in ANGLES:
+            fit = estimate("Lab:QFN-16", quad(), silk=[*corner_marks(2.1), dot(-2.7, -2.7)], angle=angle)
+            self.assertBody(fit, 0, 0, 4.2, 4.2, "silkscreen")
+            self.assertEqual(len(toes(quad(), fit)), 16)
+        self.assertIsNone(estimate("Lab:QFN-16", quad(), silk=corner_marks(2.1, ((1, -1), (-1, 1)))))
+        self.assertIsNone(estimate("Lab:QFN-16", quad(), silk=rectangle(-2.6, -2.6, 2.6, 2.6)))
+        self.assertIsNone(estimate("Lab:QFN-16", quad(), silk=corner_marks(4)))
+        self.assertIsNone(estimate("Lab:QFN-16", quad()))
+
+    def test_silkscreen_level_with_the_toes_is_not_a_case(self):
+        for reach in (2.1, 2.11, 2.2):
+            for marks in (corner_marks(reach), corner_marks(reach - 0.04), [*corner_marks(reach), dot(-2.7, -2.7)]):
+                self.assertIsNone(estimate("Lab:QFN-16", quad(reach), silk=marks), reach)
+        fit = estimate("Lab:QFN-16", quad(2.16), silk=corner_marks(2.1))
+        self.assertEqual(len(toes(quad(2.16), fit)), 16)
+        self.assertBody(estimate("Lab:BGA-36", grid(), silk=corner_marks(2.6)), 0, 0, 5.2, 5.2, "silkscreen")
+
+    def test_thermal_drills_use_the_case_instead_of_every_mark(self):
+        pads = [*quad(), *(land("EP", x, y, 0.5, 0.5, 0.2) for x in (-0.6, 0.6) for y in (-0.6, 0.6))]
+        marked = [*rectangle(-2, -2, 2, 2), dot(-6.5, -6.5)]
+        self.assertBody(estimate("Lab:QFN-16-1EP", pads, marked), 0, 0, 4, 4)
+        self.assertBody(estimate("Lab:QFN-16-1EP_4x4mm", pads), 0, 0, 4, 4, "stated-size")
+        self.assertBody(estimate("Lab:DFN-16", pads, marked, ref="Q3"), 0, 0, 4, 4)
+        stray = land("EP", 1.3, 1.3, 0.5, 0.5, 0.2)
+        self.assertIsNone(estimate("Lab:QFN-16-1EP", [*pads, stray], marked))
+
+    def test_unnamed_package_is_never_called_leadless(self):
+        fab = rectangle(-2, -2, 2, 2)
+        self.assertEqual(kind("Vendor:XR7731", quad(), fab), "neutral")
+        self.assertEqual(kind("Vendor:XR7731", dual(), rectangle(-1.6, -1.5, 1.6, 1.5)), "chip")
+
+    def test_short_rows_keep_the_drawn_way_round(self):
+        def short(count, pitch):
+            rows = [
+                land(f"{sign}{i}", sign * 0.95, (i - (count - 1) / 2) * pitch, 0.6, 0.2)
+                for sign in (-1, 1)
+                for i in range(count)
+            ]
+            return [*rows, land("EP", 0, 0, 0.9, 1.2)]
+
+        for pads in (short(3, 0.5), short(4, 0.4)):
+            for size in ("2x3mm", "3x2mm"):
+                for fab, evidence in ((rectangle(-1, -1.5, 1, 1.5), "fabrication"), ((), "stated-size")):
+                    fit = estimate(f"Lab:DFN-6-1EP_{size}_P0.5mm", pads, fab)
+                    self.assertBody(fit, 0, 0, 2, 3, evidence)
+                    self.assertEqual(len(toes(pads, fit)), len(pads) - 1)
+
+    def test_lands_that_leave_the_wrong_walls_settle_the_way_round(self):
+        def rows(count):
+            places = [(i - (count - 1) / 2) * 0.5 for i in range(count)]
+            return [land(f"{x}{y}", x, y, 0.8, 0.25) for x in (-1, 1) for y in places]
+
+        long_thermal = [*rows(3), land("EP", 0, 0, 0.8, 2.4)]
+        for name, pads in (("Lab:DFN-6-1EP_2x3mm", long_thermal), ("Lab:DFN-10_2x3mm", rows(5))):
+            self.assertBody(estimate(name, pads), 0, 0, 2, 3, "stated-size")
+
+    def test_smaller_name_that_frees_no_end_keeps_the_drawing(self):
+        fit = estimate("Lab:QFN-16_4.5x4.5mm", quad(2.2), rectangle(-2.5, -2.5, 2.5, 2.5))
+        self.assertBody(fit, 0, 0, 5, 5)
+
+    def test_lid_or_inner_frame_never_bares_a_covered_land(self):
+        nested = [*rectangle(-2.5, -2.5, 2.5, 2.5), *rectangle(-2.1, -2.1, 2.1, 2.1)]
+        inner = [*rectangle(-2, -2, 2, 2), *rectangle(-1.7, -1.7, 1.7, 1.7)]
+        for size in ("", "_5x5mm", "_4.2x4.2mm"):
+            self.assertBody(estimate(f"Lab:BGA-36{size}", grid(), nested), 0, 0, 5, 5)
+        for size in ("", "_4x4mm"):
+            self.assertBody(estimate(f"Lab:QFN-16{size}", quad(2.1, length=1.0), inner), 0, 0, 4, 4)
+
+    def test_case_that_is_no_plain_outline_still_beats_its_lid(self):
+        lid, inner = rectangle(-2.1, -2.1, 2.1, 2.1), rectangle(-1.7, -1.7, 1.7, 1.7)
+        for angle in ANGLES:
+            for shape in (rounded, joined, crooked):
+                for size in ("", "_5x5mm"):
+                    fit = estimate(f"Lab:BGA-36{size}", grid(), [*shape(5, 5), *lid], angle=angle)
+                    self.assertEqual(toes(grid(), fit), [], (shape, size))
+                    self.assertAlmostEqual(fit["width"], 5, delta=0.03)
+                for size in ("", "_4x4mm"):
+                    fit = estimate(f"Lab:QFN-16{size}", quad(2.1, length=1.0), [*shape(4, 4), *inner], angle=angle)
+                    self.assertAlmostEqual(fit["height"], 4, delta=0.03)
+
+    def test_extent_needs_strokes_along_half_of_each_wall(self):
+        case = rectangle(-2, -2, 2, 2)
+
+        def ticks(length, out=2.6):
+            ends = ((-length / 2, length / 2),)
+            lines = [[(a, s * out), (b, s * out)] for a, b in ends for s in (-1, 1)]
+            return lines + [[(y, x) for x, y in line] for line in lines]
+
+        stray = [dot(-3, -3)], [[(-3, -2.6), (-2.4, -2.6)], [(-2.7, -3), (-2.7, -2.2)]], ticks(2.5)
+        for extra in stray:
+            self.assertBody(estimate("Lab:QFN-16", quad(), [*case, *extra]), 0, 0, 4, 4)
+        for length, width in ((2.4, 4), (2.6, 5)):
+            fit = estimate("Lab:QFN-16", quad(), [*case, *ticks(length, 2.5)])
+            self.assertBody(fit, 0, 0, width, width)
+        inner = rectangle(-1.7, -1.7, 1.7, 1.7)
+        for slip, width in ((0.079, 4.079), (0.081, 3.4)):
+            fit = estimate("Lab:QFN-16", quad(2.1, length=1.0), [*crooked(4, 4, slip), *inner])
+            self.assertAlmostEqual(fit["width"], width, delta=0.002)
+
+    def test_outline_that_equals_the_stated_size_needs_no_seat(self):
+        pads = quad(1.7, length=0.6, thermal=1.4)
+        for half, width in ((1.6, 4), (1.7, 4)):
+            fab = [*rectangle(-2, -2, 2, 2), *rectangle(-half, -half, half, half)]
+            self.assertBody(estimate("Lab:QFN-16_4x4mm", pads, fab), 0, 0, width, width)
+        for wrong, width in (("4.1x4.1mm", 4), ("4.12x4.12mm", 3.2)):
+            fab = [*rectangle(-2.03, -2.03, 2.03, 2.03), *rectangle(-1.6, -1.6, 1.6, 1.6)]
+            fit = estimate(f"Lab:QFN-16_{wrong}", pads, fab)
+            self.assertAlmostEqual(fit["width"], 4.06 if width == 4 else width, delta=0.011)
+
+    def test_drawing_that_matches_the_name_is_never_turned(self):
+        rows = [land(f"{x}{y}", x, y, 0.8, 0.25) for x in (-0.7, 0.7) for y in (-0.5, 0, 0.5)]
+        for size in ("2x3mm", "3x2mm"):
+            fit = estimate(f"Lab:DFN-6_{size}", rows, rectangle(-1.5, -1, 1.5, 1))
+            self.assertBody(fit, 0, 0, 3, 2)
+
+    def test_outline_near_the_stated_size_wins(self):
+        for half, width in ((2.1, 4.2), (2.15, 4.7)):
+            fab = [*rectangle(-half, -half, half, half), *rectangle(-2.35, -2.35, 2.35, 2.35)]
+            self.assertBody(estimate("Lab:QFN-16_4x4mm", quad(), fab), 0, 0, width, width)
+
+    def test_silkscreen_level_with_square_lands_is_not_a_case(self):
+        square = [land(f"{i}{j}", i, j * 0.65, 0.6, 0.5) for i in (-1, 1) for j in (-1, 1)]
+        for pads in (square, [*square, land("EP", 0, 0, 0.6, 1)]):
+            self.assertIsNone(estimate("Lab:DFN-4-1EP", pads, silk=corner_marks(1.3)))
+
+    def test_silkscreen_that_frees_the_ends_contradicts_a_larger_name(self):
+        for name, pads in (("QFN-16_5x5mm", quad()), ("QFN-16_4.9x4.9mm", quad(thermal=0))):
+            self.assertIsNone(estimate(f"Lab:{name}", pads, silk=corner_marks(2.1)))
+            self.assertEqual(estimate(f"Lab:{name}", pads)["evidence"], "pad-envelope")
+
+    def test_every_known_case_is_free_of_harm_or_has_a_reason(self):
+        seen = 0
+        for key, name, pads, fab, silk, case in sweep():
+            seen += 1
+            fit = estimate(name, pads, fab, silk)
+            hidden, bared = harm(pads, case, fit)
+            if excuse(key):
+                continue
+            if hidden or (bared or 0) > 0.011 or not fit and key["fab"] != "none":
+                self.fail(f"{key} {name}: {fit} hides {hidden} ends and bares {bared} mm")
+        self.assertGreater(seen, 13000)
+
+    def test_name_cannot_turn_bent_leads_into_a_leadless_body(self):
+        pads, body = quad(reach=3.6, length=1.5), rectangle(-2, -2, 2, 2)
+        for name in ("Lab:QFN-16", "Package_DFN_QFN:Custom", "Lab:LQFP-16"):
+            fit = estimate(name, pads, body)
+            self.assertEqual((fit["kind"], fit["evidence"]), ("chip", "perimeter-rows"))
+        self.assertIsNone(estimate("Lab:QFN-16_4x4mm", pads))
+
+    def test_long_lands_beside_a_drawn_case_outvote_a_leadless_name(self):
+        quads, case = quad(reach=4.8, count=8, length=1.5, thermal=0), rectangle(-3.5, -3.5, 3.5, 3.5)
+        self.assertEqual(estimate("Lab:QFN-32", quads, case)["evidence"], "perimeter-rows")
+        self.assertIsNone(estimate("Lab:QFN-32_7x7mm", quads))
+        rows = [land(i, x, y, 1.6, 0.6) for x in (-2.7, 2.7) for i, y in enumerate((-1.9, -0.6, 0.6, 1.9))]
+        for angle in ANGLES:
+            for name in ("Lab:QFN-8", "Lab:QFN-8_5x5mm"):
+                fit = estimate(name, rows, rectangle(-1.95, -2.45, 1.95, 2.45), angle=angle)
+                self.assertEqual((fit["kind"], fit["width"], fit["height"]), ("chip", 3.9, 4.9), name)
+
+    def test_name_that_fits_no_land_keeps_the_drawn_cover(self):
+        tab = [land(1, 5, -2.5, 2, 1), land(3, 5, 2.5, 2, 1), land(2, -1, 0, 6, 6)]
+        fit = estimate("Lab:DFN-3", tab, rectangle(-4, -3.3, 2.2, 3.3))
+        self.assertEqual((fit["kind"], *box(fit)), ("neutral", -0.9, 0, 6.2, 6.6))
+        self.assertEqual(toes(tab, fit), ["1", "3"])
+
+    def test_size_that_fits_both_ways_round_is_not_guessed(self):
+        for angle in ANGLES:
+            for size in ("3x4mm", "4x3mm"):
+                self.assertIsNone(estimate(f"Lab:DFN-10-1EP_{size}", dual(), angle=angle), size)
+        long = dual(count=7)
+        self.assertBody(estimate("Lab:DFN-14-1EP_3x4mm", long, rectangle(-1.5, -2, 1.5, 2)), 0, 0, 3, 4)
+
+    def test_lands_stacked_under_the_middle_set_no_wall(self):
+        stacked = [land(i, 0, 0, size, size) for i, size in enumerate((1.6, 1.2, 0.8, 0.4))]
+        self.assertBody(estimate("Lab:LGA-4_2x2mm", stacked, rectangle(-1, -1, 1, 1)), 0, 0, 2, 2)
+        self.assertIsNone(estimate("Lab:LGA-4_2x2mm", stacked))
+
+    def test_many_outlines_and_lands_stay_cheap(self):
+        balls = grid(50)
+        half = 21
+        case = rectangle(-half, -half, half, half)
+        rings = [rectangle(-w, -w, w, w) for w in (half + 5 + i / 1000 for i in range(3000))]
+        marks = [rectangle(x, y, x + 0.4, y + 0.4) for x, y in ((p["at"][0] - 0.2, p["at"][1] - 0.2) for p in balls)]
+        start = perf_counter()
+        self.assertEqual(kind("Lab:BGA-2500", balls, [line for ring in rings for line in ring]), "leadless")
+        self.assertBody(estimate("Lab:BGA-2500", balls, [*case, *(line for m in marks for line in m)]), 0, 0, 42, 42)
+        self.assertLess(perf_counter() - start, 5)
+
+    def test_leaded_name_keeps_its_leads_beside_a_thermal_land(self):
+        rows = [
+            land(10 * side + i, x, (i - 4.5) * 0.65, 1.5, 0.4)
+            for side, x in enumerate((-2.85, 2.85))
+            for i in range(10)
+        ]
+        pads, fab = [*rows, land("EP", 0, 0, 3, 4.2)], rectangle(-3.2, -3.25, 3.2, 3.25)
+        names = "HTSSOP-20-1EP_4.4x6.5mm Vendor_HTSSOP-20 PWP0020A PowerSSO-20 PowerSO-20 PG-TSDSO-20 SO-20-1EP TSSOPEP-20"
+        self.assertEqual(kind("Package_DFN_QFN:HTSSOP-20", pads, fab), "chip")
+        for name in (*names.split(), "TI HTSSOP-20"):
+            for library in ("Package_SO:", "Lab:", ""):
+                self.assertEqual(kind(library + name, pads, fab), "chip", library + name)
+
+    def test_connector_named_like_a_leadless_part_stays_a_socket(self):
+        pads, fab = dual(), rectangle(-1.6, -1.5, 1.6, 1.5)
+        self.assertEqual(kind("Vendor:DFN-10", pads, fab), "leadless")
+        for name in ("Vendor:FPC_DFN-10", "Connector_FFC-FPC:DFN-10", "Vendor:JST_DFN-10"):
+            self.assertEqual(kind(name, pads, fab), "socket", name)
+
+    def test_library_name_alone_is_not_a_package(self):
+        for library in ("Package_DFN_QFN", "Package_BGA"):
+            self.assertIsNone(estimate(f"{library}:XR7731", quad()))
+        self.assertBody(
+            estimate("Package_BGA:XR7731", grid(), rectangle(-2.5, -2.5, 2.5, 2.5)), 0, 0, 5, 5
+        )
+        soic = [land(i, x, y, 1.9, 0.6) for x in (-2.5, 2.5) for i, y in enumerate((-1.9, -0.6, 0.6, 1.9))]
+        fit = estimate("Package_DFN_QFN:SOIC-8", soic, rectangle(-1.95, -2.45, 1.95, 2.45))
+        self.assertEqual(fit["kind"], "chip")
+
+    def test_sockets_adapters_modules_and_scribbles_are_not_leadless(self):
+        fab = rectangle(-2, -2, 2, 2)
+        for name in ("Socket:QFN-16_Socket", "Lab:QFN-16_Adapter", "RF_Module:LGA-16", "Lab:Conn_BGA-16", "Radio:XR7731"):
+            self.assertNotEqual(kind(name, quad(), fab), "leadless", name)
+        cross = [[(-0.5, 0), (0.5, 0)], [(0, -0.5), (0, 0.5)]]
+        self.assertIsNone(estimate("Lab:QFN-16", quad(), cross))
+        self.assertIsNone(estimate("Lab:QFN-16", quad(), rectangle(-2, -2, -1.6, -1.6)))
+        self.assertIsNone(estimate("Lab:XR7731", grid()))
+
+
+def written(name, ref, pads, fab, silk, at, angle, back):
+    """Write a footprint as KiCad stores it. A rear footprint holds mirrored Y coordinates."""
+    side, flip = ("B", -1) if back else ("F", 1)
+    x, y = at
+    lines = [
+        f'(footprint "{name}" (layer "{side}.Cu") (at {x} {y} {angle})',
+        f'(property "Reference" "{ref}" (at 0 0 {angle}) (layer "{side}.SilkS"))',
+    ]
+    for layer, strokes in ((f"{side}.Fab", fab), (f"{side}.SilkS", silk)):
+        for line in strokes:
+            if len(line) == 3:
+                points = " ".join(f"({key} {x:.4f} {flip * y:.4f})" for key, (x, y) in zip(("start", "mid", "end"), line))
+                lines.append(f'(fp_arc {points} (stroke (width 0.1) (type solid)) (layer "{layer}"))')
+                continue
+            for (a, b), (c, d) in zip(line, line[1:]):
+                ends = f"(start {a:.4f} {flip * b:.4f}) (end {c:.4f} {flip * d:.4f})"
+                lines.append(f'(fp_line {ends} (stroke (width 0.1) (type solid)) (layer "{layer}"))')
+    for p in pads:
+        (a, b), (w, h) = p["at"], p["size"]
+        form = "thru_hole circle" if p["drill"] else "smd rect"
+        layers = '"*.Cu" "*.Mask"' if p["drill"] else f'"{side}.Cu" "{side}.Mask" "{side}.Paste"'
+        drill = f'(drill {p["drill"]})' if p["drill"] else ""
+        place = f"(at {a:.4f} {flip * b:.4f} {angle}) (size {w} {h})"
+        lines.append(f'(pad "{p["number"]}" {form} {place} {drill} (layers {layers}))')
+    return "\n".join(lines) + ")"
+
+
+def arc_corners(width, height):
+    """Keep the ends and the middle of each corner, which KiCad stores as one true arc."""
+    return [line if len(line) == 2 else [line[0], line[3], line[6]] for line in rounded(width, height)]
+
+
+def imported(footprints):
+    edge = '(gr_rect (start 0 0) (end 150 60) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
+    layers = '(0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user)'
+    layers += ' (7 "B.SilkS" user) (13 "F.Paste" user) (15 "B.Paste" user) (25 "Edge.Cuts" user)'
+    layers += ' (35 "F.Fab" user) (33 "B.Fab" user)'
+    head = f'(kicad_pcb (version 20241229) (generator "pcbnew") (general (thickness 1.6)) (layers {layers})'
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "board.kicad_pcb").write_text("\n".join([head, *footprints, edge, ")\n"]))
+        command = ["sh", tools / "import.sh", folder, "standalone"]
+        board = json.loads(subprocess.run(command, check=True, capture_output=True).stdout)["board"]
+    faces = ((False, board), (True, board["back"]))
+    return {p["reference"]: (p, back) for back, face in faces for p in face["parts"] if p["mounted"]}
+
+
+class KicadTest(unittest.TestCase):
+    def test_each_side_and_angle_centers_the_body_on_its_own_lands(self):
+        dx, dy = 0.9, -0.55
+        marks = [*chamfered(2, dx, dy), dot(dx - 2.7, dy - 2.7)]
+
+        def moved_lines(lines):
+            return [[(x + dx, y + dy) for x, y in line] for line in lines]
+
+        ink, inner = moved_lines(corner_marks(2.1)), rectangle(-1.6, -1.6, 1.6, 1.6)
+        pads = moved(quad(), dx, dy)
+        variants = [
+            ("Lab:QFN-16-1EP", pads, marks, [], "fabrication", 4),
+            ("Lab:QFN-16_4x4mm", pads, [], [], "stated-size", 4),
+            ("Lab:QFN-16", pads, [], ink, "silkscreen", 4.2),
+            *(
+                ("Lab:QFN-16_4x4mm", pads, [*moved_lines(shape(4, 4)), *moved_lines(inner)], [], "fabrication", 4)
+                for shape in (rounded, joined, crooked)
+            ),
+            # The import keeps the ink of an arc, so half a pen width adds to each side.
+            *(
+                (name, pads, [*moved_lines(arc_corners(4, 4)), *moved_lines(inner)], [], "fabrication", 4.1)
+                for name in ("Lab:QFN-16_4x4mm", "Lab:QFN-16")
+            ),
+        ]
+        footprints, expected = [], {}
+        for column, (angle, back) in enumerate((a, b) for a in (*ANGLES, 37) for b in (False, True)):
+            for row, (name, lands, fab, silk, evidence, size) in enumerate(variants):
+                ref = f"U{column * len(variants) + row + 1}"
+                at = (10.13 + 14 * column, 6.07 + 6.5 * row)
+                footprints.append(written(name, ref, lands, fab, silk, at, angle, back))
+                expected[ref] = (back, evidence, size, angle)
+        parts = imported(footprints)
+
+        for ref, (back, evidence, size, angle) in expected.items():
+            with self.subTest(ref=ref, angle=angle, back=back, evidence=evidence):
+                part, rear = parts[ref]
+                fit = part["fit"]
+                self.assertEqual((rear, fit["kind"], fit["evidence"]), (back, "leadless", evidence))
+                self.assertAlmostEqual(fit["width"], size, delta=0.02)
+                self.assertAlmostEqual(fit["height"], size, delta=0.02)
+                x, y = turn(fit["offsetX"], fit["offset"], part["angle"])
+                thermal = next(p for p in part["pads"] if p["number"] == "EP")
+                self.assertAlmostEqual(part["x"] + x, thermal["x"], delta=0.02)
+                self.assertAlmostEqual(part["y"] + y, thermal["y"], delta=0.02)
+                self.assertEqual(len(part["pads"]), 17)
+
+
+if __name__ == "__main__":
+    unittest.main()

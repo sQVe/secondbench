@@ -33,8 +33,8 @@ writes the link to the owner-only file shown on screen. Open the link within fiv
 Choose one `.kicad_pcb` file up to 16 MiB. The preview leaves out embedded files and images and says
 so. Text in custom fonts may look different. If the board edge or a cutout has one gap of at most
 0.05 mm, the page offers to close it for that preview only. Close the preview or reload to discard
-it. It expires after 30 minutes. The development server accepts only localhost. Run
-`python3 -I boards/tools/check.py` and `python3 -I boards/tools/check_population.py` for the offline
+it. It expires after 30 minutes. The development server accepts only localhost. Run `check.py`,
+`check_population.py` and `check_leadless.py` in `boards/tools` with `python3 -I` for the offline
 importer tests.
 
 ## Update a branch

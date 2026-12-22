@@ -1,0 +1,297 @@
+"""Size leadless packages from an outline that their lands agree with (millimetres, Y down)."""
+
+import re
+
+from cases import bounds, contours, leadless_seat, limits, strokes
+from land_patterns import rows
+
+_FAMILY = re.compile(
+    r"(?:^|[_-])(?:[a-z0-9]{0,4}(?:[qd]fp?n|lga|bga)|(?:h?[uvwx]|x[12])?son|mlf|mlp[dq]?)(?:[-_\d]|$)"
+)
+_LIBRARY = re.compile(r"(?:^|_)(?:qfn|dfn|lga|bga)(?:_|$)")
+_OTHER = re.compile(
+    r"socket|header|conn|adapt[eo]r|breakout|interposer|carrier"
+    r"|(?:^|[_-])[a-z]{0,3}(?:qfp|sop|soic|soj|plcc|dip)(?:[-_\d]|$)"
+)
+# Real drawings hold few outlines. The cap bounds the work for a hostile layout.
+_OUTLINES = 16
+# Millimetres. Chosen, not measured: the least metal a probe can use, how far inside its wall a
+# terminal may end, how far a drawing may stray from the stated size, and how far a wall may
+# fall short of the overall extent, which includes half the pen width where a corner is an arc.
+_TOE = 0.05
+_INSET = 0.15
+_TOLERANCE = 0.25
+_SLIP = 0.08
+_SIZE = re.compile(r"(?:^|_)(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?:x\d{1,2}(?:\.\d+)?)?mm(?=_|$)")
+
+
+def split(name):
+    library, _, item = name.lower().rpartition(":")
+    return library, item
+
+
+def names_leadless(name):
+    _, item = split(name)
+    return bool(_FAMILY.search(item)) and not _OTHER.search(item)
+
+
+def is_radio(name):
+    return bool(re.search(r"rf[-_]?module|radio", name.lower()))
+
+
+def framed(loop):
+    box = limits(loop)
+    x, y, right, bottom = box
+    if not all(a in (x, right) or b in (y, bottom) for a, b in loop):
+        return False
+    edges = list(zip(loop, loop[1:] + loop[:1]))
+    for i, wall in enumerate(box):
+        axis = i % 2
+        along = 1 - axis
+        drawn = sum(abs(a[along] - b[along]) for a, b in edges if a[axis] == b[axis] == wall)
+        if drawn < (box[along + 2] - box[along]) / 2:
+            return False
+    return True
+
+
+def corner_frame(lines):
+    # Three square corners locate a case whose pin-one corner is cut, open or unmarked.
+    ends = [set(), set()]
+    for a, b in strokes(lines):
+        for axis in (0, 1):
+            if a[axis] == b[axis]:
+                ends[axis].update((a, b))
+    corners = ends[0] & ends[1]
+    if len(corners) < 3:
+        return None
+    x, y, right, bottom = limits(corners)
+    if len(corners & {(x, y), (right, y), (x, bottom), (right, bottom)}) >= 3:
+        return x, y, right, bottom
+
+
+def reaches(pad, box):
+    """Tell whether a land runs under the case instead of standing clear of it like a bent lead."""
+    for axis in (0, 1):
+        low, high = pad[axis] - pad[axis + 2] / 2, pad[axis] + pad[axis + 2] / 2
+        for overlap, overhang in (
+            (high - box[axis], box[axis] - low),
+            (box[axis + 2] - low, high - box[axis + 2]),
+        ):
+            if overlap < -0.05 or (overlap < overhang / 2 and overhang > 1):
+                return False
+    return True
+
+
+def under(pads, box):
+    return 4 * sum(reaches(p, box) for p in pads) >= 3 * len(pads)
+
+
+def covers(pads, box):
+    if not under(pads, box):
+        return False
+    outer = pad_box(pads)
+    return all(
+        min(box[i + 2], outer[i + 2]) - max(box[i], outer[i]) >= (box[i + 2] - box[i]) / 3 for i in (0, 1)
+    )
+
+
+def past(pad, box):
+    """Return how far a land runs out past each wall."""
+    return [
+        sign * (pad[i] - wall) + pad[i + 2] / 2
+        for i in (0, 1)
+        for sign, wall in ((-1, box[i]), (1, box[i + 2]))
+    ]
+
+
+def free(pad, box):
+    return max(past(pad, box)) > _TOE
+
+
+def points(pad):
+    """Return the axis along which a land is clearly longer, or None for a round or square one."""
+    return next((i for i in (0, 1) if pad[i + 2] > 1.2 * pad[3 - i]), None)
+
+
+def is_grid(name, pads):
+    """Tell a ball grid, whose lands all stay under the case, from terminals along its walls."""
+    if any(points(p) is not None for p in pads) or len({p[2:] for p in pads}) > 1:
+        return False
+    outer = pad_box(pads)
+    inner = [p for p in pads if max(past(p, outer)) < -min(p[2:]) / 2]
+    return bool(inner) or "bga" in split(name)[1]
+
+
+def central(pad, box):
+    return all(abs(pad[i] - (box[i] + box[i + 2]) / 2) < pad[i + 2] / 2 for i in (0, 1))
+
+
+def rim(pads):
+    """Leave out the lands over the middle of the part, which say nothing about its walls."""
+    outer = pad_box(pads)
+    return [p for p in pads if not central(p, outer)]
+
+
+def seats(pads, box, grid):
+    """Tell whether the lands lie where the terminals of this case would put them."""
+    if grid:
+        return not any(free(p, box) for p in pads)
+    ends = [[], [], [], []]
+    for p in pads:
+        reach = past(p, box)
+        axis = points(p)
+        if central(p, box):
+            if max(reach) > 0.01:
+                return False
+        elif not reaches(p, box):
+            return False
+        elif axis is not None:
+            # Rows end before the corners, so a terminal crosses only the wall it points at.
+            if max(reach[2 - 2 * axis : 4 - 2 * axis]) > 0.01:
+                return False
+            near = max(range(2 * axis, 2 * axis + 2), key=lambda wall: reach[wall])
+            ends[near].append(reach[near])
+    return any(ends) and all(max(wall) >= -_INSET for wall in ends if wall)
+
+
+def area(box):
+    return (box[2] - box[0]) * (box[3] - box[1])
+
+
+def largest(boxes):
+    return sorted(boxes, key=lambda box: (-area(box), box))
+
+
+def outlines(lines):
+    lines = [[dict(x=round(p["x"], 3), y=round(p["y"], 3)) for p in line] for line in lines]
+    boxes = {limits(loop) for loop in contours(lines) if framed(loop)}
+    return largest(boxes)[:_OUTLINES]
+
+
+def pad_box(pads):
+    return bounds([dict(x=x + i * w / 2, y=y + i * h / 2) for x, y, w, h in pads for i in (-1, 1)])
+
+
+def drawn_cases(lines, pads):
+    cases = [box for box in outlines(lines) if covers(pads, box)]
+    box = None if cases else corner_frame(lines)
+    return [box] if box and covers(pads, box) else cases
+
+
+def stated_size(name):
+    sizes = _SIZE.findall(split(name)[1])
+    return tuple(map(float, sizes[0])) if len(sizes) == 1 else None
+
+
+def stated_cases(size, pads, grid):
+    """Center the stated size, either way round, on lands that mirror each other."""
+    if not size or len(pads) < 4:
+        return []
+    outer = pad_box(pads)
+    for axis in (0, 1):
+        ends = [
+            sorted(p[2:] for p in pads if abs(p[axis] + sign * p[axis + 2] / 2 - wall) < 0.01)
+            for sign, wall in ((-1, outer[axis]), (1, outer[axis + 2]))
+        ]
+        if len(ends[0]) != len(ends[1]) or any(
+            abs(a - b) > 0.02 for p, q in zip(*ends) for a, b in zip(p, q)
+        ):
+            return []
+    x, y = (outer[0] + outer[2]) / 2, (outer[1] + outer[3]) / 2
+    boxes = {(x - w / 2, y - h / 2, x + w / 2, y + h / 2) for w, h in (size, size[::-1])}
+    return [box for box in boxes if seats(pads, box, grid)]
+
+
+def error(box, size):
+    sides = box[2] - box[0], box[3] - box[1]
+    return min(max(abs(a - b) for a, b in zip(sides, way)) for way in (size, size[::-1]))
+
+
+def frees(pads, box, other):
+    """Tell whether a box leaves pad ends in reach that the other one hides."""
+    return any(free(p, box) and not free(p, other) for p in rim(pads))
+
+
+def walled(lines, box):
+    """Tell whether strokes run along at least half of each wall."""
+    drawn = [0, 0, 0, 0]
+    for a, b in strokes(lines):
+        for i, wall in enumerate(box):
+            axis = i % 2
+            if max(abs(a[axis] - wall), abs(b[axis] - wall)) < _SLIP:
+                drawn[i] += abs(a[1 - axis] - b[1 - axis])
+    return all(drawn[i] >= (box[3 - i % 2] - box[1 - i % 2]) / 2 for i in range(4))
+
+
+def drawn_case(name, pads, fab, envelope):
+    """Choose the outline to trust when a drawing also holds a lid, an inner frame or a clearance."""
+    size, grid = stated_size(name), is_grid(name, pads)
+    cases = drawn_cases(fab, pads)
+    # A case with rounded, bevelled or crooked corners is no plain outline, but its extent still shows it.
+    if envelope and covers(pads, envelope) and (not cases or walled(fab, envelope)):
+        cases = largest({*cases, envelope})
+
+    def trusted(box):
+        exact = size and not grid and error(box, size) <= _TOE
+        return exact or seats(pads, box, grid)
+
+    cases = [box for box in cases if trusted(box)] or cases
+    if size and cases:
+        close = min(cases, key=lambda box: error(box, size))
+        if error(close, size) <= _TOLERANCE:
+            return close
+    return cases[0] if cases else None
+
+
+def leadless_case(name, pads, fab, silk, envelope):
+    """Return the evidence and the box of a package whose name says it is leadless."""
+    grid = is_grid(name, pads)
+    stated = stated_cases(stated_size(name), pads, grid)
+    size = stated[0] if len(stated) == 1 else None
+    if case := drawn_case(name, pads, fab, envelope):
+        # Lands that stop well inside the drawing show that it is a clearance.
+        matches = size and error(case, stated_size(name)) <= _TOLERANCE
+        if size and not matches and not seats(pads, case, grid) and frees(pads, size, case):
+            return "stated-size", size
+        return "fabrication", case
+    if any(bent_leads(pads, box) for box in outlines(fab)):
+        return None
+    marks = drawn_cases(silk, pads)
+    if grid:
+        marks = [box for box in marks if seats(pads, box, grid)]
+    else:
+        # Ink stops at the lands, so marks level with their ends say nothing about the case.
+        marks = [box for box in marks if len(pads) >= 4 and all(free(p, box) for p in rim(pads))]
+    if size:
+        # Marks that every end crosses contradict a stated size that would hide those ends.
+        if marks and frees(pads, marks[0], size):
+            return None
+        # A size that holds every land leaves nothing exposed, so their own extent is enough.
+        held = not grid and all(max(past(p, size)) <= 0.01 for p in pads)
+        return ("pad-envelope", pad_box(pads)) if held else ("stated-size", size)
+    if marks:
+        return "silkscreen", marks[0]
+    # The lands of a land grid array end under its case, whatever their shape.
+    array = grid or ("lga" in split(name)[1] and len(pads) >= 4 and any(rows(pads, axis) for axis in (0, 1)))
+    return ("pad-envelope", pad_box(pads)) if array else None
+
+
+def bent_leads(pads, box):
+    """Tell whether the lands ring the case from just outside it, as gull-wing leads do."""
+    near = (box[0] - 0.6, box[1] - 0.6, box[2] + 0.6, box[3] + 0.6)
+    # A drawing that one land fills is that thermal land, not a case.
+    filled = any(p[2] * p[3] > area(box) / 2 for p in pads)
+    return not filled and not under(pads, box) and under(pads, near)
+
+
+def spans(pads, box):
+    """Tell whether a drawing lies over the middle of the lands."""
+    outer = pad_box(pads)
+    return all(box[i] <= (outer[i] + outer[i + 2]) / 2 <= box[i + 2] for i in (0, 1))
+
+
+def seated_variant(name, pads, fab, envelope):
+    """A library that holds leadless parts only supports lands that already show a seat."""
+    library, item = split(name)
+    if envelope and _LIBRARY.search(library) and not _OTHER.search(item) and not is_radio(name):
+        return leadless_seat(pads, fab, drawn_case(name, pads, fab, envelope) or envelope)
