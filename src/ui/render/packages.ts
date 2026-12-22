@@ -10,6 +10,7 @@ interface Body {
   readonly offsetX?: number;
   readonly evidence?: string;
   readonly axis?: number;
+  readonly pitch?: number;
   readonly opening?: number;
 }
 
@@ -17,6 +18,8 @@ const heights: Record<string, number> = {
   flex: 0.28,
   neutral: 0.7,
   through: 2,
+  crystal: 0.85,
+  switch: 0.7,
   inductor: 0.8,
   sensor: 2.5,
   socket: 2.9,
@@ -86,6 +89,9 @@ export const isSot23Triple = (part: Part): boolean =>
 const measuredBody = (part: Part): Body | null =>
   part.estimatedBody ? { ...part.estimatedBody, kind: 'chip', core: 0, offset: 0 } : null;
 
+const isSod123 = (part: Part): boolean =>
+  part.pads.length === 2 && /(?:^|:)(?:D_)?SOD-?123(?:_|$)/u.test(part.package);
+
 const namedBody = (part: Part): Body | null => {
   const name = part.package.slice(part.package.lastIndexOf(':') + 1);
 
@@ -99,6 +105,10 @@ const namedBody = (part: Part): Body | null => {
 
   if (isSod323(part)) {
     return { kind: 'chip', width: 1.7, height: 1.25, offset: 0, core: 0 };
+  }
+
+  if (isSod123(part)) {
+    return { kind: 'chip', width: 2.675, height: 1.6, offset: 0, core: 0 };
   }
 
   const passive = /^(R|C|LED)_(\d{4})(?:_|$)/u.exec(name);
@@ -121,6 +131,10 @@ const namedBody = (part: Part): Body | null => {
 };
 
 const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null): Body => {
+  if (fit.evidence === 'perimeter-rows') {
+    return { ...fit, core: 0, lead: 'fine' };
+  }
+
   if (known && fit.kind === 'neutral') {
     return { ...known, offsetX: fit.offsetX, offset: fit.offset };
   }
@@ -133,10 +147,19 @@ const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null): Body => 
     return { ...fit, core: 0, lead: 'socket' };
   }
 
-  const passive = ['resistor', 'capacitor', 'inductor', 'led'].includes(fit.kind);
+  const passive =
+    fit.evidence !== 'four-lands' &&
+    ['resistor', 'capacitor', 'inductor', 'led'].includes(fit.kind);
 
-  return { ...fit, core: passive ? fit.width * coreFraction : 0 };
+  const length = fit.axis === 1 ? fit.height : fit.width;
+
+  return { ...fit, core: passive ? length * coreFraction : 0 };
 };
+
+export const coreSize = (body: Body): { width: number; height: number } =>
+  body.axis === 1
+    ? { width: body.width, height: body.core || body.height }
+    : { width: body.core || body.width, height: body.height };
 
 const withinClearance = (part: Part, body: Body): boolean => {
   const points = part.layout?.courtyard.flat() ?? [];
@@ -197,10 +220,23 @@ const chooseBody = (part: Part): Body | null => {
 
 const lowProfileDepth = 0.8;
 
-export const bodyDepth = (body: Body): number =>
-  body.kind === 'socket' && body.evidence === 'opposing-rows'
+export const shielded = (body: Body): boolean =>
+  body.evidence === 'shield-fab' || body.evidence === 'shield-tabs';
+
+const buttonFraction = 0.31;
+
+export const buttonRadius = (body: Body): number =>
+  Math.min(body.width, body.height) * buttonFraction;
+
+export const bodyDepth = (body: Body): number => {
+  if (body.evidence === 'bent-rows' && body.pitch !== undefined) {
+    return body.pitch * 2;
+  }
+
+  return body.kind === 'socket' && body.evidence === 'opposing-rows'
     ? lowProfileDepth
     : (heights[body.kind] ?? 1);
+};
 
 const bodies = new WeakMap<Part, Body | null>();
 

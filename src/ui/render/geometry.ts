@@ -65,6 +65,7 @@ const contains = (rings: Board['outline'], point: Point) => {
 
 export const leadHalfWidth = 0.375;
 const leadFraction = { socket: 0.46, fine: 0.59, standard: 0.65 };
+const seamTolerance = 1e-9;
 
 const jointStyle = (body: NonNullable<ReturnType<typeof packageBody>>): Joint['profile'] =>
   body.core > 0 ? 'termination' : (body.lead ?? 'standard');
@@ -77,10 +78,15 @@ const jointRoot = (
 ) => {
   const x = body.offsetX ?? 0;
 
-  const vertical = body.axis ?? Number(socket);
+  const vertical =
+    body.evidence === 'perimeter-rows'
+      ? Math.abs(center.y - body.offset) > body.height / 2
+      : (body.axis ?? Number(socket)) === 1;
 
-  if (vertical === 1) {
-    return { x: center.x, y: body.offset + (Math.sign(center.y - body.offset) * body.height) / 2 };
+  if (vertical) {
+    const height = body.core || body.height;
+
+    return { x: center.x, y: body.offset + (Math.sign(center.y - body.offset) * height) / 2 };
   }
 
   return { x: x + Math.sign(center.x - x) * start, y: center.y };
@@ -136,16 +142,35 @@ const fallbackLands = (part: Part) => {
   return part.pads.filter((pad) => !matched.has(pad.id) && solidLand(pad));
 };
 
-const retainingTab = (body: NonNullable<ReturnType<typeof packageBody>>, center: Point) => {
-  if (body.evidence === 'opposing-rows') {
-    return false;
+const concealed = (body: NonNullable<ReturnType<typeof packageBody>>, center: Point) => {
+  const x = Math.abs(center.x - (body.offsetX ?? 0));
+  const y = Math.abs(center.y - body.offset);
+
+  if (body.kind === 'socket') {
+    if (body.evidence === 'opposing-rows') {
+      return false;
+    }
+
+    return body.axis === 0 ? x < body.width / 2 : y < body.height / 2;
   }
 
-  const horizontal = body.axis === 0;
-  const distance = horizontal ? center.x - (body.offsetX ?? 0) : center.y - body.offset;
-  const span = horizontal ? body.width : body.height;
+  const rows = body.evidence === 'opposing-rows' || body.evidence === 'perimeter-rows';
 
-  return Math.abs(distance) < span / 2;
+  return rows && x < body.width / 2 && y < body.height / 2;
+};
+
+const headingToPad = (
+  root: Point,
+  center: Point,
+  body: NonNullable<ReturnType<typeof packageBody>>,
+) => {
+  if (Math.hypot(center.x - root.x, center.y - root.y) <= seamTolerance) {
+    return body.axis === 1
+      ? Math.atan2(center.y - body.offset, 0)
+      : Math.atan2(0, center.x - (body.offsetX ?? 0));
+  }
+
+  return Math.atan2(center.y - root.y, center.x - root.x);
 };
 
 const inferJoints = (part: Part): Joint[] => {
@@ -171,19 +196,20 @@ const inferJoints = (part: Part): Joint[] => {
   for (const pad of pads) {
     const center = local(pad, part, angle);
 
-    if (socket && retainingTab(body, center)) {
+    if (concealed(body, center)) {
       continue;
     }
 
     const root = jointRoot(socket, center, start, body);
     const position = rotate(root, -angle);
-    const heading = Math.atan2(center.y - root.y, center.x - root.x);
-    const jointAngle = heading - angle;
+    const jointAngle = headingToPad(root, center, body) - angle;
     const { reach, breadth } = extent(pad, jointAngle);
     const distance = Math.hypot(center.x - root.x, center.y - root.y);
     const profile = jointStyle(body);
-    const width = profile === 'termination' ? body.height : breadth * leadFraction[profile];
-    const contactLength = passive ? body.width / 2 - start : distance;
+    const across = body.axis === 1 ? body.width : body.height;
+    const along = body.axis === 1 ? body.height : body.width;
+    const width = profile === 'termination' ? across : breadth * leadFraction[profile];
+    const contactLength = passive ? along / 2 - start : distance;
 
     joints.push({
       pad,
@@ -222,7 +248,6 @@ const onJoint = (joint: Joint, point: Point) => {
 
   const half = joint.profile === 'termination' ? joint.width / 2 : joint.width * leadHalfWidth;
 
-  const seamTolerance = 1e-9;
   const start = joint.profile === 'termination' ? -capOverlap / 2 - seamTolerance : 0;
 
   return x >= start && x <= joint.contactLength && Math.abs(y) <= half;

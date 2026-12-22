@@ -3,7 +3,7 @@ import type { BufferGeometry, Texture } from 'three';
 
 import type { Part } from '../../core/board.ts';
 import { local, radians } from './geometry.ts';
-import { packageBody } from './packages.ts';
+import { packageBody, shielded } from './packages.ts';
 import type { StepData } from './stepData.ts';
 
 const finishes = {
@@ -14,7 +14,7 @@ const finishes = {
 };
 
 const palette = (kind: string | undefined) => {
-  if (kind === 'sensor') {
+  if (kind === 'sensor' || kind === 'crystal') {
     return finishes.metal;
   }
 
@@ -123,12 +123,14 @@ export const componentMaterial = (
   map: Texture | null,
   asset?: StepData,
 ): MeshStandardMaterial => {
-  const kind = packageBody(part)?.kind;
+  const body = packageBody(part);
+  const kind = body?.kind;
+  const finish = body && !asset && shielded(body) ? finishes.metal : palette(kind);
 
   const material = new MeshStandardMaterial({
     map,
     vertexColors: asset !== undefined,
-    ...palette(kind),
+    ...finish,
   });
 
   if (asset) {

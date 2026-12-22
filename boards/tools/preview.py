@@ -1,6 +1,7 @@
 """Bound private previews before native parsing and again before rendering."""
 
 from collections import defaultdict
+import re
 import sys
 
 from stackup import layout_tokens
@@ -31,19 +32,33 @@ def check_layout(source):
         sys.exit(10)
 
 
-def pad_identities(footprints):
+def standalone_ids(source, footprints):
+    # KiCad invents fresh UUIDs for missing fields on every load. Keep declared UUIDs and
+    # legacy eight-digit timestamps. Ordinals are local to this exact layout revision.
+    written = set()
+    for match in re.finditer(rb'\(\s*(?:uuid|tstamp)\s+"?([0-9a-f-]{36}|[0-9a-f]{8})"?\s*\)', source, re.I):
+        value = match[1].decode().lower()
+        written.add("00000000-0000-0000-0000-0000" + value if len(value) == 8 else value)
+
     # Assign occurrences before face filtering so a plated hole keeps one ID on both faces.
     groups = defaultdict(list)
+    parts = {}
+    pads = {}
     for i, footprint in enumerate(footprints):
+        key = footprint.m_Uuid.AsString()
+        parts[i] = key if key in written else f"derived:footprint:{i}"
         for j, pad in enumerate(footprint.Pads()):
+            key = pad.m_Uuid.AsString()
+            if key not in written:
+                pads[i, j] = dict(id=f"derived:pad:{i}:{j}")
+                continue
             position = pad.GetPosition()
-            groups[pad.m_Uuid.AsString()].append((position.x, position.y, i, j))
-    result = {}
-    for source, locations in groups.items():
+            groups[key].append((position.x, position.y, i, j))
+    for key, locations in groups.items():
         if len(locations) > 1:
             for index, (_, _, i, j) in enumerate(sorted(locations)):
-                result[i, j] = dict(id=f"{source}:{index}", sourceId=source)
-    return result
+                pads[i, j] = dict(id=f"{key}:{index}", sourceId=key)
+    return parts, pads
 
 
 def check_geometry(result):

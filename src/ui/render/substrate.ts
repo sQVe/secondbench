@@ -185,6 +185,10 @@ const contours = (board: Board) => {
   }
 
   for (const hole of drills(board)) {
+    if (hole.inOutline === true) {
+      continue;
+    }
+
     if (hole.slot) {
       paths.subPaths.push(new Path(hole.slot.map(({ x, y }) => new Vector2(x, -y))));
 

@@ -1,0 +1,85 @@
+[
+  {
+    "references": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [1, 0.5],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["R6", "R7"],
+    "family": "resistor",
+    "kind": "resistor",
+    "estimatedSizeMm": [1, 0.5],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["R1", "R3", "R4"],
+    "family": "resistor",
+    "kind": "resistor",
+    "estimatedSizeMm": [1.6, 0.8],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["L1"],
+    "family": "inductor",
+    "kind": "inductor",
+    "estimatedSizeMm": [2, 1.25],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["D1"],
+    "family": "sod",
+    "kind": "chip",
+    "estimatedSizeMm": [1.7, 1.25],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["D2"],
+    "family": "led",
+    "kind": "led",
+    "estimatedSizeMm": [2, 1.25],
+    "joints": 4,
+    "leadRows": [2, 2]
+  },
+  {
+    "references": ["X1"],
+    "family": "crystal",
+    "kind": "crystal",
+    "estimatedSizeMm": [3.2, 1.5],
+    "joints": 2
+  },
+  {
+    "references": ["U1"],
+    "family": "qfn",
+    "kind": "leadless",
+    "estimatedSizeMm": [9, 9],
+    "joints": 65
+  },
+  {
+    "references": ["U3"],
+    "family": "son",
+    "kind": "leadless",
+    "estimatedSizeMm": [1.5, 1.5],
+    "joints": 6
+  },
+  {
+    "references": ["SW1"],
+    "family": "button",
+    "kind": "switch",
+    "estimatedSizeMm": [2.6, 1.6],
+    "joints": 4
+  },
+  {
+    "references": ["J1"],
+    "family": "spring",
+    "kind": "contact",
+    "estimatedSizeMm": [7, 2.2],
+    "joints": 0
+  }
+]

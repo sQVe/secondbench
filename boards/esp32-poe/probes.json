@@ -1,0 +1,154 @@
+[
+  {
+    "x": 1.96,
+    "y": 33.07,
+    "back": false,
+    "padId": "17f575c6-4840-4493-b1a2-98d9adf73aca",
+    "point": "EXT1.1"
+  },
+  {
+    "x": 1.29,
+    "y": 33.07,
+    "back": false,
+    "padId": null,
+    "point": "EXT1 bore",
+    "surface": "void"
+  },
+  {
+    "x": 6.796,
+    "y": 71.692,
+    "back": false,
+    "padId": null,
+    "point": "USB shield slot"
+  },
+  {
+    "x": 25.981,
+    "y": 71.796,
+    "back": false,
+    "padId": null,
+    "point": "Ethernet shield slot"
+  },
+  {
+    "x": 1.96,
+    "y": 33.07,
+    "back": true,
+    "padId": "17f575c6-4840-4493-b1a2-98d9adf73aca",
+    "point": "EXT1.1"
+  },
+  {
+    "x": 1.29,
+    "y": 33.07,
+    "back": true,
+    "padId": null,
+    "point": "EXT1 bore",
+    "surface": "void"
+  },
+  {
+    "x": 6.796,
+    "y": 71.692,
+    "back": true,
+    "padId": null,
+    "point": "USB shield slot",
+    "surface": "void"
+  },
+  {
+    "x": 25.981,
+    "y": 71.796,
+    "back": true,
+    "padId": null,
+    "point": "Ethernet shield slot",
+    "surface": "void"
+  },
+  {
+    "x": 0.782,
+    "y": 76.22,
+    "back": true,
+    "padId": "0b0e36de-de39-4547-bb3c-2271f47fbf46",
+    "point": "BAT_SENS_E1.2"
+  },
+  {
+    "x": 17.679,
+    "y": 45.74,
+    "back": false,
+    "padId": "d11ddad3-f1a0-4f1c-bc59-710c6505cabb",
+    "point": "U5.1"
+  },
+  {
+    "x": 15.895,
+    "y": 25.287,
+    "back": true,
+    "padId": "467ca3e9-cb89-4e7b-98b1-f175df6d662d",
+    "point": "U9.1"
+  },
+  {
+    "x": 13.08,
+    "y": 65.656,
+    "back": true,
+    "padId": "6fe9a2fd-8785-426c-be0f-5f0f06d144e1",
+    "point": "LAN_CON1.1"
+  },
+  {
+    "x": 13.08,
+    "y": 65.656,
+    "back": false,
+    "padId": null,
+    "point": "under Ethernet jack",
+    "surface": "body"
+  },
+  {
+    "x": 14.29,
+    "y": 8.668,
+    "back": false,
+    "padId": null,
+    "point": "U6 covered module land",
+    "surface": "body"
+  },
+  {
+    "x": 15.979,
+    "y": 43.835,
+    "back": false,
+    "padId": null,
+    "point": "U5 thermal land",
+    "surface": "body"
+  },
+  {
+    "x": 18.9,
+    "y": 28.087,
+    "back": true,
+    "padId": null,
+    "point": "U9 thermal land",
+    "surface": "body"
+  },
+  {
+    "x": 21.46,
+    "y": 58.694,
+    "back": true,
+    "padId": null,
+    "point": "U4 thermal land",
+    "surface": "body"
+  },
+  {
+    "x": 2.176,
+    "y": 69.592,
+    "back": false,
+    "padId": null,
+    "point": "under USB shield",
+    "surface": "body"
+  },
+  {
+    "x": 2.171,
+    "y": 9.037,
+    "back": false,
+    "padId": null,
+    "point": "RST1 body",
+    "surface": "body"
+  },
+  {
+    "x": 25.809,
+    "y": 9.037,
+    "back": false,
+    "padId": null,
+    "point": "BUT1 body",
+    "surface": "body"
+  }
+]

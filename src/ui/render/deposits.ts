@@ -5,7 +5,7 @@ import type { Board, Pad, Part } from '../../core/board.ts';
 import type { DetailLevel, metalDetail } from './detail.ts';
 import { estimatedJoints, solidLand } from './geometry.ts';
 import type { Joint } from './geometry.ts';
-import { packageBody } from './packages.ts';
+import { packageBody, shielded } from './packages.ts';
 import { tessellate } from './tessellation.ts';
 
 interface Deposit {
@@ -20,11 +20,17 @@ const surfaceProfile = (part: Part, pad: Pad, matched: boolean): Deposit['profil
     return undefined;
   }
 
-  if (['leadless', 'sensor'].includes(body.kind)) {
+  if (
+    ['leadless', 'sensor', 'crystal'].includes(body.kind) ||
+    body.evidence === 'four-lands' ||
+    body.evidence === 'case-frame'
+  ) {
     return 'edge';
   }
 
-  if (body.kind === 'socket' && part.fit?.evidence === 'anchored-row') {
+  const anchored = part.fit?.evidence === 'anchored-row' || shielded(body);
+
+  if (body.kind === 'socket' && anchored) {
     return 'tab';
   }
 
@@ -37,6 +43,16 @@ const surfaceProfile = (part: Part, pad: Pad, matched: boolean): Deposit['profil
   return undefined;
 };
 
+const drilledPackage = (part: Part) => {
+  const body = packageBody(part);
+
+  if (!body) {
+    return false;
+  }
+
+  return body.kind === 'through' || body.evidence === 'bent-rows' || shielded(body);
+};
+
 const supported = (part: Part, pad: Pad): Deposit['profile'] | undefined => {
   if (!part.mounted || !pad.number || pad.outline.length === 0) {
     return undefined;
@@ -45,7 +61,7 @@ const supported = (part: Part, pad: Pad): Deposit['profile'] | undefined => {
   const matched = part.estimatedTerminals?.some((t) => t.padId === pad.id) === true;
 
   if (pad.drill > 0) {
-    return packageBody(part)?.kind === 'through' || matched ? 'barrel' : undefined;
+    return matched || drilledPackage(part) ? 'barrel' : undefined;
   }
 
   return surfaceProfile(part, pad, matched);

@@ -99,3 +99,17 @@ process RSS before serialization. It excludes Node and does not sum concurrent m
 
 A changed baseline fails the command. Review the differences before running
 `pnpm run bench:imports --record` and `pnpm run format` to update the tracked snapshots.
+
+## Development trial
+
+Run `pnpm run bench:trial` to replay six unpublished layouts twice through the private preview
+worker. Each pack has a pinned source, licence and gzipped layout. Only the decompressed layout
+reaches the worker. The trial checks repeatability, geometry, net and pad identities, probe hits and
+blocked points. The keyboard exceeds the 300-drill limit and counts as a rejected preview.
+
+Read each pack's reports/trial.json alongside its trial.json. A body match requires the annotated
+family and both dimensions within 20% of their estimates. Neutral envelopes earn no credit. Area
+weights matches by the annotated footprint of the body. Visible lead rows are scored separately. The
+command fails on new gaps or incorrect contacts. These boards informed the rules and are retired
+from blind evaluation. Passing the trial establishes neither visual accuracy nor electrical
+behavior.

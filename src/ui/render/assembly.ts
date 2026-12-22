@@ -1,6 +1,7 @@
 import type { BufferGeometry, Intersection, Object3D, MeshStandardMaterial } from 'three';
 import {
   ExtrudeGeometry,
+  CylinderGeometry,
   Shape,
   Vector2,
   CanvasTexture,
@@ -14,9 +15,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
+import { headerMetal } from './headers.ts';
 import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
-import { packageBody, bodyDepth, gap } from './packages.ts';
+import { packageBody, bodyDepth, buttonRadius, coreSize, gap } from './packages.ts';
 import { placement } from './placement.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
@@ -119,7 +121,42 @@ const outlineShape = (part: Part, body: Body, depth: number) => {
   return new ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
 };
 
+const button = (body: Body, depth: number) => {
+  const { width, height, opening } = body;
+  const base = new RoundedBoxGeometry(width, height, depth, segments, bevel);
+  const radius = buttonRadius(body);
+  const travel = 0.4;
+  const sides = 24;
+
+  if (opening === undefined) {
+    const cap = new CylinderGeometry(radius, radius, travel, sides).toNonIndexed();
+
+    cap.rotateX(Math.PI / 2).translate(0, 0, (depth + travel) / 2);
+
+    return mergeGeometries([base, cap]);
+  }
+
+  const alongX = body.axis === 0;
+
+  const capWidth = alongX ? travel : radius * 2;
+  const capHeight = alongX ? radius * 2 : travel;
+  const x = alongX ? (opening * (width + travel)) / 2 : 0;
+  const y = alongX ? 0 : (-opening * (height + travel)) / 2;
+
+  const cap = new RoundedBoxGeometry(capWidth, capHeight, travel, segments, bevel).translate(
+    x,
+    y,
+    0,
+  );
+
+  return mergeGeometries([base, cap]);
+};
+
 const caseShape = (body: Body, width: number, depth: number) => {
+  if (body.kind === 'switch') {
+    return button(body, depth);
+  }
+
   if (body.kind === 'socket' && body.evidence !== 'opposing-rows') {
     return housing(body, depth);
   }
@@ -135,9 +172,12 @@ const caseShape = (body: Body, width: number, depth: number) => {
       (base - depth) / 2,
     );
 
+    const lensWidth = body.axis === 1 ? width : width * lensFraction;
+    const lensHeight = body.axis === 1 ? body.height * lensFraction : body.height;
+
     const lens = new RoundedBoxGeometry(
-      width * lensFraction,
-      body.height,
+      lensWidth,
+      lensHeight,
       depth - base,
       segments,
       bevel,
@@ -150,15 +190,15 @@ const caseShape = (body: Body, width: number, depth: number) => {
 };
 
 const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
-  const width = body.core || body.width;
+  const { width, height } = coreSize(body);
   const depth = bodyDepth(body);
 
-  const geometry = outlineShape(first, body, depth) ?? caseShape(body, width, depth);
+  const geometry = outlineShape(first, body, depth) ?? caseShape({ ...body, height }, width, depth);
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
 
   for (let i = 0; i < position.count; i++) {
-    uv.setXY(i, position.getX(i) / width + half, position.getY(i) / body.height + half);
+    uv.setXY(i, position.getX(i) / width + half, position.getY(i) / height + half);
   }
 
   const map =
@@ -222,5 +262,13 @@ export const components = (
     group.parts.push(part);
   }
 
-  return Array.from(groups.values(), (batch) => build(batch, back));
+  const meshes = Array.from(groups.values(), (batch) => build(batch, back));
+
+  // The bend is inferred. It can cover a contact but cannot supply a pad identity.
+  for (const { mesh, parts } of headerMetal(board.parts)) {
+    owners.set(mesh, parts);
+    meshes.push(mesh);
+  }
+
+  return meshes;
 };

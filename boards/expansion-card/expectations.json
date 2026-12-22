@@ -1,0 +1,111 @@
+[
+  {
+    "references": ["C1", "C2", "C3", "C4", "C7", "C8"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [1.6, 0.8],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["C5", "C6"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [2, 1.25],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["R1", "R2", "R3", "R4", "R5", "R6"],
+    "family": "resistor",
+    "kind": "resistor",
+    "estimatedSizeMm": [1.6, 0.8],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["D1"],
+    "family": "sod",
+    "kind": "chip",
+    "estimatedSizeMm": [1.7, 1.25],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["D2"],
+    "family": "led",
+    "kind": "led",
+    "estimatedSizeMm": [5, 5],
+    "joints": 4,
+    "leadRows": [2, 2]
+  },
+  {
+    "references": ["U1"],
+    "family": "qfn",
+    "kind": "leadless",
+    "estimatedSizeMm": [5, 5],
+    "joints": 33
+  },
+  {
+    "references": ["U2"],
+    "family": "sop",
+    "kind": "chip",
+    "estimatedSizeMm": [3.9, 4.9],
+    "joints": 8,
+    "leadRows": [4, 4]
+  },
+  {
+    "references": ["U3", "U4"],
+    "family": "sot",
+    "kind": "chip",
+    "estimatedSizeMm": [1.7, 3],
+    "joints": 5,
+    "leadRows": [2, 3]
+  },
+  {
+    "references": ["J1"],
+    "family": "jst",
+    "kind": "socket",
+    "estimatedSizeMm": [6, 4.25],
+    "joints": 6,
+    "leadRows": [4]
+  },
+  {
+    "references": ["J2"],
+    "family": "header",
+    "kind": "socket",
+    "estimatedSizeMm": [25.4, 6],
+    "joints": 10,
+    "leadRows": [10]
+  },
+  {
+    "references": ["J3"],
+    "family": "header",
+    "kind": "header",
+    "estimatedSizeMm": [2.54, 6.35],
+    "joints": 10,
+    "leadRows": [5, 5]
+  },
+  {
+    "references": ["J4"],
+    "family": "header",
+    "kind": "header",
+    "estimatedSizeMm": [5.08, 15.24],
+    "joints": 12,
+    "leadRows": [6, 6]
+  },
+  {
+    "references": ["P1"],
+    "family": "usb",
+    "kind": "plug",
+    "estimatedSizeMm": [8.4, 8],
+    "joints": 24
+  },
+  {
+    "references": ["SW1"],
+    "family": "button",
+    "kind": "switch",
+    "estimatedSizeMm": [3, 2.5],
+    "joints": 3
+  }
+]

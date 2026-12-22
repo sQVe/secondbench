@@ -30,6 +30,17 @@ def load(mode):
 
 
 class SceneTest(unittest.TestCase):
+    def test_slot_crossing_edge_cuts_never_adds_board_material(self):
+        source = (fixture / "board.kicad_pcb").read_bytes()
+        layout = source.replace(b"(at 22 12)", b"(at 20.25 12)")
+        board = json.loads(subprocess.check_output(
+            ["sh", tools / "import.sh", "-", "preview"], input=layout))
+        self.assertAlmostEqual(board["mounts"][0]["x"], 0.25)
+        probes = [dict(x=x, y=2, back=back, padId=None)
+                  for back in (False, True) for x in (-0.25, 0.4, 1.4)]
+        _, audit = measure(board, probes)
+        self.assertEqual([r["elevation"] for r in audit["rays"]], [None, None, 0] * 2)
+
     def test_polarity_and_offset(self):
         probes = json.loads((fixture / "probes.json").read_text())
         for mode in ("standalone", "enriched"):

@@ -1,0 +1,56 @@
+{
+  "title": "Sensor Watch B1",
+  "credit": "Joey Castillo",
+  "licence": "CC-BY-SA-4.0",
+  "source": "https://github.com/joeycastillo/Sensor-Watch/blob/a7b35c89e1a55b9727e991211b936609221c8907/PCB/Main%20Boards/OSO-SWAT-B1/OSO-SWAT-B1.kicad_pcb",
+  "sha256": "d629f0eeaa9e1c9ed1bc539459979e3df83a8239b56d447b4959dd388e09e7be",
+  "initiallyBlind": true,
+  "layoutVersion": 20260206,
+  "licenceSha256": "2e16f3b274b9245e894cde49d09a1b77e8c43c5738b3aa38a8c835d9a79f7a39",
+  "references": [
+    "https://github.com/joeycastillo/Sensor-Watch/blob/a7b35c89e1a55b9727e991211b936609221c8907/PCB/Main%20Boards/OSO-SWAT-B1/OSO-SWAT-B1.kicad_sch",
+    "https://www.ti.com/product/TLV700/part-details/TLV70033DSET"
+  ],
+  "annotation": "Exclude the rear DNP switch, test pads and display lands. Count the buzzer spring as a separate mechanical part even though the contact pad belongs to the outline footprint.",
+  "drills": 11,
+  "slots": 0,
+  "contactsSha256": "73782494b7f3579b3c113a6fc9e6ca3f442bb40ddb930245ca8984feba1f9270",
+  "critical": ["U1", "U3", "J1"],
+  "firstPass": {
+    "revision": "98dfed43be2e163db20a65c09b651ec1611360a2",
+    "projectionSha256": "d92f2e273e591dc60469765badcce354c0e13158c72904a0981935b7c2442a7a",
+    "stable": true,
+    "reportSha256": "c3ed2ad4649042d886a669235ae55f923e57fba8073e3d774f490459bfb6ef37",
+    "rendersSha256": "c5631c39007cc951e750fba15ddf143bc218f2fe449431577b0e78821b3ff3f1"
+  },
+  "footprints": 43,
+  "excluded": [
+    "FID10",
+    "FID11",
+    "FID7",
+    "FID8",
+    "FID9",
+    "SW0",
+    "TP1",
+    "TP10",
+    "TP11",
+    "TP12",
+    "TP2",
+    "TP3",
+    "TP4",
+    "TP5",
+    "TP6",
+    "TP7",
+    "TP8",
+    "TP9",
+    "U$2",
+    "U$5",
+    "U$6"
+  ],
+  "knownGaps": {
+    "unresolved": ["D2", "J1"],
+    "leadGaps": ["D2"],
+    "jointCountDifferences": ["D2"]
+  },
+  "geometrySha256": "9176afee7ee259e21474a39bfcb8228c2e03c2d261c477c2c8e2c6a09f545e1f"
+}

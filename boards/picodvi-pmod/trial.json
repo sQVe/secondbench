@@ -1,0 +1,33 @@
+{
+  "title": "PicoDVI HDMI PMOD",
+  "credit": "Luke Wren, 2021",
+  "licence": "BSD-3-Clause",
+  "source": "https://github.com/Wren6991/PicoDVI/blob/dccd738bfa9af75badcb32acde3e41bd6a3fa30a/hardware/pmod_hdmi/picodvi_pmod.kicad_pcb",
+  "sha256": "95f4673595e8134b7678ee00864ed3f3a37c6f8aac7fbe7cb7102a0a03debadc",
+  "initiallyBlind": false,
+  "layoutVersion": 20171130,
+  "licenceSha256": "7993a97d7c08e7b2712d9763ca40fa80adfbac5f2e53ba00b602bc3fac5bfd8d",
+  "references": [
+    "https://github.com/Wren6991/PicoDVI/blob/dccd738bfa9af75badcb32acde3e41bd6a3fa30a/hardware/pmod_hdmi/picodvi_pmod.sch"
+  ],
+  "annotation": "Use the schematic population, including the optional power header. Estimate socket envelopes from the specified connector types. The HDMI connector has a row of 19 signal contacts and four shield tabs.",
+  "drills": 18,
+  "slots": 0,
+  "contactsSha256": "7b8feb653c4dc00333943f76c47a4c08037b88d8c0d64a323bfc6139e04e21bb",
+  "critical": ["J1", "J3"],
+  "firstPass": {
+    "revision": "98dfed43be2e163db20a65c09b651ec1611360a2",
+    "projectionSha256": "a6d0582afffb914693c9fb828952582a3029a7ca48159bed5f4bc0bcb55f5b23",
+    "stable": false,
+    "reportSha256": "9c1415c2ab74d0c34bd2c5ad716bd53e2b2b1d7982bd3a11fc41e0821ac2dee4",
+    "rendersSha256": "65e9ff9e37c3dc017c4fa3773842e137e3aef5f3985150ec59c1d5dfcf7c499c"
+  },
+  "footprints": 12,
+  "excluded": [],
+  "knownGaps": {
+    "unresolved": ["J2", "J3"],
+    "leadGaps": ["J2"],
+    "jointCountDifferences": ["J2"]
+  },
+  "geometrySha256": "658bc2b04c57a08053e015c7aa45d8888e39b967890c98f928445e5a1efa6362"
+}

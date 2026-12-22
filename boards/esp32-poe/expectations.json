@@ -1,0 +1,269 @@
+[
+  {
+    "references": [
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6",
+      "R8",
+      "R9",
+      "R10",
+      "R11",
+      "R12",
+      "R13",
+      "R14",
+      "R15",
+      "R17",
+      "R18",
+      "R19",
+      "R20",
+      "R21",
+      "R22",
+      "R24",
+      "R25",
+      "R26",
+      "R29",
+      "R30",
+      "R31",
+      "R32",
+      "R33",
+      "R34",
+      "R35",
+      "R36",
+      "R37",
+      "R38",
+      "R39",
+      "R40",
+      "R41",
+      "R46",
+      "R47",
+      "R48",
+      "R52",
+      "R53",
+      "R55"
+    ],
+    "family": "resistor",
+    "kind": "resistor",
+    "estimatedSizeMm": [1, 0.5],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["R23", "R28"],
+    "family": "resistor",
+    "kind": "resistor",
+    "estimatedSizeMm": [3.2, 1.6],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["R7", "R42"],
+    "family": "resistor",
+    "kind": "resistor",
+    "estimatedSizeMm": [6.3, 3.2],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["C8", "C11", "C14", "C15", "C16", "C18", "C19", "C23"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [1, 0.5],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["C1", "C6", "C7", "C9", "C10", "C12", "C13", "C17", "C20", "C22", "C24"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [1.6, 0.8],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["C3"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [2, 1.25],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["C2"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [3.2, 1.6],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["L1", "L3", "L5"],
+    "family": "inductor",
+    "kind": "inductor",
+    "estimatedSizeMm": [2, 1.25],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["L2"],
+    "family": "inductor",
+    "kind": "inductor",
+    "estimatedSizeMm": [2, 1.6],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["L4"],
+    "family": "inductor",
+    "kind": "inductor",
+    "estimatedSizeMm": [12.95, 9.4],
+    "joints": 2
+  },
+  {
+    "references": ["ACT1", "LNK1", "CHRG1", "PWR1"],
+    "family": "led",
+    "kind": "led",
+    "estimatedSizeMm": [1.6, 0.8],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["C25", "C27"],
+    "family": "radial",
+    "kind": "through",
+    "estimatedSizeMm": [6.3, 6.3],
+    "joints": 2
+  },
+  {
+    "references": ["RM1", "RM2", "RM3"],
+    "family": "array",
+    "kind": "array",
+    "estimatedSizeMm": [3.2, 1.6],
+    "joints": 8,
+    "leadRows": [4, 4]
+  },
+  {
+    "references": ["D2", "FET1", "FET2", "FET3", "Q2", "Q3", "T1"],
+    "family": "sot",
+    "kind": "chip",
+    "estimatedSizeMm": [1.4, 3],
+    "joints": 3,
+    "leadRows": [1, 2]
+  },
+  {
+    "references": ["D1", "D3", "D8"],
+    "family": "sma",
+    "kind": "chip",
+    "estimatedSizeMm": [4.5, 2.7],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["D5"],
+    "family": "smc",
+    "kind": "chip",
+    "estimatedSizeMm": [7.1, 6.2],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["D4", "D6", "D7", "D9"],
+    "family": "sod",
+    "kind": "chip",
+    "estimatedSizeMm": [2.7, 1.6],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["TVS1", "U3"],
+    "family": "sot",
+    "kind": "chip",
+    "estimatedSizeMm": [1.6, 2.9],
+    "joints": 5,
+    "leadRows": [2, 3]
+  },
+  {
+    "references": ["U1"],
+    "family": "msop",
+    "kind": "chip",
+    "estimatedSizeMm": [3, 3],
+    "joints": 10,
+    "leadRows": [5, 5]
+  },
+  {
+    "references": ["U7"],
+    "family": "sot",
+    "kind": "chip",
+    "estimatedSizeMm": [1.2, 1.6],
+    "joints": 6,
+    "leadRows": [3, 3]
+  },
+  {
+    "references": ["U4"],
+    "family": "qfn",
+    "kind": "leadless",
+    "estimatedSizeMm": [5, 5],
+    "joints": 33
+  },
+  {
+    "references": ["U5", "U9"],
+    "family": "sop",
+    "kind": "chip",
+    "estimatedSizeMm": [4.9, 3.9],
+    "joints": 9,
+    "leadRows": [4, 4]
+  },
+  {
+    "references": ["U6"],
+    "family": "module",
+    "kind": "module",
+    "estimatedSizeMm": [18, 25.5],
+    "joints": 39
+  },
+  {
+    "references": ["UEXT1"],
+    "family": "header",
+    "kind": "header",
+    "estimatedSizeMm": [20.32, 9],
+    "joints": 10,
+    "leadRows": [5, 5]
+  },
+  {
+    "references": ["LAN_CON1"],
+    "family": "jack",
+    "kind": "socket",
+    "estimatedSizeMm": [16, 22],
+    "joints": 12
+  },
+  {
+    "references": ["USB-UART1"],
+    "family": "usb",
+    "kind": "socket",
+    "estimatedSizeMm": [7.1, 7.4],
+    "joints": 11,
+    "leadRows": [5]
+  },
+  {
+    "references": ["MICRO_SD1"],
+    "family": "microSD",
+    "kind": "socket",
+    "estimatedSizeMm": [11.9, 15.4],
+    "joints": 13
+  },
+  {
+    "references": ["BAT1"],
+    "family": "battery",
+    "kind": "socket",
+    "estimatedSizeMm": [4.5, 3.5],
+    "joints": 2
+  },
+  {
+    "references": ["BUT1", "RST1"],
+    "family": "button",
+    "kind": "switch",
+    "estimatedSizeMm": [4, 3],
+    "joints": 2
+  }
+]

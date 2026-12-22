@@ -19,6 +19,7 @@ from appearance import optical_window, passive_finishes, raised_panels
 from profiles import resolver
 from check_scene import SceneTest
 from check_preview import PreviewTest
+from check_trial import TrialTest
 from check_enrichment import EnrichmentTest
 from check_workers import WorkerTest
 from reconstruct import local, reconstruct

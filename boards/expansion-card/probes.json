@@ -1,0 +1,160 @@
+[
+  {
+    "x": 7.3,
+    "y": 1,
+    "back": false,
+    "padId": "derived:pad:3:0",
+    "point": "TP1.1"
+  },
+  {
+    "x": 7.3,
+    "y": 1,
+    "back": true,
+    "padId": "derived:pad:2:0",
+    "point": "TP2.1"
+  },
+  {
+    "x": 18.7,
+    "y": 1,
+    "back": false,
+    "padId": "derived:pad:1:0",
+    "point": "TP3.1"
+  },
+  {
+    "x": 18.7,
+    "y": 1,
+    "back": true,
+    "padId": "derived:pad:0:0",
+    "point": "TP4.1"
+  },
+  {
+    "x": 1.8835,
+    "y": 7.747,
+    "back": true,
+    "padId": "derived:pad:15:7",
+    "point": "U2.1"
+  },
+  {
+    "x": 7.1335,
+    "y": 3.937,
+    "back": true,
+    "padId": "derived:pad:15:3",
+    "point": "U2.5"
+  },
+  {
+    "x": 1.8835,
+    "y": 7.747,
+    "back": false,
+    "padId": null,
+    "point": "front of U2 signal"
+  },
+  {
+    "x": 13,
+    "y": 15,
+    "back": false,
+    "padId": null,
+    "point": "U1 thermal pad under package",
+    "surface": "body"
+  },
+  {
+    "x": 4.5085,
+    "y": 5.842,
+    "back": true,
+    "padId": null,
+    "point": "U2 body",
+    "surface": "body"
+  },
+  {
+    "x": 1.7,
+    "y": 19.5,
+    "back": false,
+    "padId": null,
+    "point": "H1 bore",
+    "surface": "void"
+  },
+  {
+    "x": 21.5265,
+    "y": 2.286,
+    "back": false,
+    "padId": null,
+    "point": "J4 bore",
+    "surface": "void"
+  },
+  {
+    "x": 8.94,
+    "y": 1,
+    "back": false,
+    "padId": null,
+    "point": "recess beside edge plug",
+    "surface": "void"
+  },
+  {
+    "x": 1.7,
+    "y": 19.5,
+    "back": true,
+    "padId": null,
+    "point": "H1 bore",
+    "surface": "void"
+  },
+  {
+    "x": 21.5265,
+    "y": 2.286,
+    "back": true,
+    "padId": null,
+    "point": "J4 bore",
+    "surface": "void"
+  },
+  {
+    "x": 8.94,
+    "y": 1,
+    "back": true,
+    "padId": null,
+    "point": "recess beside edge plug",
+    "surface": "void"
+  },
+  {
+    "x": 22.16,
+    "y": 2.286,
+    "back": true,
+    "padId": "derived:pad:13:11",
+    "point": "J4.1"
+  },
+  {
+    "x": 1.57,
+    "y": 26.216,
+    "back": false,
+    "padId": null,
+    "point": "J2.1 under socket",
+    "surface": "body"
+  },
+  {
+    "x": 1.57,
+    "y": 23.286,
+    "back": false,
+    "padId": "derived:pad:24:0",
+    "point": "J2.1 exposed toe"
+  },
+  {
+    "x": 24.43,
+    "y": 26.216,
+    "back": false,
+    "padId": null,
+    "point": "J2.10 under socket",
+    "surface": "body"
+  },
+  {
+    "x": 24.43,
+    "y": 23.286,
+    "back": false,
+    "padId": "derived:pad:24:9",
+    "point": "J2.10 exposed toe"
+  },
+  {
+    "x": 5.596,
+    "y": 27.686,
+    "back": true,
+    "padId": null,
+    "point": "SW1 body",
+    "surface": "body"
+  }
+]

@@ -1,0 +1,22 @@
+{
+  "title": "BFO-9000",
+  "credit": "Keebio, 2023",
+  "licence": "MIT",
+  "source": "https://github.com/keebio/bfo9000-pcb/blob/984cb91ef5d5e1b03571d9ab189e3f19bce9ca7e/bfo9000.kicad_pcb",
+  "sha256": "baca2b7cdf259357cbc1fb810fab5610e5ee843bd5751e54fdc47e96e3b2285f",
+  "initiallyBlind": false,
+  "layoutVersion": 20240108,
+  "licenceSha256": "9b291ff74808ee9da74467b6c8c6e1c1f2224251cfa0ee799357afe5cc71a118",
+  "references": [
+    "https://github.com/keebio/bfo9000-pcb/blob/984cb91ef5d5e1b03571d9ab189e3f19bce9ca7e/pcba/bom.csv"
+  ],
+  "annotation": "The assembly list covers the factory-installed parts only. This layout exceeds the drilled feature limit. Do not score a rejected preview as usable.",
+  "drills": 1091,
+  "slots": 34,
+  "rejection": "This layout exceeds the preview limit of 300 drilled pads and mounting holes.",
+  "firstPass": {
+    "revision": "98dfed43be2e163db20a65c09b651ec1611360a2",
+    "rejection": "The layout exceeds the preview geometry or output limit."
+  },
+  "footprints": 286
+}

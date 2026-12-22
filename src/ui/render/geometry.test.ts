@@ -2,7 +2,218 @@ import { describe, expect, it } from '@effect/vitest';
 
 import board from '../../../boards/gm702b/board.json';
 import examples from '../../../boards/gm702b/examples.json';
-import { drills, onTip, pick, unproject, zoom } from './geometry.ts';
+import { components } from './assembly.ts';
+import { drills, estimatedJoints, onTip, pick, unproject, zoom } from './geometry.ts';
+import { packageBody } from './packages.ts';
+
+const leadPad = (x: number, y: number) => ({
+  x,
+  y,
+  width: 0.3,
+  height: 0.3,
+  number: '1',
+  net: '',
+  id: String(x) + '/' + String(y),
+  drill: 0,
+  outline: [
+    [
+      { x: x - 0.15, y: y - 0.15 },
+      { x: x + 0.15, y: y - 0.15 },
+      { x: x + 0.15, y: y + 0.15 },
+      { x: x - 0.15, y: y + 0.15 },
+    ],
+  ],
+});
+
+it('keeps the body and both terminations on the vertical pad axis', () => {
+  const part = {
+    x: 4,
+    y: 4,
+    angle: 0,
+    reference: 'R9',
+    package: 'R_0603',
+    value: '10k',
+    pads: [leadPad(4, 3.2), leadPad(4, 4.8)],
+    models: [],
+    mounted: true,
+    fit: {
+      kind: 'resistor',
+      evidence: 'fabrication',
+      offsetX: 0,
+      offset: 0,
+      width: 0.8,
+      height: 1.6,
+      axis: 1,
+    },
+  };
+
+  expect(packageBody(part)?.core).toBeCloseTo(1.04);
+  const ends = estimatedJoints(part);
+  expect(ends[0]?.y).toBeCloseTo(3.48);
+  expect(ends[1]?.y).toBeCloseTo(4.52);
+  expect(ends[0]?.width).toBeCloseTo(0.8);
+  expect(pick({ ...board, parts: [part] }, { x: 4, y: 4 })?.pad).toBeNull();
+  expect(pick({ ...board, parts: [part] }, { x: 4, y: 3.4 })?.pad).toBe(part.pads[0]);
+});
+
+const lensExtents = (axis: number) => {
+  const pads = axis === 1 ? [leadPad(5, 4), leadPad(5, 6)] : [leadPad(4, 5), leadPad(6, 5)];
+  const width = axis === 1 ? 0.8 : 1.6;
+  const height = axis === 1 ? 1.6 : 0.8;
+
+  const part = {
+    x: 5,
+    y: 5,
+    angle: 0,
+    reference: 'D6',
+    package: 'Local:LED',
+    value: 'blue',
+    models: [],
+    mounted: true,
+    pads,
+    fit: { kind: 'led', evidence: 'fabrication', offsetX: 0, offset: 0, width, height, axis },
+  };
+
+  const [body] = components({ ...board, parts: [part] }, false);
+
+  if (!body) {
+    throw new Error('Expected an LED body');
+  }
+
+  const position = body.geometry.getAttribute('position');
+  let x = 0;
+  let y = 0;
+
+  for (let i = 0; i < position.count; i++) {
+    if (position.getZ(i) > 0) {
+      x = Math.max(x, Math.abs(position.getX(i)));
+      y = Math.max(y, Math.abs(position.getY(i)));
+    }
+  }
+
+  body.geometry.dispose();
+  body.material.dispose();
+  body.dispose();
+
+  return { x, y };
+};
+
+it('insets the LED lens along the terminal axis in either orientation', () => {
+  const horizontal = lensExtents(0);
+  const vertical = lensExtents(1);
+  expect(vertical.y).toBeCloseTo(horizontal.x);
+  expect(vertical.x).toBeCloseTo(horizontal.y);
+});
+
+it.each([0, 0.01])('keeps a QFP heat pad offset by %d mm out of the lead and probe plans', (dx) => {
+  const thermal = leadPad(10 + dx, 10);
+  const signals = [leadPad(6, 10), leadPad(14, 10), leadPad(10, 6), leadPad(10, 14)];
+
+  const part = {
+    x: 10,
+    y: 10,
+    angle: 0,
+    reference: 'U8',
+    package: 'Local:IC',
+    value: '',
+    pads: [...signals, thermal],
+    models: [],
+    mounted: true,
+    fit: { kind: 'chip', evidence: 'perimeter-rows', offsetX: 0, offset: 0, width: 7, height: 7 },
+  };
+
+  const preview = { ...board, parts: [part] };
+  expect(pick(preview, { x: 12, y: 10 })?.pad).toBeNull();
+  expect(estimatedJoints(part)).toHaveLength(4);
+  expect(pick(preview, thermal)?.pad).toBeNull();
+  expect(pick(preview, thermal, true)?.pad).toBe(thermal);
+  expect(pick(preview, { x: 13.8, y: 10 })?.pad).toBe(signals[1]);
+});
+
+it('keeps opposite lead directions when a pad center rounds to the case edge', () => {
+  const part = {
+    x: 4,
+    y: 4,
+    angle: 180,
+    reference: 'D8',
+    package: 'Local:Diode',
+    value: '',
+    pads: [leadPad(1.5 + 1e-12, 4), leadPad(6.5, 4)],
+    models: [],
+    mounted: true,
+    fit: {
+      kind: 'chip',
+      evidence: 'fabrication',
+      offsetX: 0,
+      offset: 0,
+      width: 5,
+      height: 2.7,
+      axis: 0,
+    },
+  };
+
+  const headings = estimatedJoints(part).map(({ angle }) => Math.cos(angle));
+  expect(headings).toEqual([-1, 1]);
+});
+
+it('recognizes two-lead SOD-123 packages without conflating similarly named packages', () => {
+  const diode = {
+    x: 4,
+    y: 4,
+    angle: 0,
+    reference: 'D6',
+    package: 'Diodes:SOD-123_KA',
+    value: '',
+    pads: [leadPad(2, 4), leadPad(6, 4)],
+    models: [],
+    mounted: true,
+  };
+
+  expect(packageBody(diode)).toMatchObject({ kind: 'chip', width: 2.675, height: 1.6 });
+  expect(estimatedJoints(diode)).toHaveLength(2);
+  expect(packageBody({ ...diode, package: 'Diodes:SOD-1234' })).toBeNull();
+  expect(packageBody({ ...diode, pads: [...diode.pads, leadPad(4, 4)] })).toBeNull();
+});
+
+it('roots leads on all four walls of a rotated, offset IC and skips its heat pad', () => {
+  const part = {
+    x: 10,
+    y: 9,
+    angle: 90,
+    reference: 'U8',
+    package: 'Local:IC',
+    value: '',
+    pads: [leadPad(10, 5), leadPad(10, 11), leadPad(6, 8), leadPad(14, 8)],
+    models: [],
+    mounted: true,
+    fit: { kind: 'chip', evidence: 'perimeter-rows', offsetX: 1, offset: 0, width: 4, height: 6 },
+  };
+
+  const leads = estimatedJoints(part);
+  expect(leads).toHaveLength(4);
+
+  const roots = [
+    [10, 6],
+    [10, 10],
+    [7, 8],
+    [13, 8],
+  ] as const;
+
+  for (const [i, [x, y]] of roots.entries()) {
+    expect(leads[i]?.x).toBeCloseTo(x);
+    expect(leads[i]?.y).toBeCloseTo(y);
+    expect(leads[i]?.contactLength).toBeCloseTo(1);
+  }
+
+  const pair = {
+    ...part,
+    pads: [...part.pads.slice(0, 2), leadPad(10, 8)],
+    fit: { ...part.fit, evidence: 'opposing-rows', axis: 0 },
+  };
+
+  expect(estimatedJoints(pair)).toHaveLength(2);
+  expect(pick({ ...board, parts: [pair] }, { x: 10, y: 8 })?.pad).toBeNull();
+});
 
 describe('Front surface', () => {
   it('exposes the metal termination but excludes the ceramic body', () => {

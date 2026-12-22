@@ -79,7 +79,7 @@ export const estimatedMark = (part: Part, back: boolean): Mark | undefined => {
   const vertical = 90;
   let text;
 
-  if (body.kind === 'resistor' && body.width >= minimum) {
+  if (body.kind === 'resistor' && Math.max(body.width, body.height) >= minimum) {
     text = resistorCode(part.value);
   }
 

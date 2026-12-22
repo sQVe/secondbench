@@ -23,7 +23,7 @@ if len(source) > limit:
     sys.exit(12)
 sys.path.insert(0, "/")
 if preview:
-    from preview import check_layout, check_geometry, pad_identities
+    from preview import check_layout, check_geometry
     source = source.removeprefix(b"\xef\xbb\xbf")
     check_layout(source)
 
@@ -118,14 +118,16 @@ def rings(polygons):
     return result
 
 
-def slot(pad):
-    size = pad.GetDrillSize()
-    if size.x == size.y:
-        return {}
+def hole_shape(pad):
     shape = k.SHAPE_POLY_SET()
     if not pad.TransformHoleToPolygon(shape, 0, 3000):
-        sys.exit("Invalid drill slot")
-    return dict(slot=rings(shape)[0])
+        sys.exit(11 if preview else "Invalid drill")
+    return shape
+
+
+def slot(pad):
+    size = pad.GetDrillSize()
+    return {} if size.x == size.y else dict(slot=rings(hole_shape(pad))[0])
 
 
 def drawings(fp, layer, angle):
@@ -173,33 +175,43 @@ for footprint in board.GetFootprints():
     for pad in footprint.Pads():
         drill = pad.GetDrillSize()
         if drill.x:
-            mounts.append(dict(**point(pad.GetPosition()), radius=mm(min(drill.x, drill.y))/2, **slot(pad)))
+            if preview and len(mounts) >= 300:
+                sys.exit(14)
+            center = pad.GetPosition()
+            mount = dict(**point(center), radius=mm(min(drill.x, drill.y))/2, **slot(pad))
+            # A separate even-odd ring would add material where a bore crosses the edge.
+            if not outline.Contains(center) or outline.CollideEdge(center, None, max(drill.x, drill.y)//2 + 1):
+                outline.BooleanSubtract(hole_shape(pad))
+                mount["inOutline"] = True
+            mounts.append(mount)
 
 
 if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():
     sys.exit("Missing STEP attribution.")
 
 
-def footprint_info(fp):
+def footprint_info(i, fp):
     status = "withheld" if mode == "standalone" else "unresolved"
-    return dict(id=fp.m_Uuid.AsString(), reference=fp.GetReference(), package=fp.GetFPIDAsString(),
+    return dict(id=footprint_ids.get(i, fp.m_Uuid.AsString()), reference=fp.GetReference(), package=fp.GetFPIDAsString(),
                 value=fp.GetValue(), back=fp.GetLayer() == k.B_Cu, dnp=fp.IsDNP(),
                 models=[dict(reference=m.m_Filename, status="dnp" if fp.IsDNP() else status)
                         for m in fp.Models() if m.m_Show],
-                pads=[pad.m_Uuid.AsString() for pad in fp.Pads()])
+                pads=[identities.get((i, j), {}).get("id", pad.m_Uuid.AsString()) for j, pad in enumerate(fp.Pads())])
 
 
-identities = {}
+footprints = board.GetFootprints()
+footprint_ids, identities = {}, {}
 if preview:
-    footprints = board.GetFootprints()
     if len(footprints) > 500 or sum(len(fp.Pads()) for fp in footprints) > 2000:
         sys.exit(12)
-    if len(mounts) > 300 or len(board.GetTracks()) > 30000:
+    if len(board.GetTracks()) > 30000:
         sys.exit(12)
-    identities = pad_identities(footprints)
+if mode == "standalone":
+    from preview import standalone_ids
+    footprint_ids, identities = standalone_ids(source, footprints)
 
 # Record references before conversion rewrites model paths inside the sandbox.
-inventory = [footprint_info(fp) for fp in board.GetFootprints()] if not preview and mode != "publish" else []
+inventory = [footprint_info(i, fp) for i, fp in enumerate(footprints)] if not preview and mode != "publish" else []
 audit = {fp["id"]: fp["models"] for fp in inventory}
 if mode == "standalone":
     meshes, instances, failed = {}, {}, set()
@@ -210,7 +222,7 @@ detections = {}
 
 def face(copper, mask, legend):
     parts = []
-    for i, footprint in enumerate(board.GetFootprints()):
+    for i, footprint in enumerate(footprints):
         pads = [contact(pad, copper) | identities.get((i, j), {}) for j, pad in enumerate(footprint.Pads())
                 if pad.GetAttribute() != k.PAD_ATTRIB_NPTH
                 and pad.IsOnLayer(copper) and pad.IsOnLayer(mask)]
@@ -243,7 +255,7 @@ def face(copper, mask, legend):
                 detections[key] = candidates(meshes[key])
             match(part, copper == k.B_Cu, detections[key])
         if mode != "publish":
-            part["footprintId"] = footprint.m_Uuid.AsString()
+            part["footprintId"] = footprint_ids.get(i, footprint.m_Uuid.AsString())
         parts.append(part)
     vias = [dict(**point(via.GetPosition()), drill=mm(via.GetDrillValue()),
                  tented=via.IsTented(copper))

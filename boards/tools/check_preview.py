@@ -88,3 +88,29 @@ class PreviewTest(unittest.TestCase):
             return front
 
         self.assertEqual(identities(), identities())
+
+    def test_missing_ids_are_stable_across_faces_and_jobs(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        line = next(line for line in source.splitlines() if b'thru_hole oval' in line)
+        land = line.split(b" (tstamp ")[0] + b")"
+        source = source.replace(line, land + b"\n" + land.replace(b"(at 0 0)", b"(at 4 0)") + b")")
+        runs = [json.loads(preview(source).stdout) for _ in range(2)]
+        for board in runs:
+            front = next(p for p in board["parts"] if p["reference"] == "J1")
+            back = next(p for p in board["back"]["parts"] if p["reference"] == "J1")
+            diode = next(p for p in board["back"]["parts"] if p["reference"] == "D1")
+            self.assertEqual(front["footprintId"], back["footprintId"])
+            self.assertNotEqual(front["footprintId"], diode["footprintId"])
+            self.assertEqual(front["pads"], back["pads"])
+            self.assertEqual(len({p["id"] for p in front["pads"]}), 2)
+            self.assertEqual(diode["pads"][0]["id"], "a0c0a000-1234-4321-8000-012345678901")
+        self.assertEqual(runs[0], runs[1])
+
+    def test_mount_limit(self):
+        layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        line = next(line for line in layout.splitlines() if b'thru_hole oval' in line)
+        for count, code in ((300, 0), (301, 14)):
+            with self.subTest(count=count):
+                result = preview(layout.replace(line, (line[:-1] + b"\n") * count + b")"))
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual(bool(result.stdout), code == 0)

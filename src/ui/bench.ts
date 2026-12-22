@@ -85,21 +85,35 @@ const resolvePad = (board: Board, id: string | null) => {
   return { part, pad };
 };
 
+const bodyNotes = (info: ReturnType<typeof resolvePlacement>) => {
+  if (info.shape === 'estimated' && info.terminals === 'unknown') {
+    return ['Estimated envelope only'];
+  }
+
+  const notes: string[] = [];
+
+  if (info.shape !== 'unknown') {
+    const shape = info.shape === 'step' ? 'STEP model' : 'Estimated body';
+
+    notes.push(shape);
+  }
+
+  if (info.body) {
+    const finish = info.finish === 'led' ? 'LED' : info.finish;
+
+    notes.push('Estimated ' + finish + ' finish');
+  }
+
+  return notes;
+};
+
 const evidence = (board: Board, part: Board['parts'][number], back: boolean) => {
   if (part.layout?.dnp === true) {
     return ' · Not populated';
   }
 
   const info = resolvePlacement(board, part, back);
-  const notes: string[] = [];
-
-  if (info.shape === 'estimated') {
-    notes.push('Estimated body');
-  }
-
-  if (info.shape === 'step') {
-    notes.push('STEP model');
-  }
+  const notes = bodyNotes(info);
 
   if (part.modelFallback === true) {
     notes.push('Model unavailable');
@@ -107,12 +121,6 @@ const evidence = (board: Board, part: Board['parts'][number], back: boolean) => 
 
   if (info.conflict) {
     notes.push('Footprint conflicts with value');
-  }
-
-  if (info.body) {
-    const finish = info.finish === 'led' ? 'LED' : info.finish;
-
-    notes.push('Estimated ' + finish + ' finish');
   }
 
   if (info.terminals === 'geometry') {

@@ -120,7 +120,14 @@ export const boardSchema = Schema.Struct({
   ),
   ...face,
   back: Schema.Struct(face),
-  mounts: Schema.Array(Schema.Struct({ ...point, slot, radius: Schema.Finite })),
+  mounts: Schema.Array(
+    Schema.Struct({
+      ...point,
+      slot,
+      radius: Schema.Finite,
+      inOutline: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
   markings: Schema.Array(
     Schema.Struct({
       reference: Schema.String,

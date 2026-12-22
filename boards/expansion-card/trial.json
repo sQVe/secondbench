@@ -1,0 +1,33 @@
+{
+  "title": "Microcontroller Expansion Card",
+  "credit": "Framework Computer Inc, 2021",
+  "licence": "CC-BY-4.0",
+  "source": "https://github.com/FrameworkComputer/ExpansionCards/blob/2904a95d60d4ba771c5c3c56d6fdba7078243fe8/Electrical/Microcontroller/Microcontroller.kicad_pcb",
+  "sha256": "eb869e858691f049a7fe1490a3d60e506201cd507d0c56a948b1d4cd21661fe6",
+  "initiallyBlind": true,
+  "layoutVersion": 20171130,
+  "licenceSha256": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94",
+  "references": [
+    "https://github.com/FrameworkComputer/ExpansionCards/blob/2904a95d60d4ba771c5c3c56d6fdba7078243fe8/Electrical/Microcontroller/Microcontroller.sch"
+  ],
+  "annotation": "Use the design population including the expansion and debug headers. P1 straddles both faces. Count both sets of plug lands once. Paired test points on opposite faces carry different pad IDs.",
+  "drills": 14,
+  "slots": 0,
+  "contactsSha256": "d7752598db509433766fddb46fab4f7c252d997de82b560991e005286715c8cf",
+  "critical": ["U1", "P1", "J2"],
+  "firstPass": {
+    "revision": "98dfed43be2e163db20a65c09b651ec1611360a2",
+    "projectionSha256": "319baccd90659b0498afae5b29c5fd996da7d1daefe3e7527880fe66ea5fdb9e",
+    "stable": false,
+    "reportSha256": "fc1074369de42c9b509cd1bf847982789e6a28ee01b4c95c5e3b25f1e8f4eea0",
+    "rendersSha256": "8d827a1b7bfa1e477a988be887576fbcb8b1526486e80ddbdc0ded79bbe18bfb"
+  },
+  "footprints": 34,
+  "excluded": ["G***", "H1", "H2", "REF**", "TP1", "TP2", "TP3", "TP4"],
+  "knownGaps": {
+    "unresolved": ["J2", "J3", "J4", "P1"],
+    "leadGaps": ["D2", "J2", "J3", "J4"],
+    "jointCountDifferences": ["J4", "P1"]
+  },
+  "geometrySha256": "5fafeedfd39d06ffb49a932997e38e3ead8f188d583b10ff5a04946360204acb"
+}

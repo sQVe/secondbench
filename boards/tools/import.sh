@@ -17,8 +17,7 @@ case "$mode" in
       --ro-bind-try "$PWD/models" /models \
       --ro-bind "$PWD/LICENSE" /LICENSE --ro-bind "$PWD/pack.json" /pack.json \
       --ro-bind-try "$PWD/markings.json" /markings.json ;;
-  standalone) set -- ;;
-  preview) set -- --ro-bind "$tools/preview.py" /preview.py ;;
+  standalone|preview) set -- --ro-bind "$tools/preview.py" /preview.py ;;
   *) echo 'Expected publish, standalone, enriched or preview' >&2; exit 2 ;;
 esac
 exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent --new-session \
@@ -29,6 +28,7 @@ exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-p
   --size 536870912 --tmpfs /tmp --setenv GLIBC_TUNABLES glibc.malloc.arena_max=2 --setenv OPENBLAS_NUM_THREADS 1 --setenv HOME /tmp --chdir /tmp \
   --ro-bind "$tools/stackup.py" /stackup.py \
   --ro-bind "$tools/placement.py" /placement.py \
+  --ro-bind "$tools/land_patterns.py" /land_patterns.py \
   --ro-bind "$tools/reconstruct.py" /reconstruct.py \
   --ro-bind "$tools/import.py" /import.py \
   "$@" --remount-ro / /usr/bin/python3 -I /import.py "$mode"

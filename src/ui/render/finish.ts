@@ -1,7 +1,7 @@
 import type { Board, Part } from '../../core/board.ts';
 import { coating } from './coating.ts';
 import { local, radians } from './geometry.ts';
-import { packageBody, isSod323 } from './packages.ts';
+import { buttonRadius, coreSize, packageBody, isSod323, shielded } from './packages.ts';
 
 type Brush = CanvasRenderingContext2D;
 
@@ -265,6 +265,27 @@ const paint = (width: number, height: number, limit: number) => {
   return brush;
 };
 
+const packageColor = (body: Body) => {
+  if (shielded(body) || body.kind === 'crystal') {
+    return '#bfc0bd';
+  }
+
+  if (body.kind === 'socket' && body.evidence === 'opposing-rows') {
+    return '#d1c6b0';
+  }
+
+  switch (body.kind) {
+    case 'capacitor':
+      return '#c39870';
+    case 'led':
+      return '#eee1bb';
+    case 'sensor':
+      return '#848784';
+    default:
+      return '#24252a';
+  }
+};
+
 export const packagePrint = (
   part: Part,
   body: Body,
@@ -273,37 +294,25 @@ export const packagePrint = (
   inkOnly = false,
 ): HTMLCanvasElement => {
   const limit = 1024;
-  const width = body.core || body.width;
-  const brush = paint(width, body.height, limit);
+  const { width, height } = coreSize(body);
+  const brush = paint(width, height, limit);
 
   if (inkOnly && mark) {
-    brush.translate(width / 2, body.height / 2);
+    brush.translate(width / 2, height / 2);
     lettering(brush, part, body, mark, back);
 
     return brush.canvas;
   }
 
-  brush.fillStyle = '#24252a';
-
-  if (body.kind === 'socket' && body.evidence === 'opposing-rows') {
-    brush.fillStyle = '#d1c6b0';
-  }
-
-  if (body.kind === 'capacitor') {
-    brush.fillStyle = '#c39870';
-  }
-
-  if (body.kind === 'led') {
-    brush.fillStyle = '#eee1bb';
-  }
-
-  if (body.kind === 'sensor') {
-    brush.fillStyle = '#848784';
-  }
-
-  brush.fillRect(0, 0, width, body.height);
-  brush.translate(width / 2, body.height / 2);
+  brush.fillStyle = packageColor(body);
+  brush.fillRect(0, 0, width, height);
+  brush.translate(width / 2, height / 2);
   housing(brush, body);
+
+  if (body.kind === 'switch' && body.opening === undefined) {
+    hole(brush, buttonRadius(body) * 2 + plating, '#cac9c1');
+    hole(brush, buttonRadius(body) * 2, '#4d4b48');
+  }
 
   if (body.kind === 'sensor') {
     sensor(brush, width);

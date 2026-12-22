@@ -13,7 +13,7 @@ import { packagePrint } from './finish.ts';
 import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
 import { finishMap } from './optics.ts';
-import { packageBody } from './packages.ts';
+import { coreSize, packageBody } from './packages.ts';
 import { placement } from './placement.ts';
 import { decodeStep } from './stepData.ts';
 import type { StepData } from './stepData.ts';
@@ -137,12 +137,12 @@ const printMark = (mesh: StepMesh, part: Part, mark: Mark, back: boolean) => {
   const normal = mesh.geometry.getAttribute('normal');
   const uv = new BufferAttribute(new Float32Array(position.count * 2), 2);
   const half = 0.5;
-  const width = body.core || body.width;
+  const { width, height } = coreSize(body);
   const top = 0.95;
 
   for (let i = 0; i < position.count; i++) {
     if (normal.getZ(i) > top) {
-      uv.setXY(i, position.getX(i) / width + half, position.getY(i) / body.height + half);
+      uv.setXY(i, position.getX(i) / width + half, position.getY(i) / height + half);
     }
   }
 

@@ -1,0 +1,136 @@
+[
+  {
+    "x": 17.026,
+    "y": 1.27244,
+    "back": false,
+    "padId": "0a4a2f16-8ac2-415e-a43a-f606a90765b9",
+    "point": "TP1.1"
+  },
+  {
+    "x": 5.3407,
+    "y": 15.24484,
+    "back": false,
+    "padId": "0600f7af-989c-4d87-b56f-9de946e5f342",
+    "point": "TP3.1"
+  },
+  {
+    "x": 10.9,
+    "y": 1.55,
+    "back": false,
+    "padId": "b466d1cb-d8af-4c07-aeb7-8fcb814c7153",
+    "point": "U$2.VBUS"
+  },
+  {
+    "x": 3.052,
+    "y": 5.94444,
+    "back": false,
+    "padId": "c43dae57-486d-4927-8a8c-b77d4dfdd0c3",
+    "point": "U$2.1"
+  },
+  {
+    "x": 16.466,
+    "y": 5.94444,
+    "back": false,
+    "padId": "81f7b433-6e61-4682-8804-7d98dcc423c1",
+    "point": "U$2.20"
+  },
+  {
+    "x": 9.914,
+    "y": 10.82284,
+    "back": true,
+    "padId": "86fb4964-8ed6-410f-b37c-6b155b95bc22",
+    "point": "U$2.GND1"
+  },
+  {
+    "x": 14.3844,
+    "y": 10.82284,
+    "back": true,
+    "padId": "ac780879-486b-4e58-99c7-751e79eb86dd",
+    "point": "U$2.GND2"
+  },
+  {
+    "x": 14.5834,
+    "y": 22.86844,
+    "back": true,
+    "padId": "1a18b77b-bc0f-4aa6-a106-57a5ca2c9ed3",
+    "point": "SW0.B1"
+  },
+  {
+    "x": 12.581,
+    "y": 13.37554,
+    "back": false,
+    "padId": null,
+    "point": "U1 exposed pad under package",
+    "surface": "body"
+  },
+  {
+    "x": 17.026,
+    "y": 1.27244,
+    "back": true,
+    "padId": null,
+    "point": "rear of TP1"
+  },
+  {
+    "x": 16.466,
+    "y": 5.94444,
+    "back": true,
+    "padId": null,
+    "point": "rear of display contact"
+  },
+  {
+    "x": 5.723,
+    "y": 2.28844,
+    "back": false,
+    "padId": null,
+    "point": "mounting hole",
+    "surface": "void"
+  },
+  {
+    "x": 0.15,
+    "y": 7.34444,
+    "back": false,
+    "padId": null,
+    "point": "edge cutout",
+    "surface": "void"
+  },
+  {
+    "x": 0.5,
+    "y": 0.5,
+    "back": false,
+    "padId": null,
+    "point": "outside curved edge",
+    "surface": "void"
+  },
+  {
+    "x": 5.723,
+    "y": 2.28844,
+    "back": true,
+    "padId": null,
+    "point": "mounting hole",
+    "surface": "void"
+  },
+  {
+    "x": 0.15,
+    "y": 7.34444,
+    "back": true,
+    "padId": null,
+    "point": "edge cutout",
+    "surface": "void"
+  },
+  {
+    "x": 0.5,
+    "y": 0.5,
+    "back": true,
+    "padId": null,
+    "point": "outside curved edge",
+    "surface": "void"
+  },
+  {
+    "x": 15.502,
+    "y": 22.35444,
+    "back": false,
+    "padId": null,
+    "point": "SW1 body",
+    "surface": "body"
+  }
+]

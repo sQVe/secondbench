@@ -16,6 +16,44 @@ const settings = {
 
 const status = HtmlLocator.role('status');
 
+it.effect('distinguishes a partial module envelope from a resolved package', () =>
+  Effect.gen(function* () {
+    const part = {
+      x: 8,
+      y: 8,
+      reference: 'U1',
+      footprintId: 'module',
+      package: 'RF:Module',
+      value: 'radio',
+      models: [],
+      mounted: true,
+      pads: [],
+      angle: 0,
+      fit: { kind: 'neutral', evidence: 'module-rows', offsetX: 0, offset: 0, width: 7, height: 7 },
+    };
+
+    const scene = yield* HtmlScene.make(bench, {
+      board: { ...board, markings: [], parts: [part] },
+      choices: [],
+    });
+
+    scene
+      .expectMount(measureBoardArea())
+      .mounted(drawBoard, {
+        back: false,
+        x: 8,
+        y: 8,
+        meshRef: 'module',
+        terminal: false,
+        padId: null,
+        inspect: true,
+        lift: false,
+      })
+      .expect(HtmlLocator.role('complementary'))
+      .toHaveText(/Estimated envelope only/u);
+  }),
+);
+
 describe('Bench', () => {
   it.effect('shows the board area size once it is measured', () =>
     Effect.gen(function* () {

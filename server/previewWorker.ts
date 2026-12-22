@@ -22,6 +22,7 @@ const invalid = 10;
 const geometry = 11;
 const oversized = 12;
 const embedded = 13;
+const tooManyDrills = 14;
 
 const failure = (code: number | string) => {
   switch (code) {
@@ -29,6 +30,8 @@ const failure = (code: number | string) => {
       return 'Check the closed Edge.Cuts outline, dimensions and pad geometry.';
     case embedded:
       return 'Save a layout without embedded assets for this preview.';
+    case tooManyDrills:
+      return 'This layout exceeds the preview limit of 300 drilled pads and mounting holes.';
     case oversized:
       return 'The layout exceeds the preview geometry or output limit.';
     case invalid:
