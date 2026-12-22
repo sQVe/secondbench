@@ -7,6 +7,7 @@ import sensor from '../../../boards/bme280/board.json';
 import gas from '../../../boards/gm702b/board.json';
 import type { Board, Pad } from '../../core/board.ts';
 import { deposits, depositMeshes } from './deposits.ts';
+import { metalDetail } from './detail.ts';
 import { pick, estimatedJoints } from './geometry.ts';
 import { stepMeshes, stepContact } from './step.ts';
 import { populate } from './surface.ts';
@@ -57,6 +58,32 @@ const land: Pad = {
   drill: 1,
   outline: [rectangle(1.5, 1)],
 };
+
+it('keeps decorative solder off the drill and out of the probe index at every detail level', () => {
+  const detail = metalDetail();
+  const [mesh] = depositMeshes([{ pad: land, profile: 'barrel' }], detail);
+
+  if (!mesh) {
+    throw new Error('Missing deposit');
+  }
+
+  const down = new Vector3(0, 0, -1);
+  const bore = new Raycaster(new Vector3(0, 0, 1), down);
+  const rim = new Raycaster(new Vector3(0.55, 0, 1), down);
+  const original = mesh.geometry;
+
+  for (const scale of [4, 150, 4]) {
+    detail.show(scale);
+    const surface = new Mesh(mesh.geometry);
+
+    expect(mesh.geometry === original).toBe(scale === 4);
+    expect(bore.intersectObject(surface)).toHaveLength(0);
+    expect(rim.intersectObject(surface)[0]?.point.z).toBeGreaterThan(0.1);
+    expect(rim.intersectObject(mesh)).toHaveLength(0);
+  }
+
+  detail.dispose();
+});
 
 const height = (pad: Pad, x: number, y: number) => {
   const profile = pad.drill ? 'barrel' : 'island';

@@ -1,20 +1,12 @@
-import {
-  InstancedMesh,
-  Matrix4,
-  MeshStandardMaterial,
-  Path,
-  Shape,
-  ShapeGeometry,
-  Vector2,
-} from 'three';
+import { InstancedMesh, Matrix4, MeshStandardMaterial, Path, Shape, Vector2 } from 'three';
 import type { BufferGeometry } from 'three';
-import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { Board, Pad, Part } from '../../core/board.ts';
+import type { DetailLevel, metalDetail } from './detail.ts';
 import { estimatedJoints, solidLand } from './geometry.ts';
 import type { Joint } from './geometry.ts';
 import { packageBody } from './packages.ts';
+import { tessellate } from './tessellation.ts';
 
 interface Deposit {
   pad: Pad;
@@ -92,15 +84,18 @@ const distance = (point: Vector2, ring: Vector2[]) => {
   }
 
   for (const b of ring) {
-    const edge = b.clone().sub(a);
-    const projection = point.clone().sub(a).dot(edge) / (edge.lengthSq() || 1);
-    const foot = a.clone().addScaledVector(edge, Math.min(1, Math.max(0, projection)));
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const projection = ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1);
+    const t = Math.min(1, Math.max(0, projection));
+    const x = point.x - (a.x + t * dx);
+    const y = point.y - (a.y + t * dy);
 
-    closest = Math.min(closest, foot.distanceTo(point));
+    closest = Math.min(closest, x * x + y * y);
     a = b;
   }
 
-  return closest;
+  return Math.sqrt(closest);
 };
 
 const precision = 5;
@@ -127,32 +122,45 @@ const contours = ({ pad }: Deposit) => {
 
 const crown = { tab: 0.19, edge: 0.083, island: 0.09, barrel: 0.26 };
 
-const depositGeometry = (deposit: Deposit) => {
+const resolution = {
+  full: { pitch: 0.07, passes: 10 },
+  overview: { pitch: 0.18, passes: 4 },
+};
+
+const overviewSteps = 8;
+
+const depositGeometry = (deposit: Deposit, level: DetailLevel) => {
   const rings = contours(deposit);
   const shape = new Shape(rings[0]);
 
   shape.holes = rings.slice(1).map((r) => new Path(r));
-  const pitch = 0.07;
-  const passes = 10;
+  const span = Math.max(deposit.pad.width, deposit.pad.height);
+  const { pitch, passes } = resolution[level];
+  const spacing = level === 'overview' ? Math.max(pitch, span / overviewSteps) : pitch;
 
-  const geometry = mergeVertices(
-    new TessellateModifier(pitch, passes).modify(new ShapeGeometry(shape)),
-  );
+  const geometry = tessellate(shape, spacing, passes);
 
   const vertices = geometry.getAttribute('position');
   const film = 0.002;
   const toe = 0.2;
   const bore = rings.at(-1);
 
-  for (let i = 0; i < vertices.count; i++) {
-    const p = new Vector2(vertices.getX(i), vertices.getY(i));
-    const edge = Math.min(...rings.map((r) => distance(p, r)));
+  const rise = (point: Vector2) => {
+    if (deposit.profile === 'barrel' && bore) {
+      return Math.exp(-distance(point, bore) / toe);
+    }
+
+    const edge = Math.min(...rings.map((r) => distance(point, r)));
     const u = Math.min(1, edge / toe);
 
-    const rise =
-      deposit.profile === 'barrel' && bore ? Math.exp(-distance(p, bore) / toe) : u * (2 - u);
+    return u * (2 - u);
+  };
 
-    vertices.setZ(i, film + crown[deposit.profile] * rise);
+  const point = new Vector2();
+
+  for (let i = 0; i < vertices.count; i++) {
+    point.set(vertices.getX(i), vertices.getY(i));
+    vertices.setZ(i, film + crown[deposit.profile] * rise(point));
   }
 
   geometry.computeVertexNormals();
@@ -162,6 +170,7 @@ const depositGeometry = (deposit: Deposit) => {
 
 export const depositMeshes = (
   items: Deposit[],
+  detail?: ReturnType<typeof metalDetail>,
 ): InstancedMesh<BufferGeometry, MeshStandardMaterial>[] => {
   if (items.length === 0) {
     return [];
@@ -178,7 +187,8 @@ export const depositMeshes = (
       continue;
     }
 
-    const mesh = new InstancedMesh(depositGeometry(first), material, group.length);
+    const level = detail ? 'overview' : 'full';
+    const mesh = new InstancedMesh(depositGeometry(first, level), material, group.length);
 
     // Decorative solder cannot make a covered or inferred terminal probeable.
     mesh.raycast = () => undefined;
@@ -187,6 +197,7 @@ export const depositMeshes = (
       mesh.setMatrixAt(i, new Matrix4().makeTranslation(pad.x, -pad.y, 0));
     }
 
+    detail?.add(mesh, 'overview', () => depositGeometry(first, 'full'));
     result.push(mesh);
   }
 

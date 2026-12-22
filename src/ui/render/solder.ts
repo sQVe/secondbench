@@ -15,11 +15,12 @@ import type { Board } from '../../core/board.ts';
 import { coating } from './coating.ts';
 import { contactJoints } from './contacts.ts';
 import type { WetJoint } from './contacts.ts';
+import type { DetailLevel, metalDetail } from './detail.ts';
 import { estimatedJoints, solidLand } from './geometry.ts';
 import type { Joint } from './geometry.ts';
 import { packageBody } from './packages.ts';
 import type { StepMesh } from './step.ts';
-import { fillet, land, pin, endCap, plating } from './wetting.ts';
+import { fillet, land, pin, endCap, plating, overview } from './wetting.ts';
 type Solder = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 
 const placement = (joint: Joint, cap: boolean) => {
@@ -61,6 +62,7 @@ const batches = (
   joints: WetJoint[],
   material: MeshStandardMaterial,
   surface: 'lead' | 'solder',
+  detail?: ReturnType<typeof metalDetail>,
 ) => {
   const groups = Map.groupBy(joints, (joint) => {
     if (joint.profile !== 'termination') {
@@ -84,8 +86,11 @@ const batches = (
     }
 
     const points = land(first);
-    const terminal = () => (first.profile === 'termination' ? endCap(first) : pin(points));
-    const geometry = surface === 'lead' ? terminal() : fillet(points, first);
+
+    const terminal = (level: DetailLevel) =>
+      first.profile === 'termination' ? endCap(first, level) : pin(points, level);
+
+    const geometry = surface === 'lead' ? terminal('full') : fillet(points, first);
     const mesh = new InstancedMesh(geometry, material, batch.length);
 
     for (const [index, joint] of batch.entries()) {
@@ -95,13 +100,17 @@ const batches = (
       );
     }
 
+    detail?.add(mesh, 'full', (source) =>
+      surface === 'lead' ? terminal('overview') : overview(source, 'joint'),
+    );
+
     meshes.push(mesh);
   }
 
   return meshes;
 };
 
-export const terminalMeshes = (board: Board): Solder[] => {
+export const terminalMeshes = (board: Board, detail?: ReturnType<typeof metalDetail>): Solder[] => {
   const joints = board.parts.flatMap(estimatedJoints);
 
   if (joints.length === 0) {
@@ -110,7 +119,7 @@ export const terminalMeshes = (board: Board): Solder[] => {
 
   const material = new MeshStandardMaterial({ color: '#adb0ad', roughness: 0.47, metalness: 0.76 });
 
-  return batches(joints, material, 'lead');
+  return batches(joints, material, 'lead', detail);
 };
 
 export const solderJoints = (board: Board, models: readonly StepMesh[]): WetJoint[] => {
@@ -128,6 +137,7 @@ export const solderMeshes = (
   board: Board,
   models: readonly StepMesh[] = [],
   joints = solderJoints(board, models),
+  detail?: ReturnType<typeof metalDetail>,
 ): Solder[] => {
   if (joints.length === 0) {
     return [];
@@ -141,11 +151,11 @@ export const solderMeshes = (
     bumpScale: 0.85,
   });
 
-  return batches(joints, material, 'solder');
+  return batches(joints, material, 'solder', detail);
 };
 
 // Bare lands have a thin reflective finish and no lead or solder profile.
-export const bareLands = (board: Board): Solder[] => {
+export const bareLands = (board: Board, detail?: ReturnType<typeof metalDetail>): Solder[] => {
   const pads = board.parts
     .filter((part) => part.models.length === 0 && !packageBody(part))
     .flatMap((part) => part.pads.filter(solidLand));
@@ -190,6 +200,7 @@ export const bareLands = (board: Board): Solder[] => {
       mesh.setMatrixAt(i, new Matrix4().makeTranslation(pad.x, -pad.y, 0));
     }
 
+    detail?.add(mesh, 'full', (source) => overview(source, 'land'));
     result.push(mesh);
   }
 

@@ -1,8 +1,9 @@
-import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape } from 'three';
+import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Shape } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { WetJoint } from './contacts.ts';
+import type { DetailLevel } from './detail.ts';
 import { leadHalfWidth, local } from './geometry.ts';
 import type { Joint, Point } from './geometry.ts';
 import { capOverlap, gap } from './packages.ts';
@@ -14,9 +15,15 @@ const toePosition = 0.62;
 const footTop = 0.109;
 const rows = 40;
 const columns = 24;
+const stride = columns + 1;
 const dimensions = 3;
 const inset = 0.001;
 const precision = 5;
+
+const segments = {
+  full: { cap: 4, bevel: 3, curve: 24 },
+  overview: { cap: 2, bevel: 2, curve: 8 },
+};
 
 // Coordinates share the instance transform of the pin, with the pad in its actual footprint position.
 export const land = (joint: Joint): Point[] => {
@@ -85,12 +92,18 @@ const height = (u: number, v: number) => {
   return film + wet * (floor + (crown - floor) * slope ** curvature);
 };
 
-export const endCap = (joint: Joint): BufferGeometry => {
+export const endCap = (joint: Joint, level: DetailLevel): BufferGeometry => {
   const radius = 0.075;
-  const segments = 4;
 
   const length = joint.contactLength + capOverlap;
-  const geometry = new RoundedBoxGeometry(length, joint.width, joint.depth, segments, radius);
+
+  const geometry = new RoundedBoxGeometry(
+    length,
+    joint.width,
+    joint.depth,
+    segments[level].cap,
+    radius,
+  );
 
   geometry.translate(length / 2 - capOverlap, 0, gap + joint.depth / 2);
 
@@ -152,12 +165,62 @@ const surfaceHeight = (joint: WetJoint, x: number, y: number, u: number, v: numb
   return joint.profile === 'termination' ? capHeight(joint, x, y, u, v) : height(u, v);
 };
 
+// Keep the full slope of the rim, where reflections change fastest.
+const sampleIndex = (size: number, intervals: number, index: number) => {
+  const rim = 3;
+
+  if (index < rim) {
+    return index;
+  }
+
+  if (index > intervals - rim) {
+    return size + index - intervals;
+  }
+
+  return rim + Math.round(((index - rim) * (size - 2 * rim)) / (intervals - 2 * rim));
+};
+
+const topology = ({ across, along }: { across: number; along: number }) => {
+  const indices: number[] = [];
+
+  for (let row = 1; row <= across; row++) {
+    const left = sampleIndex(rows, across, row - 1) * stride;
+    const right = sampleIndex(rows, across, row) * stride;
+
+    for (let column = 1; column <= along; column++) {
+      const low = sampleIndex(columns, along, column - 1);
+      const high = sampleIndex(columns, along, column);
+
+      indices.push(left + low, right + low, right + high, left + low, right + high, left + high);
+    }
+  }
+
+  return new Uint16Array(indices);
+};
+
+const full = topology({ across: rows, along: columns });
+const jointOverview = topology({ across: 20, along: 12 });
+const landOverview = topology({ across: 12, along: 10 });
+
+export const overview = (source: BufferGeometry, kind: 'joint' | 'land'): BufferGeometry => {
+  const geometry = new BufferGeometry();
+
+  for (const name of ['position', 'normal', 'uv']) {
+    geometry.setAttribute(name, source.getAttribute(name));
+  }
+
+  const indices = kind === 'joint' ? jointOverview : landOverview;
+
+  geometry.setIndex(new BufferAttribute(indices, 1));
+
+  return geometry;
+};
+
 const grid = (points: Point[], sample: Height): BufferGeometry => {
   const { start, length } = bounds(points);
-  const vertices: number[] = [];
-  const uv: number[] = [];
-  const indices: number[] = [];
-  const stride = columns + 1;
+  const count = (rows + 1) * stride;
+  const position = new BufferAttribute(new Float32Array(count * dimensions), dimensions);
+  const uv = new BufferAttribute(new Float32Array(count * 2), 2);
 
   for (let row = 0; row <= rows; row++) {
     const u = row / rows;
@@ -170,22 +233,18 @@ const grid = (points: Point[], sample: Height): BufferGeometry => {
 
       const z = sample(x, y, u, v);
 
-      vertices.push(x, y, z);
-      uv.push(u, v);
+      const i = row * stride + col;
 
-      if (row && col) {
-        const i = row * stride + col;
-
-        indices.push(i - stride - 1, i - 1, i, i - stride - 1, i, i - stride);
-      }
+      position.setXYZ(i, x, y, z);
+      uv.setXY(i, u, v);
     }
   }
 
   const geometry = new BufferGeometry();
 
-  geometry.setAttribute('position', new Float32BufferAttribute(vertices, dimensions));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  geometry.setIndex(indices);
+  geometry.setAttribute('position', position);
+  geometry.setAttribute('uv', uv);
+  geometry.setIndex(new BufferAttribute(full, 1));
   geometry.computeVertexNormals();
 
   return geometry;
@@ -205,7 +264,7 @@ export const plating = (points: Point[]): BufferGeometry =>
     return film + crown * roll * (2 - roll) * (1 + Math.sin(Math.PI * u) * Math.sin(Math.PI * v));
   });
 
-export const pin = (points: Point[]): BufferGeometry => {
+export const pin = (points: Point[], level: DetailLevel): BufferGeometry => {
   const { start, length } = bounds(points);
   const bend = start + heel * length;
   const end = start + toePosition * length;
@@ -228,10 +287,10 @@ export const pin = (points: Point[]): BufferGeometry => {
 
   const geometry = new ExtrudeGeometry(shape, {
     depth: 2 * half,
-    bevelSegments: 3,
+    bevelSegments: segments[level].bevel,
     bevelThickness,
     bevelSize: 0.012,
-    curveSegments: 24,
+    curveSegments: segments[level].curve,
   });
 
   geometry.translate(0, 0, -half);

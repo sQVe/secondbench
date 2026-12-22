@@ -1,5 +1,6 @@
 import type { Intersection } from 'three';
 import {
+  Box3,
   CircleGeometry,
   Group,
   Mesh,
@@ -15,6 +16,7 @@ import { bodyContact, components } from './assembly.ts';
 import { cameras } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
 import { depositMeshes, deposits } from './deposits.ts';
+import { metalDetail } from './detail.ts';
 import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
@@ -55,20 +57,25 @@ export const populate = (
   models: ReturnType<typeof stepMeshes>;
   joints: ReturnType<typeof solderJoints>;
   inferred: ReturnType<typeof deposits>;
+  showDetail: ReturnType<typeof metalDetail>['show'];
   dispose: () => void;
 } => {
   const models = stepMeshes(board, back);
   const parts = [...components(board, back), ...models];
   const joints = solderJoints(board, models);
-  const solder = solderMeshes(board, models, joints);
+  const detail = metalDetail();
+  const solder = solderMeshes(board, models, joints, detail);
   const inferred = deposits(board, joints);
-  const pooled = depositMeshes(inferred);
-  const lands = bareLands(board);
+  const pooled = depositMeshes(inferred, detail);
+  const lands = bareLands(board, detail);
 
-  const leads = terminalMeshes({
-    ...board,
-    parts: board.parts.filter((part) => part.models.length === 0),
-  });
+  const leads = terminalMeshes(
+    {
+      ...board,
+      parts: board.parts.filter((part) => part.models.length === 0),
+    },
+    detail,
+  );
 
   const group = new Group();
 
@@ -81,6 +88,7 @@ export const populate = (
     group.add(mesh);
   }
 
+  // The pick index holds the full surfaces even when the displayed triangles change.
   indexInstances(group, [...parts, ...leads, ...solder, ...lands]);
 
   return {
@@ -89,7 +97,10 @@ export const populate = (
     models,
     joints,
     inferred,
+    showDetail: detail.show,
     dispose() {
+      detail.dispose();
+
       for (const mesh of [...solder, ...pooled, ...leads, ...parts, ...lands]) {
         mesh.dispose();
         mesh.geometry.dispose();
@@ -163,6 +174,7 @@ export const surface = (
   dispose: () => void;
 } => {
   const origin = new Vector3();
+  const tipArea = new Box3();
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   const scene = new Scene();
   const rig = cameras();
@@ -239,6 +251,25 @@ export const surface = (
     }
   };
 
+  const showMetal = (scale: number, tilt: number, projection: number, probe: Contact | null) => {
+    // At an angle the near edge of the viewport magnifies the board plane more than its center.
+    const perspective = Math.tan(tilt) / projection;
+    const density = scale * renderer.getPixelRatio() * (1 + perspective);
+
+    if (probe) {
+      const radius = tip.scale.x / Math.cos(tilt);
+
+      tipArea.min.set(probe.x - radius, -probe.y - radius, -Infinity);
+      tipArea.max.set(probe.x + radius, -probe.y + radius, Infinity);
+    }
+
+    const top = probe?.back === false ? tipArea : undefined;
+    const bottom = probe?.back === true ? tipArea : undefined;
+
+    front.showDetail(density, top);
+    rear.showDetail(density, bottom);
+  };
+
   return {
     board,
     aim,
@@ -293,6 +324,12 @@ export const surface = (
       laminate.show(technical, display.net, display.back);
       assembly.visible = !technical;
       showProbe(display, camera);
+
+      if (!technical) {
+        const tilt = display.mode === '3D' ? orbit.tilt : 0;
+
+        showMetal(view.scale, tilt, camera.projectionMatrix.elements[5], display.probe);
+      }
 
       if (animate && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const angle = flipped ? Math.PI : 0;
