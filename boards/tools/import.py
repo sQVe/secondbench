@@ -30,6 +30,7 @@ if preview:
 
 import pcbnew as k
 
+from cases import described_size
 from connectors import straddle_plug
 from stackup import appearance, face_finish
 from placement import local, placement_angle
@@ -340,6 +341,10 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             estimate = reconstruct(part, fab, court, ink)
             if estimate:
                 part["fit"] = estimate
+                if fab and not models and "depth" not in estimate:
+                    size = described_size(footprint.GetLibDescription())
+                    if size:
+                        part["layout"]["bodySizeMm"] = size
     if len(models) == 1 and pads and not meshes[models[0]]["terminalFinish"]:
         key = models[0]
         if key not in detections:

@@ -3,6 +3,7 @@
 import math
 import unittest
 
+from cases import described_size
 from check_trial import frame, land
 from reconstruct import reconstruct
 
@@ -35,6 +36,37 @@ def circle(x, y, radius):
 
 
 class PackageTest(unittest.TestCase):
+    def test_description_needs_one_metric_body_size(self):
+        expected = dict(width=5, height=3.2, depth=1.65)
+        for description in (
+            "Surface mount, 5x3.2x1.65mm, (https://example.test/1x2x3mm)",
+            "IC (5 × 3.20 × 1.65 mm)",
+            "Switch, 5x3.2 mm, H1.65 mm, gullwing",
+            "5 X 3.2 X 1.65mm Body",
+        ):
+            self.assertEqual(described_size(description), expected)
+        for description in (
+            "Pad 5x3.2x1.65mm",
+            "Clearance: 5x3.2x1.65mm",
+            "5x3.2 mm, 1.65 mm pitch",
+            "Mating Height 1.65mm",
+            "5x3.2x1.65 mil",
+            "5x3.2x1.65mm or 5x3.2x1.7mm",
+            "https://example.test/5x3.2x1.65mm",
+            "Part-A5x3.2x1.65mm",
+            "-5x3.2x1.65mm",
+            "0x3.2x1.65mm",
+            "5x3.2x99mm",
+            "5 x 3.2 x 1.65 x 2 mm",
+            "4x 5 x 3.2 x 1.65mm",
+            "5x3.2x1.65mm x 2mm",
+            "Slot 5x3.2x1.65mm",
+            "Paste stencil 5x3.2x1.65mm",
+            "Board cutout, 5x3.2x1.65mm",
+            "5x3.2x1.65mm" + " " * 2048,
+        ):
+            self.assertIsNone(described_size(description), description[:40])
+
     def test_dual_inline_case_needs_two_matching_drilled_banks_and_an_inset_moulding(self):
         pads = [
             land(x, y, 1.55, 1.55, 0.8, str(i))

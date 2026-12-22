@@ -1,6 +1,7 @@
 import type { Pad, Part } from '../../core/board.ts';
 import type { Point } from './geometry.ts';
 import { packageBody } from './packages.ts';
+import { local, radians } from './placement.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 
@@ -23,6 +24,28 @@ const oneSided = new Set([
   'card-frame',
 ]);
 
+/** A lead cannot reach a land centered under its own case, so only the toe beyond it shows. */
+export const insetLand = (part: Part, pad: Pad): boolean => {
+  const body = packageBody(part);
+
+  // Fitted rows already leave out the lands under their case.
+  const fitted = part.pads.length !== 2 && body?.evidence !== undefined;
+
+  if (body?.kind !== 'chip' || part.models.length > 0 || fitted) {
+    return false;
+  }
+
+  const vertical = body.axis === 1;
+  const half = (vertical ? body.height : body.width) / 2;
+  const center = vertical ? body.offset : (body.offsetX ?? 0);
+  const seamTolerance = 1e-9;
+  const position = local(pad, part, radians(part.angle));
+
+  const along = vertical ? position.y : position.x;
+
+  return Math.abs(along - center) <= half + seamTolerance;
+};
+
 export const hasToes = (part: Part): boolean => {
   const evidence = packageBody(part)?.evidence ?? '';
 
@@ -30,7 +53,7 @@ export const hasToes = (part: Part): boolean => {
 };
 
 const direction = (evidence: string, opening: number, delta: number, pad: Pad) => {
-  if (twoSided.has(evidence)) {
+  if (!oneSided.has(evidence)) {
     return Math.sign(delta);
   }
 

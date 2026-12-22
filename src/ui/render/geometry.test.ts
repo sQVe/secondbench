@@ -25,6 +25,36 @@ const leadPad = (x: number, y: number) => ({
   ],
 });
 
+it('withholds ambiguous contacts at the rounded boundary of overlapping pad identities', () => {
+  const outer = leadPad(5, 6);
+  const tab = leadPad(5.15, 6);
+  const candidates = [outer, tab];
+
+  for (const pads of [candidates, candidates.toReversed()]) {
+    const part = {
+      x: 5,
+      y: 6,
+      angle: 0,
+      mounted: false,
+      pads,
+      models: [],
+      reference: 'TP2',
+      value: '',
+      package: 'Local:Contact',
+    };
+
+    const scene = { ...board, parts: [part], mounts: [] };
+    expect(pick(scene, { x: 5.14, y: 6 })?.pad).toBeNull();
+    expect(pick(scene, { x: 5.15, y: 6 })?.pad).toBeNull();
+    expect(pick(scene, { x: 5.150001, y: 6 })?.pad).toBeNull();
+    expect(pick(scene, { x: 5.15001, y: 6 })?.pad).toBe(tab);
+    expect(pick(scene, { x: 4.99999, y: 6 })?.pad).toBe(outer);
+    const covered = { ...outer, exposed: leadPad(4.9, 6).outline };
+    const masked = { ...scene, parts: [{ ...part, pads: [tab, covered] }] };
+    expect(pick(masked, { x: 5.15, y: 6 })?.pad).toBe(tab);
+  }
+});
+
 it('requires a nominal two-terminal package to straddle the actual SMD lands', () => {
   const pair = {
     x: 8,

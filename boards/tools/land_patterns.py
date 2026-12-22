@@ -1,6 +1,7 @@
 """Fit packages to rows of local lands represented by (x, y, width, height)."""
 
 from collections import Counter
+from math import hypot
 import re
 from statistics import median
 
@@ -231,19 +232,47 @@ def shield(pads, lands, fab):
         return fit("socket", "shield-tabs", box, axis=axis, opening=sign)
 
 
+def thermal_via(land, hole):
+    rings = land["outline"]
+    if "slot" in hole or len(rings) != 1 or land.get("net") != hole.get("net"):
+        return False
+    # A drill must clear every wall of the copper, including chamfered corners.
+    direction = 0
+    ring = rings[0]
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        dx, dy = b["x"] - a["x"], b["y"] - a["y"]
+        if not dx and not dy:
+            continue
+        cross = dx * (hole["y"] - a["y"]) - dy * (hole["x"] - a["x"])
+        if direction * cross < 0 or abs(cross) <= hypot(dx, dy) * hole["drill"] / 2:
+            return False
+        direction = cross
+    return direction != 0
+
+
 def thermal_rows(pads, lands, fab):
-    # Vias inside a same-number thermal pad do not turn an SMD package into a header.
-    holes = [(p, d) for p, d in zip(pads, lands) if d["drill"]]
-    for center, land in zip(pads, lands):
-        if land["drill"] or not land["number"]:
+    holes = [land for land in lands if land["drill"]]
+    numbers = {hole["number"] for hole in holes}
+    split = len(numbers) > 1
+    owners, rows = [], []
+    for p, land in zip(pads, lands):
+        if not land["number"] or land["number"] not in numbers:
+            rows.append(p)
+        if land["drill"] or not land["number"] or land["number"] not in numbers:
             continue
-        if not all(abs(center[i] - (fab[i] + fab[i + 2]) / 2) < center[i + 2] / 2 for i in (0, 1)):
-            continue
-        if all(
-            d["number"] == land["number"] and all(abs(p[i] - center[i]) < center[i + 2] / 2 for i in (0, 1))
-            for p, d in holes
-        ):
-            return [p for p, d in zip(pads, lands) if d["number"] != land["number"]]
+        inside = all(fab[i] < p[i] - p[i + 2] / 2 and p[i] + p[i + 2] / 2 < fab[i + 2] for i in (0, 1))
+        central = all(abs(p[i] - (fab[i] + fab[i + 2]) / 2) < p[i + 2] / 2 for i in (0, 1))
+        if inside if split else central:
+            owners.append(land)
+        elif split:
+            return None
+        elif not inside:
+            # A same-number land past the case can be a lead or a tab, so the rows must explain it.
+            rows.append(p)
+    if split and len(owners) != len(numbers):
+        return None
+    if all(any(o["number"] == h["number"] and thermal_via(o, h) for o in owners) for h in holes):
+        return rows
 
 
 def socket(pads):

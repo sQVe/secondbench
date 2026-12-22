@@ -135,6 +135,74 @@ class TrialTest(unittest.TestCase):
                 self.assertIsNone(estimate(name, [*pads, thermal, dict(hole, number="8")], body))
                 self.assertIsNone(estimate(name, [*pads, thermal, land(3, 0, 0.7, 0.7, 0.3, "7")], body))
 
+    def test_multiple_thermal_lands_must_explain_every_drill(self):
+        body = frame(-3, -3, 3, 3)
+        pads = [
+            land(x, y, pin=str(i))
+            for i, (x, y) in enumerate(((x, y) for x in (-2.9, 2.9) for y in (-1, 0, 1)), 1)
+        ]
+        left, right = land(-1, 0, 1.5, 4, pin="EP1"), land(1, 0, 1.5, 4, pin="EP2")
+        first = land(-1, 1, 0.5, 0.5, 0.3, "EP1")
+        second = land(1, -1, 0.5, 0.5, 0.3, "EP2")
+
+        def place(*extra):
+            return estimate("Any:QFN-6-2EP", [first, *pads, right, *extra], body)
+
+        self.assertEqual((place(second, left) or {}).get("kind"), "leadless")
+        for bad in (
+            dict(second, net="other"),
+            dict(second, number="EP1"),
+            dict(second, slot=second["outline"][0]),
+            land(1.7, -1, 0.5, 0.5, 0.3, "EP2"),
+        ):
+            self.assertIsNone(place(left, bad))
+        self.assertIsNone(place(left, second, right))
+
+    def test_thermal_land_can_be_drawn_in_several_pieces(self):
+        body = frame(-2, -2, 2, 2)
+        pads = [
+            land(x, y, 0.5, 0.3, pin=str(i))
+            for i, (x, y) in enumerate(((x, y) for x in (-1.9, 1.9) for y in (-1, 0, 1)), 1)
+        ]
+        center, wing = land(0, 0, 1.6, 2.4, pin="7"), land(0, 1.5, 0.3, 0.7, pin="7")
+        via = land(0.4, 0.5, 0.5, 0.5, 0.3, "7")
+        fitted = estimate("Any:SON-6-1EP", [via, wing, *pads, center], body)
+        self.assertEqual((fitted or {}).get("kind"), "leadless")
+        for bad in (land(0, 1.5, 0.5, 0.5, 0.3, "7"), dict(via, net="other")):
+            self.assertIsNone(estimate("Any:SON-6-1EP", [via, bad, wing, *pads, center], body))
+
+    def test_land_outside_the_case_is_kept_when_it_shares_the_thermal_number(self):
+        body = frame(-2, -2, 2, 2)
+        places = [(x, y) for x in (-2.4, 2.4) for y in (-1, 0, 1)]
+        bank = [land(x, y, pin=str(i)) for i, (x, y) in enumerate(places, 1)]
+        thermal, hole = land(0, 0, 2, 2, pin="7"), land(0, 0, 0.7, 0.7, 0.3, "7")
+        fit = estimate("Any:TSSOP-6-1EP", [*bank, thermal, hole], body)
+        self.assertEqual(fit["evidence"], "opposing-rows")
+        shared = [*bank[:-1], dict(bank[-1], number="7"), thermal, hole]
+        self.assertEqual(estimate("Any:TSSOP-6-1EP", shared, body), fit)
+        for place in ((2.4, 1.7, 0.6, 0.3), (0, 2.4, 0.4, 0.6), (0, 1.9, 0.4, 0.6), (3, 0, 0.7, 0.7)):
+            stray = land(*place, pin="7")
+            for name, kind in (("Any:TSSOP-6-1EP", "neutral"), ("Any:QFN-6-1EP", "leadless")):
+                self.assertEqual(estimate(name, [*bank, thermal, hole, stray], body)["kind"], kind)
+
+    def test_leadless_variants_require_a_matching_seat_and_surrounding_lands(self):
+        body = frame(-2.1, -1.5, 2.1, 1.5)
+        pads = [
+            land(x, y, 0.55, 0.3, pin=str(i))
+            for i, (x, y) in enumerate(((x, y) for x in (-2, 2) for y in (-1, 0, 1)), 1)
+        ]
+        for package in ("Lab:PG-TDSON-6", "Other:VSONP-6", "Lab:TISON-6", "Package_SON:Device"):
+            self.assertEqual(estimate(package, pads, body)["kind"], "leadless")
+            for other in ([*pads[:2], land(2, 0)], [*pads[:-1], land(4, 0)]):
+                self.assertEqual((estimate(package, other, body) or {}).get("kind"), "neutral")
+            drilled = [*pads, land(0, 0, drill=0.5)]
+            self.assertIsNone(estimate(package, drilled, body))
+        grid = [land(x, y, 0.32, 0.32) for x in (-1.5, 0, 1.5) for y in (-1, 0, 1)]
+        for package in ("Lab:LFCSP-9", "Vendor:Logic_CSP-9"):
+            self.assertEqual(estimate(package, grid, body)["kind"], "leadless")
+            self.assertIsNone(estimate(package, grid, []))
+        self.assertNotEqual(estimate("Lab:TESTSON-Regular", pads, body)["kind"], "leadless")
+
     def test_module_with_shared_lands_gets_only_a_conservative_envelope(self):
         pads = [land(x, y) for x in (-5, 5) for y in range(-4, 5)]
         thermal = land(0, 0, 2.5, 2.5)

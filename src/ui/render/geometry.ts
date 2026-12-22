@@ -1,9 +1,9 @@
 import { boardviewPads, exposedRings, footprintKey, surfacePads } from '../../core/board.ts';
 import type { Board, Part, Pad } from '../../core/board.ts';
-import { contains, onPad, solidLand } from './lands.ts';
+import { contains, distance as edgeDistance, onPad, solidLand } from './lands.ts';
 import { capOverlap, packageBody, bodyDepth } from './packages.ts';
 import { local, radians, rotate } from './placement.ts';
-import { exposedToe, hasToes } from './toes.ts';
+import { exposedToe, hasToes, insetLand } from './toes.ts';
 
 export interface Point {
   readonly x: number;
@@ -33,6 +33,8 @@ export type PickPoint = Point & {
 export const leadHalfWidth = 0.375;
 const leadFraction = { socket: 0.46, fine: 0.59, standard: 0.65 };
 const seamTolerance = 1e-9;
+// KiCad rounds vertices and pad centers independently to its nanometre grid.
+const boundaryTolerance = 0.000002;
 
 const jointStyle = (body: NonNullable<ReturnType<typeof packageBody>>): Joint['profile'] =>
   body.core > 0 ? 'termination' : (body.lead ?? 'standard');
@@ -102,7 +104,7 @@ const headingToPad = (
   center: Point,
   body: NonNullable<ReturnType<typeof packageBody>>,
 ) => {
-  if (Math.hypot(center.x - root.x, center.y - root.y) <= seamTolerance) {
+  if (body.core > 0 || Math.hypot(center.x - root.x, center.y - root.y) <= seamTolerance) {
     return body.axis === 1
       ? Math.atan2(center.y - body.offset, 0)
       : Math.atan2(0, center.x - (body.offsetX ?? 0));
@@ -111,11 +113,13 @@ const headingToPad = (
   return Math.atan2(center.y - root.y, center.x - root.x);
 };
 
-const toeJoints = (part: Part): Joint[] => {
+const toeJoints = (part: Part, pads: readonly Pad[]): Joint[] => {
   const angle = radians(part.angle);
   const results: Joint[] = [];
+  const body = packageBody(part);
+  const depth = body ? bodyDepth(body) : 0;
 
-  for (const pad of fallbackLands(part)) {
+  for (const pad of pads) {
     const center = local(pad, part, angle);
 
     const outline = exposedRings(pad)
@@ -137,7 +141,7 @@ const toeJoints = (part: Part): Joint[] => {
         width: toe.width,
         length: toe.length,
         contactLength: 0,
-        depth: 0,
+        depth,
       });
     }
   }
@@ -145,7 +149,7 @@ const toeJoints = (part: Part): Joint[] => {
   return results;
 };
 
-const inferJoints = (part: Part): Joint[] => {
+const inferJoints = (part: Part, pads: readonly Pad[]): Joint[] => {
   const body = packageBody(part);
 
   if (!body) {
@@ -163,8 +167,6 @@ const inferJoints = (part: Part): Joint[] => {
   const start = passive ? body.core / 2 : body.width / 2;
   const joints: Joint[] = [];
 
-  const pads = fallbackLands(part);
-
   for (const pad of pads) {
     const center = local(pad, part, angle);
 
@@ -174,9 +176,14 @@ const inferJoints = (part: Part): Joint[] => {
 
     const root = jointRoot(socket, center, start, body);
     const position = rotate(root, -angle);
-    const jointAngle = headingToPad(root, center, body) - angle;
+    const heading = headingToPad(root, center, body);
+    const jointAngle = heading - angle;
     const { reach, breadth } = extent(pad, jointAngle);
-    const distance = Math.hypot(center.x - root.x, center.y - root.y);
+
+    // A wide pad can have its center under the core, behind the end cap.
+    const distance =
+      (center.x - root.x) * Math.cos(heading) + (center.y - root.y) * Math.sin(heading);
+
     const profile = jointStyle(body);
     const across = body.axis === 1 ? body.width : body.height;
     const along = body.axis === 1 ? body.height : body.width;
@@ -190,7 +197,7 @@ const inferJoints = (part: Part): Joint[] => {
       y: part.y + position.y,
       angle: jointAngle,
       width,
-      length: distance + reach,
+      length: Math.max(distance + reach, contactLength),
       depth: bodyDepth(body),
       contactLength,
     });
@@ -208,7 +215,17 @@ export const estimatedJoints = (part: Part): readonly Joint[] => {
     return cached;
   }
 
-  const joints = part.models.length === 0 && hasToes(part) ? toeJoints(part) : inferJoints(part);
+  const pads = fallbackLands(part);
+  const toes = part.models.length === 0 && hasToes(part);
+  const inset = pads.filter((pad) => toes || insetLand(part, pad));
+
+  const joints = [
+    ...inferJoints(
+      part,
+      pads.filter((pad) => !inset.includes(pad)),
+    ),
+    ...toeJoints(part, inset),
+  ];
 
   placements.set(part, joints);
 
@@ -283,9 +300,7 @@ const reach = (part: Part) => {
     radius = Math.max(radius, root + span);
   }
 
-  const margin = 0.000001;
-
-  return { part, radius: radius + margin };
+  return { part, radius: radius + boundaryTolerance };
 };
 
 const footprints = new WeakMap<Board['parts'], ReturnType<typeof reach>[]>();
@@ -412,6 +427,10 @@ const identifySurface = (parts: readonly Part[], point: PickPoint) => {
   return { part: null, pad: null };
 };
 
+const competingLand = (pad: Pad, point: Point) =>
+  onOpening(pad, point) ||
+  exposedRings(pad).some((ring) => edgeDistance(point, ring) <= boundaryTolerance);
+
 const accessible = (board: Board, point: PickPoint, pad: Pad) => {
   // A lead can arch over the mask. Only a hit on its own metal can cross the rim.
   if (point.leadPadId !== undefined) {
@@ -424,7 +443,7 @@ const accessible = (board: Board, point: PickPoint, pad: Pad) => {
 
   // Coincident lands can carry different identities even on the same net.
   return !nearby(board, point).some((part) =>
-    surfacePads(part).some((other) => other !== pad && onOpening(other, point)),
+    surfacePads(part).some((other) => other !== pad && competingLand(other, point)),
   );
 };
 

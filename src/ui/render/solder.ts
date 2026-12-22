@@ -18,7 +18,6 @@ import { contactJoints } from './contacts.ts';
 import type { WetJoint } from './contacts.ts';
 import type { DetailLevel, metalDetail } from './detail.ts';
 import { estimatedJoints } from './geometry.ts';
-import type { Joint } from './geometry.ts';
 import { solidLand } from './lands.ts';
 import { packageBody } from './packages.ts';
 import type { StepMesh } from './step.ts';
@@ -47,8 +46,11 @@ export const solderContact = (
   return owner.lead && joint.pad.exposed ? { leadPadId: joint.pad.id } : undefined;
 };
 
-const placement = (joint: Joint, cap: boolean) => {
-  const scale = cap ? new Vector3(1, 1, 1) : new Vector3(joint.length, joint.width, 1);
+const placement = (joint: WetJoint, cap: boolean) => {
+  const adjustable = joint.profile !== 'termination' && !joint.foot && joint.depth > 0;
+  const standardHeight = 0.5;
+  const z = adjustable ? Math.min(1, joint.depth / standardHeight) : 1;
+  const scale = cap ? new Vector3(1, 1, 1) : new Vector3(joint.length, joint.width, z);
 
   return new Matrix4().makeRotationZ(-joint.angle).scale(scale).setPosition(joint.x, -joint.y, 0);
 };

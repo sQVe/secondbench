@@ -111,8 +111,7 @@
     "family": "inductor",
     "kind": "inductor",
     "estimatedSizeMm": [2, 1.6],
-    "joints": 2,
-    "leadRows": [1, 1]
+    "joints": 2
   },
   {
     "references": ["L4"],

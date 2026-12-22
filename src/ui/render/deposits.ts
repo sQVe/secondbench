@@ -10,6 +10,7 @@ import { pinSections } from './headers.ts';
 import { distance, hasRim, regions, solidLand } from './lands.ts';
 import { packageBody, shielded } from './packages.ts';
 import { tessellate } from './tessellation.ts';
+import { insetLand } from './toes.ts';
 
 interface Deposit {
   pad: Pad;
@@ -19,6 +20,7 @@ interface Deposit {
 
 const edgeCases = new Set([
   'bottom-lands',
+  'surface-can',
   'four-lands',
   'socket-lip',
   'shrouded-grid',
@@ -36,6 +38,9 @@ const platedHole = (part: Part, pad: Pad) => {
   return part.fit?.thermalId === pad.id || shared;
 };
 
+const edgeDeposit = (part: Part, pad: Pad, body: NonNullable<ReturnType<typeof packageBody>>) =>
+  edgeCases.has(body.evidence ?? '') || insetLand(part, pad);
+
 const surfaceProfile = (part: Part, pad: Pad, matched: boolean): Deposit['profile'] | undefined => {
   const body = packageBody(part);
 
@@ -43,11 +48,9 @@ const surfaceProfile = (part: Part, pad: Pad, matched: boolean): Deposit['profil
     return undefined;
   }
 
-  if (
-    ['leadless', 'sensor', 'crystal', 'array'].includes(body.kind) ||
-    edgeCases.has(body.evidence ?? '') ||
-    platedHole(part, pad)
-  ) {
+  const flat = ['leadless', 'sensor', 'crystal', 'array'].includes(body.kind);
+
+  if (flat || edgeDeposit(part, pad, body) || platedHole(part, pad)) {
     return 'edge';
   }
 

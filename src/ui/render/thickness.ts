@@ -1,6 +1,10 @@
 import type { Part } from '../../core/board.ts';
+import { surfaceCan } from './terminations.ts';
 
 type Fit = NonNullable<Part['fit']>;
+type Size = Required<Pick<Fit, 'width' | 'height' | 'depth'>>;
+
+export const buttonTravel = 0.4;
 
 // A layout normally has no Z coordinates. Scale the moulding from its measured
 // seat, within the range of its package family. A supplied depth always wins.
@@ -52,31 +56,65 @@ const layered = (fit: Fit, name: string) => {
   }
 };
 
-const dimensioned = (fit: Fit, name: string) => {
-  const sizes =
-    /(?:^|[_-])(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?:x|mm_H)(\d{1,2}(?:\.\d+)?)mm(?=$|[_-])/giu;
-
-  const [size, other] = name.matchAll(sizes);
-
-  if (!size || other) {
-    return undefined;
-  }
-
-  const width = Number(size[1]);
-  const length = Number(size[2]);
-  const height = Number(size[3]);
+const matchesDrawing = (fit: Fit, size: Size) => {
+  const { width, height, depth } = size;
   const minimum = 0.1;
   const maximum = 30;
   const tolerance = 0.05;
+  const limit = Math.min(maximum, 2 * Math.max(width, height));
 
-  if (height < minimum || height > maximum || Math.min(width, length) < minimum) {
-    return undefined;
+  if (depth > limit || Math.min(width, height, depth) < minimum) {
+    return false;
   }
 
   const fits = (x: number, y: number) =>
     Math.abs(fit.width / x - 1) <= tolerance && Math.abs(fit.height / y - 1) <= tolerance;
 
-  return fits(width, length) || fits(length, width) ? height : undefined;
+  return fits(width, height) || fits(height, width);
+};
+
+const describedSize = (fit: Fit, layout: Part['layout']) => {
+  if (!layout || layout.fabrication.length === 0) {
+    return undefined;
+  }
+
+  // An envelope may include clearances, and a connector's mating height can span both halves.
+  return ['neutral', 'flex', 'socket', 'header', 'plug'].includes(fit.kind)
+    ? undefined
+    : layout.bodySizeMm;
+};
+
+const dimensioned = (fit: Fit, name: string, layout: Part['layout']) => {
+  const sizes =
+    /(?:^|[_-])(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?:x|mm_H)(\d{1,2}(?:\.\d+)?)mm(?=$|[_-])/giu;
+
+  const [size, other] = name.matchAll(sizes);
+  const named = size && { width: Number(size[1]), height: Number(size[2]), depth: Number(size[3]) };
+  const described = describedSize(fit, layout);
+  const inconsistent = named && !matchesDrawing(fit, named);
+
+  if (other || inconsistent === true) {
+    return undefined;
+  }
+
+  if (!described) {
+    return named?.depth;
+  }
+
+  const conflict = named !== undefined && named.depth !== described.depth;
+
+  return !conflict && matchesDrawing(fit, described) ? described.depth : undefined;
+};
+
+// The last two digits of a moulded case code are its height in tenths of a millimetre.
+const mouldedDepth = (fit: Fit, name: string) => {
+  const tenths = 10;
+  const digits = /(?:^|_)EIA-(\d{2})(\d{2})-(\d{2})(?!\d)/iu.exec(name)?.slice(1).map(Number);
+  const [width = 0, height = 0, depth = 0] = digits?.map((n) => n / tenths) ?? [];
+
+  return fit.kind === 'capacitor' && matchesDrawing(fit, { width, height, depth })
+    ? depth
+    : undefined;
 };
 
 const leaded = (fit: Fit, name: string) => {
@@ -108,13 +146,22 @@ const packaged = (fit: Fit, name: string) => {
   return fit.kind === 'chip' ? leaded(fit, name) : undefined;
 };
 
-export const estimateDepth = (fit: Fit, qualified: string): Fit => {
+export const estimateDepth = (fit: Fit, part: Part): Fit & { statedHeight?: number } => {
   if (fit.depth !== undefined) {
     return fit;
   }
 
-  const name = qualified.slice(qualified.lastIndexOf(':') + 1);
-  const depth = dimensioned(fit, name) ?? layered(fit, name) ?? packaged(fit, name);
+  const name = part.package.slice(part.package.lastIndexOf(':') + 1);
+  const coded = surfaceCan(fit, name)?.depth ?? mouldedDepth(fit, name);
+  const statedHeight = coded ?? dimensioned(fit, name, part.layout);
+  const travel = fit.kind === 'switch' && fit.opening === undefined ? buttonTravel : 0;
+  const minimum = 0.1;
+
+  if (statedHeight !== undefined && statedHeight >= minimum + travel) {
+    return { ...fit, depth: statedHeight - travel, statedHeight };
+  }
+
+  const depth = layered(fit, name) ?? packaged(fit, name);
 
   return depth === undefined ? fit : { ...fit, depth };
 };

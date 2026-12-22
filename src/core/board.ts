@@ -34,6 +34,9 @@ const part = Schema.Struct({
       role: Schema.String,
       dnp: Schema.Boolean,
       excludedFromBom: Schema.Boolean,
+      bodySizeMm: Schema.optionalKey(
+        Schema.Struct({ width: Schema.Finite, height: Schema.Finite, depth: Schema.Finite }),
+      ),
     }),
   ),
   fit: Schema.optionalKey(

@@ -31,6 +31,10 @@ const bodyNotes = (info: ReturnType<typeof resolvePlacement>) => {
   if (info.body) {
     const finish = info.finish === 'led' ? 'LED' : info.finish;
 
+    if (info.shape === 'estimated' && info.body.statedHeight !== undefined) {
+      notes.push('Estimated height ' + info.body.statedHeight + ' mm from footprint');
+    }
+
     notes.push('Estimated ' + finish + ' finish');
   }
 

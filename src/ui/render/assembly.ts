@@ -21,6 +21,7 @@ import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
 import { packageBody, bodyDepth, buttonRadius, coreSize, gap } from './packages.ts';
 import { placement, local, radians } from './placement.ts';
+import { buttonTravel as travel } from './thickness.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 type Mark = Board['markings'][number];
@@ -126,7 +127,6 @@ const button = (body: Body, depth: number) => {
   const { width, height, opening } = body;
   const base = new RoundedBoxGeometry(width, height, depth, segments, bevel);
   const radius = buttonRadius(body);
-  const travel = 0.4;
   const sides = 24;
 
   if (opening === undefined) {

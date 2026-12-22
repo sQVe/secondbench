@@ -1,5 +1,6 @@
 import type { Part } from '../../core/board.ts';
 import { local, radians } from './placement.ts';
+import { ceramicChip, surfaceCan, wrapsEnds } from './terminations.ts';
 import { estimateDepth } from './thickness.ts';
 
 interface Body {
@@ -15,6 +16,7 @@ interface Body {
   readonly pitch?: number;
   readonly opening?: number;
   readonly depth?: number;
+  readonly statedHeight?: number;
   readonly actuator?: number;
   readonly solderIds?: readonly string[];
   readonly antenna?: number;
@@ -50,6 +52,8 @@ const passiveSizes: Record<string, { width: number; height: number }> = {
   '0805': { width: 2, height: 1.25 },
   '1206': { width: 3.2, height: 1.6 },
 };
+
+const passiveKinds: Record<string, string> = { R: 'resistor', C: 'capacitor', LED: 'led' };
 
 const coreFraction = 0.65;
 
@@ -116,6 +120,17 @@ const measuredBody = (part: Part): Body | null =>
 const isSod123 = (part: Part): boolean =>
   part.pads.length === 2 && /(?:^|:)(?:D_)?SOD-?123(?:_|$)/u.test(part.package);
 
+const namedPassive = (name: string, part: Part): Body | null => {
+  const [letters = '', code = ''] = name.split('_');
+  const size = passiveSizes[code];
+  const kind = passiveKinds[letters];
+  const chip = kind !== 'capacitor' || ceramicChip(part.package) !== undefined;
+
+  return kind !== undefined && size && chip
+    ? { kind, ...size, offset: 0, core: size.width * coreFraction }
+    : null;
+};
+
 const namedBody = (part: Part): Body | null => {
   const name = part.package.slice(part.package.lastIndexOf(':') + 1);
 
@@ -135,20 +150,8 @@ const namedBody = (part: Part): Body | null => {
     return { kind: 'chip', width: 2.675, height: 1.6, offset: 0, core: 0 };
   }
 
-  const passive = /^(R|C|LED)_(\d{4})(?:_|$)/u.exec(name);
-
-  if (passive) {
-    const size = passiveSizes[passive[2] ?? ''];
-
-    if (!size) {
-      return null;
-    }
-
-    const { width, height } = size;
-    const nonLed = passive[1] === 'C' ? 'capacitor' : 'resistor';
-    const kind = passive[1] === 'LED' ? 'led' : nonLed;
-
-    return { kind, width, height, offset: 0, core: width * coreFraction };
+  if (/^(?:R|C|LED)_\d{4}(?:_|$)/u.test(name)) {
+    return namedPassive(name, part);
   }
 
   return integratedCircuit(name, part) ?? measuredBody(part);
@@ -248,7 +251,11 @@ const corroborated = (part: Part, body: Body) => {
   return terminalPattern(part, body);
 };
 
-const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null): Body => {
+const endCapped = (fit: NonNullable<Part['fit']>) =>
+  !['four-lands', 'paired-array', 'recessed-sides', 'bottom-lands'].includes(fit.evidence) &&
+  ['resistor', 'capacitor', 'inductor', 'led'].includes(fit.kind);
+
+const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null, part: Part): Body => {
   if (fit.evidence === 'perimeter-rows') {
     return { ...fit, core: 0, lead: 'fine' };
   }
@@ -265,13 +272,20 @@ const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null): Body => 
     return { ...fit, core: 0, lead: 'socket' };
   }
 
-  const passive =
-    !['four-lands', 'paired-array', 'recessed-sides', 'bottom-lands'].includes(fit.evidence) &&
-    ['resistor', 'capacitor', 'inductor', 'led'].includes(fit.kind);
+  if (!endCapped(fit)) {
+    return { ...fit, core: 0 };
+  }
+
+  if (!wrapsEnds(fit, part)) {
+    const name = part.package.slice(part.package.lastIndexOf(':') + 1);
+    const evidence = surfaceCan(fit, name) ? 'surface-can' : 'bottom-lands';
+
+    return { ...fit, evidence, core: 0 };
+  }
 
   const length = fit.axis === 1 ? fit.height : fit.width;
 
-  return { ...fit, core: passive ? length * coreFraction : 0 };
+  return { ...fit, core: length * coreFraction };
 };
 
 export const coreSize = (body: Body): { width: number; height: number } =>
@@ -345,7 +359,7 @@ const chooseBody = (part: Part): Body | null => {
   }
 
   const supported = known && corroborated(part, known) ? known : null;
-  const candidate = fit ? fittedBody(estimateDepth(fit, part.package), supported) : supported;
+  const candidate = fit ? fittedBody(estimateDepth(fit, part), supported, part) : supported;
 
   return candidate && withinClearance(part, candidate) ? candidate : null;
 };

@@ -7,9 +7,10 @@ import { bodyContact, components } from './assembly.ts';
 import { deposits } from './deposits.ts';
 import { estimatedJoints, pick } from './geometry.ts';
 import { headerPins } from './headers.ts';
+import { evidence as inspection } from './inspection.ts';
 import { packageBody } from './packages.ts';
 import { port } from './ports.ts';
-import { terminalMeshes } from './solder.ts';
+import { solderMeshes, terminalMeshes } from './solder.ts';
 import { hitContact, populate } from './surface.ts';
 import { land } from './wetting.ts';
 
@@ -140,6 +141,116 @@ it('blocks inset pads under the entire moulded inductor while preserving copper 
   expect(sample(inset, 3.2, 6)?.z).toBeGreaterThan(2);
   expect(pick(scene, { x: 4, y: 6 })?.pad).toBeNull();
   expect(pick(scene, { x: 4, y: 6 }, true)?.pad).toBe(inset.pads[0]);
+});
+
+it('keeps buried two-terminal lands below the case and only wets the visible ends', () => {
+  const fitted = {
+    ...part,
+    reference: 'D8',
+    pads: [pad(5.8, 6, 0.21, 0.3), pad(6.2, 6, 0.21, 0.3)],
+    fit: { ...body, kind: 'chip', evidence: 'fabrication', width: 0.6, height: 0.3, depth: 0.15 },
+  };
+
+  const scene = { ...board, parts: [fitted], mounts: [] };
+  expect(estimatedJoints(fitted)).toHaveLength(0);
+  expect(deposits(scene, [])).toHaveLength(2);
+
+  for (const contact of fitted.pads) {
+    expect(pick(scene, contact)?.pad).toBeNull();
+    expect(pick(scene, contact, true)?.pad).toBe(contact);
+  }
+
+  const wide = { ...fitted, pads: [pad(5.8, 6, 0.38), pad(6.2, 6, 0.38)] };
+  const open = { ...scene, parts: [wide] };
+  const joints = estimatedJoints(wide);
+  expect(joints.map((j) => Math.cos(j.angle))).toEqual([-1, 1]);
+  expect(pick(open, { x: 5.79, y: 6 })?.pad).toBeNull();
+  expect(pick(open, { x: 5.62, y: 6 })?.pad).toBe(wide.pads[0]);
+
+  for (const mesh of [...terminalMeshes(open), ...solderMeshes(open)]) {
+    const box = new Box3().setFromObject(mesh);
+    expect(box.max.z).toBeLessThan(0.185);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    mesh.dispose();
+  }
+});
+
+it('keeps a named chip from routing a leg back under a case with no drawing', () => {
+  const { fit: _fit, ...plain } = part;
+
+  const diode = {
+    ...plain,
+    reference: 'D23',
+    package: 'Local:SOD-123',
+    pads: [pad(5, 6, 0.9), pad(7, 6, 0.9)],
+  };
+
+  const scene = { ...board, parts: [diode], mounts: [] };
+  expect(packageBody(diode)).toMatchObject({ kind: 'chip' });
+  expect(pick(scene, { x: 5, y: 6 })?.pad).toBeNull();
+  expect(pick(scene, { x: 4.6, y: 6 })?.pad).toBe(diode.pads[0]);
+  expect(pick(scene, { x: 5, y: 6 }, true)?.pad).toBe(diode.pads[0]);
+});
+
+it('decides each lead of a named multi-pin chip on its own land', () => {
+  const { fit: _fit, ...plain } = part;
+
+  const place = (left: number, right: number, width = 0.8) => {
+    const lands = [pad(6 - left, 5.05, 0.8), pad(6 - left, 6.95, 0.8), pad(6 + right, 6, width)];
+    const chip = { ...plain, reference: 'Q4', package: 'Lab:SOT-23', pads: lands };
+    const joints = estimatedJoints(chip);
+    const profiles = lands.map((p) => joints.find((j) => j.pad === p)?.profile);
+    const outwards = joints.every((j) => Math.sign(j.pad.x - 6) === Math.round(Math.cos(j.angle)));
+
+    return { lands, profiles, outwards, scene: { ...board, parts: [chip], mounts: [] } };
+  };
+
+  const covered = place(0.6, 0.6);
+  expect(covered.profiles).toEqual(['fine', 'fine', 'fine']);
+  expect(covered.outwards).toBe(true);
+
+  for (const target of covered.lands) {
+    const side = Math.sign(target.x - 6);
+    expect(pick(covered.scene, { x: 6 + side * 0.65, y: target.y })?.pad).toBeNull();
+    expect(pick(covered.scene, { x: 6 + side * 0.9, y: target.y })?.pad).toBe(target);
+    expect(pick(covered.scene, target, true)?.pad).toBe(target);
+  }
+
+  const usual = place(1, 1);
+  expect(usual.profiles).toEqual(['standard', 'standard', 'standard']);
+  expect(usual.outwards).toBe(true);
+  expect(pick(usual.scene, { x: 6.8, y: 6 })?.pad).toBe(usual.lands[2]);
+
+  const mixed = place(1, 0.6);
+  expect(mixed.profiles).toEqual(['standard', 'standard', 'fine']);
+  expect(mixed.outwards).toBe(true);
+
+  const buried = place(1, 0.45, 0.4);
+  expect(buried.profiles).toEqual(['standard', 'standard', undefined]);
+  expect(pick(buried.scene, { x: 6.45, y: 6 })?.pad).toBeNull();
+  expect(pick(buried.scene, { x: 5.25, y: 5.05 })?.pad).toBe(buried.lands[0]);
+});
+
+it('faces passive caps outwards even when large pads extend under the core', () => {
+  const broad = {
+    ...part,
+    reference: 'R8',
+    pads: [pad(4.4, 6, 2.3, 4.2), pad(7.6, 6, 2.3, 4.2)],
+    fit: { ...body, kind: 'resistor', evidence: 'fabrication', width: 5, height: 5 },
+  };
+
+  const joints = estimatedJoints(broad);
+  expect(joints.map((j) => Math.cos(j.angle))).toEqual([-1, 1]);
+
+  for (const joint of joints) {
+    expect(joint.length).toBeCloseTo(1.125);
+    expect(joint.contactLength).toBeCloseTo(0.875);
+  }
+
+  const scene = { ...board, parts: [broad], mounts: [] };
+  expect(pick(scene, { x: 4.7, y: 6 })?.pad).toBeNull();
+  expect(pick(scene, { x: 3.75, y: 6 })?.pad).toBe(broad.pads[0]);
 });
 
 it('instances matching diode bodies across placements while preserving owners and solder IDs', () => {
@@ -730,6 +841,48 @@ it('uses a height in the package name only when both planar dimensions agree', (
   ]) {
     expect(dimensioned(name)).toBe(plain);
   }
+});
+
+it('uses a descriptive size only for a matching body and reports the estimate', () => {
+  const fitted = {
+    ...part,
+    fit: { ...body, kind: 'inductor', evidence: 'bottom-lands', width: 4.1, height: 3 },
+    layout: {
+      role: 'unknown',
+      dnp: false,
+      excludedFromBom: false,
+      courtyard: [],
+      fabrication: pad(0, 0, 4.1, 3).outline,
+      bodySizeMm: { width: 3, height: 4, depth: 0.82 },
+    },
+  };
+
+  const plain = sampleHeight('inductor', 4.1, 3, 'bottom-lands', 'Lab');
+
+  const example = (width: number, height: number, depth: number) => ({
+    ...fitted,
+    layout: { ...fitted.layout, bodySizeMm: { width, height, depth } },
+  });
+
+  expect(sample(fitted, 6, 6)?.z).toBeCloseTo(0.855, 3);
+  expect(inspection(board, fitted, false)).toContain('Estimated height 0.82 mm from footprint');
+  expect(sample({ ...fitted, fit: { ...fitted.fit, depth: 1.6 } }, 6, 6)?.z).toBeCloseTo(1.635);
+
+  for (const other of [
+    example(3, 5, 0.82),
+    example(3.5, 4.1, 0.82),
+    example(4, 3, 0),
+    example(4, 3, 28),
+    { ...fitted, package: 'Lab:Coil_4x3x1.8mm' },
+    { ...fitted, layout: { ...fitted.layout, fabrication: [] } },
+  ]) {
+    expect(sample(other, 6, 6)?.z).toBeCloseTo(plain);
+    expect(inspection(board, other, false)).not.toContain('height');
+  }
+});
+
+it('includes the top actuator in a stated switch height', () => {
+  expect(sampleHeight('switch', 4, 5, 'tactile-frame', 'Lab:SW_4x5x6.25mm')).toBeCloseTo(6.285);
 });
 
 const lens = (name: string) => sampleHeight('led', 3.5, 3.5, 'four-lands', name);

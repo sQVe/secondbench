@@ -30,6 +30,18 @@ def load(mode):
 
 
 class SceneTest(unittest.TestCase):
+    def test_description_size_reaches_the_rotated_rear_body_without_sending_the_description(self):
+        source = (fixture / "board.kicad_pcb").read_bytes()
+        note = '(descr "Sample part, body 0.8 × 1.6 × 0.29 mm, https://example.invalid/private")'
+        data = source.replace(b"(attr smd)", note.encode() + b" (attr smd)")
+        result = subprocess.check_output(["sh", tools / "import.sh", "-", "preview"], input=data)
+        self.assertNotIn(b"Sample part", result)
+        self.assertNotIn(b"example.invalid", result)
+        probes = json.loads((fixture / "probes.json").read_text())
+        _, audit = measure(json.loads(result), probes)
+        self.assertEqual([ray["actual"] for ray in audit["rays"]], [p["padId"] for p in probes])
+        self.assertAlmostEqual(audit["rays"][2]["elevation"], 0.325, places=3)
+
     def test_slot_crossing_edge_cuts_never_adds_board_material(self):
         source = (fixture / "board.kicad_pcb").read_bytes()
         layout = source.replace(b"(at 22 12)", b"(at 20.25 12)")

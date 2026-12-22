@@ -9,6 +9,7 @@ from cases import (
     bounds,
     choke,
     inset_coil,
+    leadless_seat,
     moulded_body,
     paired_device,
     radial_can,
@@ -251,6 +252,8 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
             return anchored
     if re.search(r"(^|[:_])([vt]?qfn|dfn|[wv]?son|lga|bga)(?:[-_\d]|$)", name):
         return leadless_body(pads, envelope)
+    if re.search(r"^package_(?:son|csp):|(?:^|[-_:])(?:t[di]son|vsonp|(?:lf|wl)?csp)(?:[-_\d]|$)", name):
+        return leadless_seat(pads, fab, envelope) or neutral_body(ref, pads, fab, envelope)
     result = paired_device(name, pads, envelope, clearance)
     if result:
         return result

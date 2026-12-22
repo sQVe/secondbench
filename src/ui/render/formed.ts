@@ -16,6 +16,7 @@ import type { Finish } from './moulding.ts';
 import type { packageBody } from './packages.ts';
 import { local, radians } from './placement.ts';
 import { port } from './ports.ts';
+import { surfaceCan } from './terminations.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 
@@ -125,6 +126,23 @@ const radial = (body: Body, depth: number) => {
   }
 
   return mergeGeometries(parts);
+};
+
+const surfaceMounted = (body: Body, depth: number, part: Part) => {
+  const name = part.package.slice(part.package.lastIndexOf(':') + 1);
+  const can = surfaceCan(body, name);
+
+  if (!can) {
+    return undefined;
+  }
+
+  const baseFraction = 0.15;
+  const base = depth * baseFraction;
+
+  const seat = box(body.width, body.height, base, 'moulding').translate(0, 0, (base - depth) / 2);
+  const sleeve = disk(can.width / 2, depth - base, base / 2, 'tin');
+
+  return mergeGeometries([seat, sleeve]);
 };
 
 const choke = (body: Body, depth: number) => {
@@ -392,6 +410,8 @@ export const formedCase = (part: Part, body: Body, depth: number): BufferGeometr
       return radial(body, depth);
     case 'radial-bead':
       return radialBead(body, depth);
+    case 'surface-can':
+      return surfaceMounted(body, depth, part);
     case 'recessed-sides':
       return choke(body, depth);
     default:

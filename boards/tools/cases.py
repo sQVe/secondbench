@@ -9,6 +9,34 @@ from statistics import median
 from land_patterns import fit, group_rows, transpose
 
 
+_NUMBER = r"([0-9]{1,2}(?:\.[0-9]{1,4})?)"
+_SIZE = re.compile(
+    rf"(?:^|(?<=[\s,(;])){_NUMBER}\s*[x×]\s*{_NUMBER}\s*(?:[x×]|mm\s*,?\s*H)\s*{_NUMBER}\s*mm(?=$|[\s,;)])",
+    re.I,
+)
+
+
+def described_size(description):
+    if not description or len(description) > 1024:
+        return None
+    # Datasheet filenames can contain dimensions for other parts in the series.
+    text = re.split(r"https?://|www\.", description, maxsplit=1, flags=re.I)[0]
+    sizes = list(_SIZE.finditer(text))
+    if len(sizes) != 1:
+        return None
+    size = sizes[0]
+    before = text[: size.start()].rstrip(" ,")
+    after = text[size.end() :].lstrip()
+    context = before.rsplit(",", 1)[-1] + " " + after.split(",", 1)[0]
+    if re.search(r"\b(?:pads?|lands?|clearance|courtyard|cutout|holes?|slots?|paste|stencil)\b", context, re.I):
+        return None
+    if re.search(r"[0-9]\s*[x×]$", before, re.I) or re.match(r"[x×]\s*\d", after, re.I):
+        return None
+    width, height, depth = map(float, size.groups())
+    if min(width, height, depth) >= 0.1 and depth <= 30:
+        return dict(width=width, height=height, depth=depth)
+
+
 def bounds(points):
     xs = [p["x"] for p in points]
     ys = [p["y"] for p in points]
@@ -68,6 +96,30 @@ def moulded_body(lines):
         if rectangle(loop) or (len(loop) == 5 and on_border and len(corners.intersection(loop)) == 3):
             cases.append(box)
     return cases[0] if len(cases) == 1 else None
+
+
+def leadless_seat(pads, fab, box):
+    if not box or len(pads) < 4:
+        return None
+    edges = strokes(fab)
+    for axis in (0, 1):
+        low, high = box[axis], box[axis + 2]
+        centers = [p[axis] for p in pads]
+        if min(centers) < low - 0.01 or max(centers) > high + 0.01:
+            return None
+        if max(centers) - min(centers) < (high - low) / 2:
+            return None
+        across = 1 - axis
+        span = box[across + 2] - box[across]
+        for wall in (low, high):
+            if not any(
+                abs(a[axis] - wall) < 0.01
+                and abs(b[axis] - wall) < 0.01
+                and abs(a[across] - b[across]) >= span / 2
+                for a, b in edges
+            ):
+                return None
+    return fit("leadless", "fabrication", box)
 
 
 def paired_device(name, pads, box, clearance):

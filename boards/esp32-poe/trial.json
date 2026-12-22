@@ -12,9 +12,10 @@
     "https://documentation.espressif.com/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf#page=40",
     "https://www.dglianze.com/category3/128.html",
     "https://store.comet.bg/Catalogue/Product/4743/",
-    "https://www.cvilux.com/uploads/drawings/100/309/CI0124A.pdf"
+    "https://www.cvilux.com/uploads/drawings/100/309/CI0124A.pdf",
+    "https://uploadcdn.oneyac.com/upload/document/1720169801270_3420.pdf#page=2"
   ],
-  "annotation": "Use the M2 layout designators where schematic numbering differs. Treat NA and NS values as optional and report their bodies separately. Count a thermal land once, including its vias. U6 shares lands between module variants. The value identifies the smaller module. Score the ATFFS150A01BR016 shell without a card. For BAT1 use the two-position CI01 vertical housing sold as DW02S.",
+  "annotation": "Use the M2 layout designators where schematic numbering differs. Treat NA and NS values as optional and report their bodies separately. Count a thermal land once, including its vias. U6 shares lands between module variants. The value identifies the smaller module. Score the ATFFS150A01BR016 shell without a card. For BAT1 use the two-position CI01 vertical housing sold as DW02S. The schematic names PIM201610-1R0MTS00 for L2. Its electrodes are only on the underside, so expect two solder joints and no visible leads.",
   "drills": 75,
   "slots": 6,
   "copperOnlySha256": "dc5d482ddae45d57bb25d5f9c10727aa04cc377e5a5a154238b45dff0444cf14",

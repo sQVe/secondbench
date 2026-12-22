@@ -273,5 +273,35 @@
     "back": true,
     "padId": "b3cc83ab-1cb1-43f9-bd53-110547560100",
     "point": "RM2.1.1 exposed end"
+  },
+  {
+    "x": 14.05,
+    "y": 60.472,
+    "back": false,
+    "padId": "44e35488-b255-414c-8879-9d8bd956e384",
+    "point": "L2.1 exposed end"
+  },
+  {
+    "x": 16.216,
+    "y": 60.472,
+    "back": false,
+    "padId": "920211dd-1a19-409b-b2d2-2ead374965aa",
+    "point": "L2.2 exposed end"
+  },
+  {
+    "x": 14.233,
+    "y": 60.472,
+    "back": false,
+    "padId": null,
+    "point": "L2.1 insulated top",
+    "surface": "body"
+  },
+  {
+    "x": 16.033,
+    "y": 60.472,
+    "back": false,
+    "padId": null,
+    "point": "L2.2 insulated top",
+    "surface": "body"
   }
 ]
