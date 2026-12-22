@@ -117,3 +117,69 @@ weights matches by the annotated footprint of the body. Visible lead rows are sc
 command fails on new gaps or incorrect contacts. These boards informed the rules and are retired
 from blind evaluation. Passing the trial establishes neither visual accuracy nor electrical
 behavior.
+
+## Blind evaluation
+
+`pnpm run bench:blind` measures the frozen importer on 30 layouts nobody has tuned it for. The slots
+are `blind-01` to `blind-30`. Everything for a slot stays in its ignored `reports/phase5b/` folder.
+
+| File                 | Content                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `board.kicad_pcb.gz` | The original layout, gzipped                                                                                                                                       |
+| `LICENSE`            | The upstream notice                                                                                                                                                |
+| `source.json`        | `id` (the slot), `title`, `project`, `revision`, `url`, `license`, `credit`, `licenseUrl` and `sha256` of the unzipped layout. The HTTPS `url` contains `revision` |
+| `population.json`    | Who annotated it, from which sources, and what isn't fitted                                                                                                        |
+| `expectations.json`  | One group per kind of fitted part                                                                                                                                  |
+| `probes.json`        | Points in the layout's own coordinates, in mm                                                                                                                      |
+
+Annotate before anyone sees an import. List every footprint once, as fitted, `excluded` or
+`optional`. `inventory` prints their names.
+
+- `kind`, `estimatedSizeMm` and `leadRows` accept null, with an entry in `uncertain`, when the
+  evidence gives no answer. `leadRows: []` claims that no leads show. The families are closed. Only
+  a module may show more leads than it has joints, on up to four edges and from a cited source.
+- `reasons` maps each excluded or optional name to a basis, a colon and a reason. `linked` ties an
+  optional footprint to the fitted one that shares its body.
+- `probes.json` needs 8 different positions, with accessible and blocked points on both faces.
+  `noAccess` gives the reason when a face has no accessible point.
+- `centers` names the `owners` of each pad center that other copper may reach. `[]` means blocked,
+  and null, with a `probe` entry in `uncertain`, means unknown.
+
+1. `validate` checks the slots without importing. It also lists what only a person can judge.
+2. `seal` needs all 30 slots to be complete. It prints a record of the inputs, code and tools, and
+   one digest. Save both somewhere else before continuing.
+3. `first --seal DIGEST` records each slot's import, geometry checks and six browser views. Run it
+   again after a stop. It continues under the same seal and never repeats an import.
+4. `score --seal DIGEST` checks the evidence against the seal. It exits with 0 for a pass, 1 for a
+   failure, 2 for unverified and 3 for a fault in the harness. Save the printed `evidence` digest
+   somewhere else after the first score, because nothing else reveals a later edit to `checks.json`.
+5. After a fix, `replay LABEL` and `score --seal DIGEST --run LABEL` measure the same slots again. A
+   replay isn't blind and never changes the first run.
+
+Set `CHROME` to the Chrome executable, and `BLIND_PACKAGES` to a list of installed package hashes to
+seal that too.
+
+A slot succeeds when two imports match, every pad, net and drill agrees with the separate inventory
+and all six views draw. These gates must all pass:
+
+- **Previews:** 29 of 30 slots succeed.
+- **Parts:** 90% of bodies and 90% of body area match in kind, size and side.
+- **Lead arrangements:** in every family, 90% of parts match with exactly the expected visible rows.
+  `[]` is an expectation too, so leads drawn on a leadless part are wrong, and so is a missing body.
+- **Visible lead arrangements:** the same 90%, counting only parts that show leads, so that easy
+  leadless parts can't hide failures.
+- **Lead counts:** 90% of individual visible leads in every family. `resultWithoutLeadCounts` gives
+  the result without this stricter check.
+- **Contacts:** none wrong or missed and no drill blocked. A center with unknown owners withholds a
+  pass. Where known owners overlap and the product names none, `withheldCenters` reports it instead.
+- **Isolation:** neither tenant check shows another tenant's layout.
+
+A failed import counts all its parts as missed. An unknown claim counts neither way, and a gate
+passes only if it would pass with every unknown wrong. Any unknown size withholds the area gate.
+`seal` lists the unknown claims, which can't change afterwards. Scoring rejects evidence once the
+harness or any file that decides a score has changed.
+
+`seal` rejects a layout, arrangement, repository or project name that repeats or belongs to an
+earlier board. A person must still check for renamed or edited copies, the licence and every
+annotation. The sessions check uses a stand-in importer, and the worker check uses separate
+processes. The results don't establish visual accuracy or electrical behavior.

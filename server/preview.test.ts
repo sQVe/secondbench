@@ -136,6 +136,44 @@ it('cancels the worker on disconnect and never serves a previous upload', async 
   }
 });
 
+it('answers each of two tenants with only their own layout', async () => {
+  const release = Promise.withResolvers<undefined>();
+  const started = Promise.withResolvers<undefined>();
+
+  const server = await fixture(async (body) => {
+    started.resolve(undefined);
+    await release.promise;
+
+    return 'Result for ' + body.toString();
+  });
+
+  try {
+    const tenants = [await server.login(), await server.login()];
+    const [first = '', second = ''] = tenants.map(({ cookie }) => cookie);
+    expect(first).not.toBe(second);
+
+    const upload = (cookie: string, body: string) => {
+      const type = 'application/octet-stream';
+      const headers = { cookie, origin: server.origin, 'content-type': type };
+
+      return fetch(server.url, { method: 'POST', headers, body });
+    };
+
+    const pending = upload(first, 'alpha');
+    await started.promise;
+    const refused = await upload(second, 'beta');
+    expect(refused.status).toBe(429);
+    expect(await refused.text()).not.toContain('alpha');
+    release.resolve(undefined);
+    expect(await (await pending).text()).toBe('Result for alpha');
+    const later = await upload(second, 'beta');
+    expect(later.headers.get('cache-control')).toContain('no-store');
+    expect(await later.text()).toBe('Result for beta');
+  } finally {
+    await server.close();
+  }
+});
+
 it('retries sign-in initialization and recreates a missing local link', async () => {
   let attempts = 0;
 
