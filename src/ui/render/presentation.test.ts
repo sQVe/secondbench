@@ -1,0 +1,33 @@
+import { expect, it } from '@effect/vitest';
+import { MeshBasicMaterial, MeshStandardMaterial } from 'three';
+
+import board from '../../../boards/ap3012k/board.json';
+import { displayColors } from './presentation.ts';
+import { stepMeshes } from './step.ts';
+
+it('preserves STEP shader variants and separates lit and unlit artwork', () => {
+  const meshes = stepMeshes({ ...board, markings: [] }, false);
+  const variants = new Set(meshes.map(({ material }) => material.customProgramCacheKey()));
+
+  expect(variants.size).toBeGreaterThan(1);
+
+  for (const { material } of meshes) {
+    displayColors(material);
+  }
+
+  const keys = new Set(meshes.map(({ material }) => material.customProgramCacheKey()));
+  expect(keys.size).toBe(variants.size);
+  const lit = new MeshBasicMaterial();
+  const unlit = new MeshBasicMaterial({ toneMapped: false });
+  displayColors(lit);
+  displayColors(unlit);
+  expect(lit.customProgramCacheKey()).not.toBe(unlit.customProgramCacheKey());
+});
+
+it('retains sharing between materials with matching programs', () => {
+  const a = new MeshStandardMaterial({ metalness: 0.8 });
+  const b = new MeshStandardMaterial({ metalness: 0.4 });
+  displayColors(a);
+  displayColors(b);
+  expect(a.customProgramCacheKey()).toBe(b.customProgramCacheKey());
+});

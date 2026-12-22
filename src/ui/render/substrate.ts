@@ -21,9 +21,11 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
 import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
-import { finish, relief } from './finish.ts';
+import { drawing, finish, relief } from './finish.ts';
 import { drills } from './geometry.ts';
+import { highlights } from './highlight.ts';
 import { indexSlab } from './picking.ts';
+import { displayColors } from './presentation.ts';
 
 const segments = 24;
 
@@ -102,6 +104,19 @@ const rounded = (shape: Shape, offsets: Map<string, Vector2>) => {
   return result;
 };
 
+const colorMap = (pixels: Uint8ClampedArray, width: number, height: number) => {
+  const data = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+  const map = new DataTexture(data, width, height);
+
+  map.generateMipmaps = true;
+  map.magFilter = LinearFilter;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.colorSpace = SRGBColorSpace;
+  map.needsUpdate = true;
+
+  return map;
+};
+
 const machinedEdge = () => {
   const width = 512;
   const height = 128;
@@ -139,14 +154,9 @@ const machinedEdge = () => {
     }
   }
 
-  const map = new DataTexture(new Uint8Array(pixels.buffer), width, height);
+  const map = colorMap(pixels, width, height);
 
   map.wrapS = RepeatWrapping;
-  map.generateMipmaps = true;
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.colorSpace = SRGBColorSpace;
-  map.needsUpdate = true;
 
   return new MeshStandardMaterial({
     vertexColors: true,
@@ -312,7 +322,7 @@ export const substrate = (
   dispose: () => void;
 } => {
   const coating = (back: boolean) => {
-    const texture = new CanvasTexture(finish(boardFace(board, back), limit, false));
+    const texture = new CanvasTexture(finish(boardFace(board, back), limit));
 
     texture.colorSpace = SRGBColorSpace;
 
@@ -336,6 +346,8 @@ export const substrate = (
   let reference: ExtrudeGeometry | undefined;
   const diagram = new MeshBasicMaterial({ toneMapped: false });
 
+  displayColors(diagram);
+
   const mesh = new Mesh<ExtrudeGeometry, (MeshStandardMaterial | MeshBasicMaterial)[]>(physical, [
     mask,
     edge,
@@ -344,8 +356,36 @@ export const substrate = (
 
   indexSlab(mesh);
   mesh.receiveShadow = true;
-  let highlighted = '';
+  let overlay: ReturnType<typeof highlights> | undefined;
   let diagramBack = false;
+
+  const clearDiagram = () => {
+    if (overlay) {
+      mesh.remove(overlay.mesh);
+      overlay.dispose();
+      overlay = undefined;
+    }
+
+    diagram.map?.dispose();
+    diagram.map = null;
+  };
+
+  const showDiagram = (net: string, back: boolean) => {
+    if (diagramBack !== back || !overlay) {
+      clearDiagram();
+      diagramBack = back;
+      const face = boardFace(board, back);
+
+      const { data, width, height } = drawing(face, limit, back);
+
+      diagram.map = colorMap(data, width, height);
+      diagram.map.flipY = true;
+      overlay = highlights(face, back, diagram.map);
+      mesh.add(overlay.mesh);
+    }
+
+    overlay.show(net);
+  };
 
   const selectGeometry = (technical: boolean) => {
     if (technical) {
@@ -363,14 +403,10 @@ export const substrate = (
   return {
     mesh,
     show(technical, net, back) {
-      const changed = diagramBack !== back || highlighted !== net || !diagram.map;
-
-      if (technical && changed) {
-        highlighted = net;
-        diagramBack = back;
-        diagram.map?.dispose();
-        diagram.map = new CanvasTexture(finish(boardFace(board, back), limit, true, net, back));
-        diagram.map.colorSpace = SRGBColorSpace;
+      if (technical) {
+        showDiagram(net, back);
+      } else {
+        overlay?.show('');
       }
 
       selectGeometry(technical);
@@ -378,7 +414,7 @@ export const substrate = (
       mesh.material[2] = technical ? diagram : reverse;
     },
     dispose() {
-      diagram.map?.dispose();
+      clearDiagram();
       diagram.dispose();
       mask.bumpMap?.dispose();
       reverse.bumpMap?.dispose();

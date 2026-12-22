@@ -22,6 +22,7 @@ import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
 import { indexInstances } from './picking.ts';
+import { presentation } from './presentation.ts';
 import { solderJoints, terminalMeshes, solderMeshes, bareLands } from './solder.ts';
 import { stepMeshes, stepContact } from './step.ts';
 import { substrate } from './substrate.ts';
@@ -175,7 +176,7 @@ export const surface = (
 } => {
   const origin = new Vector3();
   const tipArea = new Box3();
-  const renderer = new WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = new WebGLRenderer({ alpha: true, depth: false });
   const scene = new Scene();
   const rig = cameras();
   const laminate = substrate(board, renderer.capabilities.maxTextureSize);
@@ -208,6 +209,7 @@ export const surface = (
 
   tip.renderOrder = 1;
   scene.add(tip);
+  const screen = presentation(renderer, scene);
   let size = { width: 1, height: 1 };
 
   const aim = (view: Camera, display: Display, orbit: Orbit) => {
@@ -226,7 +228,7 @@ export const surface = (
 
   const render = (camera: ReturnType<typeof rig.frame>, lighting: Lighting) => {
     light.adjust({ ...lighting, rotation: root.rotation.y, populated: assembly.visible });
-    renderer.render(scene, camera);
+    screen.draw(camera);
   };
 
   const showProbe = (display: Display, camera: ReturnType<typeof rig.frame>) => {
@@ -364,6 +366,7 @@ export const surface = (
       laminate.dispose();
       tip.geometry.dispose();
       tip.material.dispose();
+      screen.dispose();
       renderer.dispose();
     },
   };

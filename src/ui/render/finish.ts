@@ -316,12 +316,32 @@ export const packagePrint = (
   return brush.canvas;
 };
 
-const diagram = (brush: Brush, board: Board, net: string, back: boolean) => {
-  brush.fillStyle = '#12242c';
+export const diagramInk = {
+  background: '#12242c',
+  copper: '#265464',
+  outline: '#8cced1',
+  reference: '#f6fafb',
+  pad: '#e7b970',
+  selected: '#73ffbb',
+};
+
+const boardCanvas = (board: Board, textureLimit: number) => {
+  const budget = 4096;
+  const brush = paint(board.width, board.height, Math.min(budget, textureLimit));
+
+  brush.clip(pathOf(board.outline), 'evenodd');
+
+  return brush;
+};
+
+export const drawing = (board: Board, textureLimit: number, back: boolean): ImageData => {
+  const brush = boardCanvas(board, textureLimit);
+
+  brush.fillStyle = diagramInk.background;
   brush.fillRect(0, 0, board.width, board.height);
-  layer(brush, board.copper, '#265464');
+  layer(brush, board.copper, diagramInk.copper);
   brush.lineWidth = 0.045;
-  brush.strokeStyle = '#8cced1';
+  brush.strokeStyle = diagramInk.outline;
   brush.font = 'bold 0.48px monospace';
   brush.textAlign = 'center';
   brush.textBaseline = 'middle';
@@ -331,9 +351,7 @@ const diagram = (brush: Brush, board: Board, net: string, back: boolean) => {
 
     for (const pad of part.pads) {
       brush.save();
-      const matched = net !== '' && pad.net === net;
-
-      brush.fillStyle = matched ? '#73ffbb' : '#e7b970';
+      brush.fillStyle = diagramInk.pad;
       brush.clip(pathOf(pad.outline), 'evenodd');
       brush.fillRect(0, 0, board.width, board.height);
       brush.restore();
@@ -360,40 +378,34 @@ const diagram = (brush: Brush, board: Board, net: string, back: boolean) => {
     const labelWidth = brush.measureText(part.reference).width;
     const labelHeight = 0.59;
 
-    brush.fillStyle = '#12242c';
+    brush.fillStyle = diagramInk.background;
     brush.fillRect(-labelWidth / 2, -labelHeight / 2, labelWidth, labelHeight);
-    brush.fillStyle = '#f6fafb';
+    brush.fillStyle = diagramInk.reference;
     brush.fillText(part.reference, 0, 0);
     brush.restore();
   }
+
+  // Keep the bytes for context recovery and release the temporary canvas backing store.
+  const { width, height } = brush.canvas;
+  const pixels = brush.getImageData(0, 0, width, height);
+
+  brush.canvas.width = 0;
+
+  return pixels;
 };
 
-export const finish = (
-  board: Board,
-  textureLimit: number,
-  technical: boolean,
-  net = '',
-  back = false,
-): HTMLCanvasElement => {
-  const budget = 4096;
-  const brush = paint(board.width, board.height, Math.min(budget, textureLimit));
+export const finish = (board: Board, textureLimit: number): HTMLCanvasElement => {
+  const brush = boardCanvas(board, textureLimit);
+  const colors = coating(board);
 
-  brush.clip(pathOf(board.outline), 'evenodd');
-
-  if (technical) {
-    diagram(brush, board, net, back);
-  } else {
-    const colors = coating(board);
-
-    brush.fillStyle = colors.mask;
-    brush.fillRect(0, 0, board.width, board.height);
-    layer(brush, board.copper, colors.trace);
-    brush.save();
-    brush.clip(new Path2D(board.openings.join(' ')), 'evenodd');
-    layer(brush, board.copper, colors.metal);
-    brush.restore();
-    contacts(brush, board);
-  }
+  brush.fillStyle = colors.mask;
+  brush.fillRect(0, 0, board.width, board.height);
+  layer(brush, board.copper, colors.trace);
+  brush.save();
+  brush.clip(new Path2D(board.openings.join(' ')), 'evenodd');
+  layer(brush, board.copper, colors.metal);
+  brush.restore();
+  contacts(brush, board);
 
   return brush.canvas;
 };
