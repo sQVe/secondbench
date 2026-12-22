@@ -15,6 +15,8 @@ import { componentMaterial, verticalLed } from './materials.ts';
 import { finishMap } from './optics.ts';
 import { packageBody } from './packages.ts';
 import { placement } from './placement.ts';
+import { decodeStep } from './stepData.ts';
+import type { StepData } from './stepData.ts';
 
 type Asset = Board['meshes'][string];
 type Mark = Board['markings'][number];
@@ -26,18 +28,8 @@ interface TerminalSet {
   points: { x: number; y: number; z: number }[];
 }
 
-const owners = new WeakMap<Object3D, { parts: Part[]; asset: Asset; colors: Uint8Array }>();
+const owners = new WeakMap<Object3D, { parts: Part[]; asset: Asset; terminals: Uint8Array }>();
 const dimensions = 3;
-const bytes = (text: string) => Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
-
-const finishAt = (colors: Uint8Array, index: number) => {
-  const start = index * dimensions;
-  const radix = 16;
-
-  return Array.from(colors.subarray(start, start + dimensions), (value) =>
-    value.toString(radix).padStart(2, '0'),
-  ).join('');
-};
 
 export const stepParts = (mesh: Object3D): readonly Part[] | undefined => owners.get(mesh)?.parts;
 
@@ -78,7 +70,7 @@ export const terminalSets = (mesh: StepMesh): TerminalSet[] => {
       continue;
     }
 
-    if (finishAt(owner.colors, i) === owner.asset.terminalFinish) {
+    if (owner.terminals[i] === 1) {
       points.push(point(i));
     }
   }
@@ -115,43 +107,21 @@ export const stepContact = (
       : { meshRef: footprintKey(part), terminal: false };
   }
 
-  const finish = finishAt(owner.colors, hit.face.a);
   const lowEnough = owner.asset.terminalMaxZ === null || elevation <= owner.asset.terminalMaxZ;
 
   return {
     meshRef: footprintKey(part),
-    terminal: owner.asset.terminalFinish === finish && lowEnough,
+    terminal: owner.terminals[hit.face.a] === 1 && lowEnough,
   };
 };
 
-const geometryFor = (asset: Asset, back: boolean, colors: Uint8Array) => {
+const geometryFor = (data: StepData) => {
   const geometry = new BufferGeometry();
-  const position = new BufferAttribute(new Float32Array(bytes(asset.positions).buffer), dimensions);
-  const normal = new BufferAttribute(new Int8Array(bytes(asset.normals).buffer), dimensions, true);
-  const color = new BufferAttribute(colors, dimensions, true);
-  const index = new Uint32Array(bytes(asset.indices).buffer);
 
-  if (back) {
-    for (let i = 0; i < position.count; i++) {
-      position.setX(i, -position.getX(i));
-      normal.setX(i, -normal.getX(i));
-    }
-
-    for (let i = 0; i < index.length; i += dimensions) {
-      const first = index[i];
-      const next = index[i + 1];
-
-      if (first !== undefined && next !== undefined) {
-        index[i] = next;
-        index[i + 1] = first;
-      }
-    }
-  }
-
-  geometry.setAttribute('position', position);
-  geometry.setAttribute('normal', normal);
-  geometry.setAttribute('color', color);
-  geometry.setIndex(new BufferAttribute(index, 1));
+  geometry.setAttribute('position', new BufferAttribute(data.positions, dimensions));
+  geometry.setAttribute('normal', new BufferAttribute(data.normals, dimensions, true));
+  geometry.setAttribute('color', new BufferAttribute(data.colors.slice(), dimensions, true));
+  geometry.setIndex(new BufferAttribute(data.indices, 1));
 
   return geometry;
 };
@@ -217,6 +187,7 @@ const groupModels = (board: Board, back: boolean) => {
 
 export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
   const result: StepMesh[] = [];
+  const decoded = new Map<Asset, StepData>();
 
   for (const { asset, parts, mark } of groupModels(board, back)) {
     const first = parts[0];
@@ -225,11 +196,15 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
       continue;
     }
 
-    const colors = bytes(asset.colors);
-    const tint = asset.estimatedColors === undefined ? colors : bytes(asset.estimatedColors);
-    const geometry = geometryFor(asset, back, tint);
+    let data = decoded.get(asset);
 
-    const material = componentMaterial(geometry, first, null, asset);
+    if (!data) {
+      data = decodeStep(asset, back);
+      decoded.set(asset, data);
+    }
+
+    const geometry = geometryFor(data);
+    const material = componentMaterial(geometry, first, null, data);
     const panel = asset.panelUV !== undefined && !mark;
 
     if (asset.window || panel) {
@@ -241,7 +216,7 @@ export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
     mesh.name = asset.file;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    owners.set(mesh, { parts, asset, colors });
+    owners.set(mesh, { parts, asset, terminals: data.terminals });
 
     for (const [index, part] of parts.entries()) {
       mesh.setMatrixAt(index, placement(part));

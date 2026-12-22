@@ -1,11 +1,10 @@
 import { BufferAttribute, MeshStandardMaterial, Vector3 } from 'three';
 import type { BufferGeometry, Texture } from 'three';
 
-import type { Board, Part } from '../../core/board.ts';
+import type { Part } from '../../core/board.ts';
 import { local, radians } from './geometry.ts';
 import { packageBody } from './packages.ts';
-
-type Asset = Board['meshes'][string];
+import type { StepData } from './stepData.ts';
 
 const finishes = {
   metal: { metalness: 0.78, roughness: 0.32 },
@@ -30,12 +29,9 @@ const palette = (kind: string | undefined) => {
   return finishes.epoxy;
 };
 
-const applySource = (asset: Asset, values: BufferAttribute) => {
-  if (asset.primitives !== undefined && asset.materials) {
-    const ranges = new Uint32Array(
-      Uint8Array.from(atob(asset.primitives), (c) => c.charCodeAt(0)).buffer,
-    );
-
+const applySource = (asset: StepData, values: BufferAttribute) => {
+  if (asset.materials) {
+    const ranges = asset.primitives;
     const stride = 5;
     const materialIndex = 4;
 
@@ -64,7 +60,7 @@ const ferrite = { r: 0.07, g: 0.065, b: 0.06 };
 // Keep material boundaries in one instanced draw. No inferred finish changes a terminal ID.
 const properties = (
   geometry: BufferGeometry,
-  asset: Asset,
+  asset: StepData,
   part: Part,
   kind: string | undefined,
 ) => {
@@ -72,17 +68,10 @@ const properties = (
   const values = new BufferAttribute(new Float32Array(count * 2), 2);
   const base = palette(kind);
   const color = geometry.getAttribute('color');
-  const raw = Uint8Array.from(atob(asset.colors), (c) => c.charCodeAt(0));
-  const lead = Number.parseInt(asset.terminalFinish, 16);
-  const green = 256;
-  const red = 65536;
-  const channels = 3;
   const feet = new Set(part.estimatedTerminals?.flatMap((t) => t.vertices));
 
   for (let i = 0; i < count; i++) {
-    const start = i * channels;
-    const rgb = (raw[start] ?? 0) * red + (raw[start + 1] ?? 0) * green + (raw[start + 2] ?? 0);
-    const metal = feet.has(i) || rgb === lead;
+    const metal = feet.has(i) || asset.terminals[i] === 1;
     const finish = metal ? finishes.metal : base;
 
     values.setXY(i, finish.roughness, finish.metalness);
@@ -132,7 +121,7 @@ export const componentMaterial = (
   geometry: BufferGeometry,
   part: Part,
   map: Texture | null,
-  asset?: Asset,
+  asset?: StepData,
 ): MeshStandardMaterial => {
   const kind = packageBody(part)?.kind;
 

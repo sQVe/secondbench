@@ -128,3 +128,24 @@ it('maps the raised panel and the optical window to separate regions of one fini
   const indices = Array.from({ length: uv.count }, (_, i) => i);
   expect(indices.some((i) => uv.getY(i) > 0 && uv.getY(i) < 0.5)).toBe(true);
 });
+
+it('uses compact indices without changing STEP winding or sharing mirrored buffers', () => {
+  const mesh = stepMeshes(breakout, false)[0];
+  const rear = stepMeshes(breakout, true)[0];
+
+  if (!mesh || !rear) {
+    throw new Error('Missing fixture');
+  }
+
+  const original = mesh.geometry.index?.array;
+  const mirrored = rear.geometry.index?.array;
+  expect(original).toBeInstanceOf(Uint16Array);
+
+  expect(mirrored?.slice(0, 3)).toEqual(
+    new Uint16Array([original?.[1] ?? -1, original?.[0] ?? -1, original?.[2] ?? -1]),
+  );
+
+  const x = mesh.geometry.getAttribute('position').getX(0);
+  const mirroredX = rear.geometry.getAttribute('position').getX(0);
+  expect(mirroredX).toBe(-x);
+});
