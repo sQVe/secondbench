@@ -3,7 +3,8 @@ import { afterEach, beforeEach, vi } from 'vitest';
 
 import board from '../../../boards/gm702b/board.json';
 import type { Board } from '../../core/board.ts';
-import { drawing, finish, packagePrint, relief } from './finish.ts';
+import { paint } from './artwork.ts';
+import { artworkFace, drawing, packagePrint, pageBrush } from './finish.ts';
 import { packageBody } from './packages.ts';
 
 const maxTexture = 16_384;
@@ -24,7 +25,11 @@ class FakeCanvas {
       createLinearGradient: () => ({ addColorStop: vi.fn<() => void>() }),
       createRadialGradient: () => ({ addColorStop: vi.fn<() => void>() }),
       measureText: () => ({ width: 1 }),
-      getImageData: (_x: number, _y: number, width: number, height: number) => ({ width, height }),
+      getImageData: (_x: number, _y: number, width: number, height: number) => ({
+        width,
+        height,
+        data: new Uint8ClampedArray(width * height * 4),
+      }),
     };
 
     return new Proxy(answers, {
@@ -42,6 +47,8 @@ beforeEach(() => {
       moveTo = vi.fn<() => void>();
       lineTo = vi.fn<() => void>();
       closePath = vi.fn<() => void>();
+      rect = vi.fn<() => void>();
+      addPath = vi.fn<() => void>();
     },
   );
 
@@ -69,11 +76,10 @@ it.each([
 ])('keeps the artwork of a $shape board out of GPU canvases', ({ width, height }) => {
   const layout = sized(width, height);
 
-  finish(layout, maxTexture);
-  relief(layout, maxTexture);
+  paint(artworkFace(layout, false), maxTexture, pageBrush);
   drawing(layout, maxTexture, false);
 
-  expect(canvases.map((canvas) => canvas.onGpu)).toEqual([false, false, false]);
+  expect(canvases.map((canvas) => canvas.onGpu)).toEqual([false, false, false, false]);
 });
 
 it('keeps package markings out of GPU canvases', () => {
@@ -97,7 +103,12 @@ it.each([
   { shape: 'limited', width: 61.5, height: 70.96, limit: 2048, pixels: [1775, 2048] },
 ])('draws a $shape board at full detail', ({ width, height, limit, pixels }) => {
   const { width: across, height: down } = drawing(sized(width, height), limit, false);
-  const { width: faceAcross, height: faceDown } = finish(sized(width, height), limit);
+
+  const { width: faceAcross, height: faceDown } = paint(
+    artworkFace(sized(width, height), false),
+    limit,
+    pageBrush,
+  ).finish;
 
   expect([across, down]).toEqual(pixels);
   expect([faceAcross, faceDown]).toEqual(pixels);

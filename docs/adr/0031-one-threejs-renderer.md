@@ -39,6 +39,11 @@ checks the hit triangle and pad identity. A finish estimate alone never grants p
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces. Estimated package dimensions and lighting never change board data or electrical behavior.
 
+Two workers paint the artwork of the two faces while the page builds geometry. They open while the
+board loads, so that their script does not add a second wait on a slow network. When a worker fails,
+the page paints with the same code, so a browser without workers shows the same board later. The
+painted bytes stay in main memory for a restored WebGL context.
+
 ## Consequences
 
 All board views share one rendering stack and one picking model. 2D drawing in three.js needs more

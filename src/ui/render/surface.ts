@@ -12,6 +12,7 @@ import {
 
 import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
+import type { Artwork } from './artwork.ts';
 import { bodyContact, components } from './assembly.ts';
 import { cameras } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
@@ -163,6 +164,7 @@ export const surface = (
 ): {
   board: Board;
   canvas: HTMLCanvasElement;
+  coat: (sides: readonly Artwork[]) => void;
   resize: (width: number, height: number) => void;
   aim: (view: Camera, display: Display, orbit: Orbit) => void;
   draw: (view: Camera, display: Display, orbit: Orbit) => void;
@@ -290,6 +292,7 @@ export const surface = (
     board,
     aim,
     canvas: renderer.domElement,
+    coat: laminate.coat,
     settled,
     ground(point) {
       const hit = rig.ground(point);

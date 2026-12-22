@@ -1,6 +1,5 @@
 import type { BufferGeometry } from 'three';
 import {
-  CanvasTexture,
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -20,7 +19,9 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
 import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
-import { drawing, finish, relief } from './finish.ts';
+import { paint } from './artwork.ts';
+import type { Artwork } from './artwork.ts';
+import { artworkFace, drawing, pageBrush } from './finish.ts';
 import { drills } from './geometry.ts';
 import { highlights } from './highlight.ts';
 import { indexSlab } from './picking.ts';
@@ -101,17 +102,36 @@ const rounded = (shape: Shape, offsets: Map<string, Vector2>) => {
   return result;
 };
 
-const colorMap = (pixels: Uint8ClampedArray, width: number, height: number) => {
-  const data = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+const smoothMap = (data: Uint8Array<ArrayBuffer>, width: number, height: number) => {
   const map = new DataTexture(data, width, height);
 
   map.generateMipmaps = true;
   map.magFilter = LinearFilter;
   map.minFilter = LinearMipmapLinearFilter;
-  map.colorSpace = SRGBColorSpace;
   map.needsUpdate = true;
 
   return map;
+};
+
+const colorMap = (pixels: Uint8ClampedArray<ArrayBuffer>, width: number, height: number) => {
+  const map = smoothMap(new Uint8Array(pixels.buffer), width, height);
+
+  map.colorSpace = SRGBColorSpace;
+
+  return map;
+};
+
+const coated = () => new MeshStandardMaterial({ roughness: 1, metalness: 1, bumpScale: 0.035 });
+
+// The bytes stay in main memory, so a restored context can upload them again.
+const applyArtwork = (material: MeshStandardMaterial, { finish, relief }: Artwork) => {
+  const surface = smoothMap(relief.data, relief.width, relief.height);
+
+  material.map = smoothMap(finish.data, finish.width, finish.height);
+  material.map.colorSpace = SRGBColorSpace;
+  material.bumpMap = surface;
+  material.roughnessMap = surface;
+  material.metalnessMap = surface;
 };
 
 const machinedEdge = () => {
@@ -255,29 +275,12 @@ export const substrate = (
   limit: number,
 ): {
   mesh: Mesh<BufferGeometry, (MeshStandardMaterial | MeshBasicMaterial)[]>;
+  coat: (sides: readonly Artwork[]) => void;
   show: (technical: boolean, net: string, back: boolean) => void;
   dispose: () => void;
 } => {
-  const coating = (back: boolean) => {
-    const texture = new CanvasTexture(finish(boardFace(board, back), limit));
-
-    texture.colorSpace = SRGBColorSpace;
-
-    const data = new CanvasTexture(relief(boardFace(board, back), limit));
-
-    return new MeshStandardMaterial({
-      map: texture,
-      roughness: 1,
-      metalness: 1,
-      bumpMap: data,
-      bumpScale: 0.035,
-      roughnessMap: data,
-      metalnessMap: data,
-    });
-  };
-
-  const mask = coating(false);
-  const reverse = coating(true);
+  const mask = coated();
+  const reverse = coated();
   const edge = machinedEdge();
   const physical = sided(board, false);
   let reference: BufferGeometry | undefined;
@@ -337,13 +340,37 @@ export const substrate = (
     }
   };
 
+  const coat = (sides: readonly Artwork[]) => {
+    for (const [index, material] of [mask, reverse].entries()) {
+      const artwork = sides[index];
+
+      if (artwork && Math.max(artwork.finish.width, artwork.finish.height) <= limit) {
+        applyArtwork(material, artwork);
+      }
+    }
+  };
+
+  // Artwork from outside may be missing, or too large for this GPU.
+  const finishCoats = () => {
+    for (const [material, back] of [
+      [mask, false],
+      [reverse, true],
+    ] as const) {
+      if (!material.map) {
+        applyArtwork(material, paint(artworkFace(board, back), limit, pageBrush));
+      }
+    }
+  };
+
   return {
     mesh,
+    coat,
     show(technical, net, back) {
       if (technical) {
         showDiagram(net, back);
       } else {
         overlay?.show('');
+        finishCoats();
       }
 
       selectGeometry(technical);

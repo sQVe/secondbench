@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import board from '../../../boards/gm702b/board.json';
 import examples from '../../../boards/gm702b/examples.json';
 import { pick } from './geometry.ts';
-import { laminate, sided } from './substrate.ts';
+import { laminate, sided, substrate } from './substrate.ts';
 
 it('eases the outer rim within the imported bounds and keeps the drill open', () => {
   const geometry = laminate(board);
@@ -260,4 +260,52 @@ it('triangulates isolated drills locally while retaining tightly spaced bores an
   } finally {
     triangulate.mockRestore();
   }
+});
+
+const artwork = (size: number) => {
+  const map = () => ({ data: new Uint8Array(4), width: size, height: 1 });
+
+  return { finish: map(), relief: map() };
+};
+
+const images = (mesh: ReturnType<typeof substrate>['mesh']) =>
+  [mesh.material[0], mesh.material[2]].map((material) => {
+    const image: unknown = material?.map?.image;
+
+    return image;
+  });
+
+it('shows supplied artwork on its own side without painting on the page', () => {
+  const { mesh, coat, show, dispose } = substrate(board, 4096);
+  const sides = [artwork(8), artwork(8)];
+
+  coat(sides);
+  show(false, '', false);
+
+  expect(images(mesh)).toEqual(sides.map(({ finish }) => finish));
+  dispose();
+});
+
+it('paints a side itself when its artwork is too large for the GPU', () => {
+  const pages: string[] = [];
+
+  vi.stubGlobal('document', {
+    createElement: (name: string) => {
+      pages.push(name);
+
+      return { getContext: () => null };
+    },
+  });
+
+  const { coat, show, dispose } = substrate(board, 4);
+
+  coat([artwork(8), artwork(8)]);
+
+  expect(() => {
+    show(false, '', false);
+  }).toThrow('Missing canvas context');
+
+  expect(pages).toEqual(['canvas']);
+  dispose();
+  vi.unstubAllGlobals();
 });

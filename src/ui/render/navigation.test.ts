@@ -77,6 +77,7 @@ const open = (initial: Display) => {
     ground: (point: Point) => point,
     locate: () => ({ x: board.width / 2, y: board.height / 2, back: display.back }),
     settled: () => settled,
+    coat: () => undefined,
     onProbe: () => display.probe !== null,
     dispose: () => undefined,
   };

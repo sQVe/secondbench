@@ -1,6 +1,8 @@
-import { Context, Effect, Layer, Queue, Stream } from 'effect';
+import { Context, Effect, Fiber, Layer, Option, Queue, Stream } from 'effect';
 
 import type { Board } from '../../core/board.ts';
+import { startPainting } from './artworkPainter.ts';
+import type { Painters } from './artworkPainter.ts';
 import { attach } from './navigation.ts';
 import type { Interaction } from './navigation.ts';
 import { surface } from './surface.ts';
@@ -8,6 +10,7 @@ import type { Display } from './surface.ts';
 export { coating } from './coating.ts';
 export { evidence, previewSummary } from './inspection.ts';
 export { pick } from './geometry.ts';
+export { openPainters } from './artworkPainter.ts';
 
 const create = (target: ReturnType<typeof surface>) => {
   return (node: HTMLElement, initial: Display, changes: Stream.Stream<Display>) => {
@@ -33,18 +36,29 @@ const create = (target: ReturnType<typeof surface>) => {
   };
 };
 
-const live = (board: Board) =>
-  Effect.acquireRelease(
+const live = Effect.fnUntraced(function* (board: Board, painters: Painters) {
+  const painting = yield* startPainting(board, painters);
+
+  const target = yield* Effect.acquireRelease(
     Effect.sync(() => surface(board)),
-    (target) =>
+    (open) =>
       Effect.sync(() => {
-        target.dispose();
+        open.dispose();
       }),
-  ).pipe(Effect.map(create));
+  );
+
+  const artwork = yield* Fiber.join(painting);
+
+  if (Option.isSome(artwork)) {
+    target.coat(artwork.value);
+  }
+
+  return create(target);
+});
 
 export class Renderer extends Context.Service<Renderer, ReturnType<typeof create>>()(
   'secondbench/ui/render/Renderer',
 ) {
-  static readonly layer = (board: Board): Layer.Layer<Renderer> =>
-    Layer.effect(Renderer, live(board));
+  static readonly layer = (board: Board, painters: Painters): Layer.Layer<Renderer> =>
+    Layer.effect(Renderer, live(board, painters));
 }

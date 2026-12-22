@@ -130,6 +130,8 @@ beforeEach(() => {
       moveTo = () => undefined;
       lineTo = () => undefined;
       closePath = () => undefined;
+      rect = () => undefined;
+      addPath = () => undefined;
     },
   );
 

@@ -4,7 +4,7 @@ import { BrowserHost } from 'effect/ui/html';
 import { boardSchema } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
 import { bench } from '../ui/bench.ts';
-import { Renderer } from '../ui/render/render.ts';
+import { Renderer, openPainters } from '../ui/render/render.ts';
 
 const root = document.querySelector('#root');
 
@@ -65,6 +65,8 @@ if (import.meta.env.DEV && !privateView) {
 }
 
 const start = Effect.gen(function* () {
+  const painters = yield* openPainters;
+
   const board = privateView
     ? yield* chooseFile
     : yield* Effect.promise(selected.load).pipe(
@@ -73,7 +75,7 @@ const start = Effect.gen(function* () {
       );
 
   const application = BrowserHost.mount(bench, { board, choices, privateView }, root).pipe(
-    Layer.provide(Renderer.layer(board)),
+    Layer.provide(Renderer.layer(board, painters)),
   );
 
   const show = Layer.launch(application);
@@ -88,7 +90,7 @@ const start = Effect.gen(function* () {
         ),
       )
     : show;
-});
+}).pipe(Effect.scoped);
 
 const fiber = Effect.runFork(start);
 

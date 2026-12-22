@@ -1,5 +1,7 @@
-import { boardviewPads, exposedRings, surfacePads } from '../../core/board.ts';
+import { boardFace, boardviewPads, exposedRings, surfacePads } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
+import { artworkBudget, bevel, hole, inMemory, pathOf, plating, prepare } from './artwork.ts';
+import type { Face } from './artwork.ts';
 import { coating } from './coating.ts';
 import { firstCorner } from './markings.ts';
 import { buttonRadius, coreSize, packageBody, isSod323, shielded } from './packages.ts';
@@ -11,38 +13,9 @@ type Mark = Board['markings'][number];
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 
-const pixelsPerMillimetre = 144;
-const plating = 0.07;
-
-const pathOf = (rings: Board['outline']) => {
-  const path = new Path2D();
-
-  for (const ring of rings) {
-    const start = ring[0];
-
-    if (!start) {
-      continue;
-    }
-
-    path.moveTo(start.x, start.y);
-
-    for (const point of ring) {
-      path.lineTo(point.x, point.y);
-    }
-
-    path.closePath();
-  }
-
-  return path;
-};
-
 const portSpacing = 1.2;
 const portDiameter = 0.56;
-const bevel = 0.15;
 const pinWidth = 0.32;
-
-const gold = ['#83531b', '#d9a146', '#fff2bc', '#b48632', '#eacd7b'];
-const silver = ['#555459', '#c3c0b9', '#fffef2', '#918e8d', '#e4dfd4', '#696667'];
 
 const layer = (brush: Brush, paths: readonly string[], color: string) => {
   const outline = new Path2D(paths.join(' '));
@@ -52,78 +25,6 @@ const layer = (brush: Brush, paths: readonly string[], color: string) => {
   brush.fillStyle = color;
   brush.fillRect(0, 0, brush.canvas.width, brush.canvas.height);
   brush.restore();
-};
-
-const hole = (brush: Brush, diameter: number, color: string) => {
-  brush.fillStyle = color;
-  brush.beginPath();
-  brush.arc(0, 0, diameter / 2, 0, 2 * Math.PI);
-  brush.fill();
-};
-
-const metal = (brush: Brush, height: number, colors: string[]) => {
-  const gradient = brush.createLinearGradient(0, -height / 2, 0, height / 2);
-
-  colors.forEach((color, index) => {
-    gradient.addColorStop(index / (colors.length - 1), color);
-  });
-
-  brush.fillStyle = gradient;
-};
-
-const contacts = (brush: Brush, board: Board) => {
-  const colors = coating(board);
-
-  for (const via of board.vias) {
-    brush.save();
-    brush.translate(via.x, via.y);
-    hole(brush, via.drill + bevel, colors.rim);
-    hole(brush, via.drill, colors.bore);
-    brush.restore();
-  }
-
-  layer(brush, board.silk, colors.silk);
-
-  for (const via of board.vias) {
-    brush.save();
-    brush.translate(via.x, via.y);
-    const radius = via.drill / 2;
-    const shade = brush.createRadialGradient(0, 0, 0, 0, 0, radius);
-
-    const depression = via.tented ? '#140f0f66' : '#211612';
-
-    shade.addColorStop(0, depression);
-    shade.addColorStop(1, '#140f0f00');
-    brush.fillStyle = shade;
-    brush.fillRect(-radius, -radius, via.drill, via.drill);
-    brush.restore();
-  }
-
-  for (const pad of board.parts.flatMap(surfacePads)) {
-    brush.save();
-    const tin = pad.drill ? silver : ['#939897', '#c4cac6', colors.metal, '#9ea39f'];
-    const palette = colors.gold ? gold : tin;
-
-    const outline = pathOf(exposedRings(pad));
-
-    brush.clip(outline, 'evenodd');
-    brush.translate(pad.x, pad.y);
-    const reach = pad.width + pad.height;
-
-    metal(brush, pad.height, palette);
-    brush.fillRect(-reach, -reach, reach * 2, reach * 2);
-
-    if (pad.slot) {
-      brush.translate(-pad.x, -pad.y);
-      brush.lineWidth = plating;
-      brush.strokeStyle = '#474442';
-      brush.stroke(pathOf([pad.slot]));
-    } else if (pad.drill) {
-      hole(brush, pad.drill + plating, '#474442');
-    }
-
-    brush.restore();
-  }
 };
 
 const sensor = (brush: Brush, size: number) => {
@@ -259,23 +160,13 @@ const lettering = (brush: Brush, part: Part, body: Body, mark: Mark, back: boole
   brush.fillText(mark.text, 0, style.offset, style.width);
 };
 
-const paint = (width: number, height: number, limit: number) => {
+export const pageBrush = (width: number, height: number): Brush | null => {
   const canvas = document.createElement('canvas');
-  const resolution = Math.min(pixelsPerMillimetre, limit / Math.max(width, height));
 
-  canvas.width = Math.ceil(width * resolution);
-  canvas.height = Math.ceil(height * resolution);
-  // Browsers can return an empty canvas from the GPU, after a large clip or once its process restarts.
-  // Frequent reads keep the artwork in main memory, so every texture upload has it.
-  const brush = canvas.getContext('2d', { willReadFrequently: true });
+  canvas.width = width;
+  canvas.height = height;
 
-  if (!brush) {
-    throw new Error('Missing canvas context');
-  }
-
-  brush.scale(canvas.width / width, canvas.height / height);
-
-  return brush;
+  return canvas.getContext('2d', inMemory);
 };
 
 const packageColor = (body: Body) => {
@@ -308,7 +199,7 @@ export const packagePrint = (
 ): HTMLCanvasElement => {
   const limit = 1024;
   const { width, height } = coreSize(body);
-  const brush = paint(width, height, limit);
+  const brush = prepare({ width, height }, limit, pageBrush);
 
   if (inkOnly && mark) {
     brush.translate(width / 2, height / 2);
@@ -348,8 +239,7 @@ export const diagramInk = {
 };
 
 const boardCanvas = (board: Board, textureLimit: number) => {
-  const budget = 4096;
-  const brush = paint(board.width, board.height, Math.min(budget, textureLimit));
+  const brush = prepare(board, Math.min(artworkBudget, textureLimit), pageBrush);
 
   brush.clip(pathOf(board.outline), 'evenodd');
 
@@ -416,35 +306,19 @@ export const drawing = (board: Board, textureLimit: number, back: boolean): Imag
   return pixels;
 };
 
-export const finish = (board: Board, textureLimit: number): HTMLCanvasElement => {
-  const brush = boardCanvas(board, textureLimit);
-  const colors = coating(board);
+/** What the artwork of one side needs from the board. */
+export const artworkFace = (board: Board, back: boolean): Face => {
+  const face = boardFace(board, back);
+  const { width, height, outline, copper, openings, silk, vias } = face;
 
-  brush.fillStyle = colors.mask;
-  brush.fillRect(0, 0, board.width, board.height);
-  layer(brush, board.copper, colors.trace);
-  brush.save();
-  brush.clip(new Path2D(board.openings.join(' ')), 'evenodd');
-  layer(brush, board.copper, colors.metal);
-  brush.restore();
-  contacts(brush, board);
+  const lands = face.parts.flatMap(surfacePads).map((pad) => ({
+    x: pad.x,
+    y: pad.y,
+    height: pad.height,
+    drill: pad.drill,
+    slot: pad.slot,
+    rings: exposedRings(pad),
+  }));
 
-  return brush.canvas;
-};
-
-// Red carries height, green roughness, blue metalness. Sample as linear data.
-export const relief = (board: Board, limit: number): HTMLCanvasElement => {
-  const budget = 2048;
-  const brush = paint(board.width, board.height, Math.min(limit, budget));
-
-  brush.fillStyle = '#248c08';
-  brush.fillRect(0, 0, board.width, board.height);
-  layer(brush, board.copper, '#527907');
-  brush.save();
-  brush.clip(new Path2D(board.openings.join(' ')), 'evenodd');
-  layer(brush, board.copper, '#5947c5');
-  brush.restore();
-  layer(brush, board.silk, '#80bf00');
-
-  return brush.canvas;
+  return { width, height, outline, copper, openings, silk, vias, lands, colors: coating(face) };
 };
