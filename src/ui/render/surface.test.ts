@@ -303,8 +303,10 @@ it.each([
   const start = performance.now();
 
   show({ ...front, mode: '3D' });
+  expect(view.settled()).toBe(true);
   view.draw({ x: 0, y: 0, scale: 10 }, { ...front, mode: '3D', back: true }, orbit);
   expect(frames).toHaveLength(1);
+  expect(view.settled()).toBe(false);
   gpu.lose();
   frames.pop()?.(start + 100);
   expect(frames).toHaveLength(1);

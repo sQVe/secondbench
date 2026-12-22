@@ -177,6 +177,7 @@ export const attach = (
     }
 
     size = { width, height };
+    touching = false;
     target.resize(width, height);
     draw();
   });
@@ -232,6 +233,7 @@ export const attach = (
         return;
       }
 
+      touching = false;
       const anchor = { x: event.offsetX, y: event.offsetY };
       const before = target.ground(anchor);
 
@@ -253,20 +255,33 @@ export const attach = (
   );
 
   let start: Point | null = null;
+  let pointer: number | undefined;
+
+  const holds = (id: number | undefined) =>
+    id !== undefined && id === pointer && canvas.hasPointerCapture(id);
+
   let dragging = false;
   let rotating = false;
 
   canvas.addEventListener(
     'pointerdown',
     (event) => {
+      // A second contact makes this more than a click, but the first one keeps its drag.
+      if (start && event.pointerId !== pointer && holds(pointer)) {
+        touching = false;
+
+        return;
+      }
+
       if (!event.isPrimary || event.button > 1) {
         return;
       }
 
       canvas.setPointerCapture(event.pointerId);
+      pointer = event.pointerId;
       start = { x: event.offsetX, y: event.offsetY };
       dragging = event.button === 1;
-      touching = !dragging;
+      touching = !dragging && target.settled();
       rotating = display.mode === '3D' && !dragging && !event.shiftKey;
     },
     { signal },
@@ -275,7 +290,7 @@ export const attach = (
   canvas.addEventListener(
     'pointermove',
     (event) => {
-      if (!start || !canvas.hasPointerCapture(event.pointerId)) {
+      if (!start || !holds(event.pointerId)) {
         return;
       }
 
@@ -310,7 +325,7 @@ export const attach = (
   canvas.addEventListener(
     'pointerup',
     (event) => {
-      if (!start || !canvas.hasPointerCapture(event.pointerId)) {
+      if (!start || !holds(event.pointerId)) {
         return;
       }
 
@@ -340,8 +355,10 @@ export const attach = (
 
   canvas.addEventListener(
     'lostpointercapture',
-    () => {
-      start = null;
+    (event) => {
+      if (event.pointerId === pointer) {
+        start = null;
+      }
     },
     { signal },
   );
@@ -354,7 +371,7 @@ export const attach = (
         views.sync(next.linked);
       }
 
-      if (next.back !== display.back || next.mode !== display.mode) {
+      if (reset || next.back !== display.back || next.mode !== display.mode) {
         touching = false;
       }
 

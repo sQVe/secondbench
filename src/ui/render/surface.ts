@@ -167,6 +167,7 @@ export const surface = (
   aim: (view: Camera, display: Display, orbit: Orbit) => void;
   draw: (view: Camera, display: Display, orbit: Orbit) => void;
   ground: (point: Point) => Point | null;
+  settled: () => boolean;
   locate: (point: Point) => Contact | null;
   onProbe: (point: Point) => boolean;
   dispose: () => void;
@@ -223,7 +224,7 @@ export const surface = (
   renderer.domElement.addEventListener('webglcontextlost', release);
 
   // The canvas goes blank before the browser reports the loss.
-  const blank = () => renderer.getContext().isContextLost();
+  const settled = () => frame === undefined && !renderer.getContext().isContextLost();
 
   const aim = (view: Camera, display: Display, orbit: Orbit) => {
     const angle = display.back ? Math.PI : 0;
@@ -289,6 +290,7 @@ export const surface = (
     board,
     aim,
     canvas: renderer.domElement,
+    settled,
     ground(point) {
       const hit = rig.ground(point);
 
@@ -304,7 +306,7 @@ export const surface = (
       renderer.setSize(width, height, false);
     },
     locate(point) {
-      if (frame !== undefined || blank()) {
+      if (!settled()) {
         return null;
       }
 
@@ -318,7 +320,7 @@ export const surface = (
       return hitContact(root, hit, board.thickness, flipped);
     },
     onProbe(point) {
-      if (!tip.visible || blank()) {
+      if (!tip.visible || !settled()) {
         return false;
       }
 

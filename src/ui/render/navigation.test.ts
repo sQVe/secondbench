@@ -16,6 +16,7 @@ const initialDisplay: Display = {
 };
 
 let keyboard: EventTarget;
+let resize: () => void;
 
 beforeEach(() => {
   keyboard = new EventTarget();
@@ -34,6 +35,10 @@ beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      constructor(changed: () => void) {
+        resize = changed;
+      }
+
       observe = () => undefined;
       disconnect = () => undefined;
     },
@@ -47,11 +52,14 @@ afterEach(() => {
 const open = (initial: Display) => {
   let display = initial;
   let view: Camera = { x: 0, y: 0, scale: 1 };
+  let settled = true;
   const send = vi.fn<Parameters<typeof attach>[3]>();
 
+  const captured = new Set<number>();
+
   const canvas = Object.assign(new EventTarget(), {
-    setPointerCapture: () => undefined,
-    hasPointerCapture: () => true,
+    setPointerCapture: (pointerId: number) => captured.add(pointerId),
+    hasPointerCapture: (pointerId: number) => captured.has(pointerId),
     remove: () => undefined,
   }) as unknown as HTMLCanvasElement;
 
@@ -68,20 +76,44 @@ const open = (initial: Display) => {
     },
     ground: (point: Point) => point,
     locate: () => ({ x: board.width / 2, y: board.height / 2, back: display.back }),
+    settled: () => settled,
     onProbe: () => display.probe !== null,
     dispose: () => undefined,
   };
 
-  const node = { append: () => undefined } as unknown as HTMLElement;
+  const node = {
+    append: () => undefined,
+    clientWidth: 800,
+    clientHeight: 600,
+  } as unknown as HTMLElement;
+
   const { update } = attach(target, node, initial, send);
 
-  const point = (type: string, x: number) => {
-    const init = { isPrimary: true, pointerId: 1, button: 0, shiftKey: false };
+  // A browser captures every touch by itself and reports the end of each capture.
+  const point = (type: string, x: number, pointerId = 1, isPrimary = pointerId === 1) => {
+    const init = { isPrimary, pointerId, button: 0, shiftKey: false, offsetX: x, offsetY: 0 };
 
-    canvas.dispatchEvent(Object.assign(new Event(type), init, { offsetX: x, offsetY: 0 }));
+    if (type === 'pointerdown') {
+      captured.add(pointerId);
+    }
+
+    canvas.dispatchEvent(Object.assign(new Event(type), init));
+
+    if (type === 'pointerup' || type === 'pointercancel') {
+      captured.delete(pointerId);
+      canvas.dispatchEvent(Object.assign(new Event('lostpointercapture'), init));
+    }
   };
 
-  return { canvas, send, update, point, view: () => view };
+  const wheel = (x: number, deltaY: number) => {
+    canvas.dispatchEvent(Object.assign(new Event('wheel'), { offsetX: x, offsetY: 0, deltaY }));
+  };
+
+  const turn = (turning: boolean) => {
+    settled = !turning;
+  };
+
+  return { canvas, send, update, point, wheel, turn, view: () => view };
 };
 
 const placed = { x: 0, y: 0, back: false };
@@ -117,6 +149,157 @@ it('drops a press as soon as F asks for a flip', () => {
   point('pointerup', 10);
   expect(send).toHaveBeenCalledExactlyOnceWith('flip');
 });
+
+it.each([
+  [
+    'Fit',
+    ({ update }) => {
+      update({ ...initialDisplay, fit: 1 });
+    },
+  ],
+  [
+    'a resize',
+    () => {
+      resize();
+    },
+  ],
+  [
+    'a zoom',
+    ({ wheel }) => {
+      wheel(12, -100);
+    },
+  ],
+] satisfies [string, (bench: ReturnType<typeof open>) => void][])(
+  'drops a press when %s moves the board under it',
+  (_, change) => {
+    const bench = open(initialDisplay);
+
+    resize();
+    bench.point('pointerdown', 10);
+    change(bench);
+    bench.point('pointerup', 12);
+    expect(bench.send).not.toHaveBeenCalled();
+    bench.point('pointerdown', 10);
+    bench.point('pointerup', 10);
+    expect(bench.send).toHaveBeenCalledOnce();
+  },
+);
+
+it('keeps a press when the wheel is already at the zoom limit', () => {
+  const { send, point, wheel, view } = open(initialDisplay);
+
+  resize();
+  wheel(10, -100_000);
+  const { scale } = view();
+
+  point('pointerdown', 10);
+  wheel(10, -100);
+  point('pointerup', 10);
+  expect(view().scale).toBe(scale);
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it('drops a press that starts while the board is turning', () => {
+  const { send, point, turn } = open({ ...initialDisplay, mode: '3D' });
+
+  turn(true);
+  point('pointerdown', 10);
+  turn(false);
+  point('pointerup', 10);
+  expect(send).not.toHaveBeenCalled();
+  point('pointerdown', 10);
+  point('pointerup', 10);
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it('leaves a press and a drag to the pointer that started them', () => {
+  const { send, point, view } = open(initialDisplay);
+
+  resize();
+  point('pointerdown', 10);
+  point('pointerup', 300, 2);
+  expect(send).not.toHaveBeenCalled();
+  point('pointerup', 10);
+  expect(send).toHaveBeenCalledOnce();
+  point('pointerdown', 10);
+  const before = view();
+
+  point('pointermove', 300, 2);
+  expect(view()).toEqual(before);
+  point('pointermove', 60);
+  expect(view().x - before.x).toBeCloseTo(50 * before.scale);
+});
+
+it.each([
+  { first: 1, second: 2, end: 'pointerup' },
+  { first: 2, second: 1, end: 'pointerup' },
+  { first: 2, second: 1, end: 'pointercancel' },
+] as const)(
+  'never clicks with two fingers when $first ends first by $end',
+  ({ first, second, end }) => {
+    const { send, point } = open(initialDisplay);
+    const at = { 1: 10, 2: 200 };
+
+    point('pointerdown', 10);
+    point('pointerdown', 200, 2);
+    point(end, at[first], first);
+    point('pointerup', at[second], second);
+    expect(send).not.toHaveBeenCalled();
+    point('pointerdown', 10);
+    point('pointerup', 10);
+    expect(send).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([
+  { other: 'finger', isPrimary: false, end: 'pointerup' },
+  { other: 'finger', isPrimary: false, end: 'pointercancel' },
+  { other: 'mouse', isPrimary: true, end: 'pointerup' },
+])('keeps a drag through the $end of another $other', ({ isPrimary, end }) => {
+  const { send, point, view } = open(initialDisplay);
+
+  resize();
+  point('pointerdown', 10);
+  point('pointermove', 60);
+  const before = view();
+
+  point('pointerdown', 200, 2, isPrimary);
+  point('pointermove', 260, 2, isPrimary);
+  point(end, 260, 2, isPrimary);
+  expect(view()).toEqual(before);
+  point('pointermove', 110);
+  expect(before.x - view().x).toBeCloseTo(-50 * before.scale);
+  point('pointerup', 110);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each(['pointercancel', 'lostpointercapture'])(
+  'ends a press and a drag on their own %s',
+  (end) => {
+    const { canvas, send, point, view } = open(initialDisplay);
+
+    const finish = () => {
+      if (end === 'pointercancel') {
+        point(end, 60);
+      } else {
+        canvas.dispatchEvent(Object.assign(new Event(end), { pointerId: 1 }));
+      }
+    };
+
+    resize();
+    point('pointerdown', 10);
+    finish();
+    point('pointerup', 10);
+    expect(send).not.toHaveBeenCalled();
+    point('pointerdown', 10);
+    point('pointermove', 60);
+    finish();
+    const before = view();
+
+    point('pointermove', 110);
+    expect(view()).toEqual(before);
+  },
+);
 
 it('drops a press that spans a restored context', () => {
   const { canvas, send, point } = open(initialDisplay);

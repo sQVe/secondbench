@@ -145,22 +145,23 @@ const contact = (pack: Board, location: typeof point.Type | null) => {
   return side + ' · ' + name + ' · ' + location.x.toFixed(2) + ', ' + location.y.toFixed(2) + ' mm';
 };
 
-const viewDetails = (
-  board: Board,
-  model: {
-    mode: typeof viewMode.Type;
-    linked: boolean;
-    referenceBack: boolean;
-    back: boolean;
-    selection: typeof point.Type | null;
-  },
-) => {
-  const reference = model.mode === 'Boardview' && !model.linked;
-  const back = reference ? model.referenceBack : model.back;
+interface Sides {
+  readonly mode: typeof viewMode.Type;
+  readonly linked: boolean;
+  readonly referenceBack: boolean;
+  readonly back: boolean;
+}
+
+const isReference = ({ mode, linked }: Sides) => mode === 'Boardview' && !linked;
+
+const shownBack = (model: Sides) => (isReference(model) ? model.referenceBack : model.back);
+
+const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type | null }) => {
+  const back = shownBack(model);
   const orientation = back ? 'Back' : 'Front';
   const selectionBoard = boardFace(board, model.selection?.back ?? back);
   const net = resolvePad(selectionBoard, model.selection?.padId ?? null, true).pad?.net ?? '';
-  const scope = reference ? 'Drawing' : 'Board';
+  const scope = isReference(model) ? 'Drawing' : 'Board';
 
   return { back, net, selectionBoard, scope, orientation };
 };
@@ -203,9 +204,9 @@ export const bench = Html.component({
     ToggleSync: (step) =>
       step.evolve({ linked: !step.model.linked, referenceBack: step.model.back }),
     Flip: (step) => {
-      const { mode, linked, back, referenceBack } = step.model;
+      const { linked, back, referenceBack } = step.model;
 
-      if (mode === 'Boardview' && !linked) {
+      if (isReference(step.model)) {
         return step.evolve({ referenceBack: !referenceBack });
       }
 
@@ -219,6 +220,16 @@ export const bench = Html.component({
     },
     Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
     Place: (step, { meshRef, estimatedPadId, terminal, back, x, y, inspect, lift, padId, z }) => {
+      const inspecting = inspect || step.model.tool === 'Inspect';
+
+      // The canvas can report a click before it shows a requested flip or view. The probe also
+      // needs the board itself on that face, because an unlinked drawing can show the other one.
+      const reachable = inspecting || back === step.model.back;
+
+      if (back !== shownBack(step.model) || !reachable) {
+        return step.evolve({});
+      }
+
       const base = {
         back,
         x,
@@ -231,7 +242,7 @@ export const bench = Html.component({
       const location =
         meshRef === undefined ? base : { ...base, meshRef, terminal: terminal === true };
 
-      if (inspect || step.model.tool === 'Inspect') {
+      if (inspecting) {
         return step.evolve({ selection: location });
       }
 
