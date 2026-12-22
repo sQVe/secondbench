@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { layoutLimit } from '../src/core/board.ts';
 import { localAuth } from './previewAuth.ts';
 import { importLayout } from './previewWorker.ts';
 
@@ -12,8 +13,6 @@ interface PreviewOptions {
   readonly authenticate?: typeof localAuth;
   readonly uploadTimeout?: number;
 }
-
-const bytes = 4_194_304;
 
 const status = {
   ok: 200,
@@ -68,8 +67,8 @@ const receive = async (
 ) => {
   const length = Number(request.headers['content-length']);
 
-  if (!Number.isSafeInteger(length) || length < 1 || length > bytes) {
-    reply(response, status.large, 'Choose one non-empty layout up to 4 MiB.');
+  if (!Number.isSafeInteger(length) || length < 1 || length > layoutLimit) {
+    reply(response, status.large, 'Choose one non-empty layout up to 16 MiB.');
 
     return undefined;
   }

@@ -1,5 +1,8 @@
 import { Schema } from 'effect';
 
+/** The largest layout file a private preview accepts, in bytes. */
+export const layoutLimit = 16_777_216;
+
 const point = { x: Schema.Finite, y: Schema.Finite };
 const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
 
@@ -91,11 +94,14 @@ const face = {
   openings: Schema.Array(Schema.String),
 };
 
+const omission = Schema.Literals(['files', 'images', 'fonts']);
+
 export const boardSchema = Schema.Struct({
   title: Schema.NonEmptyString,
   licence: Schema.NonEmptyString,
   notice: Schema.NonEmptyString,
   credit: Schema.NonEmptyString,
+  omitted: Schema.optionalKey(Schema.Array(omission)),
   width: Schema.Finite,
   height: Schema.Finite,
   outline,

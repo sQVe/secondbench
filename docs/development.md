@@ -30,8 +30,9 @@ Run `pnpm dev` on Linux with KiCad 10, its system Python bindings and a systemd 
 `http://localhost:5173/?preview` and request a sign-in link. For local development Better Auth
 writes the link to the owner-only file shown on screen. Open the link within five minutes.
 
-Choose one `.kicad_pcb` file up to 4 MiB without embedded assets. Close the preview or reload to
-discard it. It expires after 30 minutes. The development server accepts only localhost. Run
+Choose one `.kicad_pcb` file up to 16 MiB. The preview leaves out embedded files and images and says
+so. Text in custom fonts may look different. Close the preview or reload to discard it. It expires
+after 30 minutes. The development server accepts only localhost. Run
 `python3 -I boards/tools/check.py` for the offline importer tests.
 
 ## Update a branch

@@ -9,7 +9,7 @@ import sys
 
 preview = sys.argv[1] == "preview"
 mode = "standalone" if preview else sys.argv[1]
-limit = (4 if preview else 32) * 1024**2
+limit = (16 if preview else 32) * 1024**2
 for kind, maximum in (
     (resource.RLIMIT_AS, (2 if preview else 4) * 1024**3),
     (resource.RLIMIT_CPU, 15 if preview else 120),
@@ -21,12 +21,12 @@ for kind, maximum in (
 
 source = sys.stdin.buffer.read(limit + 1)
 if len(source) > limit:
-    sys.exit(12)
+    sys.exit(15 if preview else 12)
 sys.path.insert(0, "/")
 if preview:
-    from preview import check_layout, check_geometry
+    from preview import check_geometry, read_layout
     source = source.removeprefix(b"\xef\xbb\xbf")
-    check_layout(source)
+    source, omitted = read_layout(source)
 
 import pcbnew as k
 
@@ -451,6 +451,8 @@ result = dict(
 
 if preview:
     result["title"] = "Private preview"
+    if omitted:
+        result["omitted"] = omitted
     check_geometry(result)
 elif mode != "publish":
     result = dict(mode=mode, source=digest(source), kicad=k.GetBuildVersion(), board=result,

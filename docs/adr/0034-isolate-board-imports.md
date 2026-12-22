@@ -14,6 +14,13 @@ All imports run in a container with no network and no secrets. A private layout 
 or STEP conversion. Run one job at a time in a resource-limited systemd scope. Reject the import if
 isolation fails. Cap input, geometry and output before handing the result to the viewer.
 
+A private layout may be 16 MiB. Inside the container, cut out embedded files and images before KiCad
+reads the layout, and never decode them. Tell the user what was left out, and that custom fonts may
+look different. KiCad gets at most 8 MiB. If a layout is still larger, also cut drawings on user
+layers that no view shows. Refuse it if that isn't enough. Never cut copper, mask, silkscreen, paste
+or fabrication drawings to make a layout fit. The scan must split text exactly as KiCad does,
+because an asset it misses would load.
+
 ## Consequences
 
 A hostile repository cannot reach the network or the owner's keys during an import. Imports need a
@@ -22,3 +29,6 @@ container runtime on the owner's machine.
 ## Alternatives considered
 
 Importing on the host would be simpler but would trust every repository we import.
+
+Refusing layouts with embedded assets would need no scan, but KiCad embeds fonts and models in
+ordinary boards.

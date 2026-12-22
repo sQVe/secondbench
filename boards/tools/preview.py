@@ -4,34 +4,113 @@ from collections import defaultdict
 import re
 import sys
 
-from stackup import layout_tokens
+RAW_LIMIT = 16 * 1024**2
+LAYOUT_LIMIT = 8 * 1024**2
+TOKEN_LIMIT = 4_000_000
+DEPTH_LIMIT = 128
+
+# Split text exactly as KiCad does, or an asset could hide from this scan and still load. KiCad reads
+# line by line: a string ends on its own line, "#" starts a comment only at the start of a line, and
+# a quote inside a bare word is part of that word. Only embedded data contains a bare "|".
+GAP = rb"[ \t\r]++|\n[ \t\r]*+#[^\n]*+|\n"
+WORD = rb"[^ \t\r\n()\"|][^ \t\r\n()|]*+"
+STRING = rb'"(?:[^"\\\n]|\\[^\n])*+"'
+TOKEN = re.compile(rb"\((?:%s)*+(%s)?|(\))|((?:%s|%s|%s)++)|\|" % (GAP, WORD, GAP, WORD, STRING))
+FIELD = re.compile(rb"%s|%s" % (WORD, STRING))
+
+ASSETS = {b"embedded_files": "files", b"image": "images"}
+SHAPES = {b"%s_%s" % (owner, shape) for owner in (b"fp", b"gr") for shape in b"line arc circle rect poly curve".split()}
+COMMENT = re.compile(rb"[ \t\r]*+#")
+UNDISPLAYED = re.compile(rb"User\.\d+|(?:Dwgs|Cmts|Eco1|Eco2)\.User")
 
 
-def check_layout(source):
-    # KiCad can return just the first board when more data follows it.
+class Item:
+    __slots__ = ("head", "start", "layer")
+
+    def __init__(self, head, start):
+        self.head, self.start, self.layer = head, start, None
+
+
+def without(source, spans):
+    kept, position = [], 0
+    for start, end in sorted(spans):
+        # The rest of this line could otherwise become a comment.
+        if COMMENT.match(source, end):
+            sys.exit(10)
+        kept.append(source[position:start])
+        position = end
+    return b" ".join([*kept, source[position:]])
+
+
+def undisplayed_layers(rows):
+    """Name the user layers no view shows, unless another layer also goes by that name."""
+    names, taken = set(), set()
+    for row in rows:
+        name, kind, *aliases = [field.strip(b'"') for field in FIELD.findall(row)] + [b"", b""]
+        (names if kind == b"user" and UNDISPLAYED.fullmatch(name) else taken).add(name)
+        taken.update(aliases)
+    return names - taken
+
+
+def scan(source):
+    """Find the assets, the drawings by layer, the layer table's rows and what a preview must leave out."""
+    stack, assets, drawings, rows, omitted = [], [], [], [], set()
+    asset = None
+    position = 0
+    for count, token in enumerate(TOKEN.finditer(source)):
+        if token.start() != position or (count and not stack):
+            sys.exit(10)
+        if count == TOKEN_LIMIT:
+            sys.exit(15)
+        position = token.end()
+        head, close, fields = token.groups()
+        if count == 0 and head != b"kicad_pcb":
+            sys.exit(10)
+        if fields:
+            if len(stack) > 1 and stack[-1].head == b"layer":
+                stack[-2].layer = fields.strip(b' \t\r\n"')
+            elif len(stack) == 3 and stack[1].head == b"layers":
+                rows.append(fields)
+        elif close:
+            item = stack.pop()
+            if item is asset:
+                assets.append((item.start, position))
+                asset = None
+            elif not asset and item.head in SHAPES:
+                drawings.append((item.layer, (item.start, position)))
+        elif token[0] == b"|":
+            if not asset:
+                sys.exit(10)
+        else:
+            stack.append(Item(head, token.start()))
+            if len(stack) > DEPTH_LIMIT:
+                sys.exit(12)
+            if asset:
+                omitted.add(ASSETS[asset.head])
+            elif head == b"face":
+                omitted.add("fonts")
+            elif head in ASSETS:
+                asset = stack[-1]
+    if stack or not position or position != len(source):
+        sys.exit(10)
+    return assets, drawings, rows, sorted(omitted)
+
+
+def read_layout(source):
+    """Return the layout KiCad may read and what was left out, or exit with the reason to refuse it."""
+    if len(source) > RAW_LIMIT:
+        sys.exit(15)
     if b"\0" in source:
         sys.exit(10)
-    tokens = layout_tokens(source)
-    if next(tokens, None) != b"(" or next(tokens, None) != b"kicad_pcb":
-        sys.exit(10)
-    depth = 1
-    head = False
-    for token in tokens:
-        if depth == 0 or token == b'"':
-            sys.exit(10)
-        if token == b"(":
-            depth += 1
-            if depth > 128:
-                sys.exit(12)
-        elif token == b")":
-            depth -= 1
-        elif head and token == b"embedded_files":
-            if next(tokens, None) != b")":
-                sys.exit(13)
-            depth -= 1
-        head = token == b"("
-    if depth:
-        sys.exit(10)
+    source = source.strip(b" \t\r\n")
+    assets, drawings, rows, omitted = scan(source)
+    layout = without(source, assets)
+    if len(layout) > LAYOUT_LIMIT:
+        layers = undisplayed_layers(rows)
+        layout = without(source, assets + [span for layer, span in drawings if layer in layers])
+    if len(layout) > LAYOUT_LIMIT:
+        sys.exit(15)
+    return layout, omitted
 
 
 def standalone_ids(source, footprints):

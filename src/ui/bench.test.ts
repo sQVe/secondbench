@@ -149,6 +149,33 @@ it.effect('explains private assembly estimates and counts each footprint once ac
   }),
 );
 
+it.effect('says what a private preview left out, and nothing when it is complete', () =>
+  Effect.gen(function* () {
+    const note = HtmlLocator.role('note');
+    const complete = yield* HtmlScene.make(bench, { board, choices: [], privateView: true });
+
+    complete
+      .expect(note)
+      .toBeAbsent()
+      .expectMount(measureBoardArea())
+      .expectMount(drawBoard({ ...settings, fit: 0, probe: null }));
+
+    const scene = yield* HtmlScene.make(bench, {
+      board: { ...board, omitted: ['files', 'fonts', 'images'] },
+      choices: [],
+      privateView: true,
+    });
+
+    scene
+      .expect(note)
+      .toHaveText(
+        'This preview leaves out the embedded files and images in your layout. Text in custom fonts may look different from KiCad.',
+      )
+      .expectMount(measureBoardArea())
+      .expectMount(drawBoard({ ...settings, fit: 0, probe: null }));
+  }),
+);
+
 it.effect('distinguishes a partial module envelope from a resolved package', () =>
   Effect.gen(function* () {
     const part = {

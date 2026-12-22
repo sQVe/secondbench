@@ -2,9 +2,8 @@ import { Effect, Schema } from 'effect';
 import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { boardSchema } from '../core/board.ts';
+import { boardSchema, layoutLimit } from '../core/board.ts';
 
-const limit = 4_194_304;
 const unauthorized = 401;
 const fileType = Schema.instanceOf(File);
 
@@ -22,7 +21,7 @@ const unavailable = () =>
     status: 'Local preview unavailable. Check the development server.',
   });
 
-const session = Mount.make('CheckPreviewSession', {}, (_node: HTMLElement) =>
+export const session = Mount.make('CheckPreviewSession', {}, (_node: HTMLElement) =>
   Effect.tryPromise((signal) => fetch('/api/preview/session', { method: 'POST', signal })).pipe(
     Effect.match({
       onFailure: unavailable,
@@ -103,8 +102,8 @@ export const preview = Html.component({
         return step.evolve({ status: 'Choose one .kicad_pcb layout.' });
       }
 
-      if (file.size === 0 || file.size > limit) {
-        return step.evolve({ status: 'Choose a non-empty layout up to 4 MiB.' });
+      if (file.size === 0 || file.size > layoutLimit) {
+        return step.evolve({ status: 'Choose a non-empty layout up to 16 MiB.' });
       }
 
       return step.evolve({ busy: true, status: 'Importing layout…' }).run(upload.make({ file }));
@@ -138,7 +137,7 @@ export const preview = Html.component({
       .children(
         h.h1('Private board preview'),
         h.p(
-          'Open one .kicad_pcb layout up to 4 MiB. Components are estimated from footprints. No STEP files or electrical simulation.',
+          'Open one .kicad_pcb layout up to 16 MiB. Embedded files and images are left out. Components are estimated from footprints. No STEP files or electrical simulation.',
         ),
         h.p('The importer runs locally. Only this tab keeps the preview, for up to 30 minutes.'),
         action,

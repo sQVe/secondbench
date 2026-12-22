@@ -112,6 +112,15 @@ p {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.omissions {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #c49b58;
+  border-radius: 5px;
+  background: #473b27;
+  color: #ffe0a2;
+  font-size: 13px;
+}
 p + p {
   color: #adb7bf;
   margin-top: 10px;

@@ -21,19 +21,22 @@ const limits = [
 const invalid = 10;
 const geometry = 11;
 const oversized = 12;
-const embedded = 13;
 const tooManyDrills = 14;
+const tooDetailed = 15;
+const killed = 137;
 
 const failure = (code: number | string) => {
   switch (code) {
     case geometry:
       return 'Check the closed Edge.Cuts outline, dimensions and pad geometry.';
-    case embedded:
-      return 'Save a layout without embedded assets for this preview.';
     case tooManyDrills:
       return 'This layout exceeds the preview limit for drill and slot geometry.';
     case oversized:
       return 'The layout exceeds the preview geometry or output limit.';
+    case tooDetailed:
+      return 'This layout has too much detail to preview, even without its embedded files and images.';
+    case killed:
+      return 'This layout needs more time or memory than a preview allows.';
     case invalid:
       return 'KiCad could not read this layout. Check the file format and board outline.';
     default:

@@ -166,6 +166,23 @@ const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type
   return { back, net, selectionBoard, scope, orientation };
 };
 
+const omissionWarning = ({ omitted = [] }: Board) => {
+  const files = omitted.includes('files') ? ['embedded files'] : [];
+  const images = omitted.includes('images') ? ['images'] : [];
+  const assets = [...files, ...images].join(' and ');
+  const notes: string[] = [];
+
+  if (assets) {
+    notes.push('This preview leaves out the ' + assets + ' in your layout.');
+  }
+
+  if (omitted.includes('fonts')) {
+    notes.push('Text in custom fonts may look different from KiCad.');
+  }
+
+  return notes.join(' ');
+};
+
 export const bench = Html.component({
   name: 'Bench',
   props: Schema.Struct({
@@ -414,7 +431,12 @@ export const bench = Html.component({
 
     const summary = privateView === true ? [html.p(previewSummary(board))] : [];
 
+    const missing = omissionWarning(board);
+    const note = html.p.class('omissions').attr('role', 'note').children(missing);
+    const warning = missing ? [note] : [];
+
     const panel = html.aside(
+      ...warning,
       html.h2('Inspector'),
       html.p(describe(selectionBoard, model.selection)),
       html.h2('Red probe'),

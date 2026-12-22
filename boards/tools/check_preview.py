@@ -48,24 +48,143 @@ class PreviewTest(unittest.TestCase):
         _, audit = measure(board, probes)
         self.assertEqual(audit["falseContacts"], 0)
 
-    def test_scanner_distinguishes_quoted_text_comments_and_nested_structures(self):
-        from preview import check_layout
+    def refuses(self, source, code):
+        from preview import read_layout
+
+        with self.assertRaises(SystemExit) as error:
+            read_layout(source)
+        self.assertEqual(error.exception.code, code)
+
+    def test_text_that_only_mentions_assets_is_kept(self):
+        from preview import read_layout
 
         text = rb"""(kicad_pcb
-            ; A note ending in (embedded_files ("file"))
-            (gr_text "quoted \" (parentheses) ; (embedded_files)" (at 0 0))
-            (embedded_files))"""
-        check_layout(text)
+            # A note ending in (embedded_files ("file"))
+            (gr_text "quoted \" (parentheses) ; (embedded_files (image))" (at 0 0))
+            (net 1 #PWR) (generator embedded_files))"""
+        self.assertEqual(read_layout(text), (text, []))
+        self.assertEqual(read_layout(b"(kicad_pcb (embedded_files) (net 0))")[1], [])
+
+    def test_malformed_layouts_are_refused(self):
         for data, code in (
-            (text + b";comment\x00", 10),
-            (text + b' "tail"', 10),
+            (b"(kicad_pcb)\0", 10),
+            (b'(kicad_pcb) "tail"', 10),
+            (b"(kicad_pcb) (kicad_pcb)", 10),
             (b'(kicad_pcb (name "a string))', 10),
+            (b'(kicad_pcb (name "two\nlines"))', 10),
+            (b"(kicad_pcb (name a|b))", 10),
+            (b'(kicad_pcb (embedded_files (file (data |KLUv', 10),
+            (b'(kicad_pcb (image (data "iVBO))', 10),
+            (b"(kicad_pcb (net 0)", 10),
+            (b'("kicad_pcb")', 10),
             (b"(kicad_pcb" + b"(" * 128 + b")" * 129, 12),
-            (b"(kicad_pcb (footprint (embedded_files ; two lines\n(file))))", 13),
         ):
-            with self.assertRaises(SystemExit) as error:
-                check_layout(data)
-            self.assertEqual(error.exception.code, code)
+            with self.subTest(data=data[:40]):
+                self.refuses(data, code)
+
+    def test_assets_cannot_hide_from_the_scanner(self):
+        from preview import read_layout
+
+        asset = b'(embedded_files (file (name "x.step") (data |AAAA|)))'
+        for before, after in (
+            (b'\n# "\n', b'\n# "\n'),
+            (b"\n \t# (((\n", b""),
+            (b"(net 1 ; ", b")"),
+            (b'(net 1 a"', b'b")'),
+            (b'(net 1 \x0b"', b'\x0b")'),
+            (b"(group\n(", b"))"),
+        ):
+            with self.subTest(before=before):
+                layout, omitted = read_layout(b"(kicad_pcb " + before + asset + after + b")")
+                self.assertNotIn(b"x.step", layout)
+                self.assertEqual(omitted, ["files"])
+        for written in (b"(\n # a note\n embedded_files ", b"(embedded_files|"):
+            source = b"(kicad_pcb " + asset.replace(b"(embedded_files ", written) + b")"
+            self.assertNotIn(b"x.step", read_layout(source)[0])
+        # Removing the asset would turn the rest of its last line into a comment.
+        self.refuses(b"(kicad_pcb\n" + asset + b'# "\n (net 0) # "\n)', 10)
+
+    def test_assets_are_left_out_and_reported_without_changing_the_board(self):
+        from preview import read_layout
+
+        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        files = b"""(embedded_files (file (name "secret.step") (type model)
+          (data |KLUv/WQABBQA\n  not/really+data=|) (checksum "0")))"""
+        image = b'(image (at 25 15) (layer "F.SilkS") (data "bm90IGEgcGljdHVyZQ=="))'
+        rich = plain.replace(b'(gr_rect ', files + image + b' (gr_rect ', 1)
+        rich = rich.replace(b' (attr smd)', b' (attr smd) ' + files + image.replace(b'"F.SilkS"', b"F.SilkS"), 1)
+        layout, omitted = read_layout(rich)
+        self.assertEqual(omitted, ["files", "images"])
+        self.assertEqual(layout.split(), plain.split())
+        jobs = [preview(source) for source in (plain, rich)]
+        self.assertEqual([job.returncode for job in jobs], [0, 0])
+        before, after = (json.loads(job.stdout) for job in jobs)
+        self.assertNotIn("omitted", before)
+        self.assertEqual(after.pop("omitted"), ["files", "images"])
+        self.assertEqual(before, after)
+        self.assertNotIn(b"secret", jobs[1].stdout + jobs[1].stderr)
+
+    def test_custom_fonts_are_reported(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = source.replace(b'(44 "Edge.Cuts" user)', b'(37 "F.SilkS" user) (44 "Edge.Cuts" user)')
+        text = b"""(gr_text "HI" (at 25 15) (layer "F.SilkS")
+          (effects (font (face "Nowhere Sans") (size 1 1) (thickness 0.1))))"""
+        job = preview(source.replace(b"(gr_rect ", text + b" (gr_rect ", 1))
+        self.assertEqual(job.returncode, 0, job.stderr)
+        board = json.loads(job.stdout)
+        self.assertEqual(board["omitted"], ["fonts"])
+        self.assertTrue(board["silk"])
+
+    def test_references_to_other_files_change_nothing(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        expected = json.loads(preview(source).stdout)
+        for path in (b"/import.py", b"/etc/passwd", b"file:///import.py", b"kicad-embed://x.step"):
+            with self.subTest(path=path):
+                job = preview(source.replace(b"diode.step", path))
+                self.assertEqual(json.loads(job.stdout), expected)
+                self.assertNotIn(path, job.stdout)
+
+    def test_undisplayed_drawings_go_only_when_the_layout_is_too_large(self):
+        from preview import LAYOUT_LIMIT, read_layout
+
+        def line(layer, kind=b"gr_line"):
+            return b'(%s (start 1 1) (end 2 2) (layer "%s"))' % (kind, layer)
+
+        layers = b"""(layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 Eco1.User signal)
+          (41 "Cmts.User" user) (42 "User.1" user "Case") (43 "User.2" user) (44 "F.Fab" user "User.2") (45 ))"""
+        kept = [line(name) for name in (b"In1.Cu", b"F.Fab", b"Eco1.User", b"User.2", b"User.9", b"F.Paste", b"Margin")]
+        kept.append(b'(fp_text reference "R1" (layer "Cmts.User"))')
+        spare = [line(b"User.1"), line(b"Cmts.User", b"fp_poly")]
+        body = b"(footprint " + b" ".join(kept + spare) + b")"
+        small = b"(kicad_pcb " + layers + body + b")"
+        self.assertEqual(read_layout(small), (small, []))
+        count = LAYOUT_LIMIT // len(spare[0]) + 1
+        large = small[:-1] + spare[0] * count + b")"
+        layout, omitted = read_layout(large)
+        self.assertEqual(omitted, [])
+        expected = b"(kicad_pcb " + layers + b"(footprint " + b" ".join(kept) + b" ) )"
+        self.assertEqual(layout.split(), expected.split())
+
+    def test_size_limits(self):
+        from preview import LAYOUT_LIMIT, RAW_LIMIT, TOKEN_LIMIT, read_layout
+
+        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
+
+        def padded(size, before=b' (embedded_files (file (data |', after=b"|))))"):
+            return plain[:-1] + before + b"A" * (size - len(plain) + 1 - len(before + after)) + after
+
+        largest = padded(RAW_LIMIT)
+        self.assertEqual(len(largest), RAW_LIMIT)
+        job = preview(largest)
+        self.assertEqual(job.returncode, 0, job.stderr)
+        self.assertEqual(json.loads(job.stdout)["omitted"], ["files"])
+        self.assertEqual(preview(padded(RAW_LIMIT + 1)).returncode, 15)
+        text = b' (net 3 "', b'"))'
+        self.assertEqual(preview(padded(LAYOUT_LIMIT, *text)).returncode, 0)
+        self.assertEqual(preview(padded(LAYOUT_LIMIT + 1, *text)).returncode, 15)
+        dense = b"(kicad_pcb " + b"()" * (TOKEN_LIMIT // 2) + b")"
+        self.assertLess(len(dense), LAYOUT_LIMIT)
+        self.refuses(dense, 15)
 
     def test_only_the_drawn_mask_aperture_exposes_unassigned_copper(self):
         source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
@@ -181,13 +300,8 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(result.returncode, 11)
         self.assertFalse(result.stdout)
 
-    def test_embedded_assets(self):
-        result = preview(b'(kicad_pcb (embedded_files (file (name "board.step"))))')
-        self.assertEqual(result.returncode, 13)
-        self.assertFalse(result.stdout)
-
     def test_invalid_layout(self):
-        for source in (b"not a board", b"(kicad_pcb)", b" " * (4 * 1024**2 + 1)):
+        for source in (b"not a board", b"(kicad_pcb)", b" " * (16 * 1024**2 + 1)):
             with self.subTest(size=len(source)):
                 result = preview(source)
                 self.assertNotEqual(result.returncode, 0)
