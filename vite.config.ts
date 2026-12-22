@@ -1,7 +1,10 @@
 import { format, lint, vitest } from '@sqve/stomme-style';
-import { defineConfig } from 'vite-plus';
+import { createFilter, defineConfig, resolveConfig } from 'vite-plus';
 
 import { previewServer } from './server/preview.ts';
+
+// Relative to the root: `**/.pi/**` would also match a whole checkout placed inside a `.pi` folder.
+const generatedFiles = ['.pi/**', 'boards/*/reports/**'];
 
 const browserCode = ['src/app/**', 'src/kit/**', 'src/ui/**'];
 
@@ -42,6 +45,28 @@ if (!Array.isArray(effectTestBlocks) || effectTestBlocks.length === 0) {
 
 export default defineConfig({
   plugins: [
+    {
+      name: 'hide-generated-files',
+      apply: 'serve',
+      async config({ root = '.', server }, { mode }) {
+        // Setting `fs.deny` replaces Vite's own list, so start from the defaults it resolves.
+        const bare = { configFile: false, envDir: false, root, mode } as const;
+        const defaults = await resolveConfig(bare, 'serve');
+
+        // `fs.deny` takes only globs, so escape the root: a folder may be named `copy (2)`.
+        const literalRoot = defaults.root.replaceAll(/[!()*+?@[\\\]{|}]/gu, String.raw`\$&`);
+        const denied = generatedFiles.map((files) => `${literalRoot}/${files}`);
+        const ignored = createFilter(generatedFiles, undefined, { resolve: defaults.root });
+
+        return {
+          server: {
+            fs: { deny: [...defaults.server.fs.deny, ...denied] },
+            // A null `watch` turns the watcher off. Any value returned here would turn it back on.
+            ...(server?.watch === null ? {} : { watch: { ignored } }),
+          },
+        };
+      },
+    },
     {
       name: 'local-board-preview',
       configureServer(server) {
