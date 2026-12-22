@@ -31,8 +31,9 @@ Run `pnpm dev` on Linux with KiCad 10, its system Python bindings and a systemd 
 writes the link to the owner-only file shown on screen. Open the link within five minutes.
 
 Choose one `.kicad_pcb` file up to 16 MiB. The preview leaves out embedded files and images and says
-so. Text in custom fonts may look different. Close the preview or reload to discard it. It expires
-after 30 minutes. The development server accepts only localhost. Run
+so. Text in custom fonts may look different. If the board edge or a cutout has one gap of at most
+0.05 mm, the page offers to close it for that preview only. Close the preview or reload to discard
+it. It expires after 30 minutes. The development server accepts only localhost. Run
 `python3 -I boards/tools/check.py` for the offline importer tests.
 
 ## Update a branch

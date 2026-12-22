@@ -325,6 +325,11 @@ kbd {
   background: #ffda99;
   cursor: pointer;
 }
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .preview a {
   color: #ffda99;
 }

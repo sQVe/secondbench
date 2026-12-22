@@ -2,7 +2,14 @@ import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
+import {
+  boardSchema,
+  boardFace,
+  boardviewPads,
+  describeGap,
+  footprintKey,
+  surfacePads,
+} from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
 import { Renderer, pick, coating, evidence, previewSummary } from './render/render.ts';
 
@@ -166,14 +173,23 @@ const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type
   return { back, net, selectionBoard, scope, orientation };
 };
 
-const omissionWarning = ({ omitted = [] }: Board) => {
+const previewNotes = ({ omitted = [], repaired }: Board) => {
   const files = omitted.includes('files') ? ['embedded files'] : [];
   const images = omitted.includes('images') ? ['images'] : [];
   const assets = [...files, ...images].join(' and ');
   const notes: string[] = [];
 
+  if (repaired) {
+    const { owner, length } = describeGap(repaired);
+    const change = `a ${length} gap in ${owner.toLowerCase()} with a straight line`;
+
+    notes.push(`Estimated outline. This preview closes ${change}. Your file is unchanged.`);
+  }
+
   if (assets) {
-    notes.push('This preview leaves out the ' + assets + ' in your layout.');
+    const start = repaired ? 'The preview also leaves out the ' : 'This preview leaves out the ';
+
+    notes.push(start + assets + ' in your layout.');
   }
 
   if (omitted.includes('fonts')) {
@@ -431,9 +447,9 @@ export const bench = Html.component({
 
     const summary = privateView === true ? [html.p(previewSummary(board))] : [];
 
-    const missing = omissionWarning(board);
-    const note = html.p.class('omissions').attr('role', 'note').children(missing);
-    const warning = missing ? [note] : [];
+    const notes = previewNotes(board);
+    const note = html.p.class('omissions').attr('role', 'note').children(notes);
+    const warning = notes ? [note] : [];
 
     const panel = html.aside(
       ...warning,

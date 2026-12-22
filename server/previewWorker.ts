@@ -3,12 +3,16 @@ import { resolve as absolutePath } from 'node:path';
 
 import { Schema } from 'effect';
 
-import type { Board } from '../src/core/board.ts';
-import { boardSchema } from '../src/core/board.ts';
+import type { Board, OutlineGap } from '../src/core/board.ts';
+import { boardSchema, describeGap, outlineGap } from '../src/core/board.ts';
+
+/** A refusal in words, a gap the user may choose to close, or the board. */
+type Preview = string | { readonly gap: OutlineGap } | Board;
 
 const outputLimit = 12_582_912;
 const deadline = 25_000;
 const validate = Schema.decodeUnknownSync(boardSchema);
+const validateGap = Schema.decodeUnknownSync(outlineGap);
 
 const limits = [
   'MemoryMax=1G',
@@ -23,6 +27,7 @@ const geometry = 11;
 const oversized = 12;
 const tooManyDrills = 14;
 const tooDetailed = 15;
+const smallGap = 16;
 const killed = 137;
 
 const failure = (code: number | string) => {
@@ -44,7 +49,12 @@ const failure = (code: number | string) => {
   }
 };
 
-export const importLayout = (source: Buffer, signal: AbortSignal): Promise<string | Board> =>
+/** Import a private layout. Pass `closeGap` only when the user asked for it for these exact bytes. */
+export const importPreview = (
+  source: Buffer,
+  signal: AbortSignal,
+  closeGap = false,
+): Promise<Preview> =>
   new Promise((resolve, reject) => {
     const args = [
       '--user',
@@ -55,11 +65,22 @@ export const importLayout = (source: Buffer, signal: AbortSignal): Promise<strin
       absolutePath('boards/tools/import.sh'),
       '-',
       'preview',
+      ...(closeGap ? ['close-gap'] : []),
     ];
 
     const options = { timeout: deadline, killSignal: 'SIGKILL', maxBuffer: outputLimit } as const;
 
     const child = execFile('/usr/bin/systemd-run', args, options, (error, stdout) => {
+      if (error?.code === smallGap) {
+        try {
+          resolve({ gap: validateGap(JSON.parse(stdout)) });
+        } catch {
+          reject(new Error('The importer returned an incomplete gap.'));
+        }
+
+        return;
+      }
+
       if (error) {
         const message = failure(error.code ?? 0);
 
@@ -92,3 +113,19 @@ export const importLayout = (source: Buffer, signal: AbortSignal): Promise<strin
     child.stdin?.on('error', stop);
     child.stdin?.end(source);
   });
+
+/** Import a layout exactly as drawn. A gap is always a refusal here. */
+export const importLayout = async (
+  source: Buffer,
+  signal: AbortSignal,
+): Promise<string | Board> => {
+  const result = await importPreview(source, signal);
+
+  if (typeof result === 'string' || !('gap' in result)) {
+    return result;
+  }
+
+  const { owner, length } = describeGap(result.gap);
+
+  return owner + ' has a ' + length + ' gap.';
+};

@@ -2,6 +2,11 @@
 set -eu
 tools=$(cd "$(dirname "$0")" && pwd)
 mode=${2:-publish}
+request=${3:-}
+case "$mode $request" in
+  "$mode "|"preview close-gap") ;;
+  *) echo 'Only a private preview can close a gap' >&2; exit 2 ;;
+esac
 if [ "$mode" != preview ]; then
   cd "${1:?Pass the path to a board pack}"
   exec < board.kicad_pcb
@@ -17,7 +22,7 @@ case "$mode" in
       --ro-bind-try "$PWD/models" /models \
       --ro-bind "$PWD/LICENSE" /LICENSE --ro-bind "$PWD/pack.json" /pack.json \
       --ro-bind-try "$PWD/markings.json" /markings.json ;;
-  standalone|preview) set -- --ro-bind "$tools/preview.py" /preview.py ;;
+  standalone|preview) set -- --ro-bind "$tools/preview.py" /preview.py --ro-bind "$tools/gap.py" /gap.py ;;
   *) echo 'Expected publish, standalone, enriched or preview' >&2; exit 2 ;;
 esac
 exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent --new-session \
@@ -34,4 +39,4 @@ exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-p
   --ro-bind "$tools/land_patterns.py" /land_patterns.py \
   --ro-bind "$tools/reconstruct.py" /reconstruct.py \
   --ro-bind "$tools/import.py" /import.py \
-  "$@" --remount-ro / /usr/bin/python3 -I /import.py "$mode"
+  "$@" --remount-ro / /usr/bin/python3 -I /import.py "$mode" "$request"

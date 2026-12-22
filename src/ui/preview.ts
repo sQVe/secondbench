@@ -2,16 +2,21 @@ import { Effect, Schema } from 'effect';
 import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { boardSchema, layoutLimit } from '../core/board.ts';
+import type { OutlineGap } from '../core/board.ts';
+import { boardSchema, describeGap, layoutLimit, outlineGap } from '../core/board.ts';
 
 const unauthorized = 401;
+const gapFound = 409;
 const fileType = Schema.instanceOf(File);
+const bytesType = Schema.instanceOf(Blob);
 
 const messages = UiSchema.TaggedEnum({
   Session: { signedIn: Schema.Boolean, status: Schema.String },
   Login: {},
   Choose: { files: Schema.Array(fileType) },
   Cancel: {},
+  Offer: { layout: bytesType, gap: outlineGap },
+  CloseGap: {},
   Loaded: { board: boardSchema },
 });
 
@@ -53,18 +58,34 @@ const login = Command.make('LocalLogin', {}, () =>
 const failed = (status: string) => messages.Session({ signedIn: true, status });
 
 const decode = Schema.decodeUnknownSync(boardSchema);
+const decodeGap = Schema.decodeUnknownSync(outlineGap);
+
+const offerText = (gap: OutlineGap) => {
+  const { owner, length } = describeGap(gap);
+
+  return `${owner} has a ${length} gap. Close it with a straight line for this preview? Your file will stay unchanged.`;
+};
 
 const upload = Command.make(
   'PreviewLayout',
-  { args: { file: fileType }, mode: 'switch' },
-  ({ file }) =>
+  { args: { layout: bytesType, closeGap: Schema.Boolean }, mode: 'switch' },
+  ({ layout, closeGap }) =>
     Effect.tryPromise(async (signal) => {
-      const response = await fetch('/api/preview', {
+      // The file can change on disk after an offer. Consent must reach the bytes that were checked.
+      const bytes = closeGap ? layout : new Blob([await layout.arrayBuffer()]);
+
+      const address = closeGap ? '/api/preview/close-gap' : '/api/preview';
+
+      const response = await fetch(address, {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream' },
-        body: file,
+        body: bytes,
         signal,
       });
+
+      if (response.status === gapFound) {
+        return messages.Offer({ layout: bytes, gap: decodeGap(await response.json()) });
+      }
 
       if (!response.ok) {
         return messages.Session({
@@ -84,29 +105,52 @@ const upload = Command.make(
 export const preview = Html.component({
   name: 'PrivatePreview',
   props: Schema.Struct({}),
-  model: Schema.Struct({ signedIn: Schema.Boolean, status: Schema.String, busy: Schema.Boolean }),
+  model: Schema.Struct({
+    signedIn: Schema.Boolean,
+    status: Schema.String,
+    busy: Schema.Boolean,
+    offered: Schema.NullOr(bytesType),
+  }),
   message: messages,
   events: UiSchema.TaggedEnum({ Open: { board: boardSchema } }),
 }).make({
-  init: () => ({ signedIn: false, status: 'Checking sign-in…', busy: true }),
+  init: () => ({ signedIn: false, status: 'Checking sign-in…', busy: true, offered: null }),
   update: {
-    Session: (step, { signedIn, status }) => step.set({ signedIn, status, busy: false }),
+    Session: (step, { signedIn, status }) =>
+      step.set({ signedIn, status, busy: false, offered: null }),
     Login: (step) => step.evolve({ busy: true }).run(login.make()),
     Cancel: (step) =>
-      step.evolve({ status: 'Import cancelled.', busy: false }).run(Command.interrupt(upload)),
+      step
+        .evolve({ status: 'Import cancelled.', busy: false, offered: null })
+        .run(Command.interrupt(upload)),
+    Offer: (step, { layout, gap }) =>
+      step.evolve({ status: offerText(gap), busy: false, offered: layout }),
+    CloseGap: (step) => {
+      const layout = step.model.offered;
+
+      if (!layout) {
+        return step.model;
+      }
+
+      return step
+        .evolve({ status: 'Importing layout with the gap closed…', busy: true, offered: null })
+        .run(upload.make({ layout, closeGap: true }));
+    },
     Loaded: (step, { board }) => step.emit({ _tag: 'Open', board }),
     Choose: (step, { files }) => {
       const file = files[0];
 
       if (!file || files.length !== 1 || !file.name.toLowerCase().endsWith('.kicad_pcb')) {
-        return step.evolve({ status: 'Choose one .kicad_pcb layout.' });
+        return step.evolve({ status: 'Choose one .kicad_pcb layout.', offered: null });
       }
 
       if (file.size === 0 || file.size > layoutLimit) {
-        return step.evolve({ status: 'Choose a non-empty layout up to 16 MiB.' });
+        return step.evolve({ status: 'Choose a non-empty layout up to 16 MiB.', offered: null });
       }
 
-      return step.evolve({ busy: true, status: 'Importing layout…' }).run(upload.make({ file }));
+      return step
+        .evolve({ busy: true, status: 'Importing layout…', offered: null })
+        .run(upload.make({ layout: file, closeGap: false }));
     },
   },
   view: (h, model) => {
@@ -128,6 +172,12 @@ export const preview = Html.component({
     const action = model.signedIn ? picker : signIn;
     const status = h.p.attr('role', 'status').children(model.status);
     const stop = model.busy && model.signedIn ? cancel : null;
+
+    const accept = h.button.on('click', messages.CloseGap()).children('Preview with gap closed');
+
+    const decline = h.button.on('click', messages.Cancel()).children('Cancel');
+    const choice = h.div.class('choice').children(accept, decline);
+    const consent = model.offered ? choice : null;
     const back = h.a.attr('href', '/').children('Back to published boards');
     const check = session().pipe(Mount.map((message) => message));
 
@@ -142,6 +192,7 @@ export const preview = Html.component({
         h.p('The importer runs locally. Only this tab keeps the preview, for up to 30 minutes.'),
         action,
         status,
+        consent,
         stop,
         back,
       );

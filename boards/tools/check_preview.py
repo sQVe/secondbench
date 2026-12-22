@@ -1,17 +1,57 @@
 """Private imports accept only layout bytes on stdin and return the public geometry shape."""
 
+from concurrent.futures import ThreadPoolExecutor
+from itertools import product, repeat
 import json
+from math import cos, radians, sin
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 tools = Path(__file__).resolve().parent
 
 
-def preview(source):
-    return subprocess.run(["sh", tools / "import.sh", "-", "preview"], input=source,
+def preview(source, *request):
+    return subprocess.run(["sh", tools / "import.sh", "-", "preview", *request], input=source,
                           capture_output=True, timeout=30)
+
+
+def previews(jobs):
+    """Run each (source, *request) and return the results in order."""
+    with ThreadPoolExecutor(6) as pool:
+        return list(pool.map(lambda job: preview(*job), jobs))
+
+
+def edge(kind, points, width=0.2):
+    names = dict(line=("start", "end"), arc=("start", "mid", "end"))
+    if kind == "curve":
+        body = "(pts " + " ".join(f"(xy {x:.6f} {y:.6f})" for x, y in points) + ")"
+    else:
+        body = " ".join(f"({name} {x:.6f} {y:.6f})" for name, (x, y) in zip(names[kind], points, strict=True))
+    return f'(gr_{kind} {body} (stroke (width {width}) (type solid)) (layer "Edge.Cuts"))'
+
+
+def lines(points, width=0.2):
+    return "".join(edge("line", pair, width) for pair in zip(points, points[1:]))
+
+
+def rectangle(x, y, width, height, gap=(0, 0)):
+    """Trace a rectangle whose last end misses the first by the gap."""
+    corners = [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
+    return [*corners, (x + gap[0], y + gap[1])]
+
+
+def outlined(*edges):
+    """Give the board with a drilled slot and parts on both faces another outline."""
+    layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_text().splitlines()
+    kept = [line for line in layout if "Edge.Cuts" not in line or "layers" in line or "user" in line]
+    return ("\n".join(kept) + "\n" + "".join(edges) + ")").encode()
+
+
+OUTER = (20, 10, 13, 10)
+CUTOUT = (29, 13, 2, 3)
 
 
 class PreviewTest(unittest.TestCase):
@@ -394,3 +434,183 @@ class PreviewTest(unittest.TestCase):
                 result = preview(layout.replace(line, (line[:-1] + b"\n") * count + b")"))
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertEqual(bool(result.stdout), code == 0)
+
+    def test_one_tiny_gap_is_offered_then_closed_like_a_drawn_line(self):
+        turn = radians(30)
+        # A footprint placed at 30 degrees stores its own drawings unrotated.
+        unturned = [(x * cos(turn) - y * sin(turn), x * sin(turn) + y * cos(turn)) for x, y in ((20, 20), (20, 10.036))]
+        turned = "".join(("(footprint \"Test:Edge\" (layer \"F.Cu\") (at 0 0 30) ",
+                          "(fp_text reference \"H1\" (at 0 0) (layer \"F.Fab\")) ",
+                          edge("line", unturned).replace("gr_line", "fp_line"), ")"))
+        steps = [(29, 13), (31, 13), (31, 13.03), (31.03, 13.03), (31.03, 16), (29, 16), (29, 13)]
+        shuffled = [pair[::-1] for pair in zip(rectangle(*OUTER, (0, 0.036)), rectangle(*OUTER)[1:-1] + [(20, 10.036)])]
+        round_corner = [edge("arc", [(20, 12), (20.585786, 10.585786), (22, 10)]), lines([(22, 10), (33, 10), (33, 20), (20, 20), (20, 12.036)])]
+        curved = [edge("curve", [(20, 13), (20, 11), (21, 10), (23, 10)]), lines([(23, 10), (33, 10), (33, 20), (20, 20), (20, 13.036)])]
+        closed, hole = lines(rectangle(*OUTER)), lines(rectangle(*CUTOUT))
+        cases = {
+            "just over KiCad's own limit": (10001, "edge", [lines(rectangle(*OUTER, (0, 0.010001))), hole], ((20, 10.010001), (20, 10))),
+            "small": (36000, "edge", [lines(rectangle(*OUTER, (0, 0.036))), hole], ((20, 10.036), (20, 10))),
+            "widest": (50000, "edge", [lines(rectangle(*OUTER, (0, 0.05))), hole], ((20, 10.05), (20, 10))),
+            "size rounded up": (14143, "edge", [lines(rectangle(*OUTER, (0.01, 0.01))), hole], ((20.01, 10.01), (20, 10))),
+            "diagonal": (50000, "edge", [lines(rectangle(*OUTER, (0.03, 0.04))), hole], ((20.03, 10.04), (20, 10))),
+            "reversed lines in another order": (36000, "edge", [hole, *(lines(pair) for pair in reversed(shuffled))], ((20, 10.036), (20, 10))),
+            "cutout": (36000, "cutout", [closed, lines(rectangle(*CUTOUT, (0, 0.036)))], ((29, 13.036), (29, 13))),
+            "finer detail elsewhere": (36000, "edge", [lines(rectangle(*OUTER, (0, 0.036))), lines(steps)], ((20, 10.036), (20, 10))),
+            "arc": (36000, "edge", [*round_corner, hole], ((20, 12.036), (20, 12))),
+            "curve": (36000, "edge", [*curved, hole], ((20, 13.036), (20, 13))),
+            "cutout inside an arc's bulge": (36000, "edge", [lines([(20, 10), (33, 10)]), edge("arc", [(33, 10), (38, 15), (33, 20)]), lines([(33, 20), (20, 20), (20, 10.036)]), lines(rectangle(32, 13, 4, 3))], ((20, 10.036), (20, 10))),
+            "cutout inside a curve's bulge": (36000, "edge", [lines([(20, 10), (33, 10)]), edge("curve", [(33, 10), (41, 10), (41, 20), (33, 20)]), lines([(33, 20), (20, 20), (20, 10.036)]), lines(rectangle(32, 13, 4, 3))], ((20, 10.036), (20, 10))),
+            "footprint": (36000, "edge", [lines(rectangle(*OUTER)[:-1]), turned, hole], ((20, 10.036), (20, 10))),
+        }
+        offers = previews([(outlined(*edges),) for _, _, edges, _ in cases.values()])
+        repairs = previews([(outlined(*edges), "close-gap") for _, _, edges, _ in cases.values()])
+        drawn = previews([(outlined(*edges, lines(line)),) for _, _, edges, line in cases.values()])
+        for (name, (size, place, _, _)), offer, repair, expected in zip(cases.items(), offers, repairs, drawn, strict=True):
+            with self.subTest(name):
+                self.assertEqual((offer.returncode, offer.stdout), (16, json.dumps(dict(size=size, place=place)).encode() + b"\n"))
+                self.assertEqual(repair.returncode, 0, repair.stderr)
+                self.assertEqual(json.loads(repair.stdout), json.loads(expected.stdout) | dict(repaired=dict(size=size, place=place)))
+
+    def test_asking_to_close_a_gap_never_changes_a_closed_outline(self):
+        hole = lines(rectangle(*CUTOUT))
+        sources = [(tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()]
+        sources += [outlined(lines(rectangle(*OUTER, (0, gap))), hole) for gap in (0, 0.009, 0.01)]
+        for source, plain, asked in zip(sources, previews([(s,) for s in sources]), previews([(s, "close-gap") for s in sources]), strict=True):
+            with self.subTest(size=len(source)):
+                self.assertEqual(plain.returncode, 0, plain.stderr)
+                self.assertEqual(asked.stdout, plain.stdout)
+
+    def test_every_other_open_outline_is_refused_even_when_asked(self):
+        closed, gapped, hole = lines(rectangle(*OUTER)), lines(rectangle(*OUTER, (0, 0.036))), lines(rectangle(*CUTOUT))
+        cases = {
+            "too wide": [lines(rectangle(*OUTER, (0, 0.050001)))],
+            "too wide diagonally": [lines(rectangle(*OUTER, (0.036, 0.036)))],
+            "strokes only touch": [lines(rectangle(*OUTER, (0, 0.036)), 0.036)],
+            "two gaps": [gapped, lines(rectangle(*CUTOUT, (0, 0.036)))],
+            "loose line": [gapped, lines([(24, 17), (26, 18)])],
+            "third line at the gap": [gapped, lines([(20, 10.018), (24, 17)])],
+            "branch": [gapped, lines([(33, 20), (30, 18)])],
+            "two outlines sharing a corner": [gapped, lines(rectangle(33, 20, 5, 5))],
+            "another end nearby": [lines(rectangle(20, 10, 13, 10, (0, 0.011)), 0.012), lines([(20.03, 10.03), (22, 10.03), (22, 11), (20.03, 10.03)], 0.012)],
+            "short last line": [lines([*rectangle(*OUTER)[:-1], (20, 10.07), (20, 10.036)])],
+            "another stroke over the gap": [lines([(26, 10), (33, 10), (33, 20), (20, 20), (20, 10), (25.964, 10)]), '(gr_circle (center 25.98 12.05) (end 27.98 12.05) (stroke (width 0.2) (type solid)) (fill none) (layer "Edge.Cuts"))'],
+            "ends cross": [lines([(19.98, 10), (33, 10), (33, 20), (20, 20), (20, 9.98)])],
+            "ends overlap in line": [lines([(25, 10), (33, 10), (33, 20), (20, 20), (20, 10), (25.036, 10)])],
+            "bowtie": [lines([(20, 10), (33, 20), (33, 10), (20, 20), (20, 10.036)])],
+            "edge touches itself": [lines([(20, 10), (40, 10), (40, 40), (30, 10), (20, 40), (20, 10.036)])],
+            "curve crosses the edge": [lines([(20, 10), (33, 10), (33, 20)]), edge("curve", [(33, 20), (30, -10), (24, -10), (20, 20)]), lines([(20, 20), (20, 10.036)])],
+            "arc crosses the edge": [lines([(20, 10), (33, 10), (33, 20)]), edge("arc", [(33, 20), (26.5, 9), (20, 20)]), lines([(20, 20), (20, 10.036)])],
+            "cutout crosses the edge": [gapped, lines(rectangle(31, 13, 4, 3))],
+            "gap in a cutout that crosses the edge": [closed, lines(rectangle(31, 13, 4, 3, (0, 0.036)))],
+            "cutouts cross": [gapped, hole, lines(rectangle(28, 14, 2, 3))],
+            "cutouts touch at a corner": [gapped, hole, lines(rectangle(27, 11, 2, 2))],
+            "speck": [closed, hole, lines([(24, 17), (24.04, 17)])],
+            "hairpin": [closed, hole, lines([(24, 17), (27, 17.02), (24, 17.04)])],
+        }
+        jobs = [(outlined(*edges), *request) for edges in cases.values() for request in ((), ("close-gap",))]
+        results = iter(previews(jobs))
+        for name in cases:
+            for request, result in zip(("plain", "asked"), results, strict=False):
+                with self.subTest(name, request=request):
+                    self.assertEqual((result.returncode, result.stdout), (11, b""))
+
+    def test_a_large_outline_is_answered_quickly(self):
+        def traced(count, gap):
+            around = [radians(360 * i / count) for i in range(count)]
+            ring = [(round(100 + 80 * cos(a), 6), round(100 + 80 * sin(a), 6)) for a in around]
+            return lines([*ring, (ring[0][0], ring[0][1] + gap)], 0.1)
+
+        # KiCad's own limits still apply after a repair, so the larger outline has nothing to offer.
+        found, dense = previews([(outlined(traced(4000, -0.036)),), (outlined(traced(30000, -0.012)),)])
+        self.assertEqual(found.returncode, 16, found.stderr)
+        self.assertEqual((dense.returncode, dense.stdout), (11, b""))
+
+    def test_turning_or_mirroring_a_dense_outline_never_changes_the_answer(self):
+        def teeth(count):
+            return [p for i in range(count) for p in ((0, i / 5), (10, i / 5), (10, i / 5 + 0.1), (0, i / 5 + 0.1))]
+
+        def comb(count):
+            return [(-10, 0), *teeth(count), (-10, count / 5), (-10, 0.036)]
+
+        def two_combs(count):
+            upright = [(x, y) for y, x in reversed(teeth(count))]
+            return [(-20, -1), (count / 5, -1), *upright, *((x - 11, y + 0.3) for x, y in teeth(count)), (-20, count / 5 + 1), (-20, -0.964)]
+
+        def turned(points, swap, right, down):
+            return [(round(250 + right * p[swap], 6), round(250 + down * p[1 - swap], 6)) for p in points]
+
+        cases = {
+            "dense one way": (16, [comb(1000)]),
+            "cutout across the teeth": (11, [comb(1000), rectangle(5, 0.05, 1, 0.2)]),
+            "dense both ways": (16, [two_combs(200)]),
+            "too dense both ways": (11, [two_combs(1100)]),
+        }
+        turns = list(product((0, 1), (1, -1), (1, -1)))
+        results = iter(previews([(outlined(*(lines(turned(points, *turn), 0.05) for points in edges)),)
+                                 for _, edges in cases.values() for turn in turns]))
+        for name, (code, _) in cases.items():
+            with self.subTest(name):
+                self.assertEqual([next(results).returncode for _ in turns], [code] * len(turns))
+
+    def test_the_line_that_closes_a_gap_never_stays_on_the_board(self):
+        import pcbnew as k
+        from gap import bridged
+
+        def attempt(count):
+            """Try to close a board drawn with this many sides of a square, and return what KiCad built."""
+            board, corners = k.BOARD(), [k.VECTOR2I(x, y) for x, y in ((0, 0), (10**7, 0), (10**7, 10**7), (0, 10**7), (0, 36_000))]
+            for start, end in list(zip(corners, corners[1:]))[:count]:
+                side = k.PCB_SHAPE(board, k.SHAPE_T_SEGMENT)
+                side.SetLayer(k.Edge_Cuts)
+                side.SetStart(start)
+                side.SetEnd(end)
+                board.Add(side)
+            before = [d.m_Uuid.AsString() for d in board.GetDrawings()]
+            try:
+                return bridged(board, corners[-1], corners[0], 200_000)
+            finally:
+                self.assertEqual([d.m_Uuid.AsString() for d in board.GetDrawings()], before)
+
+        def fail(board, *_):
+            self.assertEqual(len(board.GetDrawings()), 5)
+            raise RuntimeError("stopped")
+
+        self.assertEqual(attempt(4).OutlineCount(), 1)
+        self.assertIsNone(attempt(3))
+        with patch.object(k.BOARD, "GetBoardPolygonOutlines", fail), self.assertRaisesRegex(RuntimeError, "stopped"):
+            attempt(4)
+
+    def test_tracing_stops_at_the_point_limit(self):
+        import pcbnew as k
+        from gap import POINT_LIMIT, trace
+
+        circle = k.PCB_SHAPE(None, k.SHAPE_T_CIRCLE)
+        circle.SetEnd(k.VECTOR2I(10**6, 0))
+        curve = k.PCB_SHAPE(None, k.SHAPE_T_BEZIER)
+        curve.SetBezierC1(k.VECTOR2I(0, 10**7))
+        curve.SetBezierC2(k.VECTOR2I(10**7, 10**7))
+        curve.SetEnd(k.VECTOR2I(10**7, 0))
+        for shape in (circle, curve):
+            with self.subTest(shape.ShowShape()):
+                shapes = repeat(shape, POINT_LIMIT)
+                self.assertIsNone(trace(shapes))
+                self.assertIs(next(shapes, None), shape)
+
+    def test_only_a_private_preview_takes_the_one_fixed_request(self):
+        source = outlined(lines(rectangle(*OUTER, (0, 0.036))))
+        for request in ("close-gaps", "0.05", "1", "preview"):
+            with self.subTest(request):
+                result = preview(source, request)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
+        pack = tools.parent / "rear-test"
+        for mode in ("publish", "standalone", "enriched"):
+            with self.subTest(mode):
+                result = subprocess.run(["sh", tools / "import.sh", pack, mode, "close-gap"], capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
+
+    def test_a_measured_import_never_closes_a_gap(self):
+        source = outlined(lines(rectangle(*OUTER, (0, 0.036))), lines(rectangle(*CUTOUT)))
+        result = subprocess.run(["node", tools / "trial.ts"], input=source, capture_output=True, timeout=60,
+                                cwd=tools.parents[1])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["preview"], "The board edge has a 0.036 mm gap.")

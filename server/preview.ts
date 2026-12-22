@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { layoutLimit } from '../src/core/board.ts';
 import { localAuth } from './previewAuth.ts';
-import { importLayout } from './previewWorker.ts';
+import { importPreview } from './previewWorker.ts';
 
 interface PreviewServer {
   middleware: (request: IncomingMessage, response: ServerResponse, next: () => void) => void;
@@ -21,6 +21,7 @@ const status = {
   denied: 403,
   missing: 404,
   timeout: 408,
+  gap: 409,
   large: 413,
   format: 415,
   layout: 422,
@@ -31,6 +32,7 @@ const status = {
 const timeout = 15_000;
 const maxUploads = 2;
 const prefix = '/api/preview';
+const closing = prefix + '/close-gap';
 const verify = '/api/auth/magic-link/verify?';
 const loopback = new Set(['::1', '127.0.0.1', '::ffff:127.0.0.1']);
 
@@ -104,13 +106,13 @@ const receive = async (
   return source;
 };
 
-const uploader = (run: typeof importLayout, uploadTimeout: number) => {
+const uploader = (run: typeof importPreview, uploadTimeout: number) => {
   let reading = 0;
   let active = false;
   const busy = 'An import is running. Try again shortly.';
   const full = () => reading >= maxUploads || active;
 
-  return async (request: IncomingMessage, response: ServerResponse) => {
+  return async (request: IncomingMessage, response: ServerResponse, closeGap: boolean) => {
     if (full()) {
       reply(response, status.busy, busy);
 
@@ -142,7 +144,7 @@ const uploader = (run: typeof importLayout, uploadTimeout: number) => {
     active = true;
 
     try {
-      const result = await run(source, controller.signal);
+      const result = await run(source, controller.signal, closeGap);
 
       if (typeof result === 'string') {
         reply(response, status.layout, result);
@@ -150,8 +152,12 @@ const uploader = (run: typeof importLayout, uploadTimeout: number) => {
         return;
       }
 
-      response.writeHead(status.ok, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify(result));
+      const offered = 'gap' in result;
+      const code = offered ? status.gap : status.ok;
+      const body = offered ? result.gap : result;
+
+      response.writeHead(code, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(body));
     } finally {
       active = false;
     }
@@ -174,7 +180,7 @@ const allowed = (request: IncomingMessage) => {
 };
 
 export const previewServer = (
-  run: typeof importLayout = importLayout,
+  run: typeof importPreview = importPreview,
   options: PreviewOptions = {},
 ): PreviewServer => {
   const authenticate = options.authenticate ?? localAuth;
@@ -226,13 +232,13 @@ export const previewServer = (
       return;
     }
 
-    if (path !== prefix) {
+    if (path !== prefix && path !== closing) {
       reply(response, status.missing, 'Unknown preview.');
 
       return;
     }
 
-    await upload(request, response);
+    await upload(request, response, path === closing);
   };
 
   return {

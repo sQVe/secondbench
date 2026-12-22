@@ -21,6 +21,13 @@ layers that no view shows. Refuse it if that isn't enough. Never cut copper, mas
 or fabrication drawings to make a layout fit. The scan must split text exactly as KiCad does,
 because an asset it misses would load.
 
+Refuse a private layout whose outline is open. If its only fault is one gap of at most 0.05 mm
+between two ends whose strokes overlap, offer to close it. Close it only for the bytes the user was
+asked about, with one straight line inside the container, and label the preview as an estimate.
+Never raise KiCad's own joining distance, because that moves other corners. Refuse the gap if
+another end or stroke is near it, or if any outline touches itself or another. Published boards and
+measured imports never close a gap.
+
 ## Consequences
 
 A hostile repository cannot reach the network or the owner's keys during an import. Imports need a
@@ -32,3 +39,5 @@ Importing on the host would be simpler but would trust every repository we impor
 
 Refusing layouts with embedded assets would need no scan, but KiCad embeds fonts and models in
 ordinary boards.
+
+Closing small gaps without asking would hide a fault in the user's file.

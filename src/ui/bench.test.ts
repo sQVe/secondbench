@@ -176,6 +176,37 @@ it.effect('says what a private preview left out, and nothing when it is complete
   }),
 );
 
+it.effect('says which gap a private preview closed, together with what it left out', () =>
+  Effect.gen(function* () {
+    const cases = [
+      {
+        repaired: { size: 36_000, place: 'edge' },
+        omitted: [],
+        note: 'Estimated outline. This preview closes a 0.036 mm gap in the board edge with a straight line. Your file is unchanged.',
+      },
+      {
+        repaired: { size: 50_000, place: 'cutout' },
+        omitted: ['images'],
+        note: 'Estimated outline. This preview closes a 0.05 mm gap in a cutout with a straight line. Your file is unchanged. The preview also leaves out the images in your layout.',
+      },
+    ] as const;
+
+    for (const { repaired, omitted, note } of cases) {
+      const scene = yield* HtmlScene.make(bench, {
+        board: { ...board, repaired, omitted },
+        choices: [],
+        privateView: true,
+      });
+
+      scene
+        .expect(HtmlLocator.role('note'))
+        .toHaveText(note)
+        .expectMount(measureBoardArea())
+        .expectMount(drawBoard({ ...settings, fit: 0, probe: null }));
+    }
+  }),
+);
+
 it.effect('distinguishes a partial module envelope from a resolved package', () =>
   Effect.gen(function* () {
     const part = {

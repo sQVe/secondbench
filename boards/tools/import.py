@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 preview = sys.argv[1] == "preview"
+closing = preview and sys.argv[2] == "close-gap"
 mode = "standalone" if preview else sys.argv[1]
 limit = (16 if preview else 32) * 1024**2
 for kind, maximum in (
@@ -73,8 +74,19 @@ except (OSError, RuntimeError):
 if preview and board is None:
     sys.exit(10)
 outline = k.SHAPE_POLY_SET()
+gap = None
 if not board.GetBoardPolygonOutlines(outline, False):
-    sys.exit(11 if preview else "Board needs a closed outline.")
+    if not preview:
+        sys.exit("Board needs a closed outline.")
+    from gap import close_gap
+
+    closed = close_gap(board)
+    if not closed:
+        sys.exit(11)
+    outline, gap = closed
+    if not closing:
+        print(json.dumps(gap))
+        sys.exit(16)
 bounds = outline.BBox()
 origin = bounds.GetOrigin()
 
@@ -453,6 +465,8 @@ if preview:
     result["title"] = "Private preview"
     if omitted:
         result["omitted"] = omitted
+    if gap:
+        result["repaired"] = gap
     check_geometry(result)
 elif mode != "publish":
     result = dict(mode=mode, source=digest(source), kicad=k.GetBuildVersion(), board=result,
