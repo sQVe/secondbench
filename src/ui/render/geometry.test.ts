@@ -77,3 +77,31 @@ it('resolves a body by footprint identity even when references repeat', () => {
   expect(pick(preview, hit, true)?.part).toBe(second);
   expect(pick(preview, { ...hit, x: -1 }, true)?.part).toBe(second);
 });
+
+it('keeps distant custom pads and rotated, offset housings in the search', () => {
+  const land = board.parts
+    .flatMap((part) => part.pads)
+    .find((pad) => pad.id === examples.ring.padId);
+
+  if (!land) {
+    throw new Error('Missing plated ring');
+  }
+
+  const part = {
+    reference: 'J1',
+    x: 10,
+    y: 10,
+    angle: 90,
+    models: [],
+    mounted: true,
+    value: '',
+    package: 'JST_SMD_1.0mm-4_RA',
+    pads: [land],
+  };
+
+  const preview = { ...board, parts: [part] };
+
+  expect(pick(preview, examples.ring)?.pad).toBe(land);
+  expect(pick(preview, { x: 14.6, y: 12.9 })?.part).toBe(part);
+  expect(pick(preview, { x: 14.8, y: 12.9 })?.part).toBeNull();
+});

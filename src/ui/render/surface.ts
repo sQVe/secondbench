@@ -19,6 +19,7 @@ import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
+import { indexInstances } from './picking.ts';
 import { solderJoints, terminalMeshes, solderMeshes, bareLands } from './solder.ts';
 import { stepMeshes, stepContact } from './step.ts';
 import { substrate } from './substrate.ts';
@@ -79,6 +80,8 @@ export const populate = (
   for (const mesh of [...parts, ...leads, ...solder, ...pooled, ...lands]) {
     group.add(mesh);
   }
+
+  indexInstances(group, [...parts, ...leads, ...solder, ...lands]);
 
   return {
     group,

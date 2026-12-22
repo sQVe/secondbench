@@ -23,6 +23,7 @@ import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
 import { finish, relief } from './finish.ts';
 import { drills } from './geometry.ts';
+import { indexSlab } from './picking.ts';
 
 const segments = 24;
 
@@ -341,9 +342,23 @@ export const substrate = (
     reverse,
   ]);
 
+  indexSlab(mesh);
   mesh.receiveShadow = true;
   let highlighted = '';
   let diagramBack = false;
+
+  const selectGeometry = (technical: boolean) => {
+    if (technical) {
+      reference ??= sided(board, true);
+    }
+
+    const current = technical && reference ? reference : physical;
+
+    if (mesh.geometry !== current) {
+      mesh.geometry = current;
+      indexSlab(mesh);
+    }
+  };
 
   return {
     mesh,
@@ -358,11 +373,7 @@ export const substrate = (
         diagram.map.colorSpace = SRGBColorSpace;
       }
 
-      if (technical) {
-        reference ??= sided(board, true);
-      }
-
-      mesh.geometry = technical && reference ? reference : physical;
+      selectGeometry(technical);
       mesh.material[0] = technical ? diagram : mask;
       mesh.material[2] = technical ? diagram : reverse;
     },

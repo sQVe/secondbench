@@ -18,6 +18,13 @@ export interface Joint extends Point {
 }
 
 export type Camera = Point & { readonly scale: number };
+
+type PickPoint = Point & {
+  readonly meshRef?: string;
+  readonly terminal?: boolean;
+  readonly estimatedPadId?: string;
+};
+
 const degrees = 180;
 
 export const radians = (angle: number): number => (angle * Math.PI) / degrees;
@@ -141,7 +148,7 @@ const retainingTab = (body: NonNullable<ReturnType<typeof packageBody>>, center:
   return Math.abs(distance) < span / 2;
 };
 
-export const estimatedJoints = (part: Part): Joint[] => {
+const inferJoints = (part: Part): Joint[] => {
   const body = packageBody(part);
 
   if (!body) {
@@ -194,6 +201,22 @@ export const estimatedJoints = (part: Part): Joint[] => {
   return joints;
 };
 
+const placements = new WeakMap<Part, readonly Joint[]>();
+
+export const estimatedJoints = (part: Part): readonly Joint[] => {
+  const cached = placements.get(part);
+
+  if (cached) {
+    return cached;
+  }
+
+  const joints = inferJoints(part);
+
+  placements.set(part, joints);
+
+  return joints;
+};
+
 const onJoint = (joint: Joint, point: Point) => {
   const { x, y } = local(point, joint, -joint.angle);
 
@@ -229,10 +252,57 @@ const exposedPad = (part: Part, point: Point) =>
         : Math.hypot(point.x - candidate.x, point.y - candidate.y) >= candidate.drill / 2),
   );
 
-const candidates = (board: Board, reference?: string) =>
-  reference === undefined
-    ? board.parts
-    : board.parts.filter((part) => footprintKey(part) === reference);
+// This only excludes distant footprints. The original outlines, bodies and joints decide contact.
+const reach = (part: Part) => {
+  const body = packageBody(part);
+
+  let radius = body
+    ? Math.hypot(
+        Math.abs(body.offsetX ?? 0) + body.width / 2,
+        Math.abs(body.offset) + body.height / 2,
+      )
+    : 0;
+
+  for (const pad of part.pads) {
+    for (const ring of pad.outline) {
+      for (const p of ring) {
+        radius = Math.max(radius, Math.abs(p.x - part.x), Math.abs(p.y - part.y));
+      }
+    }
+  }
+
+  for (const joint of estimatedJoints(part)) {
+    const root = Math.hypot(joint.x - part.x, joint.y - part.y);
+    const span = Math.hypot(Math.max(joint.contactLength, capOverlap), joint.width / 2);
+
+    radius = Math.max(radius, root + span);
+  }
+
+  const margin = 0.000001;
+
+  return { part, radius: radius + margin };
+};
+
+const footprints = new WeakMap<Board['parts'], ReturnType<typeof reach>[]>();
+
+const nearby = (board: Board, point: Point) => {
+  let bounds = footprints.get(board.parts);
+
+  if (!bounds) {
+    bounds = board.parts.map(reach);
+    footprints.set(board.parts, bounds);
+  }
+
+  const result: Part[] = [];
+
+  for (const { part, radius } of bounds) {
+    if (Math.abs(part.x - point.x) <= radius && Math.abs(part.y - point.y) <= radius) {
+      result.push(part);
+    }
+  }
+
+  return result;
+};
 
 const matchedPad = (part: Part, point: Point & { readonly terminal?: boolean }, id: string) => {
   if (point.terminal !== true) {
@@ -263,13 +333,19 @@ const overOpening = (board: Board, ref?: string) => {
   return part ? { part, pad: null } : null;
 };
 
+const candidates = (board: Board, point: PickPoint) => {
+  if (point.meshRef !== undefined) {
+    return board.parts.filter((part) => footprintKey(part) === point.meshRef);
+  }
+
+  return point.terminal === false || point.estimatedPadId !== undefined
+    ? board.parts
+    : nearby(board, point);
+};
+
 export const pick = (
   board: Board,
-  point: Point & {
-    readonly meshRef?: string;
-    readonly terminal?: boolean;
-    readonly estimatedPadId?: string;
-  },
+  point: PickPoint,
   technical = false,
 ): { part: Part | null; pad: Pad | null } | null => {
   if (!contains(board.outline, point)) {
@@ -278,7 +354,7 @@ export const pick = (
 
   const direct = technical || point.terminal === true;
 
-  for (const part of candidates(board, point.meshRef)) {
+  for (const part of candidates(board, point)) {
     if (point.terminal === false) {
       return { part, pad: null };
     }

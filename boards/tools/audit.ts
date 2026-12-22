@@ -17,6 +17,7 @@ import { boardFace } from '../../src/core/board.ts';
 import type { Board, Pad } from '../../src/core/board.ts';
 import { bodyParts } from '../../src/ui/render/assembly.ts';
 import { pick } from '../../src/ui/render/geometry.ts';
+import { indexSlab } from '../../src/ui/render/picking.ts';
 import { stepParts } from '../../src/ui/render/step.ts';
 import { laminate } from '../../src/ui/render/substrate.ts';
 import { hitContact } from '../../src/ui/render/surface.ts';
@@ -143,6 +144,7 @@ export const sample = (
   const root = new Group();
   const slab = new Mesh(laminate(board), new MeshBasicMaterial());
 
+  indexSlab(slab);
   root.add(slab, front.group, rear.group);
   const bounds = new Box3().setFromObject(root);
   const height = Math.max(bounds.max.z, -bounds.min.z) + 1;
