@@ -1,4 +1,5 @@
 import {
+  Group,
   MeshBasicMaterial,
   MeshStandardMaterial,
   NearestFilter,
@@ -75,8 +76,26 @@ export const presentation = (
   );
 
   const gl = renderer.getContext();
+  let linksStarted = false;
 
   renderer.info.autoReset = false;
+
+  // compile() also links the materials of hidden objects. Let it walk only objects whose visible flag
+  // and those of their parents are set. Objects outside the camera's view still count.
+  const shown = new Group();
+
+  shown.traverse = (visit) => {
+    scene.traverseVisible(visit);
+  };
+
+  // The first use of a program waits for its link. Start every link before that, so the browser can
+  // run them in parallel.
+  const startLinks = (camera: Camera) => {
+    if (!linksStarted) {
+      linksStarted = true;
+      renderer.compile(shown, camera, scene);
+    }
+  };
 
   return {
     draw(camera) {
@@ -89,11 +108,13 @@ export const presentation = (
       frame.setSize(width, height);
       renderer.info.reset();
       renderer.setRenderTarget(frame);
+      startLinks(camera);
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);
       copy.render(renderer);
     },
     dispose() {
+      linksStarted = false;
       copy.material.dispose();
       copy.dispose();
       frame.dispose();

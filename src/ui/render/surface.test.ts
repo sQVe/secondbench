@@ -4,8 +4,14 @@ import {
   EventDispatcher,
   Group,
   InstancedMesh,
+  Mesh,
   MeshDepthMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Scene,
   Vector3,
+  WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -16,6 +22,7 @@ import { cameras } from './cameras.ts';
 import { fakeContext } from './fixtures/fakeContext.ts';
 import { pick, estimatedJoints } from './geometry.ts';
 import type { Point } from './geometry.ts';
+import { presentation } from './presentation.ts';
 import { surface, turnBoard } from './surface.ts';
 import type { Display } from './surface.ts';
 
@@ -187,6 +194,36 @@ const open = () => {
   return { view, show, picks, tour };
 };
 
+// Shadow and copy programs belong to later passes. Only the board materials share the first one.
+const recordLinks = (context: WebGL2RenderingContext) => {
+  const steps: string[] = [];
+  const sources = new Map<WebGLShader, string>();
+  const boards = new Set<WebGLProgram>();
+
+  Object.assign(context, {
+    shaderSource(shader: WebGLShader, source: string) {
+      sources.set(shader, source);
+    },
+    attachShader(program: WebGLProgram, shader: WebGLShader) {
+      if (/#define SHADER_TYPE Mesh(?:Standard|Basic)Material/u.test(sources.get(shader) ?? '')) {
+        boards.add(program);
+      }
+    },
+    linkProgram(program: WebGLProgram) {
+      const step = boards.has(program) ? 'link board' : 'link pass';
+
+      steps.push(step);
+    },
+    getProgramInfoLog() {
+      steps.push('wait');
+
+      return '';
+    },
+  });
+
+  return steps;
+};
+
 it('turns the same plated contact about the inspection center and returns without drift', () => {
   const root = new Group();
   const rig = cameras();
@@ -325,4 +362,71 @@ it.each([
   gpu.restore();
   expect(total()).toBe(0);
   expect(gpu.rejected).toEqual([]);
+});
+
+it.each(['Microscope', 'Boardview', '3D'] as const)(
+  'starts every %s shader link before waiting for one, also after a restore',
+  (mode) => {
+    const { view, show } = open();
+    const steps = recordLinks(gpu.context);
+
+    const firstDraw = () => {
+      steps.length = 0;
+      show({ ...front, net: '', mode });
+
+      return steps.slice();
+    };
+
+    const opened = firstDraw();
+    const firstWait = opened.indexOf('wait');
+
+    expect(opened.lastIndexOf('link board')).toBeGreaterThan(0);
+    expect(firstWait).toBeGreaterThan(opened.lastIndexOf('link board'));
+
+    // Three waits once for each program it uses, so an equal count means no hidden object was linked.
+    expect(opened.filter((step) => step === 'wait')).toHaveLength(
+      opened.filter((step) => step !== 'wait').length,
+    );
+
+    expect(firstDraw()).toEqual([]);
+
+    gpu.lose();
+    expect(firstDraw()).toEqual([]);
+    gpu.restore();
+    expect(firstDraw()).toEqual(opened);
+    view.dispose();
+    expect(total()).toBe(0);
+    expect(gpu.rejected).toEqual([]);
+  },
+);
+
+it('compiles the scene once for each context, not on every draw', () => {
+  const renderer = new WebGLRenderer({ canvas: gpu.canvas, context: gpu.context });
+  const scene = new Scene();
+  const camera = new PerspectiveCamera();
+
+  scene.add(new Mesh(new PlaneGeometry(), new MeshStandardMaterial()));
+  camera.position.z = 2;
+  const screen = presentation(renderer, scene);
+  const compile = vi.spyOn(renderer, 'compile');
+  const render = vi.spyOn(renderer, 'render');
+
+  const drawTwice = () => {
+    compile.mockClear();
+
+    for (let draw = 0; draw < 2; draw++) {
+      render.mockClear();
+      screen.draw(camera);
+      expect(render).toHaveBeenCalledWith(scene, camera);
+      expect(compile).toHaveBeenCalledTimes(1);
+    }
+  };
+
+  drawTwice();
+  gpu.lose();
+  screen.dispose();
+  gpu.restore();
+  drawTwice();
+  screen.dispose();
+  renderer.dispose();
 });
