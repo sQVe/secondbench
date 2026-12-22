@@ -24,6 +24,36 @@ def estimate(name, pads, fab, ref="U8"):
 
 
 class TrialTest(unittest.TestCase):
+    def test_maskless_land_changes_include_the_opening_and_copper_shape(self):
+        from trial import contacts
+
+        def fingerprint(pad):
+            part = dict(reference="X7", footprintId="a", copperOnly=[pad])
+            return contacts(dict(parts=[part], back=dict(parts=[])), "copperOnly")
+
+        pad = dict(land(2, 4), id="trace", net="VCC")
+        for changed in (
+            dict(pad, net="GND"),
+            dict(pad, outline=land(2, 4, 0.9)["outline"]),
+            dict(pad, exposed=land(2, 4, 0.1)["outline"]),
+        ):
+            self.assertNotEqual(fingerprint(pad), fingerprint(changed))
+
+    def test_population_must_match_the_annotated_side(self):
+        target = dict(kind="chip", family="sod", estimatedSizeMm=[2, 1], joints=0, back=True)
+        measured = dict(family="chip", size=[2, 1], back=True)
+        self.assertEqual(score({"D1": target}, {"D1": measured})["bodies"], 1)
+        self.assertEqual(score({"D1": target}, {"D1": dict(measured, back=False)})["bodies"], 0)
+
+    def test_repeated_designators_only_disambiguate_excluded_footprints(self):
+        from trial import index_placements
+
+        measured = {str(i): (dict(reference="REF**"), dict(family=None)) for i in range(3)}
+        self.assertEqual(len(index_placements(measured, {"REF**": 3})), 3)
+        for repeated in ({}, {"REF**": 2}):
+            with self.assertRaises(ValueError):
+                index_placements(measured, repeated)
+
     def test_closed_frame_separates_a_button_or_socket_from_the_projecting_detail(self):
         body = frame(-3, -1.5, 3, 1.5)
         details = [[dict(x=x, y=-1.5), dict(x=x, y=-2.2)] for x in (-1, 1)]

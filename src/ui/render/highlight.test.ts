@@ -51,6 +51,18 @@ const face = {
 
 const ray = (x: number, y: number) => new Raycaster(new Vector3(x, -y, 2), new Vector3(0, 0, -1));
 
+it('includes copper-only pads behind exposed pads in Boardview', () => {
+  const land = pad('via', 'buried', [square(1, 1, 1)]);
+  const parts = face.parts.map((part) => ({ ...part, copperOnly: [land] }));
+  const { mesh, show, dispose } = highlights({ ...face, parts }, false, new Texture());
+  show('buried');
+  expect(mesh.visible).toBe(true);
+  const hits = ray(1.25, 1.5).intersectObject(new Mesh(mesh.geometry, mesh.material));
+  const codes = mesh.geometry.getAttribute('netCode');
+  expect(hits.map((hit) => hit.face && codes.getX(hit.face.a))).toEqual([1, 2]);
+  dispose();
+});
+
 it.each([false, true])(
   'preserves holes, islands and pad paint order on the selected face (back=%s)',
   (back) => {

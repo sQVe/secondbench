@@ -1,6 +1,7 @@
 import { boardFace } from '../../core/board.ts';
-import { pick, radians, unproject, zoom } from './geometry.ts';
+import { pick, unproject, zoom } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
+import { radians } from './placement.ts';
 import type { surface, Display, Contact } from './surface.ts';
 
 export type Interaction = Placement | 'flip';

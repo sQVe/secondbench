@@ -2,8 +2,8 @@ import { BufferAttribute, MeshStandardMaterial, Vector3 } from 'three';
 import type { BufferGeometry, Texture } from 'three';
 
 import type { Part } from '../../core/board.ts';
-import { local, radians } from './geometry.ts';
 import { packageBody, shielded } from './packages.ts';
+import { local, radians } from './placement.ts';
 import type { StepData } from './stepData.ts';
 
 const finishes = {
@@ -126,10 +126,11 @@ export const componentMaterial = (
   const body = packageBody(part);
   const kind = body?.kind;
   const finish = body && !asset && shielded(body) ? finishes.metal : palette(kind);
+  const surfaces = asset !== undefined || geometry.hasAttribute('surfaceFinish');
 
   const material = new MeshStandardMaterial({
     map,
-    vertexColors: asset !== undefined,
+    vertexColors: surfaces,
     ...finish,
   });
 
@@ -139,7 +140,7 @@ export const componentMaterial = (
 
   const led = kind === 'led';
 
-  if (!asset && !led) {
+  if (!surfaces && !led) {
     return material;
   }
 
@@ -160,15 +161,15 @@ export const componentMaterial = (
   center.z = bounds.min.z;
 
   material.customProgramCacheKey = () =>
-    JSON.stringify([!!asset, led, vertical, material.userData.ink]);
+    JSON.stringify([surfaces, led, vertical, material.userData.ink]);
 
   material.onBeforeCompile = (shader) => {
-    const attr = asset ? 'attribute vec2 surfaceFinish; varying vec2 vFinish;' : '';
+    const attr = surfaces ? 'attribute vec2 surfaceFinish; varying vec2 vFinish;' : '';
     const varying = led ? 'varying vec3 vPackage;' : '';
 
     shader.uniforms['packageSize'] = { value: size };
     shader.uniforms['packageCenter'] = { value: center };
-    const assign = asset ? 'vFinish = surfaceFinish;' : '';
+    const assign = surfaces ? 'vFinish = surfaceFinish;' : '';
     const axis = vertical ? 'yxz' : 'xyz';
 
     const coords = led
@@ -184,8 +185,8 @@ export const componentMaterial = (
         '#include <begin_vertex>\n' + assign + coords,
       );
 
-    const fragment = asset ? 'varying vec2 vFinish;' : '';
-    const factors = asset ? 'roughnessFactor=vFinish.x; metalnessFactor=vFinish.y;' : '';
+    const fragment = surfaces ? 'varying vec2 vFinish;' : '';
+    const factors = surfaces ? 'roughnessFactor=vFinish.x; metalnessFactor=vFinish.y;' : '';
 
     const resin = led ? lens : '';
 

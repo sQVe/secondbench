@@ -88,3 +88,95 @@ it('separates different resistor codes on repeated references in both render pat
   const bodies = components(stripped, false);
   expect(bodies.map((mesh) => mesh.count)).toEqual([1, 1]);
 });
+
+it('uses a legible device identifier and the measured first corner without inventing a lot code', () => {
+  const example = boost.parts.find((p) => p.reference === 'U5');
+
+  if (!example) {
+    throw new Error('Missing fixture');
+  }
+
+  const fit = {
+    kind: 'leadless',
+    evidence: 'fabrication',
+    width: 5,
+    height: 5,
+    offsetX: 0,
+    offset: 0,
+  };
+
+  const pads = structuredClone(example.pads);
+
+  for (const [i, pad] of pads.entries()) {
+    pad.number = String(i + 1);
+    pad.x = i < 2 ? -2 : 2;
+    pad.y = i % 2 ? 1.5 : -1.5;
+  }
+
+  const part = {
+    mounted: true,
+    package: 'Vendor:QFN-24',
+    reference: 'IC3',
+    value: 'ABC1234XYZ-M(QFN24)',
+    pads,
+    models: [],
+    x: 0,
+    y: 0,
+    angle: 0,
+    fit,
+  };
+
+  for (const back of [false, true]) {
+    const mark = estimatedMark(part, back);
+    expect(mark?.text).toBe('ABC1234XYZ');
+    expect(mark?.pinOne).toBe('dot');
+    expect(resolvePlacement(boost, part, back).ink).toBe('estimated');
+    const mirror = structuredClone(part);
+
+    for (const p of mirror.pads) {
+      p.x *= -1;
+    }
+
+    expect(printKey(part, mark, back)).not.toBe(
+      printKey(mirror, estimatedMark(mirror, back), back),
+    );
+  }
+
+  for (const value of [
+    'ABC123/DEF456',
+    'QFN24',
+    'DNP',
+    'Unknown',
+    'ABC123?',
+    'RGB',
+    '20 MHz',
+    'VOLTAGE1234567890123456789',
+  ]) {
+    expect(estimatedMark({ ...part, value }, false)).toBeUndefined();
+  }
+
+  const shared = structuredClone(part);
+
+  for (const p of shared.pads) {
+    p.number = '1';
+  }
+
+  expect(estimatedMark(shared, false)?.pinOne).toBeUndefined();
+  expect(estimatedMark({ ...part, fit: { ...fit, width: 1.5 } }, false)).toBeUndefined();
+});
+
+it('keeps resistor tolerance and package suffixes out of a printed code', () => {
+  const resistor = boost.parts.find((p) => p.reference === 'R1');
+
+  if (!resistor) {
+    throw new Error('Missing resistor');
+  }
+
+  for (const value of ['10K/R0603', '10k 1%', '10k/0.1%/R0603']) {
+    expect(estimatedMark({ ...resistor, value }, false)?.text).toBe('103');
+  }
+
+  for (const value of ['10K/4k7', '10k THERM', '10k or 47k', 'DNP/R0603', '4.99K 1%']) {
+    expect(estimatedMark({ ...resistor, value }, false)).toBeUndefined();
+  }
+});

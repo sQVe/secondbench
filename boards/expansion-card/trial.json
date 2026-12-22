@@ -10,7 +10,7 @@
   "references": [
     "https://github.com/FrameworkComputer/ExpansionCards/blob/2904a95d60d4ba771c5c3c56d6fdba7078243fe8/Electrical/Microcontroller/Microcontroller.sch"
   ],
-  "annotation": "Use the design population including the expansion and debug headers. P1 straddles both faces. Count both sets of plug lands once. Paired test points on opposite faces carry different pad IDs.",
+  "annotation": "Use the design population including the expansion and debug headers. P1 straddles both faces. Count both sets of plug lands once. Paired test points on opposite faces carry different pad IDs. J3 uses the housing walls in B.Fab at ±1.705 mm and ±3.175 mm. Pin pitch is 1.27 mm.",
   "drills": 14,
   "slots": 0,
   "contactsSha256": "d7752598db509433766fddb46fab4f7c252d997de82b560991e005286715c8cf",
@@ -25,9 +25,9 @@
   "footprints": 34,
   "excluded": ["G***", "H1", "H2", "REF**", "TP1", "TP2", "TP3", "TP4"],
   "knownGaps": {
-    "unresolved": ["J2", "J3", "J4", "P1"],
-    "leadGaps": ["D2", "J2", "J3", "J4"],
-    "jointCountDifferences": ["J4", "P1"]
+    "unresolved": [],
+    "leadGaps": [],
+    "jointCountDifferences": []
   },
   "geometrySha256": "5fafeedfd39d06ffb49a932997e38e3ead8f188d583b10ff5a04946360204acb"
 }

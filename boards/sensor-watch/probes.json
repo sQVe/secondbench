@@ -132,5 +132,35 @@
     "padId": null,
     "point": "SW1 body",
     "surface": "body"
+  },
+  {
+    "x": 1.0107,
+    "y": 12.19444,
+    "back": false,
+    "padId": null,
+    "point": "D2 lens",
+    "surface": "body"
+  },
+  {
+    "x": 1.4107,
+    "y": 10.99,
+    "back": false,
+    "padId": "7c70c615-3605-465d-a906-0263c1c24ea1",
+    "point": "D2.1"
+  },
+  {
+    "x": 1.4107,
+    "y": 13.5,
+    "back": false,
+    "padId": "92865fad-66f0-47b9-8f3c-e415a717373b",
+    "point": "D2.2"
+  },
+  {
+    "x": 7.4,
+    "y": 23.37,
+    "back": true,
+    "padId": null,
+    "point": "J1 spring arm",
+    "surface": "body"
   }
 ]

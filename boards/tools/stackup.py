@@ -4,10 +4,10 @@ import re
 
 
 def layout_tokens(source):
-    tokens = re.finditer(rb'"(?:[^"\\]|\\.)*"|;[^\n]*|[()]|[^\s()"]+|"', source)
+    tokens = re.finditer(rb'"[^"\\]*+(?:\\.[^"\\]*+)*+"|;[^\n]*+|[()]|[^\s()"]++|"', source)
     for match in tokens:
-        token = match.group()
-        if token.startswith(b";"):
+        token = match[0]
+        if token[:1] == b";":
             continue
         yield token
 

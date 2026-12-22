@@ -249,14 +249,14 @@
     "references": ["MICRO_SD1"],
     "family": "microSD",
     "kind": "socket",
-    "estimatedSizeMm": [11.9, 15.4],
+    "estimatedSizeMm": [11.25, 6],
     "joints": 13
   },
   {
     "references": ["BAT1"],
     "family": "battery",
     "kind": "socket",
-    "estimatedSizeMm": [4.5, 3.5],
+    "estimatedSizeMm": [6, 4.75],
     "joints": 2
   },
   {

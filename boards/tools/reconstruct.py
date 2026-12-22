@@ -4,41 +4,38 @@ from collections import defaultdict
 import re
 from statistics import median
 
+from cases import (
+    array_body,
+    bounds,
+    choke,
+    inset_coil,
+    moulded_body,
+    paired_device,
+    radial_can,
+    radio_case,
+    sop_case,
+    spring,
+    strokes,
+    tactile,
+)
+from connectors import card_socket, modular_jack, surface_shield, type_a, type_c, usb_opening
+from headers import boxed_header, dual_inline, socket_lip, top_entry, vertical_header, wire_housing
 from land_patterns import (
     angled_connector,
+    exposed_land,
     fit,
-    group_rows,
     lead_rows,
     module_envelope,
     perimeter,
+    power_tab,
+    radio_module,
     rows,
     shield,
     socket,
     thermal_rows,
+    triple,
 )
 from placement import local
-
-
-def bounds(points):
-    xs = [p["x"] for p in points]
-    ys = [p["y"] for p in points]
-    return (min(xs), min(ys), max(xs), max(ys))
-
-
-def paired_device(name, pads, box):
-    pair = len(pads) == 2 and any(abs(pads[0][i] - pads[1][i]) < 0.05 for i in (0, 1))
-    corners = len(pads) == 4 and len({p[:2] for p in pads}) == 4 and all(group_rows(pads, i) for i in (0, 1))
-    if "crystal" in name and box and (pair or corners):
-        return fit("crystal", "fabrication", box)
-    if not corners or not re.search(r"(^|:)led[-_]", name):
-        return None
-    if box:
-        return fit("led", "four-lands", box)
-    dimensions = re.search(r"[-_]l(\d{1,2}(?:\.\d+)?)-w(\d{1,2}(?:\.\d+)?)", name)
-    if dimensions:
-        w, h = map(float, dimensions.groups())
-        if all(abs(abs(x) - w / 2) < dx / 2 and abs(y) < h / 2 for x, y, dx, _ in pads):
-            return fit("led", "four-lands", (-w / 2, -h / 2, w / 2, h / 2))
 
 
 def frame_bounds(edges):
@@ -69,10 +66,10 @@ def framed_device(name, pads, fab):
     if not (button or socket):
         return None
     # Separate the closed case from projecting pin strokes and pin-one symbols.
-    edges = {
-        tuple(sorted(((a["x"], a["y"]), (b["x"], b["y"])))) for line in fab for a, b in zip(line, line[1:])
-    }
+    edges = strokes(fab)
     box = frame_bounds(edges)
+    if button and (press := tactile(pads, fab, box)):
+        return press
     if not box:
         return None
     if not all(box[i] - p[i + 2] / 2 <= p[i] <= box[i + 2] + p[i + 2] / 2 for p in pads for i in (0, 1)):
@@ -96,6 +93,11 @@ def framed_device(name, pads, fab):
                 and max(sign * (q[axis] - wall) for q in (a, b)) > 0.1
             ]
             if len(set(tips)) >= 2:
+                lip = socket_lip(edges, centers, wall, axis, sign) if socket else None
+                if lip:
+                    case = list(box)
+                    case[axis + (2 if sign > 0 else 0)] = lip[0]
+                    return fit("socket", "socket-lip", case, axis=axis, opening=sign, pitch=lip[1])
                 return fit("switch" if button else "socket", "case-frame", box, axis=axis, opening=sign)
     if button:
         return fit("switch", "case-frame", box)
@@ -114,13 +116,18 @@ def role(name, reference):
     return "unknown"
 
 
-def reconstruct(part, fab, court):
-    if not part["mounted"] or role(part["package"], part["reference"]) != "unknown":
+def reconstruct(part, fab, court, silk=()):
+    if (
+        not part["mounted"]
+        or len(part["package"]) > 256
+        or role(part["package"], part["reference"]) != "unknown"
+    ):
         return None
-    result = estimate(part, fab)
-    clearance = [p for line in court for p in line]
-    if result and len(clearance) >= 4:
-        x, y, right, bottom = bounds(clearance)
+    points = [p for line in court for p in line]
+    clearance = bounds(points) if len(points) >= 4 else None
+    result = estimate(part, fab, silk, court, clearance)
+    if result and clearance:
+        x, y, right, bottom = clearance
         for low, high, center, span in (
             (x, right, result["offsetX"], result["width"]),
             (y, bottom, result["offset"], result["height"]),
@@ -190,12 +197,13 @@ def two_terminal(name, ref, pads, envelope):
     return fit(kind, "fabrication" if envelope else "paired-pads", box, axis=axis)
 
 
-def leaded_body(part, pads, fab, envelope, connector):
+def leaded_body(part, pads, fab, envelope, connector, silk):
     if connector:
         signals = [p for p, land in zip(pads, part["pads"]) if land["number"].isdigit()]
         return lead_rows(signals or pads, envelope, True)
 
     sides = [line for line in fab if len(line) == 2]
+    case = moulded_body(fab)
     body = envelope
     if len(sides) >= 4:
         straight = [[a, b] for a, b in sides if a["x"] == b["x"] or a["y"] == b["y"]]
@@ -203,14 +211,84 @@ def leaded_body(part, pads, fab, envelope, connector):
             body = bounds([p for line in straight for p in line])
         elif closed(sides):
             body = bounds([p for line in sides for p in line])
-        if body and closed(sides):
-            result = perimeter(pads, body)
-            if result:
-                return result
-    return lead_rows(pads, body, False)
+    if not fab:
+        body = sop_case(part["package"].lower(), pads, silk)
+    elif not closed(sides):
+        body = case or moulded_body(sides) or body
+    if case and re.search(r"(?:^|:)sot-?89(?:$|[_-])", part["package"], re.I):
+        return power_tab(pads, case)
+    if len(pads) == 3 and case and len(strokes(fab)) == 5 and "sot" in part["package"].lower():
+        return triple(pads, case)
+    thermal = exposed_land(pads, part["pads"], case)
+    if thermal:
+        pads = [p for p, d in zip(pads, part["pads"]) if d is not thermal]
+    result = None
+    if body and (case or (len(sides) >= 4 and closed(sides))):
+        result = perimeter(pads, body)
+    result = result or lead_rows(pads, body, False)
+    if result and thermal:
+        result["thermalId"] = thermal["id"]
+    if result and body and not fab:
+        result["evidence"] = "dimensioned-rows"
+    return result
 
 
-def estimate(part, fab):
+def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
+    name = part["package"].lower()
+    ref = part["reference"]
+    result = framed_device(name, pads, fab)
+    if result:
+        return result
+    if slot := card_socket(name, pads, part["pads"], fab):
+        return slot
+    if port := surface_shield(name, pads, part["pads"], fab):
+        return port
+    if connector:
+        if fab and (header := boxed_header(pads, fab)):
+            return header
+        anchored = socket(pads)
+        if anchored:
+            return anchored
+    if re.search(r"(^|[:_])([vt]?qfn|dfn|[wv]?son|lga|bga)(?:[-_\d]|$)", name):
+        return leadless_body(pads, envelope)
+    result = paired_device(name, pads, envelope, clearance)
+    if result:
+        return result
+    if len(pads) >= 4 and ref.startswith(("R", "D")):
+        result = array_body(name, pads, part["pads"], envelope)
+        if result:
+            return result
+    if len(pads) == 2 and re.match(r"^[RCLD]\d", ref):
+        if ref[0] == "L" and not re.search(r"[0-9]\s*[munµ]?H($|/)|^FB\d", part["value"], re.I):
+            return None
+        if ref[0] == "L" and not fab and (case := choke(pads, silk)):
+            return case
+        if ref[0] == "L" and fab and (coil := inset_coil(pads, fab)):
+            return coil
+        if ref[0] == "D" and "sod" in name and fab:
+            case = moulded_body(fab)
+            if not case:
+                return None
+            axis = int(abs(pads[0][0] - pads[1][0]) < 0.05)
+            if not all(
+                abs(p[axis] - wall) < p[axis + 2] / 2 + 0.08
+                for p, wall in zip(sorted(pads, key=lambda p: p[axis]), (case[axis], case[axis + 2]))
+            ):
+                return None
+            if not all(case[1 - axis] < p[1 - axis] < case[3 - axis] for p in pads):
+                return None
+            return fit("chip", "diode-frame", case, axis=axis)
+        result = two_terminal(name, ref, pads, envelope)
+        if result:
+            return result
+    if connector or re.match(r"^(U|IC|Q)\d", ref) or re.search(r"(^|:)sot-?\d", name):
+        result = leaded_body(part, pads, fab, envelope, connector, silk)
+        if result:
+            return result
+    return neutral_body(ref, pads, fab, envelope)
+
+
+def estimate(part, fab, silk, court, clearance):
     name = part["package"].lower()
     ref = part["reference"]
     pads = pad_geometry(part)
@@ -219,21 +297,43 @@ def estimate(part, fab):
     points = [p for line in fab for p in line]
     envelope = bounds(points) if len(points) >= 4 else None
     if not pads:
+        if envelope and (contact := spring(name, fab)):
+            return contact
         return ribbon(fab) if envelope and re.search(r"outline|flex|module", name) else None
     if len(pads) < 2 or not any(p["number"] for p in part["pads"]):
         return None
+    if module := radio_module(part, pads):
+        return module
+    if module := radio_case(part, pads, fab):
+        return module
     if "module" in name and not envelope:
         return module_envelope(pads)
 
     connector = bool(re.search(r"connector|socket|jst|fpc|ffc", name))
     drilled = [p["drill"] > 0 for p in part["pads"]]
+    for match in (vertical_header, wire_housing, dual_inline):
+        if grid := match(name, pads, part["pads"], fab):
+            return grid
     if any(drilled):
         if all(drilled):
+            if ref.startswith("C") and re.search(
+                r"(?:^|:)(?:cp_radial_(?:tantal_)?d|c(?:pol|p)[_-]rm)\d", name
+            ):
+                return radial_can(name, pads, fab or silk)
+            if connector and (socket_case := top_entry(name, pads, part["pads"], silk)):
+                return socket_case
             result = angled_connector(name, pads, fab)
             if result:
                 return result
+        if not envelope and (port := type_c(name, pads, part["pads"], court)):
+            return port
         if connector or re.search(r"usb|hdmi|jack", name):
-            return shield(pads, part["pads"], envelope)
+            if not envelope and (hdmi := type_a(name, pads, part["pads"])):
+                return hdmi
+            result = shield(pads, part["pads"], envelope)
+            if "usb" in name:
+                return usb_opening(part, result, pads)
+            return modular_jack(name, result, pads, part["pads"], fab)
         if all(drilled):
             return through_body(ref, pads, fab, envelope)
         if not envelope or not re.match(r"^(U|IC)\d", ref):
@@ -242,31 +342,7 @@ def estimate(part, fab):
         if not pads or len(pads) < 4:
             return None
 
-    result = framed_device(name, pads, fab)
-    if result:
-        return result
-    if connector:
-        anchored = socket(pads)
-        if anchored:
-            return anchored
-    if re.search(r"(^|[:_])([vt]?qfn|dfn|[wv]?son|lga|bga)(?:[-_\d]|$)", name):
-        return leadless_body(pads, envelope)
-    result = paired_device(name, pads, envelope)
-    if result:
-        return result
-    if len(pads) == 2 and re.match(r"^[RCLD]\d", ref):
-        if ref[0] == "L" and not re.search(r"[0-9]\s*[munµ]?H($|/)|^FB\d", part["value"], re.I):
-            return None
-        if ref[0] == "D" and "sod" in name and not closed(fab):
-            return None
-        result = two_terminal(name, ref, pads, envelope)
-        if result:
-            return result
-    if connector or re.match(r"^(U|IC|Q)\d", ref) or re.search(r"(^|:)sot-?\d", name):
-        result = leaded_body(part, pads, fab, envelope, connector)
-        if result:
-            return result
-    return neutral_body(ref, pads, fab, envelope)
+    return surface_body(part, pads, fab, silk, connector=connector, envelope=envelope, clearance=clearance)
 
 
 def neutral_body(ref, pads, fab, envelope):
@@ -301,3 +377,56 @@ def ribbon(fab):
             if abs(x - y) > 1 and hi - lo > 2 * abs(x - y) and abs(start - lo) + abs(end - hi) < 0.05:
                 return fit("flex", "parallel-fab-edges", (min(x, y), lo, max(x, y), hi))
     return None
+
+
+def opposite_pair(owner, mate, models, paste):
+    if not owner["mounted"] or owner.get("models") or len(models) != 1 or len(paste) != 2:
+        return None
+    if len(owner["pads"]) != 2 or len(mate["pads"]) != 4 or not all(p["drill"] for p in owner["pads"]):
+        return None
+    # A model basename is only a package hint. The path never leaves the sandbox.
+    hint = re.fullmatch(
+        r"(?:d_)?sod-?(123|323)(?:[fF])?\.(?:step|stp|wrl)(?:\.gz)?",
+        models[0].replace(chr(92), "/").split("/")[-1],
+        re.I,
+    )
+    if not hint or not re.search(r"diode|(?:^|:)d[-_]", owner["package"], re.I):
+        return None
+    lands = pad_geometry(mate)
+    if not lands:
+        return None
+    contacts = list(zip(lands, mate["pads"]))
+    holes = {d["number"]: (p, d) for p, d in contacts if d["drill"]}
+    wet = [(p, d) for p, d in contacts if not d["drill"]]
+    if set(paste) != {"1", "2"} or set(holes) != set(paste) or {d["number"] for _, d in wet} != set(paste):
+        return None
+    length, width = (2.675, 1.6) if hint[1] == "123" else (1.7, 1.25)
+    for axis in (0, 1):
+        start, end = sorted(p[axis] for p, _ in wet)
+        if not length <= end - start <= length * 1.5:
+            continue
+        along = 1 - axis
+        mid = (start + end) / 2
+        origin = wet[0][0][along]
+        for p, d in wet:
+            drill, pin = holes[d["number"]]
+            if (
+                pin.get("net") != d.get("net")
+                or abs(p[along] - origin) > 0.03
+                or abs(drill[along] - origin) > 0.03
+            ):
+                break
+            if (drill[axis] - p[axis]) * (p[axis] - mid) <= 0 or abs(drill[axis] - p[axis]) < (
+                pin["drill"] + p[axis + 2]
+            ) / 2:
+                break
+            if (
+                abs(p[axis] - mid) - length / 2 > p[axis + 2] / 2
+                or not 0.55 * width < p[along + 2] < 1.4 * width
+            ):
+                break
+        else:
+            lo, hi = mid - length / 2, mid + length / 2
+            x, y = origin - width / 2, origin + width / 2
+            box = (x, lo, y, hi) if axis else (lo, x, hi, y)
+            return fit("chip", "opposite-paste", box, axis=axis, solderIds=[d["id"] for _, d in wet])

@@ -1,5 +1,6 @@
 import type { Board, Part } from '../../core/board.ts';
 import { packageBody, isSod323, isSot23Triple } from './packages.ts';
+import { local, radians } from './placement.ts';
 
 type Mark = Board['markings'][number];
 
@@ -13,12 +14,27 @@ interface Placement {
   conflict: boolean;
 }
 
+type Body = NonNullable<Placement['body']>;
+
 const multipliers: Record<string, number> = { R: 1, k: 1000, K: 1000, M: 1000000 };
 const radix = 10;
 const limit = 9;
 
+const resistorFields = (value: string) => {
+  const [ohmic, ...details] = value.trim().split(/[\s/]+/u);
+
+  if (
+    ohmic === undefined ||
+    details.some((field) => !/^(?:R\d{4,5}|\d+(?:\.\d+)?%)$/iu.test(field))
+  ) {
+    return undefined;
+  }
+
+  return /^(\d+)(?:\.(\d+))?([RkKM]?)(\d*)$/u.exec(ohmic);
+};
+
 const resistorCode = (value: string) => {
-  const match = /^(\d+)(?:\.(\d+))?([RkKM]?)(\d*)$/u.exec(value);
+  const match = resistorFields(value);
 
   if (!match) {
     return undefined;
@@ -68,32 +84,102 @@ const deviceCode = (part: Part) => {
   return undefined;
 };
 
-export const estimatedMark = (part: Part, back: boolean): Mark | undefined => {
-  const body = packageBody(part);
+const identifier = (part: Part, body: Body) => {
+  const minimumWidth = 2.75;
+  const charactersPerMillimeter = 2.5;
 
-  if (!body) {
+  if (!/^(?:IC|U)\d/iu.test(part.reference) || Math.min(body.width, body.height) < minimumWidth) {
     return undefined;
   }
 
+  const value = part.value.trim().toUpperCase();
+
+  const code = /^([A-Z0-9]{4,16})(?:[-_][A-Z0-9.]+)?(?:\s*\([A-Z0-9. -]{1,28}\))?$/u.exec(
+    value,
+  )?.[1];
+
+  if (code === undefined || !/[A-Z]/u.test(code) || !/\d/u.test(code)) {
+    return undefined;
+  }
+
+  if (/^(?:[WV]?QFN|DFN|[LT]?QFP|SOT|T?SSOP|SOIC|LGA|BGA|DIP|IC)\d+$/u.test(code)) {
+    return undefined;
+  }
+
+  return code.length <= Math.max(body.width, body.height) * charactersPerMillimeter
+    ? code
+    : undefined;
+};
+
+export const firstCorner = (part: Part, body: Body): { x: number; y: number } | undefined => {
+  const candidates = part.pads.filter((pad) => pad.number === '1');
+  const first = candidates[0];
+
+  if (!first || candidates.length !== 1) {
+    return undefined;
+  }
+
+  const pin = local(first, part, radians(part.angle));
+
+  return { x: pin.x - (body.offsetX ?? 0), y: pin.y - body.offset };
+};
+
+const orientationMark = (part: Part, body: Body) => {
+  const corner = firstCorner(part, body);
+  const threshold = 0.15;
+
+  return corner &&
+    Math.abs(corner.x) > threshold * body.width &&
+    Math.abs(corner.y) > threshold * body.height
+    ? { pinOne: 'dot' }
+    : {};
+};
+
+const inscription = (part: Part, body: Body) => {
   const minimum = 1.6;
-  const vertical = 90;
-  let text;
 
   if (body.kind === 'resistor' && Math.max(body.width, body.height) >= minimum) {
-    text = resistorCode(part.value);
+    return { text: resistorCode(part.value) };
   }
 
-  if (body.kind === 'chip') {
-    text = deviceCode(part);
+  if (body.kind === 'chip' || body.kind === 'leadless' || body.evidence === 'inline-rows') {
+    const text = identifier(part, body);
+
+    if (text !== undefined) {
+      return { text, ...orientationMark(part, body) };
+    }
+
+    if (body.kind === 'chip') {
+      return { text: deviceCode(part) };
+    }
   }
 
-  if (text === undefined) {
+  return undefined;
+};
+
+export const estimatedMark = (part: Part, back: boolean): Mark | undefined => {
+  const body = packageBody(part);
+  const maximumLength = 64;
+
+  if (!body || part.value.length > maximumLength) {
+    return undefined;
+  }
+
+  const vertical = 90;
+  const label = inscription(part, body);
+
+  if (label?.text === undefined) {
     return undefined;
   }
 
   const rotation = body.height > body.width ? -vertical : 0;
 
-  return { reference: part.reference, text, angle: (rotation - part.angle) * (back ? -1 : 1) };
+  return {
+    reference: part.reference,
+    ...label,
+    text: label.text,
+    angle: (rotation - part.angle) * (back ? -1 : 1),
+  };
 };
 
 const terminalEvidence = (
@@ -154,11 +240,10 @@ export const printKey = (part: Part, mark: Mark | undefined, back: boolean): str
     return part.package;
   }
 
-  if (mark.pinOne !== undefined) {
-    return part.reference;
-  }
-
   const angle = part.angle + (back ? -mark.angle : mark.angle);
+  const body = mark.pinOne === undefined ? null : packageBody(part);
+  const pin = body ? firstCorner(part, body) : undefined;
+  const corner = pin ? [Math.sign(pin.x), Math.sign(pin.y)] : null;
 
-  return JSON.stringify([part.package, mark.text, angle]);
+  return JSON.stringify([part.package, mark.text, angle, mark.pinOne, corner]);
 };

@@ -1,0 +1,260 @@
+"""Reconstruct pin grids and header bodies in footprint coordinates."""
+
+import re
+from statistics import median
+
+from cases import bounds, moulded_body, strokes
+from connectors import aligned, box_at, walls
+from land_patterns import fit, rows, transpose
+
+
+def pin_grid(pads, axis, count, spacing, pitch):
+    by_position = {}
+    for p in pads:
+        by_position.setdefault(p[1 - axis], []).append(p[axis])
+    locations = sorted(by_position)
+    if len(locations) < 2 or any(abs(b - a - pitch) > 0.025 for a, b in zip(locations, locations[1:])):
+        return None
+    if any(len(set(xs)) != count or len(xs) != count for xs in by_position.values()):
+        return None
+    across = sorted({p[axis] for p in pads})
+    if spacing is not None:
+        if len(across) != count or abs(across[-1] - across[0] - spacing) > 0.025:
+            return None
+    elif len(across) != 2 or (
+        count == 1 and any(by_position[a] == by_position[b] for a, b in zip(locations, locations[1:]))
+    ):
+        return None
+    return (across[0] + across[-1]) / 2, locations[0] - pitch / 2, locations[-1] + pitch / 2
+
+
+def vertical_header(name, pads, lands, fab):
+    match = re.search(
+        r"(?:^|:)pin(header|socket)_([12])x(\d{1,3})_p(\d{1,2}(?:\.\d+)?)mm_vertical(?:_|$)", name
+    )
+    if not match or not fab or len({d["number"] for d in lands if d["number"]}) != len(pads):
+        return None
+    kind = match[1]
+    count, per_row, pitch = int(match[2]), int(match[3]), float(match[4])
+    if len(pads) != count * per_row or per_row < 2 or not 0.5 <= pitch <= 5.08:
+        return None
+    drilled = all(d["drill"] and not d.get("slot") for d in lands)
+    if not drilled and any(d["drill"] for d in lands):
+        return None
+    for axis in (0, 1):
+        spacing = (count - 1) * pitch if drilled else None
+        grid = pin_grid(pads, axis, count, spacing, pitch)
+        if not grid:
+            continue
+        mid, lo, hi = grid
+        if drilled:
+            box = moulded_body(fab)
+            if not box or abs(lo - box[1 - axis]) > 0.14 or abs(hi - box[3 - axis]) > 0.14:
+                continue
+        else:
+            sides = walls(fab, axis, hi - lo - pitch * 0.6)
+            if len(sides) != 2 or any(
+                abs(p[axis] - mid) + p[axis + 2] / 2 <= (sides[1] - sides[0]) / 2 for p in pads
+            ):
+                continue
+            box = box_at(axis, *sides, lo, hi)
+        width = box[axis + 2] - box[axis]
+        if (
+            abs(box[axis] + box[axis + 2] - 2 * mid) > 0.08
+            or not (count - 0.1) * pitch <= width <= (count + 0.8) * pitch
+        ):
+            continue
+        depth = pitch if kind == "header" else pitch * 3.25
+        return fit(kind, "vertical-grid", box, axis=axis, pitch=pitch, depth=depth, rows=count)
+
+
+def wire_housing(name, pads, lands, fab):
+    match = re.search(
+        r"(?:^|:)jst_[^:]*?_([12])x(\d{1,3})_p(\d{1,2}(?:\.\d+)?)mm_(vertical|horizontal)", name
+    )
+    if not match or not fab or not all(p["drill"] for p in lands):
+        return None
+    count, per_row, pitch = int(match[1]), int(match[2]), float(match[3])
+    if (
+        len(pads) != count * per_row
+        or per_row < 2
+        or not 0.5 <= pitch <= 5.08
+        or len({d["number"] for d in lands if d["number"]}) != len(pads)
+    ):
+        return None
+    for axis in (0, 1):
+        grid = pin_grid(pads, axis, count, (count - 1) * pitch, pitch)
+        if not grid:
+            continue
+        mid, lo, hi = grid
+        box = bounds([p for line in fab for p in line])
+        ends = walls(fab, 1 - axis, pitch)
+        if len(ends) < 2 or ends[0] > lo or ends[-1] < hi or abs(ends[0] + ends[-1] - lo - hi) > 0.1:
+            continue
+        if not all(box[i] <= p[i] <= box[i + 2] for p in pads for i in (0, 1)):
+            continue
+        if match[4] == "vertical":
+            return fit("socket", "top-entry", box, axis=axis, pitch=pitch, depth=pitch * 3)
+        delta = (box[axis] + box[axis + 2]) / 2 - mid
+        if abs(delta) > pitch:
+            return fit(
+                "socket",
+                "side-entry",
+                box,
+                axis=axis,
+                pitch=pitch,
+                depth=pitch * (count + 1),
+                opening=1 if delta > 0 else -1,
+            )
+
+
+def dual_inline(name, pads, lands, fab):
+    match = re.search(r"(?:^|:)dip-(\d{1,3})_w(\d{1,2}(?:\.\d+)?)mm(?:_|$)", name)
+    if not match or not fab or int(match[1]) != len(pads) or len(pads) < 4:
+        return None
+    if len({p["number"] for p in lands if p["number"]}) != len(pads):
+        return None
+    socket = "socket" in name
+    surface = "smdsocket" in name
+    if any(p.get("slot") or bool(p["drill"]) == surface for p in lands):
+        return None
+    pitch = 2.54
+    spacing = float(match[2])
+    if not 5 <= spacing <= 26:
+        return None
+    for axis in (0, 1):
+        grid = pin_grid(pads, axis, 2, spacing, pitch)
+        if not grid:
+            continue
+        mid, lo, hi = grid
+
+        def aligned_case(box):
+            return (
+                box
+                and abs(sum(box[axis::2]) - 2 * mid) < 0.1
+                and abs(lo - box[1 - axis]) < 0.2
+                and abs(hi - box[3 - axis]) < 0.2
+            )
+
+        if not socket:
+            box = moulded_body(fab)
+            if aligned_case(box):
+                width = box[axis + 2] - box[axis]
+                if spacing / 2 < width <= spacing - max(p["drill"] for p in lands):
+                    return fit("through", "inline-rows", box, axis=axis, pitch=pitch, rows=2, spacing=spacing)
+            continue
+
+        for line in fab:
+            if len(line) != 5 or line[0] != line[-1]:
+                continue
+            box = moulded_body([line])
+            if not aligned_case(box):
+                continue
+            # Extended solder lands spread outward while the socket seats stay put.
+            seats = round(box[axis + 2] - box[axis] - pitch, 5)
+            if abs(spacing - seats) > 0.15 and not (surface and abs(spacing - seats - pitch / 2) < 0.15):
+                continue
+            if all(abs(abs(p[axis] - mid) - seats / 2) < p[axis + 2] / 2 for p in pads):
+                return fit(
+                    "socket", "vertical-grid", box, axis=axis, pitch=pitch, depth=4, rows=2, spacing=seats
+                )
+
+
+def boxed_header(pads, fab):
+    for axis in (0, 1):
+        pair = rows(pads, axis)
+        if not pair:
+            continue
+        a, b, pitch = pair
+        along = 1 - axis
+        if len(a) < 3 or not aligned(a, b, along) or not 1 <= pitch <= 4:
+            continue
+        center = (a[0][axis] + b[0][axis]) / 2
+        mid = (a[0][along] + a[-1][along]) / 2
+        if not 2 * pitch <= b[0][axis] - a[0][axis] <= 3 * pitch:
+            continue
+        if not all(p[axis + 2] > pitch and p[along + 2] < pitch for p in pads):
+            continue
+        # Both ends of the shroud have parallel inner and outer walls.
+        ends = walls(fab, along, 2.4 * pitch)
+        lo = [v for v in ends if v < a[0][along] - pitch]
+        hi = [v for v in ends if v > a[-1][along] + pitch]
+        if min(len(lo), len(hi)) < 2 or abs(lo[0] + hi[-1] - 2 * mid) > 0.1:
+            continue
+        outer = [(p, q) for p, q in strokes(fab) if p[along] == q[along] and p[along] in (lo[0], hi[-1])]
+        if len(outer) != 2 or any(abs(p[axis] + q[axis] - 2 * center) > 0.1 for p, q in outer):
+            continue
+        span = min(abs(q[axis] - p[axis]) for p, q in outer)
+        if 3 * pitch <= span <= 4 * pitch:
+            box = box_at(axis, center - span / 2, center + span / 2, lo[0], hi[-1])
+            return fit("header", "shrouded-grid", box, axis=axis, pitch=pitch, depth=round(3.5 * pitch, 4))
+
+
+def socket_lip(edges, centers, wall, axis, sign):
+    along = 1 - axis
+    pitch = (centers[-1] - centers[0]) / (len(centers) - 1)
+    # Each U-shaped protrusion must be joined by an end stroke on the same side.
+    tips = {}
+    for a, b in edges:
+        if a[along] == b[along] and min(abs(a[axis] - wall), abs(b[axis] - wall)) < 0.1:
+            tip = max((a, b), key=lambda p: p[axis] * sign)
+            if 0.1 < sign * (tip[axis] - wall) < pitch:
+                tips[tip] = True
+    bars = sorted(
+        ((a[along] + b[along]) / 2, a[axis])
+        for a, b in edges
+        if a in tips and b in tips and a[axis] == b[axis]
+    )
+    if len(bars) != len(centers) or any(
+        abs(bar[0] - p) > 0.025 or abs(bar[1] - bars[0][1]) > 0.025 for bar, p in zip(bars, centers)
+    ):
+        return None
+    return bars[0][1], round(pitch, 5)
+
+
+def frame_edges(silk):
+    edges = strokes(silk)
+    if len(edges) != 4:
+        return None
+    x, y, u, v = bounds([p for line in silk for p in line])
+    corners = [(x, y), (x, v), (u, v), (u, y)]
+
+    # Hand-drawn stroke ends need not coincide. Require each side of the frame.
+    def near(p, q):
+        return abs(p[0] - q[0]) + abs(p[1] - q[1]) < 0.06
+
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        if not any((near(p, a) and near(q, b)) or (near(q, a) and near(p, b)) for p, q in edges):
+            return None
+    return x, y, u, v
+
+
+def top_entry(name, pads, lands, silk):
+    if (
+        "vertical" not in name
+        or len(silk) not in (1, 4)
+        or not 2 <= len(pads) <= 12
+        or not all(d["drill"] and not d.get("slot") for d in lands)
+    ):
+        return None
+    if len({d["number"] for d in lands if d["number"]}) != len(pads):
+        return None
+    axis = int(max(p[1] for p in pads) - min(p[1] for p in pads) <= 0.04)
+    ordered = sorted(pads if axis else map(transpose, pads))
+    gaps = [q[0] - p[0] for p, q in zip(ordered, ordered[1:])]
+    pitch = median(gaps)
+    if (
+        not 1 <= pitch <= 5
+        or max(gaps) - min(gaps) > 0.04
+        or max(p[1] for p in ordered) - min(p[1] for p in ordered) > 0.04
+    ):
+        return None
+    box = frame_edges(silk)
+    if not box:
+        return None
+    x, y, u, v = box if axis else transpose(box)
+    if abs(x + u - ordered[0][0] - ordered[-1][0]) > 0.1 or not 1.6 * pitch < u - x - sum(gaps) < 2.5 * pitch:
+        return None
+    if not 1.5 * pitch < v - y < 3 * pitch or not all(y + p[3] / 2 < p[1] < v - p[3] / 2 for p in ordered):
+        return None
+    return fit("socket", "top-entry", box, axis=axis, pitch=round(pitch, 5), depth=round(3 * pitch, 4))

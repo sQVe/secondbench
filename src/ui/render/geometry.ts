@@ -1,6 +1,9 @@
-import { footprintKey } from '../../core/board.ts';
+import { boardviewPads, exposedRings, footprintKey, surfacePads } from '../../core/board.ts';
 import type { Board, Part, Pad } from '../../core/board.ts';
+import { contains, onPad, solidLand } from './lands.ts';
 import { capOverlap, packageBody, bodyDepth } from './packages.ts';
+import { local, radians, rotate } from './placement.ts';
+import { exposedToe, hasToes } from './toes.ts';
 
 export interface Point {
   readonly x: number;
@@ -15,52 +18,16 @@ export interface Joint extends Point {
   readonly contactLength: number;
   readonly width: number;
   readonly profile: 'termination' | 'fine' | 'socket' | 'standard';
+  readonly padOwner?: string;
 }
 
 export type Camera = Point & { readonly scale: number };
 
-type PickPoint = Point & {
+export type PickPoint = Point & {
+  readonly leadPadId?: string;
   readonly meshRef?: string;
   readonly terminal?: boolean;
   readonly estimatedPadId?: string;
-};
-
-const degrees = 180;
-
-export const radians = (angle: number): number => (angle * Math.PI) / degrees;
-
-const rotate = (point: Point, angle: number) => {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-
-  return { x: c * point.x - s * point.y, y: s * point.x + c * point.y };
-};
-
-export const local = (point: Point, origin: Point, angle: number): Point =>
-  rotate({ x: point.x - origin.x, y: point.y - origin.y }, angle);
-
-const contains = (rings: Board['outline'], point: Point) => {
-  let inside = false;
-
-  for (const ring of rings) {
-    let last = ring.at(-1);
-
-    if (!last) {
-      continue;
-    }
-
-    for (const next of ring) {
-      if (next.y > point.y !== last.y > point.y) {
-        const crossing = ((last.x - next.x) * (point.y - next.y)) / (last.y - next.y) + next.x;
-
-        inside = inside !== point.x < crossing;
-      }
-
-      last = next;
-    }
-  }
-
-  return inside;
 };
 
 export const leadHalfWidth = 0.375;
@@ -93,47 +60,16 @@ const jointRoot = (
 };
 
 const extent = (pad: Pad, angle: number) => {
-  const span = pad.outline.flat().map((point) => local(point, pad, -angle));
+  const span = exposedRings(pad)
+    .flat()
+    .map((point) => local(point, pad, -angle));
+
   const reach = Math.max(...span.map((point) => point.x));
 
   const breadth =
     Math.max(...span.map((point) => point.y)) - Math.min(...span.map((point) => point.y));
 
   return { reach, breadth };
-};
-
-// A single span across the pad must never bridge a cutout or a drill.
-export const solidLand = (pad: Pad): boolean => {
-  const [ring] = pad.outline;
-
-  if (!ring || pad.outline.length !== 1 || pad.drill > 0) {
-    return false;
-  }
-
-  let direction = 0;
-
-  for (const [index, a] of ring.entries()) {
-    const b = ring[(index + 1) % ring.length];
-    const c = ring[(index + 2) % ring.length];
-
-    if (!b || !c) {
-      return false;
-    }
-
-    const turn = Math.sign((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x));
-
-    if (turn === 0) {
-      continue;
-    }
-
-    if (direction !== 0 && turn !== direction) {
-      return false;
-    }
-
-    direction = turn;
-  }
-
-  return direction !== 0;
 };
 
 const fallbackLands = (part: Part) => {
@@ -154,7 +90,9 @@ const concealed = (body: NonNullable<ReturnType<typeof packageBody>>, center: Po
     return body.axis === 0 ? x < body.width / 2 : y < body.height / 2;
   }
 
-  const rows = body.evidence === 'opposing-rows' || body.evidence === 'perimeter-rows';
+  const rows = ['opposing-rows', 'perimeter-rows', 'dimensioned-rows'].includes(
+    body.evidence ?? '',
+  );
 
   return rows && x < body.width / 2 && y < body.height / 2;
 };
@@ -171,6 +109,40 @@ const headingToPad = (
   }
 
   return Math.atan2(center.y - root.y, center.x - root.x);
+};
+
+const toeJoints = (part: Part): Joint[] => {
+  const angle = radians(part.angle);
+  const results: Joint[] = [];
+
+  for (const pad of fallbackLands(part)) {
+    const center = local(pad, part, angle);
+
+    const outline = exposedRings(pad)
+      .flat()
+      .map((p) => local(p, part, angle));
+
+    const toe = exposedToe(part, pad, center, outline);
+
+    if (toe) {
+      const root = rotate(toe.root, -angle);
+
+      results.push({
+        pad,
+        profile: 'fine',
+        padOwner: footprintKey(part),
+        x: part.x + root.x,
+        y: part.y + root.y,
+        angle: toe.angle - angle,
+        width: toe.width,
+        length: toe.length,
+        contactLength: 0,
+        depth: 0,
+      });
+    }
+  }
+
+  return results;
 };
 
 const inferJoints = (part: Part): Joint[] => {
@@ -236,7 +208,7 @@ export const estimatedJoints = (part: Part): readonly Joint[] => {
     return cached;
   }
 
-  const joints = inferJoints(part);
+  const joints = part.models.length === 0 && hasToes(part) ? toeJoints(part) : inferJoints(part);
 
   placements.set(part, joints);
 
@@ -244,13 +216,21 @@ export const estimatedJoints = (part: Part): readonly Joint[] => {
 };
 
 const onJoint = (joint: Joint, point: Point) => {
+  if (joint.padOwner !== undefined) {
+    return false;
+  }
+
   const { x, y } = local(point, joint, -joint.angle);
 
   const half = joint.profile === 'termination' ? joint.width / 2 : joint.width * leadHalfWidth;
 
   const start = joint.profile === 'termination' ? -capOverlap / 2 - seamTolerance : 0;
 
-  return x >= start && x <= joint.contactLength && Math.abs(y) <= half;
+  if (x < start || Math.abs(y) > half || x > joint.contactLength + seamTolerance) {
+    return false;
+  }
+
+  return x <= joint.contactLength || onPad(joint.pad, point);
 };
 
 const underBody = (part: Part, point: Point) => {
@@ -263,19 +243,19 @@ const underBody = (part: Part, point: Point) => {
   const { x, y } = local(point, part, radians(part.angle));
 
   return (
-    Math.abs(x - (body.offsetX ?? 0)) <= body.width / 2 &&
-    Math.abs(y - body.offset) <= body.height / 2
+    Math.abs(x - (body.offsetX ?? 0)) <= body.width / 2 + seamTolerance &&
+    Math.abs(y - body.offset) <= body.height / 2 + seamTolerance
   );
 };
 
+const onOpening = (pad: Pad, point: Point) => {
+  const exposed = !pad.exposed || contains(pad.exposed, point);
+
+  return exposed && onPad(pad, point);
+};
+
 const exposedPad = (part: Part, point: Point) =>
-  part.pads.find(
-    (candidate) =>
-      contains(candidate.outline, point) &&
-      (candidate.slot
-        ? !contains([candidate.slot], point)
-        : Math.hypot(point.x - candidate.x, point.y - candidate.y) >= candidate.drill / 2),
-  );
+  surfacePads(part).find((pad) => onOpening(pad, point));
 
 // This only excludes distant footprints. The original outlines, bodies and joints decide contact.
 const reach = (part: Part) => {
@@ -288,7 +268,7 @@ const reach = (part: Part) => {
       )
     : 0;
 
-  for (const pad of part.pads) {
+  for (const pad of boardviewPads(part)) {
     for (const ring of pad.outline) {
       for (const p of ring) {
         radius = Math.max(radius, Math.abs(p.x - part.x), Math.abs(p.y - part.y));
@@ -347,8 +327,8 @@ const matchedPad = (part: Part, point: Point & { readonly terminal?: boolean }, 
   return { part, pad: pad?.id === id ? pad : null };
 };
 
-const jointAt = (part: Part, point: Point, technical: boolean) =>
-  technical || part.estimatedTerminals
+const jointAt = (part: Part, point: Point) =>
+  part.estimatedTerminals
     ? undefined
     : estimatedJoints(part).find((candidate) => onJoint(candidate, point));
 
@@ -357,6 +337,17 @@ const overOpening = (board: Board, ref?: string) => {
 
   return part ? { part, pad: null } : null;
 };
+
+const machinedAway = (board: Board, point: Point) =>
+  board.mounts.some((hole) =>
+    hole.slot
+      ? contains([hole.slot], point)
+      : (point.x - hole.x) ** 2 + (point.y - hole.y) ** 2 < hole.radius ** 2,
+  );
+
+const throughPin = (part: Part, point: PickPoint) =>
+  point.terminal === true &&
+  part.estimatedTerminals?.some((t) => t.pin === true && t.padId === point.estimatedPadId) === true;
 
 const candidates = (board: Board, point: PickPoint) => {
   if (point.meshRef !== undefined) {
@@ -368,18 +359,27 @@ const candidates = (board: Board, point: PickPoint) => {
     : nearby(board, point);
 };
 
-export const pick = (
-  board: Board,
-  point: PickPoint,
-  technical = false,
-): { part: Part | null; pad: Pad | null } | null => {
-  if (!contains(board.outline, point)) {
-    return overOpening(board, point.meshRef);
+// Inspect the last painted land even when it sits under a different footprint.
+const inspectDrawing = (parts: readonly Part[], point: Point) => {
+  let body: Part | null = null;
+
+  for (const part of parts.toReversed()) {
+    const pad = boardviewPads(part).findLast((land) => onPad(land, point));
+
+    if (pad) {
+      return { part, pad };
+    }
+
+    if (!body && underBody(part, point)) {
+      body = part;
+    }
   }
 
-  const direct = technical || point.terminal === true;
+  return { part: body, pad: null };
+};
 
-  for (const part of candidates(board, point)) {
+const identifySurface = (parts: readonly Part[], point: PickPoint) => {
+  for (const part of parts) {
     if (point.terminal === false) {
       return { part, pad: null };
     }
@@ -390,11 +390,11 @@ export const pick = (
 
     const pad = exposedPad(part, point);
 
-    if (direct && pad) {
+    if (point.terminal === true && pad) {
       return { part, pad };
     }
 
-    const joint = jointAt(part, point, technical);
+    const joint = jointAt(part, point);
 
     if (joint) {
       return { part, pad: joint.pad };
@@ -410,6 +410,54 @@ export const pick = (
   }
 
   return { part: null, pad: null };
+};
+
+const accessible = (board: Board, point: PickPoint, pad: Pad) => {
+  // A lead can arch over the mask. Only a hit on its own metal can cross the rim.
+  if (point.leadPadId !== undefined) {
+    if (point.leadPadId !== pad.id) {
+      return false;
+    }
+  } else if (pad.exposed && !contains(pad.exposed, point)) {
+    return false;
+  }
+
+  // Coincident lands can carry different identities even on the same net.
+  return !nearby(board, point).some((part) =>
+    surfacePads(part).some((other) => other !== pad && onOpening(other, point)),
+  );
+};
+
+const identify = (board: Board, point: PickPoint, technical: boolean) => {
+  const parts = candidates(board, point);
+
+  return technical && point.terminal === undefined
+    ? inspectDrawing(parts, point)
+    : identifySurface(parts, point);
+};
+
+export const pick = (
+  board: Board,
+  point: PickPoint,
+  technical = false,
+): { part: Part | null; pad: Pad | null } | null => {
+  if (!contains(board.outline, point)) {
+    return overOpening(board, point.meshRef);
+  }
+
+  const hit = identify(board, point, technical);
+  const checkDrill = board.milling ?? hit.pad;
+  const pin = hit.part !== null && throughPin(hit.part, point);
+
+  if (checkDrill && !pin && machinedAway(board, point)) {
+    return board.milling ? overOpening(board, point.meshRef) : { part: hit.part, pad: null };
+  }
+
+  if (hit.pad && !technical && !accessible(board, point, hit.pad)) {
+    return { part: hit.part, pad: null };
+  }
+
+  return hit;
 };
 
 export const unproject = (camera: Camera, point: Point): Point => {

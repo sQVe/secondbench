@@ -1,7 +1,9 @@
+import { exposedRings, footprintKey } from '../../core/board.ts';
 import type { Pad, Part } from '../../core/board.ts';
-import { local, radians, solidLand } from './geometry.ts';
 import type { Joint, Point } from './geometry.ts';
+import { solidLand } from './lands.ts';
 import { packageBody } from './packages.ts';
+import { local, radians } from './placement.ts';
 import { terminalSets } from './step.ts';
 import type { StepMesh } from './step.ts';
 
@@ -23,7 +25,11 @@ const rounded = (value: number) => Number(value.toFixed(precision));
 const footprint = (points: readonly Vertex[], part: Part, pad: Pad): WetJoint | undefined => {
   const angle = radians(part.angle);
   const center = local(pad, part, angle);
-  const outline = pad.outline.flat().map((p) => local(p, pad, angle));
+
+  const outline = exposedRings(pad)
+    .flat()
+    .map((p) => local(p, pad, angle));
+
   const halfX = Math.max(...outline.map((p) => p.x));
   const halfY = Math.max(...outline.map((p) => p.y));
 
@@ -55,6 +61,7 @@ const footprint = (points: readonly Vertex[], part: Part, pad: Pad): WetJoint | 
   return {
     x: pad.x,
     y: pad.y,
+    padOwner: footprintKey(part),
     angle: -angle,
     pad,
     profile: 'socket',

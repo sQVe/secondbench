@@ -44,50 +44,77 @@ def expectations(data):
 def source_geometry(board):
     def pads(face):
         # Slotted drill contours are already included in board["mounts"].
-        return sorted((p["id"], p["net"], p["number"], p["x"], p["y"], p["drill"], p["outline"])
-                      for part in face["parts"] for p in part["pads"])
+        return sorted(
+            (
+                p["id"],
+                p["net"],
+                p["number"],
+                p["x"],
+                p["y"],
+                p["drill"],
+                p["outline"],
+                *([p["exposed"]] if "exposed" in p else []),
+            )
+            for part in face["parts"]
+            for p in part["pads"]
+        )
+
     def face(side):
         return [pads(side), side["copper"], side["openings"], side["silk"], side["vias"]]
 
     data = [board["outline"], board["mounts"], board["thickness"], face(board), face(board["back"])]
+    if "milling" in board:
+        data.append(board["milling"])
     return digest(json.dumps(data, sort_keys=True).encode())
 
 
 def measure(board, probes):
     command = ["node", TOOLS / "measure.ts"]
-    run = subprocess.run(command, input=json.dumps(dict(board=board, probes=probes)).encode(), capture_output=True, timeout=90)
+    run = subprocess.run(
+        command, input=json.dumps(dict(board=board, probes=probes)).encode(), capture_output=True, timeout=90
+    )
     if run.returncode:
         raise ValueError("Renderer measurement failed: " + run.stderr.decode(errors="replace")[:500])
     measurement = json.loads(run.stdout)
     measured = {}
+    opposite = {}
     for face, results in zip((board, board["back"]), measurement["faces"], strict=True):
         for part, result in zip(face["parts"], results, strict=True):
             if part["mounted"]:
                 measured[part["footprintId"]] = (part, result)
+            elif "estimatedTail" in part:
+                opposite[part["footprintId"]] = result
+    for key, other in opposite.items():
+        _, owner = measured[key]
+        for field in ("fallback", "feet", "deposits", "directions"):
+            owner[field].extend(other[field])
     audit = measurement["audit"]
     audit["falseContacts"] = sum(r["actual"] is not None and r["actual"] != r["padId"] for r in audit["rays"])
     audit["missedContacts"] = sum(r["actual"] is None and r["padId"] is not None for r in audit["rays"])
     return measured, audit
 
 
+def body_outcome(fp, part, assets, family):
+    if fp["dnp"]:
+        return "dnp"
+    if assets:
+        return "step"
+    if family in ("neutral", "flex"):
+        return "neutral-envelope"
+    if family:
+        return "procedural"
+    if part.get("pads"):
+        return "pads-only"
+    if part:
+        return "layout-only"
+    return "omitted"
+
+
 def describe(fp, placement, expected, meshes):
     part, measured = placement or ({}, {})
     assets = [meshes[key] for key in part.get("models", [])]
     family = measured.get("family")
-    if fp["dnp"]:
-        body = "dnp"
-    elif assets:
-        body = "step"
-    elif family in ("neutral", "flex"):
-        body = "neutral-envelope"
-    elif family:
-        body = "procedural"
-    elif part.get("pads"):
-        body = "pads-only"
-    elif part:
-        body = "layout-only"
-    else:
-        body = "omitted"
+    body = body_outcome(fp, part, assets, family)
     issues = []
     if expected and body not in ("step", "procedural"):
         issues.append("missing-body")

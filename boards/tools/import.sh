@@ -28,6 +28,9 @@ exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-p
   --size 536870912 --tmpfs /tmp --setenv GLIBC_TUNABLES glibc.malloc.arena_max=2 --setenv OPENBLAS_NUM_THREADS 1 --setenv HOME /tmp --chdir /tmp \
   --ro-bind "$tools/stackup.py" /stackup.py \
   --ro-bind "$tools/placement.py" /placement.py \
+  --ro-bind "$tools/cases.py" /cases.py \
+  --ro-bind "$tools/connectors.py" /connectors.py \
+  --ro-bind "$tools/headers.py" /headers.py \
   --ro-bind "$tools/land_patterns.py" /land_patterns.py \
   --ro-bind "$tools/reconstruct.py" /reconstruct.py \
   --ro-bind "$tools/import.py" /import.py \

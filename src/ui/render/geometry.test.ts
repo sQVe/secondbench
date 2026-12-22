@@ -25,6 +25,114 @@ const leadPad = (x: number, y: number) => ({
   ],
 });
 
+it('requires a nominal two-terminal package to straddle the actual SMD lands', () => {
+  const pair = {
+    x: 8,
+    y: 7,
+    angle: -90,
+    reference: 'R18',
+    package: 'New:R_0603',
+    value: '1K',
+    pads: [leadPad(8, 6.2), leadPad(8, 7.8)],
+    models: [],
+    mounted: true,
+  };
+
+  expect(packageBody(pair)?.kind).toBe('resistor');
+
+  for (const pads of [
+    [leadPad(8, 6.2)],
+    [leadPad(8, 6.2), leadPad(8, 7.8), leadPad(8, 10)],
+    [leadPad(8, 6.2), leadPad(9, 7.8)],
+    [leadPad(8, 6.2), leadPad(8, 23)],
+    [leadPad(8, 6.2), { ...leadPad(8, 7.8), drill: 0.1 }],
+  ]) {
+    const invalid = { ...pair, pads };
+    expect(packageBody(invalid)).toBeNull();
+    expect(estimatedJoints(invalid)).toHaveLength(0);
+    expect(pick({ ...board, parts: [invalid] }, pair)?.pad).toBeNull();
+  }
+});
+
+it('bounds a detailed courtyard without passing its vertices as function arguments', () => {
+  const edges = [
+    { x: -1, y: -0.5 },
+    { x: 1, y: 0.5 },
+  ];
+
+  const layout = {
+    role: 'unknown',
+    dnp: false,
+    excludedFromBom: false,
+    fabrication: [],
+    courtyard: Array.from({ length: 68000 }, () => edges),
+  };
+
+  const resistor = {
+    x: 7,
+    y: 8,
+    angle: 0,
+    reference: 'R19',
+    package: 'Lab:R_0603',
+    value: '10k',
+    mounted: true,
+    models: [],
+    layout,
+    pads: [leadPad(6.2, 8), leadPad(7.8, 8)],
+  };
+
+  expect(packageBody(resistor)?.kind).toBe('resistor');
+
+  const narrow = {
+    ...layout,
+    courtyard: [edges.slice(0, 1), Array.from({ length: 4 }, () => ({ x: 0.25, y: 0.5 }))],
+  };
+
+  expect(packageBody({ ...resistor, layout: narrow })).toBeNull();
+});
+
+it('retains the neutral outline when a transistor name conflicts with the land pattern', () => {
+  const pins = [leadPad(4.9, 5.05), leadPad(4.9, 6.95), leadPad(7.1, 6)];
+
+  const transistor = {
+    x: 6,
+    y: 6,
+    angle: 0,
+    reference: 'Q4',
+    package: 'Any:SOT-23-3',
+    value: 'Example',
+    mounted: true,
+    pads: pins,
+    models: [],
+  };
+
+  expect(packageBody(transistor)?.kind).toBe('chip');
+
+  const fit = {
+    kind: 'neutral',
+    evidence: 'fabrication',
+    width: 1.45,
+    height: 3,
+    offsetX: 0,
+    offset: 0,
+  };
+
+  for (const candidate of [
+    { ...transistor, fit, pads: pins.slice(0, 2) },
+    { ...transistor, fit: { ...fit, width: 5 } },
+    { ...transistor, fit, pads: [leadPad(7, 5), leadPad(7, 6), leadPad(7, 7)] },
+    { ...transistor, fit, package: 'SOT-23-5' },
+    { ...transistor, fit, package: 'SOD-323' },
+    { ...transistor, fit, package: 'QFN-16_3x3mm_P0.5mm' },
+  ]) {
+    expect(packageBody(candidate)?.kind).toBe('neutral');
+    expect(estimatedJoints(candidate)).toHaveLength(0);
+  }
+
+  const bogus = { ...transistor, package: 'SOIC-3_' + '9'.repeat(320) + 'x1mm' };
+  expect(packageBody(bogus)).toBeNull();
+});
+
 it('keeps the body and both terminations on the vertical pad axis', () => {
   const part = {
     x: 4,

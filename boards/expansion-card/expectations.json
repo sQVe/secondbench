@@ -82,7 +82,7 @@
     "references": ["J3"],
     "family": "header",
     "kind": "header",
-    "estimatedSizeMm": [2.54, 6.35],
+    "estimatedSizeMm": [3.41, 6.35],
     "joints": 10,
     "leadRows": [5, 5]
   },

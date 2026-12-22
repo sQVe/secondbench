@@ -40,7 +40,11 @@ const vertexIndex = (vertices: number[]) => {
 };
 
 // Split only the longest edge per pass. Intermediate triangles need neither normals nor UVs.
-export const tessellate = (shape: Shape, pitch: number, passes: number): BufferGeometry => {
+export const tessellate = (
+  shape: Shape | Shape[],
+  pitch: number,
+  passes: number,
+): BufferGeometry => {
   const flat = new ShapeGeometry(shape).toNonIndexed().getAttribute('position');
   const point = (i: number) => new Vector2(flat.getX(i), flat.getY(i));
   const vertices: number[] = [];

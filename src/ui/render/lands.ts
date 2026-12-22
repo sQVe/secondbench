@@ -1,0 +1,142 @@
+import { Path, Shape, ShapePath, ShapeUtils, Vector2 } from 'three';
+
+import { exposedRings } from '../../core/board.ts';
+import type { Board, Pad } from '../../core/board.ts';
+import type { Point } from './geometry.ts';
+
+export const contains = (rings: Board['outline'], point: Point): boolean => {
+  let inside = false;
+
+  for (const ring of rings) {
+    let last = ring.at(-1);
+
+    if (!last) {
+      continue;
+    }
+
+    for (const next of ring) {
+      if (next.y > point.y !== last.y > point.y) {
+        const crossing = ((last.x - next.x) * (point.y - next.y)) / (last.y - next.y) + next.x;
+
+        inside = inside !== point.x < crossing;
+      }
+
+      last = next;
+    }
+  }
+
+  return inside;
+};
+
+export const onPad = (pad: Pad, point: Point): boolean =>
+  contains(pad.outline, point) &&
+  (pad.slot
+    ? !contains([pad.slot], point)
+    : Math.hypot(point.x - pad.x, point.y - pad.y) >= pad.drill / 2);
+
+// A single span across the pad must never bridge a cutout or a drill.
+export const solidLand = (pad: Pad): boolean => {
+  const rings = exposedRings(pad);
+  const [ring] = rings;
+
+  if (!ring || rings.length !== 1 || pad.drill > 0) {
+    return false;
+  }
+
+  let direction = 0;
+
+  for (const [index, a] of ring.entries()) {
+    const b = ring[(index + 1) % ring.length];
+    const c = ring[(index + 2) % ring.length];
+
+    if (!b || !c) {
+      return false;
+    }
+
+    const turn = Math.sign((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x));
+
+    if (turn === 0) {
+      continue;
+    }
+
+    if (direction !== 0 && turn !== direction) {
+      return false;
+    }
+
+    direction = turn;
+  }
+
+  return direction !== 0;
+};
+
+export const distance = (point: Point, ring: readonly Point[]): number => {
+  let closest = Infinity;
+  let a = ring.at(-1);
+
+  if (!a) {
+    return closest;
+  }
+
+  for (const b of ring) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const projection = ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1);
+    const t = Math.min(1, Math.max(0, projection));
+    const x = point.x - (a.x + t * dx);
+    const y = point.y - (a.y + t * dy);
+
+    closest = Math.min(closest, x * x + y * y);
+    a = b;
+  }
+
+  return Math.sqrt(closest);
+};
+
+export const hasRim = (pad: Pad): boolean => {
+  const opening = exposedRings(pad);
+
+  if (!contains(opening, pad)) {
+    return false;
+  }
+
+  if (pad.slot) {
+    return pad.slot.every((p) => contains(opening, p));
+  }
+
+  return opening.every((ring) => distance(pad, ring) > pad.drill / 2);
+};
+
+// KiCad can return several islands, each with its own holes.
+export const regions = (rings: Vector2[][]): Shape[] => {
+  if (rings.length === 1 && rings[0]) {
+    return [new Shape(rings[0])];
+  }
+
+  const paths = new ShapePath();
+
+  paths.userData.style = { fillRule: 'evenodd' };
+  paths.subPaths = rings.map((points) => new Path(points));
+
+  return paths.toShapes();
+};
+
+const triangulate = ({ shape, holes }: { shape: Vector2[]; holes: Vector2[][] }) => {
+  const faces = ShapeUtils.triangulateShape(shape, holes);
+  const points = holes.length === 0 ? shape : shape.concat(holes.flat());
+
+  return { faces, points };
+};
+
+export const landFaces = (pad: Pad): { faces: number[][]; points: Vector2[] }[] => {
+  const minimum = 3;
+
+  const rings = pad.outline
+    .filter((ring) => ring.length >= minimum)
+    .map((ring) => ring.map(({ x, y }) => new Vector2(x, -y)));
+
+  if (rings.length === 1 && rings[0]) {
+    return [triangulate({ shape: rings[0], holes: [] })];
+  }
+
+  return regions(rings).map((area) => triangulate(area.extractPoints(1)));
+};

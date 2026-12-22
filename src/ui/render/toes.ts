@@ -1,0 +1,104 @@
+import type { Pad, Part } from '../../core/board.ts';
+import type { Point } from './geometry.ts';
+import { packageBody } from './packages.ts';
+
+type Body = NonNullable<ReturnType<typeof packageBody>>;
+
+const twoSided = new Set([
+  'diode-frame',
+  'power-tab',
+  'four-lands',
+  'paired-array',
+  'vertical-grid',
+  'shrouded-grid',
+  'tactile-frame',
+]);
+
+const oneSided = new Set([
+  'shield-fab',
+  'socket-lip',
+  'type-a-shell',
+  'type-c-shell',
+  'micro-b-shell',
+  'card-frame',
+]);
+
+export const hasToes = (part: Part): boolean => {
+  const evidence = packageBody(part)?.evidence ?? '';
+
+  return part.estimatedTail !== undefined || twoSided.has(evidence) || oneSided.has(evidence);
+};
+
+const direction = (evidence: string, opening: number, delta: number, pad: Pad) => {
+  if (twoSided.has(evidence)) {
+    return Math.sign(delta);
+  }
+
+  if (/^(?:0|CH\d*|SH(?:IELD)?\d*|MP\d*|S\d+|TAB\d*)$/iu.test(pad.number)) {
+    return 0;
+  }
+
+  return evidence === 'card-frame' ? opening : -opening;
+};
+
+const minimumToe = 0.06;
+const acrossFraction = 0.64;
+
+const caseEdge = (body: Body, center: Point, pad: Pad) => {
+  const vertical = body.axis === 1;
+  const x = body.offsetX ?? 0;
+  const along = vertical ? center.y - body.offset : center.x - x;
+  const across = vertical ? center.x - x : center.y - body.offset;
+  const limit = (vertical ? body.width : body.height) / 2;
+  const sign = direction(body.evidence ?? '', body.opening ?? 1, along, pad);
+
+  if (sign === 0 || Math.abs(across) > limit) {
+    return undefined;
+  }
+
+  const start = (vertical ? body.offset : x) + (sign * (vertical ? body.height : body.width)) / 2;
+
+  return { vertical, sign, start };
+};
+
+const origin = (part: Part, center: Point, pad: Pad) => {
+  if (part.estimatedTail) {
+    const { axis, start } = part.estimatedTail;
+    const vertical = axis === 1;
+    const position = vertical ? center.y : center.x;
+
+    return { vertical, start, sign: Math.sign(position - start) };
+  }
+
+  const body = packageBody(part);
+
+  return body ? caseEdge(body, center, pad) : undefined;
+};
+
+export const exposedToe = (
+  part: Part,
+  pad: Pad,
+  center: Point,
+  outline: Point[],
+): { root: Point; angle: number; length: number; width: number } | undefined => {
+  const edge = origin(part, center, pad);
+
+  if (!edge) {
+    return undefined;
+  }
+
+  const { vertical, start, sign } = edge;
+  const along = outline.map((p) => ((vertical ? p.y : p.x) - start) * sign);
+  const across = outline.map((p) => (vertical ? p.x : p.y));
+  const length = Math.max(...along);
+  const width = (Math.max(...across) - Math.min(...across)) * acrossFraction;
+
+  if (length < minimumToe || width <= 0) {
+    return undefined;
+  }
+
+  const root = vertical ? { x: center.x, y: start } : { x: start, y: center.y };
+  const angle = vertical ? Math.atan2(sign, 0) : Math.atan2(0, sign);
+
+  return { root, angle, length, width };
+};

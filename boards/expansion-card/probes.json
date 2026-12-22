@@ -77,8 +77,9 @@
     "y": 2.286,
     "back": false,
     "padId": null,
-    "point": "J4 bore",
-    "surface": "void"
+    "point": "J4 pin above open bore",
+    "bore": true,
+    "surface": "body"
   },
   {
     "x": 8.94,
@@ -156,5 +157,85 @@
     "padId": null,
     "point": "SW1 body",
     "surface": "body"
+  },
+  {
+    "x": 10.25,
+    "y": 2.04,
+    "back": false,
+    "padId": "derived:pad:4:0",
+    "point": "P1.A1"
+  },
+  {
+    "x": 15.75,
+    "y": 2.04,
+    "back": false,
+    "padId": "derived:pad:4:11",
+    "point": "P1.A12"
+  },
+  {
+    "x": 10.25,
+    "y": 2.04,
+    "back": true,
+    "padId": "derived:pad:4:23",
+    "point": "P1.B12"
+  },
+  {
+    "x": 15.75,
+    "y": 2.04,
+    "back": true,
+    "padId": "derived:pad:4:14",
+    "point": "P1.B1"
+  },
+  {
+    "x": 10.5,
+    "y": 2.04,
+    "back": false,
+    "padId": null,
+    "point": "P1 contact gap"
+  },
+  {
+    "x": 10.5,
+    "y": 2.04,
+    "back": true,
+    "padId": null,
+    "point": "P1 contact gap"
+  },
+  {
+    "x": 13,
+    "y": -1,
+    "back": false,
+    "padId": null,
+    "point": "P1 projecting shield",
+    "surface": "body"
+  },
+  {
+    "x": 13,
+    "y": -1,
+    "back": true,
+    "padId": null,
+    "point": "P1 projecting shield",
+    "surface": "body"
+  },
+  {
+    "x": 5.41,
+    "y": 10.16,
+    "back": true,
+    "padId": null,
+    "point": "J3.10 under header",
+    "surface": "body"
+  },
+  {
+    "x": 6.72,
+    "y": 10.16,
+    "back": true,
+    "padId": "derived:pad:23:0",
+    "point": "J3.10 exposed end"
+  },
+  {
+    "x": 1.45,
+    "y": 10.16,
+    "back": true,
+    "padId": "derived:pad:23:1",
+    "point": "J3.9 exposed end"
   }
 ]

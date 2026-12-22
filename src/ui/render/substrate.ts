@@ -1,6 +1,6 @@
+import type { BufferGeometry } from 'three';
 import {
   CanvasTexture,
-  BufferAttribute,
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -9,7 +9,6 @@ import {
   ShapeUtils,
   QuadraticBezierCurve,
   Vector2,
-  ExtrudeGeometry,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -26,13 +25,11 @@ import { drills } from './geometry.ts';
 import { highlights } from './highlight.ts';
 import { indexSlab } from './picking.ts';
 import { displayColors } from './presentation.ts';
-
-const segments = 24;
+import { slab } from './slab.ts';
 
 const corner = 0.32;
 const rim = 0.075;
 const shoulder = 0.022;
-const tile = 8;
 
 const rimProfile = (thickness: number) =>
   [
@@ -167,7 +164,19 @@ const machinedEdge = () => {
   });
 };
 
+const vector = ({ x, y }: { x: number; y: number }) => new Vector2(x, -y);
+
 const contours = (board: Board) => {
+  if (board.milling) {
+    return board.milling.map(({ boundary, holes }) => {
+      const shape = new Shape(boundary.map(vector));
+
+      shape.holes = holes.map((ring) => new Path(ring.map(vector)));
+
+      return shape;
+    });
+  }
+
   const paths = new ShapePath();
 
   paths.userData.style = { fillRule: 'evenodd' };
@@ -204,100 +213,24 @@ const contours = (board: Board) => {
   return paths.toShapes();
 };
 
-const extrude = (board: Board, technical: boolean): ExtrudeGeometry => {
-  const offsets = new Map<string, Vector2>();
+export const laminate = (board: Board, technical = false): BufferGeometry => {
   const shapes = contours(board);
-  const outlines = technical ? shapes : shapes.map((shape) => rounded(shape, offsets));
-  const thickness = board.thickness;
-  const profile = rimProfile(thickness);
-  const steps = technical ? 1 : profile.length - 1;
 
-  const geometry = new ExtrudeGeometry(outlines, {
-    steps,
-    depth: thickness,
-    bevelEnabled: false,
-    curveSegments: segments,
+  if (technical || board.thickness <= rim * 2) {
+    return slab(board, shapes);
+  }
+
+  const offsets = new Map<string, Vector2>();
+
+  return slab(board, shapes, {
+    profile: rimProfile(board.thickness),
+    rounded: (shape) => rounded(shape, offsets),
+    offset: (point) => offsets.get(pointKey(point.x, point.y)),
   });
-
-  const positions = geometry.getAttribute('position');
-  const uv = geometry.getAttribute('uv');
-  const channels = 3;
-
-  const colors = new BufferAttribute(
-    new Float32Array(positions.count * channels).fill(1),
-    channels,
-  );
-
-  geometry.setAttribute('color', colors);
-  const zero = new Vector2();
-  const boreShade = 0.32;
-  const section = technical ? [profile[0], profile.at(-1)] : profile;
-
-  // Only the perimeter rolls inward. Drill walls keep their original radius.
-  for (const group of geometry.groups) {
-    for (let i = group.start; i < group.start + group.count; i++) {
-      const x = positions.getX(i);
-      const y = positions.getY(i);
-      const layer = Math.round((positions.getZ(i) * steps) / thickness);
-      const [z, inset] = section[layer] ?? profile[0];
-      const offset = offsets.get(pointKey(x, y)) ?? zero;
-      const u = x + offset.x * inset;
-      const v = y + offset.y * inset;
-
-      positions.setXYZ(i, u, v, z - thickness);
-
-      if (group.materialIndex === 0) {
-        uv.setXY(i, u / board.width, 1 + v / board.height);
-
-        continue;
-      }
-
-      if (offset === zero) {
-        colors.setXYZ(i, boreShade, boreShade, boreShade);
-      }
-
-      uv.setXY(i, uv.getX(i) / tile, z / thickness);
-    }
-  }
-
-  geometry.computeVertexNormals();
-
-  return geometry;
 };
 
-const folded = (geometry: ExtrudeGeometry) => {
-  const normals = geometry.getAttribute('normal');
-  const positions = geometry.getAttribute('position');
-  const triangle = 3;
-
-  for (const group of geometry.groups.filter((candidate) => candidate.materialIndex === 0)) {
-    for (let i = group.start; i < group.start + group.count; i += triangle) {
-      const outward = positions.getZ(i) === 0 ? 1 : -1;
-
-      if (normals.getZ(i) * outward < 0) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-};
-
-export const laminate = (board: Board, technical = false): ExtrudeGeometry => {
-  const geometry = extrude(board, technical);
-
-  // A rim can cross a thin triangle at a narrow feature. Keep the original outline in that case.
-  if (!technical && folded(geometry)) {
-    geometry.dispose();
-
-    return extrude(board, true);
-  }
-
-  return geometry;
-};
-
-// ExtrudeGeometry emits the bottom triangles first in each pair of cap groups.
-export const sided = (board: Board, technical: boolean): ExtrudeGeometry => {
+// The slab stores the underside triangles first in each pair of caps.
+export const sided = (board: Board, technical: boolean): BufferGeometry => {
   const geometry = laminate(board, technical);
   const groups = geometry.groups.slice();
 
@@ -321,7 +254,7 @@ export const substrate = (
   board: Board,
   limit: number,
 ): {
-  mesh: Mesh<ExtrudeGeometry, (MeshStandardMaterial | MeshBasicMaterial)[]>;
+  mesh: Mesh<BufferGeometry, (MeshStandardMaterial | MeshBasicMaterial)[]>;
   show: (technical: boolean, net: string, back: boolean) => void;
   dispose: () => void;
 } => {
@@ -347,12 +280,12 @@ export const substrate = (
   const reverse = coating(true);
   const edge = machinedEdge();
   const physical = sided(board, false);
-  let reference: ExtrudeGeometry | undefined;
+  let reference: BufferGeometry | undefined;
   const diagram = new MeshBasicMaterial({ toneMapped: false });
 
   displayColors(diagram);
 
-  const mesh = new Mesh<ExtrudeGeometry, (MeshStandardMaterial | MeshBasicMaterial)[]>(physical, [
+  const mesh = new Mesh<BufferGeometry, (MeshStandardMaterial | MeshBasicMaterial)[]>(physical, [
     mask,
     edge,
     reverse,

@@ -31,7 +31,7 @@ const failure = (code: number | string) => {
     case embedded:
       return 'Save a layout without embedded assets for this preview.';
     case tooManyDrills:
-      return 'This layout exceeds the preview limit of 300 drilled pads and mounting holes.';
+      return 'This layout exceeds the preview limit for drill and slot geometry.';
     case oversized:
       return 'The layout exceeds the preview geometry or output limit.';
     case invalid:

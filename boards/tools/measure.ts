@@ -5,9 +5,9 @@ import { Schema } from 'effect';
 
 import { boardFace, boardSchema } from '../../src/core/board.ts';
 import type { Board, Part } from '../../src/core/board.ts';
-import { radians } from '../../src/ui/render/geometry.ts';
 import { headerPins } from '../../src/ui/render/headers.ts';
 import { resolvePlacement } from '../../src/ui/render/markings.ts';
+import { radians } from '../../src/ui/render/placement.ts';
 import { populate } from '../../src/ui/render/surface.ts';
 import { overlaps, probeSchema, sample } from './audit.ts';
 
@@ -40,11 +40,12 @@ const resolve = (board: Board, back: boolean) => {
     }
 
     return {
+      back,
       deposits: part.pads.filter((p) => visual.has(p.id)).map((p) => p.id),
       family: body?.kind ?? null,
       size: body ? [body.width, body.height] : null,
       directions,
-      bends: headerPins(part).map((pin) => pin.rise),
+      bends: headerPins(part).map((pin) => pin.row),
       finish: info.finish,
       terminals: info.terminals,
       conflict: info.conflict,

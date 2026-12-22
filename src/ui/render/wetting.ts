@@ -2,11 +2,13 @@ import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Shape } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { exposedRings } from '../../core/board.ts';
 import type { WetJoint } from './contacts.ts';
 import type { DetailLevel } from './detail.ts';
-import { leadHalfWidth, local } from './geometry.ts';
+import { leadHalfWidth } from './geometry.ts';
 import type { Joint, Point } from './geometry.ts';
 import { capOverlap, gap } from './packages.ts';
+import { local } from './placement.ts';
 
 type Height = (x: number, y: number, u: number, v: number) => number;
 
@@ -25,16 +27,41 @@ const segments = {
   overview: { cap: 2, bevel: 2, curve: 8 },
 };
 
-// Coordinates share the instance transform of the pin, with the pad in its actual footprint position.
-export const land = (joint: Joint): Point[] => {
-  const points = joint.pad.outline.flat().map((point) => {
-    const p = local(point, joint, -joint.angle);
+const outsideCase = (points: Point[]) => {
+  const visible: Point[] = [];
+  let previous = points.at(-1);
 
-    return {
-      x: Number((p.x / joint.length).toFixed(precision)),
-      y: Number((-p.y / joint.width).toFixed(precision)),
-    };
-  });
+  for (const p of points) {
+    if (previous && previous.x < 0 !== p.x < 0) {
+      const t = -previous.x / (p.x - previous.x);
+
+      visible.push({ x: 0, y: previous.y + t * (p.y - previous.y) });
+    }
+
+    if (p.x >= 0) {
+      visible.push(p);
+    }
+
+    previous = p;
+  }
+
+  return visible;
+};
+
+// Coordinates share the instance transform of the pin, with the pad in its actual footprint position.
+export const land = (joint: WetJoint): Point[] => {
+  const polygon = exposedRings(joint.pad)
+    .flat()
+    .map((point) => {
+      const p = local(point, joint, -joint.angle);
+
+      return {
+        x: Number((p.x / joint.length).toFixed(precision)),
+        y: Number((-p.y / joint.width).toFixed(precision)),
+      };
+    });
+
+  const points = joint.padOwner !== undefined && !joint.foot ? outsideCase(polygon) : polygon;
 
   const first = points.reduce((best, p) => {
     const lower = p.x === best.x && p.y < best.y;

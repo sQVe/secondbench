@@ -1,7 +1,9 @@
+import { boardviewPads, exposedRings, surfacePads } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { coating } from './coating.ts';
-import { local, radians } from './geometry.ts';
+import { firstCorner } from './markings.ts';
 import { buttonRadius, coreSize, packageBody, isSod323, shielded } from './packages.ts';
+import { radians } from './placement.ts';
 
 type Brush = CanvasRenderingContext2D;
 
@@ -97,12 +99,12 @@ const contacts = (brush: Brush, board: Board) => {
     brush.restore();
   }
 
-  for (const pad of board.parts.flatMap((part) => part.pads)) {
+  for (const pad of board.parts.flatMap(surfacePads)) {
     brush.save();
     const tin = pad.drill ? silver : ['#939897', '#c4cac6', colors.metal, '#9ea39f'];
     const palette = colors.gold ? gold : tin;
 
-    const outline = pathOf(pad.outline);
+    const outline = pathOf(exposedRings(pad));
 
     brush.clip(outline, 'evenodd');
     brush.translate(pad.x, pad.y);
@@ -217,11 +219,10 @@ const letterStyle = (body: NonNullable<ReturnType<typeof packageBody>>) => {
 };
 
 const lettering = (brush: Brush, part: Part, body: Body, mark: Mark, back: boolean) => {
-  const first = part.pads.find((pad) => pad.number === '1');
+  const pin = firstCorner(part, body);
 
-  if (mark.pinOne !== undefined && first) {
+  if (mark.pinOne !== undefined && pin) {
     brush.save();
-    const pin = local(first, part, radians(part.angle));
 
     brush.scale(Math.sign(pin.x) || 1, Math.sign(pin.y) || 1);
     brush.translate(body.width / 2 - pinWidth, body.height / 2 - pinWidth);
@@ -240,6 +241,16 @@ const lettering = (brush: Brush, part: Part, body: Body, mark: Mark, back: boole
   brush.rotate(radians(part.angle + direction * mark.angle));
   brush.scale(direction, 1);
   const style = letterStyle(body);
+  const long = 6;
+  const width = Math.max(body.width, body.height);
+  const printWidth = 0.78;
+  const glyph = 0.61;
+
+  if (mark.text.length > long && body.kind !== 'sensor') {
+    style.width = width * printWidth;
+    style.size = Math.min(style.size, style.width / (glyph * mark.text.length));
+    style.offset = 0;
+  }
 
   brush.font = 'bold ' + style.size + 'px monospace';
   brush.textAlign = 'center';
@@ -358,7 +369,7 @@ export const drawing = (board: Board, textureLimit: number, back: boolean): Imag
   for (const part of board.parts) {
     const body = packageBody(part);
 
-    for (const pad of part.pads) {
+    for (const pad of boardviewPads(part)) {
       brush.save();
       brush.fillStyle = diagramInk.pad;
       brush.clip(pathOf(pad.outline), 'evenodd');

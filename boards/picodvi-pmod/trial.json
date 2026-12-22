@@ -25,9 +25,9 @@
   "footprints": 12,
   "excluded": [],
   "knownGaps": {
-    "unresolved": ["J2", "J3"],
-    "leadGaps": ["J2"],
-    "jointCountDifferences": ["J2"]
+    "unresolved": [],
+    "leadGaps": [],
+    "jointCountDifferences": []
   },
   "geometrySha256": "658bc2b04c57a08053e015c7aa45d8888e39b967890c98f928445e5a1efa6362"
 }

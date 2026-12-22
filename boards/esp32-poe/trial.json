@@ -9,11 +9,15 @@
   "licenceSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
   "references": [
     "https://github.com/olimex/ESP32-POE/blob/a48aefca610ede3c000a1c92d3aa2effb6c1650e/HARDWARE/ESP32-PoE-hardware-revision-M2/ESP32-PoE_Rev_M2.kicad_sch",
-    "https://documentation.espressif.com/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf#page=40"
+    "https://documentation.espressif.com/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf#page=40",
+    "https://www.dglianze.com/category3/128.html",
+    "https://store.comet.bg/Catalogue/Product/4743/",
+    "https://www.cvilux.com/uploads/drawings/100/309/CI0124A.pdf"
   ],
-  "annotation": "Use the M2 layout designators where schematic numbering differs. Treat NA and NS values as optional and report their bodies separately. Count a thermal land once, including its vias. U6 shares lands between module variants. The value identifies the smaller module.",
+  "annotation": "Use the M2 layout designators where schematic numbering differs. Treat NA and NS values as optional and report their bodies separately. Count a thermal land once, including its vias. U6 shares lands between module variants. The value identifies the smaller module. Score the ATFFS150A01BR016 shell without a card. For BAT1 use the two-position CI01 vertical housing sold as DW02S.",
   "drills": 75,
   "slots": 6,
+  "copperOnlySha256": "dc5d482ddae45d57bb25d5f9c10727aa04cc377e5a5a154238b45dff0444cf14",
   "contactsSha256": "73f30bf4d53550d8701c8ac60dddbda0466386643cf53b5a2f8c6dd6e1e0db53",
   "critical": ["LAN_CON1", "USB-UART1", "U4", "U5", "U6", "U9", "MICRO_SD1"],
   "optional": [
@@ -61,22 +65,9 @@
     "Sign_RecycleBin"
   ],
   "knownGaps": {
-    "unresolved": [
-      "BAT1",
-      "C25",
-      "C27",
-      "L4",
-      "MICRO_SD1",
-      "RM1",
-      "RM2",
-      "RM3",
-      "U1",
-      "U6",
-      "U7",
-      "UEXT1"
-    ],
-    "leadGaps": ["RM1", "RM2", "RM3", "UEXT1", "USB-UART1"],
-    "jointCountDifferences": ["BAT1", "L4", "MICRO_SD1", "RM1", "RM2", "RM3", "U5", "U6", "U9"]
+    "unresolved": [],
+    "leadGaps": [],
+    "jointCountDifferences": []
   },
   "geometrySha256": "59a19c462a527ca902c948bac46d867548bce839e1ac082c66b7c679c13d25ea"
 }

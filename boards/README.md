@@ -105,7 +105,11 @@ A changed baseline fails the command. Review the differences before running
 Run `pnpm run bench:trial` to replay six unpublished layouts twice through the private preview
 worker. Each pack has a pinned source, licence and gzipped layout. Only the decompressed layout
 reaches the worker. The trial checks repeatability, geometry, net and pad identities, probe hits and
-blocked points. The keyboard exceeds the 300-drill limit and counts as a rejected preview.
+blocked points.
+
+The worker combines dense or overlapping bores into a milling plan. It allows up to 300 slots,
+64,000 drill contour points and 42,000 milled vertices. On the keyboard layout, `checkBores` checks
+that every drill center stays open and that probes make no contact there on either face.
 
 Read each pack's reports/trial.json alongside its trial.json. A body match requires the annotated
 family and both dimensions within 20% of their estimates. Neutral envelopes earn no credit. Area

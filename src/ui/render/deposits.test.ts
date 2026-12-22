@@ -85,6 +85,74 @@ it('keeps decorative solder off the drill and out of the probe index at every de
   detail.dispose();
 });
 
+it.each([false, true])(
+  'wets an inferred post up to its shoulder without filling empty holes (slot=%s)',
+  (slotted) => {
+    const pad = slotted ? { ...land, slot: rectangle(0.82, 0.5), number: 'SH' } : land;
+
+    const part = {
+      x: 0,
+      y: 0,
+      angle: 0,
+      pads: [pad],
+      package: 'Lab',
+      reference: 'J9',
+      value: '',
+      models: [],
+      mounted: true,
+      fit: {
+        kind: 'socket',
+        evidence: slotted ? 'shield-fab' : 'bent-rows',
+        axis: 0,
+        offset: 0,
+        offsetX: 2,
+        opening: 1,
+        pitch: 2,
+        width: 2,
+        height: 3,
+      },
+    };
+
+    const scene = { ...gas, parts: [part] };
+    const detail = metalDetail();
+    const estimated = deposits(scene, []);
+    expect(estimated).toHaveLength(1);
+    const [mesh] = depositMeshes(estimated, detail);
+
+    if (!mesh) {
+      throw new Error('Missing deposit');
+    }
+
+    const down = new Vector3(0, 0, -1);
+    const ray = (x: number) => new Raycaster(new Vector3(x, 0, 1), down);
+
+    for (const scale of [4, 150, 4]) {
+      detail.show(scale);
+      const surface = new Mesh(mesh.geometry);
+      const height = (x: number) => ray(x).intersectObject(surface)[0]?.point.z;
+      expect(height(0)).toBeUndefined();
+      const shoulder = slotted ? 0.69 : 0.35;
+      expect(height(shoulder)).toBeGreaterThan(0.1);
+      expect(height(shoulder)).toBeGreaterThan(height(0.78) ?? Infinity);
+      const picks = ray(shoulder).intersectObject(mesh);
+      expect(picks).toHaveLength(0);
+      expect(height(1.49)).toBeLessThan(0.02);
+    }
+
+    detail.dispose();
+    expect(deposits({ ...scene, parts: [{ ...part, mounted: false }] }, [])).toHaveLength(0);
+    const fallback = deposits({ ...scene, parts: [{ ...part, models: ['published'] }] }, []);
+    const [plain] = depositMeshes(fallback);
+
+    if (!plain) {
+      throw new Error('Missing plain ring');
+    }
+
+    const bore = ray(0.35).intersectObject(new Mesh(plain.geometry));
+    expect(bore).toHaveLength(0);
+  },
+);
+
 const height = (pad: Pad, x: number, y: number) => {
   const profile = pad.drill ? 'barrel' : 'island';
   const [instance] = depositMeshes([{ pad, profile }]);
@@ -116,6 +184,43 @@ it('preserves circular and slotted bores, internal voids and concave notches', (
   ];
 
   expect(height({ ...land, drill: 0, outline: [notch] }, 0.5, 0.5)).toBeUndefined();
+});
+
+const at = (offset: number, radius: number) =>
+  rectangle(radius, radius).map(({ x, y }) => ({ x: x + offset, y }));
+
+it('keeps separated mask windows and the void in each one on the same copper identity', () => {
+  const windows = [at(-0.74, 0.6), at(-0.74, 0.2), at(0.74, 0.6), at(0.74, 0.2)];
+  const segmented = { ...land, drill: 0, exposed: windows };
+
+  for (const x of [-0.74, 0.74]) {
+    expect(height(segmented, x, 0.03)).toBeUndefined();
+    expect(height(segmented, x, 0.41)).toBeGreaterThan(0.01);
+  }
+
+  expect(height(segmented, 0, 0.41)).toBeUndefined();
+});
+
+it('withholds a barrel if the mask opening does not surround the whole drill', () => {
+  const component = {
+    x: 0,
+    y: 0,
+    angle: 0,
+    reference: 'J8',
+    value: '',
+    package: 'Lab',
+    mounted: true,
+    models: [],
+    fit: { kind: 'through', evidence: 'drilled-fab', width: 2, height: 2, offsetX: 0, offset: 0 },
+  };
+
+  const count = (pad: Pad) =>
+    deposits({ ...gas, parts: [{ ...component, pads: [pad] }] }, []).length;
+
+  expect(count({ ...land, exposed: [at(0, 0.65)] })).toBe(1);
+  expect(count({ ...land, exposed: [at(0, 0.4)] })).toBe(0);
+  expect(count({ ...land, exposed: [at(0.9, 0.25)] })).toBe(0);
+  expect(count({ ...land, slot: rectangle(1, 0.5), exposed: [at(0, 0.7)] })).toBe(0);
 });
 
 it('preserves independent solder estimates when only two feet of a package match', () => {

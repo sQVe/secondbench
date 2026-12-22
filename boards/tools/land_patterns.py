@@ -20,6 +20,11 @@ def fit(kind, evidence, box, **extra):
     )
 
 
+def transpose(box):
+    x, y, a, b = box
+    return y, x, b, a
+
+
 def group_rows(pads, across):
     along = 1 - across
     groups = {}
@@ -135,10 +140,18 @@ def angled_connector(name, pads, fab):
         return None
     for axis, (u, v) in enumerate((("x", "y"), ("y", "x"))):
         pair = rows(pads, axis)
-        if not pair:
-            continue
-        a, b, pitch = pair
-        if len(a) < 3 or len(a) != len(b) or abs(b[0][axis] - a[0][axis] - pitch) > 0.05:
+        single = len({p[axis] for p in pads}) == 1
+        if single and len(pads) >= 2 and re.search(r"_1x\d+_", name):
+            a = b = sorted(pads, key=lambda p: p[1 - axis])
+            gaps = [q[1 - axis] - p[1 - axis] for p, q in zip(a, a[1:])]
+            pitch = round(median(gaps), 5)
+            if not 0.5 <= pitch <= 5.08 or any(abs(gap - pitch) > 0.025 for gap in gaps):
+                continue
+        elif pair:
+            a, b, pitch = pair
+            if len(a) < 2 or len(a) != len(b) or abs(b[0][axis] - a[0][axis] - pitch) > 0.05:
+                continue
+        else:
             continue
         if any(abs(q[1 - axis] - p[1 - axis]) > 0.01 for p, q in zip(a, b)):
             continue
@@ -164,9 +177,12 @@ def angled_connector(name, pads, fab):
             continue
         start, end = walls
         box = (lo, start, hi, end) if axis else (start, lo, end, hi)
-        return fit(
+        result = fit(
             family[1], "bent-rows", box, axis=axis, pitch=pitch, opening=1 if start > b[0][axis] else -1
         )
+        if result and single:
+            result["depth"] = pitch
+        return result
 
 
 def shield(pads, lands, fab):
@@ -191,7 +207,11 @@ def shield(pads, lands, fab):
             continue
         back = median(p[axis] for p in signals)
         if fab:
-            if not all(fab[i] <= p[i] <= fab[i + 2] for p in pads for i in (0, 1)):
+            if not all(fab[i] <= p[i] <= fab[i + 2] for p in tabs for i in (0, 1)):
+                continue
+            if not all(
+                fab[i] - p[i + 2] / 2 < p[i] < fab[i + 2] + p[i + 2] / 2 for p in signals for i in (0, 1)
+            ):
                 continue
             center = (fab[axis] + fab[axis + 2]) / 2
             if abs(center - back) < (fab[axis + 2] - fab[axis]) / 4:
@@ -251,3 +271,159 @@ def socket(pads):
             else (edges[0], lo - margin, edges[1], hi + margin)
         )
         return fit("socket", "anchored-row", box, axis=axis, pitch=round(median(gaps), 5), opening=sign)
+
+
+def module_rows(pads, lands, alternate):
+    sides = []
+    bottom = []
+    thermal = []
+    for p, d in zip(pads, lands):
+        key = d["number"]
+        if not re.fullmatch(r"[1-9]\d?", key):
+            return None
+        n = int(key)
+        if n == 39:
+            thermal.append((p, d))
+        elif d["drill"] or n > 38:
+            return None
+        elif p[2] > p[3]:
+            sides.append((n, p, d))
+        else:
+            bottom.append((n, p, d))
+    if len(bottom) != 10 or len(sides) not in (28, 38):
+        return None
+    if len(sides) > 28 and not alternate:
+        return None
+    banks = {n: (p, d) for n, p, d in sides}
+    cross = {n: (p, d) for n, p, d in bottom}
+    if set(cross) != set(range(15, 25)) or len(banks) != len(sides):
+        return None
+    if set(banks) | set(cross) != set(range(1, 39)):
+        return None
+    if any(banks[n][1].get("net") != cross[n][1].get("net") for n in set(banks) & set(cross)):
+        return None
+    return banks, cross, thermal
+
+
+def radio_module(part, pads):
+    if not 38 <= len(pads) <= 80:
+        return None
+    # ESP32-WROOM-32E mechanical drawing, figure 10. Several modules share
+    # a pinout but only the PCB antenna variant has this overhang.
+    variant = r"(?:^|[:_])esp32[-_]wroom[-_]32[de]?(?:$|[-_])"
+    value = part.get("value", "").lower()
+    confirmed = bool(re.search(variant, value))
+    if not confirmed and (value or not re.search(variant, part["package"].lower())):
+        return None
+    pin_one = next((p for p, d in zip(pads, part["pads"]) if d["number"] == "1"), None)
+    if not pin_one or pin_one[2] == pin_one[3]:
+        return None
+    axis = int(pin_one[2] > pin_one[3])
+    pattern = pads if axis else list(map(transpose, pads))
+    rows = module_rows(pattern, part["pads"], confirmed)
+    if not rows:
+        return None
+    banks, cross, thermal = rows
+    x = (banks[1][0][0] + banks[38][0][0]) / 2
+    sign = 1 if cross[15][0][1] > banks[1][0][1] else -1
+    side = 1 if banks[1][0][0] < x else -1
+    first = banks[1][0][1]
+    end = first + sign * (13 * 1.27 + 1.5)
+    for n, (p, _) in banks.items():
+        direction = -1 if n <= 19 else 1
+        if not 8.3 <= side * direction * (p[0] - x) <= 9.2 or abs(p[0] - x) + p[2] / 2 <= 9:
+            return None
+        if abs(p[1] - first - sign * (min(n, 39 - n) - 1) * 1.27) > 0.04 or p[3] >= 1.27:
+            return None
+    for n, (p, _) in cross.items():
+        if abs(p[0] - x - side * (n - 19.5) * 1.27) > 0.05 or abs(p[1] - end) >= p[3] / 2 or p[2] >= 1.27:
+            return None
+    if any(abs(p[0] - x) > 5 or not 1 < sign * (p[1] - first) < 16 for p, _ in thermal):
+        return None
+    start = end - sign * 25.5
+    solder = [d["id"] for _, d in (banks | cross).values()]
+    solder.extend(d["id"] for _, d in thermal if not d["drill"])
+    box = (x - 9, min(start, end), x + 9, max(start, end))
+    return fit(
+        "module",
+        "castellated-rows",
+        box if axis else transpose(box),
+        axis=axis,
+        opening=sign,
+        pitch=1.27,
+        depth=3.1,
+        solderIds=solder,
+    )
+
+
+def exposed_land(pads, lands, body):
+    if not body or len(pads) < 5 or len(pads) != len(lands):
+        return None
+    inner = [
+        (p, land)
+        for p, land in zip(pads, lands)
+        if all(body[i] < p[i] - p[i + 2] / 2 and p[i] + p[i + 2] / 2 < body[i + 2] for i in (0, 1))
+    ]
+    if len(inner) != 1:
+        return None
+    center, land = inner[0]
+    if not land["number"] or sum(d["number"] == land["number"] for d in lands) != 1:
+        return None
+    if min(center[2:]) <= median(min(p[2:]) for p in pads):
+        return None
+    if all(abs(center[i] - (body[i] + body[i + 2]) / 2) < center[i + 2] / 2 for i in (0, 1)):
+        return land
+
+
+def power_tab(pads, body):
+    if len(pads) not in (3, 5):
+        return None
+    for axis in (0, 1):
+        along = 1 - axis
+        mid = (body[along] + body[along + 2]) / 2
+        tab, *pins = sorted(pads, key=lambda p: -p[axis + 2])
+        extent = body[axis + 2] - body[axis]
+        if tab[axis + 2] < extent or abs(tab[along] - mid) > 0.05:
+            continue
+        if not all(p[axis + 2] * 1.5 < tab[axis + 2] and p[along + 2] < tab[along + 2] for p in pins):
+            continue
+        if not all(
+            body[along] < p[along] < body[along + 2] and abs(p[along] - mid) > tab[along + 2] / 2
+            for p in pins
+        ):
+            continue
+        by_row = group_rows(pins, along)
+        if not by_row or len(by_row[0]) != len(by_row[1]):
+            continue
+        a, b = by_row
+        if abs(a[0][along] + b[0][along] - 2 * mid) > 0.05 or any(
+            abs(p[axis] - q[axis]) > 0.05 for p, q in zip(a, b)
+        ):
+            continue
+        if len(a) == 2:
+            if (
+                not a[0][axis] < body[axis] < body[axis + 2] < a[1][axis]
+                or abs(tab[axis] - (body[axis] + body[axis + 2]) / 2) > 0.1
+            ):
+                continue
+        elif body[axis] <= a[0][axis] <= body[axis + 2] or abs(a[0][axis] - tab[axis]) > 0.15:
+            continue
+        if all(min(abs(p[axis] - body[i]) for i in (axis, axis + 2)) < p[axis + 2] / 2 + 0.15 for p in pins):
+            return fit("chip", "power-tab", body, axis=axis)
+
+
+def triple(pads, body):
+    for axis in (0, 1):
+        pair = group_rows(pads, axis)
+        if not pair:
+            continue
+        a, b = pair
+        if not a[0][axis] < body[axis] < body[axis + 2] < b[0][axis]:
+            continue
+        single, double = sorted(pair, key=len)
+        along = 1 - axis
+        pitch = (double[1][along] - double[0][along]) / 2
+        if pitch <= 0 or abs(single[0][along] - (double[0][along] + pitch)) > 0.025:
+            continue
+        if all(body[along] < p[along] < body[along + 2] for p in pads):
+            return fit("chip", "opposing-rows", body, axis=axis, pitch=round(pitch, 5))

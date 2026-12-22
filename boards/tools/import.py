@@ -1,6 +1,7 @@
 """Extract both faces using KiCad 10's board geometry."""
 
 import hashlib
+from itertools import chain
 import json
 import resource
 from pathlib import Path
@@ -29,9 +30,10 @@ if preview:
 
 import pcbnew as k
 
+from connectors import straddle_plug
 from stackup import appearance, face_finish
 from placement import local, placement_angle
-from reconstruct import reconstruct, role
+from reconstruct import opposite_pair, reconstruct, role
 
 
 def digest(data):
@@ -160,30 +162,113 @@ def drawings(fp, layer, angle):
     return lines
 
 
-def contact(pad, copper):
+def drawn_mask(mask, openings):
+    # A bridge between numbered lands can run through their openings. Only a
+    # separate mask drawing identifies another exposed area on the bridge.
+    shapes = k.SHAPE_POLY_SET()
+    graphics = chain.from_iterable(fp.GraphicalItems() for fp in footprints)
+    for item in chain(board.GetDrawings(), graphics):
+        if isinstance(item, k.PCB_SHAPE) and item.GetLayer() == mask:
+            item.TransformShapeToPolygon(shapes, mask, 0, 3000, k.ERROR_INSIDE)
+    if not shapes.OutlineCount():
+        return None
+    shapes.Simplify()
+    shapes.BooleanIntersection(openings)
+    return shapes
+
+
+def contact(pad, copper, clip):
     polygons = k.SHAPE_POLY_SET()
     pad.TransformShapeToPolygon(polygons, copper, 0, 3000)
     size = pad.GetSize()
     drill = pad.GetDrillSize()
-    return dict(**point(pad.GetPosition()), width=mm(size.x), height=mm(size.y),
-                outline=rings(polygons), drill=mm(min(drill.x, drill.y)), **slot(pad), number=pad.GetNumber(),
-                net=pad.GetNetname(), id=pad.m_Uuid.AsString())
+    land = dict(
+        **point(pad.GetPosition()),
+        width=mm(size.x),
+        height=mm(size.y),
+        outline=rings(polygons),
+        drill=mm(min(drill.x, drill.y)),
+        **slot(pad),
+        number=pad.GetNumber(),
+        net=pad.GetNetname(),
+        id=pad.m_Uuid.AsString(),
+    )
+    if clip is not None:
+        polygons.BooleanIntersection(clip)
+        land["exposed"] = rings(polygons)
+    return land
 
 
-mounts = []
-for footprint in board.GetFootprints():
-    for pad in footprint.Pads():
-        drill = pad.GetDrillSize()
-        if drill.x:
-            if preview and len(mounts) >= 300:
-                sys.exit(14)
+footprints = board.GetFootprints()
+if preview:
+    if len(footprints) > 500 or sum(len(fp.Pads()) for fp in footprints) > 2000:
+        sys.exit(12)
+    if len(board.GetTracks()) > 30000:
+        sys.exit(12)
+
+
+def machining_plan(cuts):
+    # Overlapping bores form one opening. Preserve every source pad and drill independently.
+    material = k.SHAPE_POLY_SET()
+    material.BooleanSubtract(outline, cuts)
+    if not material.OutlineCount():
+        sys.exit(11 if preview else "No laminate left after drilling.")
+    plan = []
+    total = 0
+
+    def points(line):
+        nonlocal total
+        size = line.PointCount()
+        total += size
+        if size < 3:
+            sys.exit(11 if preview else "Invalid milled edge.")
+        if preview and total > 42000:
+            sys.exit(14)
+        return [point(line.CPoint(i)) for i in range(size)]
+
+    for i in range(material.OutlineCount()):
+        boundary = points(material.Outline(i))
+        holes = [points(material.Hole(i, j)) for j in range(material.HoleCount(i))]
+        plan.append(dict(boundary=boundary, holes=holes))
+    return dict(milling=plan)
+
+
+def tooling():
+    mounts = []
+    cuts = k.SHAPE_POLY_SET()
+    samples = slots = 0
+    for footprint in footprints:
+        for pad in footprint.Pads():
+            drill = pad.GetDrillSize()
+            if not drill.x:
+                continue
             center = pad.GetPosition()
-            mount = dict(**point(center), radius=mm(min(drill.x, drill.y))/2, **slot(pad))
+            mount = dict(**point(center), radius=mm(min(drill.x, drill.y)) / 2)
+            hole = hole_shape(pad)
+            if preview:
+                samples += hole.Outline(0).PointCount()
+                slots += drill.x != drill.y
+                if samples > 64000 or slots > 300:
+                    sys.exit(14)
+            if drill.x != drill.y:
+                mount["slot"] = rings(hole)[0]
+            cuts.AddOutline(hole.Outline(0))
             # A separate even-odd ring would add material where a bore crosses the edge.
-            if not outline.Contains(center) or outline.CollideEdge(center, None, max(drill.x, drill.y)//2 + 1):
-                outline.BooleanSubtract(hole_shape(pad))
+            if not outline.Contains(center) or outline.CollideEdge(
+                center, None, max(drill.x, drill.y) // 2 + 1
+            ):
+                outline.BooleanSubtract(hole)
                 mount["inOutline"] = True
             mounts.append(mount)
+    if not mounts:
+        return mounts, {}
+    cuts.Simplify()
+    if len(mounts) <= 300 and cuts.OutlineCount() == len(mounts):
+        return mounts, {}
+    return mounts, machining_plan(cuts)
+
+
+mounts, milling = tooling()
 
 
 if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():
@@ -199,13 +284,7 @@ def footprint_info(i, fp):
                 pads=[identities.get((i, j), {}).get("id", pad.m_Uuid.AsString()) for j, pad in enumerate(fp.Pads())])
 
 
-footprints = board.GetFootprints()
 footprint_ids, identities = {}, {}
-if preview:
-    if len(footprints) > 500 or sum(len(fp.Pads()) for fp in footprints) > 2000:
-        sys.exit(12)
-    if len(board.GetTracks()) > 30000:
-        sys.exit(12)
 if mode == "standalone":
     from preview import standalone_ids
     footprint_ids, identities = standalone_ids(source, footprints)
@@ -218,63 +297,148 @@ if mode == "standalone":
 else:
     meshes, instances, failed = convert(board, pack.get("modelCatalog"), audit)
 detections = {}
+placements = {}
+
+
+def projected_footprint(i, copper, legend, pads, copper_only):
+    footprint = footprints[i]
+    on_face = footprint.GetLayer() == copper
+    mounted = on_face and not footprint.IsDNP()
+    models = instances.get(footprint.m_Uuid.AsString(), []) if mounted else []
+    if not pads and not copper_only and not models and not on_face:
+        return None
+    angle = placement_angle(footprint.GetOrientationDegrees(), on_face and copper == k.B_Cu)
+    part = dict(
+        **point(footprint.GetPosition()),
+        reference=footprint.GetReference(),
+        value=footprint.GetValue(),
+        package=footprint.GetFPIDAsString(),
+        angle=angle,
+        pads=pads,
+        mounted=mounted,
+        models=models,
+    )
+    if copper_only:
+        part["copperOnly"] = copper_only
+    if footprint.m_Uuid.AsString() in failed and mounted:
+        part["modelFallback"] = True
+    if on_face:
+        fab = drawings(footprint, k.F_Fab if copper == k.F_Cu else k.B_Fab, angle)
+        court = drawings(footprint, k.F_CrtYd if copper == k.F_Cu else k.B_CrtYd, angle)
+        # Private previews have no separate footprint inventory.
+        if not preview and not any((pads, copper_only, models, fab, court, footprint.IsDNP())):
+            return None
+        part["layout"] = dict(
+            fabrication=fab,
+            courtyard=court,
+            dnp=footprint.IsDNP(),
+            role=role(part["package"], part["reference"]),
+            excludedFromBom=bool(footprint.GetAttributes() & k.FP_EXCLUDE_FROM_BOM),
+        )
+        if mounted:
+            ink = drawings(footprint, legend, angle) if not fab and pads else []
+            estimate = reconstruct(part, fab, court, ink)
+            if estimate:
+                part["fit"] = estimate
+    if len(models) == 1 and pads and not meshes[models[0]]["terminalFinish"]:
+        key = models[0]
+        if key not in detections:
+            detections[key] = candidates(meshes[key])
+        match(part, copper == k.B_Cu, detections[key])
+    if mode != "publish":
+        part["footprintId"] = footprint_ids.get(i, footprint.m_Uuid.AsString())
+    return part
 
 
 def face(copper, mask, legend):
     parts = []
-    for i, footprint in enumerate(footprints):
-        pads = [contact(pad, copper) | identities.get((i, j), {}) for j, pad in enumerate(footprint.Pads())
-                if pad.GetAttribute() != k.PAD_ATTRIB_NPTH
-                and pad.IsOnLayer(copper) and pad.IsOnLayer(mask)]
-        mounted = footprint.GetLayer() == copper and not footprint.IsDNP()
-        models = instances.get(footprint.m_Uuid.AsString(), []) if mounted else []
-        on_face = footprint.GetLayer() == copper
-        if not pads and not models and not on_face:
-            continue
-        angle = placement_angle(footprint.GetOrientationDegrees(), on_face and copper == k.B_Cu)
-        part = dict(**point(footprint.GetPosition()), reference=footprint.GetReference(),
-                    value=footprint.GetValue(), package=footprint.GetFPIDAsString(),
-                    angle=angle, pads=pads, mounted=mounted, models=models)
-        if footprint.m_Uuid.AsString() in failed and mounted:
-            part["modelFallback"] = True
-        if on_face:
-            fab = drawings(footprint, k.F_Fab if copper == k.F_Cu else k.B_Fab,angle)
-            court = drawings(footprint, k.F_CrtYd if copper == k.F_Cu else k.B_CrtYd,angle)
-            if not pads and not models and not fab and not court and not footprint.IsDNP():
-                continue
-            part["layout"] = dict(fabrication=fab, courtyard=court, dnp=footprint.IsDNP(),
-                                  role=role(part["package"],part["reference"]),
-                                  excludedFromBom=bool(footprint.GetAttributes() & k.FP_EXCLUDE_FROM_BOM))
-            if mounted:
-                estimate = reconstruct(part, fab, court)
-                if estimate:
-                    part["fit"] = estimate
-        if len(models) == 1 and pads and not meshes[models[0]]["terminalFinish"]:
-            key = models[0]
-            if key not in detections:
-                detections[key] = candidates(meshes[key])
-            match(part, copper == k.B_Cu, detections[key])
-        if mode != "publish":
-            part["footprintId"] = footprint_ids.get(i, footprint.m_Uuid.AsString())
-        parts.append(part)
-    vias = [dict(**point(via.GetPosition()), drill=mm(via.GetDrillValue()),
-                 tented=via.IsTented(copper))
-            for via in board.GetTracks() if isinstance(via, k.PCB_VIA) and via.IsOnLayer(copper)]
-    silk = layer(legend)
     openings = layer(mask)
+    drawings_on_mask = drawn_mask(mask, openings)
+    for i, footprint in enumerate(footprints):
+        pads, copper_only = [], []
+        for j, pad in enumerate(footprint.Pads()):
+            if pad.GetAttribute() == k.PAD_ATTRIB_NPTH or not pad.IsOnLayer(copper):
+                continue
+            if pad.IsOnLayer(mask):
+                lands = pads
+                clip = openings if pad.GetSolderMaskExpansion(mask) < 0 else None
+            else:
+                lands = copper_only
+                clip = drawings_on_mask
+            lands.append(contact(pad, copper, clip) | identities.get((i, j), {}))
+        part = projected_footprint(i, copper, legend, pads, copper_only)
+        if part is not None:
+            placements.setdefault(i, []).append(part)
+            parts.append(part)
+    vias = [
+        dict(**point(via.GetPosition()), drill=mm(via.GetDrillValue()), tented=via.IsTented(copper))
+        for via in board.GetTracks()
+        if isinstance(via, k.PCB_VIA) and via.IsOnLayer(copper)
+    ]
+    silk = layer(legend)
     silk.BooleanSubtract(openings)
-    return dict(finish=face_finish(stack, "F" if copper == k.F_Cu else "B"),
-                parts=parts, vias=vias, copper=paths(layer(copper)),
-                silk=paths(silk), openings=paths(openings))
+    return dict(
+        finish=face_finish(stack, "F" if copper == k.F_Cu else "B"),
+        parts=parts,
+        vias=vias,
+        copper=paths(layer(copper)),
+        silk=paths(silk),
+        openings=paths(openings),
+    )
 
 
 marks = Path("/markings.json")
+thickness = mm(board.GetDesignSettings().GetBoardThickness())
+front = face(k.F_Cu, k.F_Mask, k.F_SilkS)
+rear = face(k.B_Cu, k.B_Mask, k.B_SilkS)
+
+
+def join_faces(footprint, pair):
+    part, other = sorted(pair, key=lambda p: not p["mounted"])
+    if not part["mounted"] or part["layout"]["role"] != "unknown":
+        return
+    if not part["layout"]["fabrication"] and len(part["pads"]) == 2 and len(other["pads"]) == 4:
+        layer = k.B_Paste if footprint.GetLayer() == k.F_Cu else k.F_Paste
+        paste = [p.GetNumber() for p in footprint.Pads() if p.IsOnLayer(layer)]
+        hints = [model.m_Filename for model in footprint.Models() if model.m_Show]
+        alternate = opposite_pair(part, other, hints, paste)
+        if alternate:
+            part["mounted"] = False
+            part.pop("fit", None)
+            other["mounted"] = True
+            other["fit"] = alternate
+            return
+    if part.get("fit"):
+        return
+
+    def inside(x, y):
+        relative = local(x, y, -part["angle"])
+        center = k.VECTOR2I(
+            round((part["x"] + relative["x"]) * 1e6) + origin.x,
+            round((part["y"] + relative["y"]) * 1e6) + origin.y,
+        )
+        return outline.Contains(center)
+
+    plug = straddle_plug(part, other, thickness, inside)
+    if plug:
+        part["fit"] = plug
+        axis = plug["axis"]
+        center, span = ("offset", "height") if axis else ("offsetX", "width")
+        edge = plug[center] - plug["opening"] * plug[span] / 2
+        part["estimatedTail"] = dict(axis=axis, start=edge)
+        other["estimatedTail"] = dict(axis=axis, start=edge if part["angle"] == other["angle"] else -edge)
+
+
+for i, pair in placements.items():
+    if len(pair) == 2:
+        join_faces(footprints[i], pair)
+
 result = dict(
     width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),
-    outline=rings(outline), mounts=mounts, meshes=meshes,
-    thickness=mm(board.GetDesignSettings().GetBoardThickness()),
-    **face(k.F_Cu, k.F_Mask, k.F_SilkS),
-    back=face(k.B_Cu, k.B_Mask, k.B_SilkS),
+    outline=rings(outline), mounts=mounts, meshes=meshes, **milling,
+    thickness=thickness,
+    **front,
+    back=rear,
     title=pack["title"], licence=pack["licence"], credit=pack["credit"],
     notice=notice.decode() + pack.get("modelNotice", ""),
     markings=json.loads(marks.read_text()) if marks.exists() else [],

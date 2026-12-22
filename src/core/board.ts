@@ -8,6 +8,7 @@ const slot = Schema.optionalKey(Schema.Array(Schema.Struct(point)));
 const pad = Schema.Struct({
   ...point,
   outline,
+  exposed: Schema.optionalKey(outline),
   slot,
   id: Schema.NonEmptyString,
   sourceId: Schema.optionalKey(Schema.NonEmptyString),
@@ -46,8 +47,16 @@ const part = Schema.Struct({
       axis: Schema.optionalKey(Schema.Int),
       pitch: Schema.optionalKey(Schema.Finite),
       opening: Schema.optionalKey(Schema.Int),
+      depth: Schema.optionalKey(Schema.Finite),
+      actuator: Schema.optionalKey(Schema.Finite),
+      solderIds: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+      thermalId: Schema.optionalKey(Schema.NonEmptyString),
+      antenna: Schema.optionalKey(Schema.Finite),
+      rows: Schema.optionalKey(Schema.Int),
+      spacing: Schema.optionalKey(Schema.Finite),
     }),
   ),
+  estimatedTail: Schema.optionalKey(Schema.Struct({ axis: Schema.Int, start: Schema.Finite })),
   modelFallback: Schema.optionalKey(Schema.Boolean),
   models: Schema.Array(Schema.NonEmptyString),
   estimatedTerminals: Schema.optionalKey(
@@ -61,6 +70,7 @@ const part = Schema.Struct({
   ),
   estimatedBody: Schema.optionalKey(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
   pads: Schema.Array(pad),
+  copperOnly: Schema.optionalKey(Schema.Array(pad)),
 });
 
 const face = {
@@ -86,6 +96,9 @@ export const boardSchema = Schema.Struct({
   width: Schema.Finite,
   height: Schema.Finite,
   outline,
+  milling: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ boundary: Schema.Array(Schema.Struct(point)), holes: outline })),
+  ),
   thickness: Schema.Finite,
   meshes: Schema.Record(
     Schema.String,
@@ -141,6 +154,39 @@ export const boardSchema = Schema.Struct({
 export type Board = typeof boardSchema.Type;
 export type Part = typeof part.Type;
 export type Pad = typeof pad.Type;
+
+const drawings = new WeakMap<Part, readonly Pad[]>();
+
+// KiCad can reorder pads with the same number after rotation. Draw a small
+// plated land over its thermal pad and use that same order for inspection.
+const broadFirst = (a: Pad, b: Pad) => b.width * b.height - a.width * a.height;
+
+export const boardviewPads = (placement: Part): readonly Pad[] => {
+  const cached = drawings.get(placement);
+
+  if (cached) {
+    return cached;
+  }
+
+  const pads = placement.pads.toSorted(broadFirst);
+
+  const layers = placement.copperOnly
+    ? placement.copperOnly.toSorted(broadFirst).concat(pads)
+    : pads;
+
+  drawings.set(placement, layers);
+
+  return layers;
+};
+
+// A separately drawn mask aperture exposes copper without making the land a package terminal.
+export const surfacePads = (placement: Part): readonly Pad[] => {
+  const apertures = placement.copperOnly?.filter((p) => Boolean(p.exposed?.length));
+
+  return apertures && apertures.length > 0 ? [...placement.pads, ...apertures] : placement.pads;
+};
+
+export const exposedRings = (land: Pad): Pad['outline'] => land.exposed ?? land.outline;
 
 export const footprintKey = (placement: Part): string =>
   placement.footprintId ?? placement.reference;

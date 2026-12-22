@@ -1,19 +1,22 @@
 import type { BufferGeometry } from 'three';
-import { InstancedMesh, Matrix4, MeshStandardMaterial } from 'three';
+import { InstancedMesh, Matrix4, MeshStandardMaterial, Vector2 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import type { Part } from '../../core/board.ts';
-import { local, radians } from './geometry.ts';
-import { packageBody } from './packages.ts';
-import { placement } from './placement.ts';
+import type { Pad, Part } from '../../core/board.ts';
+import { bodyDepth, packageBody, shielded } from './packages.ts';
+import { placement, local, radians } from './placement.ts';
 
 interface Pin {
   part: Part;
+  pad: Pad;
   pose: Matrix4;
   width: number;
+  breadth?: number;
   rise: number;
   reach: number;
+  row: number;
+  tab?: boolean;
 }
 
 const rowOffset = 0.5;
@@ -21,38 +24,192 @@ const pinFraction = 0.25;
 const projection = 2;
 const bevelFraction = 0.125;
 
-export const headerPins = (part: Part): Pin[] => {
-  const body = packageBody(part);
+const uprightPins = (
+  part: Part,
+  body: NonNullable<ReturnType<typeof packageBody>>,
+  pitch: number,
+) => {
+  const upright = body.evidence === 'vertical-grid' && body.kind === 'header';
+  const shroud = body.evidence === 'shrouded-grid';
+  const vertical = body.axis === 1;
+  const center = vertical ? body.offset : (body.offsetX ?? 0);
+  const length = 3.25;
+  const lip = 0.8;
+  const rise = upright ? length * pitch : (body.depth ?? pitch) * lip;
 
-  if (body?.evidence !== 'bent-rows' || body.pitch === undefined || part.models.length > 0) {
-    return [];
-  }
+  return part.pads.map((pad) => {
+    const p = local(pad, part, radians(part.angle));
+    const coordinate = vertical ? p.y : p.x;
+    const offset = coordinate - center;
+    const across = body.rows === 1 ? 0 : (body.spacing ?? pitch);
+    const row = shroud || pad.drill === 0 ? center + (Math.sign(offset) * across) / 2 : coordinate;
+    const shift = row - coordinate;
 
-  const { pitch, opening = 1 } = body;
+    const x = vertical ? p.x : p.x + shift;
+    const y = vertical ? p.y + shift : p.y;
+    const pose = placement(part).multiply(new Matrix4().makeTranslation(x, -y, 0));
+
+    const station = Math.round((2 * (row - center)) / pitch);
+
+    const nominal = pitch * pinFraction;
+    const width = pad.drill > 0 ? Math.min(nominal, pad.drill * Math.SQRT1_2) : nominal;
+
+    return { part, pad, pose, width, rise, reach: 0, row: station };
+  });
+};
+
+const bentPins = (part: Part, body: NonNullable<ReturnType<typeof packageBody>>, pitch: number) => {
+  const opening = body.opening ?? 1;
   const horizontal = body.axis === 0;
   const center = horizontal ? (body.offsetX ?? 0) : body.offset;
   const length = horizontal ? body.width : body.height;
   const alongX = opening > 0 ? 0 : Math.PI;
   const angle = horizontal ? alongX : (-opening * Math.PI) / 2;
   const rotation = new Matrix4().makeRotationZ(angle);
-  const positions = part.pads.map((pad) => local(pad, part, radians(part.angle)));
+  const positions = part.pads.map((pad) => ({ pad, ...local(pad, part, radians(part.angle)) }));
   const distances = positions.map((p) => opening * (center - (horizontal ? p.x : p.y)));
   const nearest = Math.min(...distances);
   const tip = body.kind === 'header' ? length / 2 + pitch * projection : -length / 2;
 
   return positions.map((p, index) => {
+    const pad = p.pad;
     const distance = distances[index] ?? nearest;
     const row = Math.round((distance - nearest) / pitch);
     const rise = pitch * (row + rowOffset);
     const reach = distance + tip;
-    const width = Math.min(pitch * pinFraction, (part.pads[index]?.drill ?? 0) * Math.SQRT1_2);
+    const width = Math.min(pitch * pinFraction, pad.drill * Math.SQRT1_2);
 
     const pose = placement(part)
       .multiply(new Matrix4().makeTranslation(p.x, -p.y, 0))
       .multiply(rotation);
 
-    return { part, pose, width, rise, reach };
+    return { part, pad, pose, width, rise, reach, row };
   });
+};
+
+const span = (values: number[]) => Math.max(...values) - Math.min(...values);
+
+const tabSpan = (part: Part, pad: Pad, vertical: boolean) => {
+  const fill = 0.78;
+
+  if (!pad.slot || pad.slot.length === 0) {
+    return pad.drill * fill;
+  }
+
+  const points = pad.slot.map((q) => local(q, pad, radians(part.angle)));
+  const across = span(points.map((p) => (vertical ? p.x : p.y)));
+  const tolerance = 0.01;
+  const along = span(points.map((p) => (vertical ? p.y : p.x)));
+
+  return (across > pad.drill + tolerance ? pad.drill : along) * fill;
+};
+
+const stampedPins = (part: Part, body: NonNullable<ReturnType<typeof packageBody>>): Pin[] => {
+  const inline = body.evidence === 'inline-rows';
+  const vertical = inline ? body.axis === 0 : body.axis === 1;
+  const center = vertical ? (body.offsetX ?? 0) : body.offset;
+  const limit = (vertical ? body.width : body.height) / 2;
+  const sheet = 0.32;
+  const clearance = 0.45;
+
+  const holes = part.pads.filter((pad) => pad.drill > 0);
+
+  const tabs = inline
+    ? holes
+    : holes.filter(
+        (pad) =>
+          pad.slot !== undefined || /^(?:0|SH(?:IELD)?\d*|MP\d*|S\d+|TAB\d*)$/iu.test(pad.number),
+      );
+
+  return tabs.map((pad) => {
+    const p = local(pad, part, radians(part.angle));
+    const along = vertical ? p.x : p.y;
+    const width = Math.min(sheet, clearance * pad.drill);
+    const breadth = tabSpan(part, pad, vertical);
+    const rotation = vertical ? 0 : -Math.PI / 2;
+    const angle = along < center ? rotation : rotation + Math.PI;
+
+    const pose = placement(part)
+      .multiply(new Matrix4().makeTranslation(p.x, -p.y, 0))
+      .multiply(new Matrix4().makeRotationZ(angle));
+
+    // The lower edge of a bevelled or rounded port recedes from the tab.
+    const curved = ['type-a-shell', 'type-c-shell', 'micro-b-shell'].includes(body.evidence ?? '');
+    const rise = inline || curved ? bodyDepth(body) / 2 : width;
+    const reach = Math.max(width / 2, Math.abs(along - center) - limit + width / 2);
+
+    const row = inline ? Math.sign(along - center) : 0;
+
+    return { part, pad, pose, width, breadth, rise, reach, row, tab: true };
+  });
+};
+
+export const headerPins = (part: Part): Pin[] => {
+  const body = packageBody(part);
+
+  if (body?.pitch === undefined || part.models.length > 0) {
+    return [];
+  }
+
+  if (['vertical-grid', 'shrouded-grid', 'top-entry'].includes(body.evidence ?? '')) {
+    return uprightPins(part, body, body.pitch);
+  }
+
+  if (body.evidence === 'inline-rows') {
+    return stampedPins(part, body);
+  }
+
+  if (body.evidence !== 'bent-rows') {
+    return [];
+  }
+
+  return bentPins(part, body, body.pitch);
+};
+
+const metalFor = (part: Part) => {
+  const body = packageBody(part);
+
+  return body && shielded(body) && part.models.length === 0
+    ? stampedPins(part, body)
+    : headerPins(part);
+};
+
+export const pinSections = (part: Part): Map<Pad, Vector2[]> => {
+  const sections = new Map<Pad, Vector2[]>();
+  const overlap = 0.03;
+  const origin = new Vector2();
+
+  for (const { pad, width, breadth = width, pose } of metalFor(part)) {
+    const simple = !pad.exposed && pad.outline.length === 1;
+
+    if (pad.drill <= 0 || width <= 0 || !simple) {
+      continue;
+    }
+
+    // Let the meniscus overlap the rounded shank slightly, even at its corners.
+    const x = width / 2 - overlap * width;
+    const y = breadth / 2 - overlap * width;
+    const r = width * bevelFraction;
+    const angle = Math.atan2(pose.elements[1], pose.elements[0]);
+
+    const loop = [
+      new Vector2(x, y - r),
+      new Vector2(x - r, y),
+      new Vector2(r - x, y),
+      new Vector2(-x, y - r),
+      new Vector2(-x, r - y),
+      new Vector2(r - x, -y),
+      new Vector2(x - r, -y),
+      new Vector2(x, r - y),
+    ];
+
+    sections.set(
+      pad,
+      loop.map((p) => p.rotateAround(origin, angle)),
+    );
+  }
+
+  return sections;
 };
 
 export const headerMetal = (
@@ -61,8 +218,10 @@ export const headerMetal = (
   mesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
   parts: Part[];
 }[] => {
-  const groups = Map.groupBy(parts.flatMap(headerPins), ({ width, rise, reach }) =>
-    JSON.stringify([width, rise, reach]),
+  const metal = parts.flatMap(metalFor);
+
+  const groups = Map.groupBy(metal, ({ width, breadth, rise, reach, tab }) =>
+    JSON.stringify([width, breadth, rise, reach, tab]),
   );
 
   const batches = [];
@@ -74,20 +233,27 @@ export const headerMetal = (
       continue;
     }
 
-    const { width, rise, reach } = first;
+    const { width, breadth = width, rise, reach } = first;
     const radius = width * bevelFraction;
-    const upright = new RoundedBoxGeometry(width, width, rise, 1, radius).translate(0, 0, rise / 2);
 
-    const arm = new RoundedBoxGeometry(reach + width / 2, width, width, 1, radius).translate(
+    const upright = new RoundedBoxGeometry(width, breadth, rise, 1, radius).translate(
+      0,
+      0,
+      rise / 2,
+    );
+
+    const arm = new RoundedBoxGeometry(reach + width / 2, breadth, width, 1, radius).translate(
       (reach - width / 2) / 2,
       0,
       rise,
     );
 
-    const geometry = mergeGeometries([upright, arm]);
+    const geometry = reach === 0 ? upright : mergeGeometries([upright, arm]);
+
+    const color = first.tab === true ? '#b8b9b8' : '#c6b789';
 
     const material = new MeshStandardMaterial({
-      color: '#c6b789',
+      color,
       roughness: 0.33,
       metalness: 0.8,
     });

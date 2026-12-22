@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three';
+import type { BufferGeometry, Intersection, Object3D } from 'three';
 import {
   DataTexture,
   RedFormat,
@@ -11,17 +11,41 @@ import {
 } from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 
+import { exposedRings, surfacePads } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
 import { coating } from './coating.ts';
 import { contactJoints } from './contacts.ts';
 import type { WetJoint } from './contacts.ts';
 import type { DetailLevel, metalDetail } from './detail.ts';
-import { estimatedJoints, solidLand } from './geometry.ts';
+import { estimatedJoints } from './geometry.ts';
 import type { Joint } from './geometry.ts';
+import { solidLand } from './lands.ts';
 import { packageBody } from './packages.ts';
 import type { StepMesh } from './step.ts';
 import { fillet, land, pin, endCap, plating, overview } from './wetting.ts';
 type Solder = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
+
+const owners = new WeakMap<Object3D, { batch: readonly WetJoint[]; lead: boolean }>();
+
+export const solderContact = (
+  hit: Intersection,
+):
+  | { meshRef: string; terminal: true; estimatedPadId: string }
+  | { leadPadId: string }
+  | undefined => {
+  const owner = owners.get(hit.object);
+  const joint = hit.instanceId === undefined ? undefined : owner?.batch[hit.instanceId];
+
+  if (!owner || !joint) {
+    return undefined;
+  }
+
+  if (joint.padOwner !== undefined) {
+    return { meshRef: joint.padOwner, terminal: true, estimatedPadId: joint.pad.id };
+  }
+
+  return owner.lead && joint.pad.exposed ? { leadPadId: joint.pad.id } : undefined;
+};
 
 const placement = (joint: Joint, cap: boolean) => {
   const scale = cap ? new Vector3(1, 1, 1) : new Vector3(joint.length, joint.width, 1);
@@ -93,6 +117,12 @@ const batches = (
     const geometry = surface === 'lead' ? terminal('full') : fillet(points, first);
     const mesh = new InstancedMesh(geometry, material, batch.length);
 
+    const lead = surface === 'lead';
+
+    if (lead || batch.some((joint) => joint.padOwner !== undefined)) {
+      owners.set(mesh, { batch, lead });
+    }
+
     for (const [index, joint] of batch.entries()) {
       mesh.setMatrixAt(
         index,
@@ -111,7 +141,9 @@ const batches = (
 };
 
 export const terminalMeshes = (board: Board, detail?: ReturnType<typeof metalDetail>): Solder[] => {
-  const joints = board.parts.flatMap(estimatedJoints);
+  const joints = board.parts.flatMap((part) =>
+    part.fit?.kind === 'array' ? [] : estimatedJoints(part),
+  );
 
   if (joints.length === 0) {
     return [];
@@ -157,8 +189,10 @@ export const solderMeshes = (
 // Bare lands have a thin reflective finish and no lead or solder profile.
 export const bareLands = (board: Board, detail?: ReturnType<typeof metalDetail>): Solder[] => {
   const pads = board.parts
-    .filter((part) => part.models.length === 0 && !packageBody(part))
-    .flatMap((part) => part.pads.filter(solidLand));
+    .filter(
+      (part) => part.models.length === 0 && part.estimatedTail === undefined && !packageBody(part),
+    )
+    .flatMap((part) => surfacePads(part).filter(solidLand));
 
   if (pads.length === 0) {
     return [];
@@ -177,10 +211,12 @@ export const bareLands = (board: Board, detail?: ReturnType<typeof metalDetail>)
   const precision = 5;
 
   const outline = (pad: (typeof pads)[number]) =>
-    pad.outline.flat().map((p) => ({
-      x: Number((p.x - pad.x).toFixed(precision)),
-      y: Number((pad.y - p.y).toFixed(precision)),
-    }));
+    exposedRings(pad)
+      .flat()
+      .map((p) => ({
+        x: Number((p.x - pad.x).toFixed(precision)),
+        y: Number((pad.y - p.y).toFixed(precision)),
+      }));
 
   const groups = Map.groupBy(pads, (pad) => JSON.stringify(outline(pad)));
   const result: Solder[] = [];

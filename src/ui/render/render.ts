@@ -6,7 +6,7 @@ import type { Interaction } from './navigation.ts';
 import { surface } from './surface.ts';
 import type { Display } from './surface.ts';
 export { coating } from './coating.ts';
-export { resolvePlacement } from './markings.ts';
+export { evidence, previewSummary } from './inspection.ts';
 export { pick } from './geometry.ts';
 
 const create = (target: ReturnType<typeof surface>) => {

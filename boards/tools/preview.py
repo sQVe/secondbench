@@ -9,13 +9,15 @@ from stackup import layout_tokens
 
 def check_layout(source):
     # KiCad can return just the first board when more data follows it.
+    if b"\0" in source:
+        sys.exit(10)
     tokens = layout_tokens(source)
     if next(tokens, None) != b"(" or next(tokens, None) != b"kicad_pcb":
         sys.exit(10)
     depth = 1
     head = False
     for token in tokens:
-        if depth == 0 or token == b'"' or b"\0" in token:
+        if depth == 0 or token == b'"':
             sys.exit(10)
         if token == b"(":
             depth += 1
@@ -41,20 +43,28 @@ def standalone_ids(source, footprints):
         written.add("00000000-0000-0000-0000-0000" + value if len(value) == 8 else value)
 
     # Assign occurrences before face filtering so a plated hole keeps one ID on both faces.
-    groups = defaultdict(list)
+    placements = defaultdict(list)
+    contacts = defaultdict(list)
     parts = {}
     pads = {}
     for i, footprint in enumerate(footprints):
         key = footprint.m_Uuid.AsString()
-        parts[i] = key if key in written else f"derived:footprint:{i}"
+        if key in written:
+            position = footprint.GetPosition()
+            placements[key].append((position.x, position.y, i))
+        else:
+            parts[i] = f"derived:footprint:{i}"
         for j, pad in enumerate(footprint.Pads()):
             key = pad.m_Uuid.AsString()
             if key not in written:
                 pads[i, j] = dict(id=f"derived:pad:{i}:{j}")
                 continue
             position = pad.GetPosition()
-            groups[key].append((position.x, position.y, i, j))
-    for key, locations in groups.items():
+            contacts[key].append((position.x, position.y, i, j))
+    for key, locations in placements.items():
+        for index, (_, _, i) in enumerate(sorted(locations)):
+            parts[i] = f"{key}:{index}" if len(locations) > 1 else key
+    for key, locations in contacts.items():
         if len(locations) > 1:
             for index, (_, _, i, j) in enumerate(sorted(locations)):
                 pads[i, j] = dict(id=f"{key}:{index}", sourceId=key)
@@ -71,10 +81,11 @@ def check_geometry(result):
     for side in (result, result["back"]):
         if len({part["footprintId"] for part in side["parts"]}) != len(side["parts"]):
             sys.exit(11)
-        pads = [pad for part in side["parts"] for pad in part["pads"]]
+        pads = [pad for part in side["parts"] for key in ("pads", "copperOnly") for pad in part.get(key, ())]
         if len({pad["id"] for pad in pads}) != len(pads):
             sys.exit(11)
         if any(not pad["outline"] or len(pad["outline"][0]) < 3 for pad in pads):
             sys.exit(11)
-        if len(side["vias"]) > 3000 or sum(len(ring) for p in pads for ring in p["outline"]) > 60000:
+        vertices = sum(len(ring) for p in pads for field in ("outline", "exposed") for ring in p.get(field, ()))
+        if len(side["vias"]) > 3000 or vertices > 60000:
             sys.exit(12)

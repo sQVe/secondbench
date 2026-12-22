@@ -13,7 +13,7 @@ import type { Scene, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import type { Board } from '../../core/board.ts';
-import { radians } from './geometry.ts';
+import { radians } from './placement.ts';
 
 export interface Lighting {
   readonly brightness: number;

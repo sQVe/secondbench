@@ -48,9 +48,9 @@
     "U$6"
   ],
   "knownGaps": {
-    "unresolved": ["D2", "J1"],
-    "leadGaps": ["D2"],
-    "jointCountDifferences": ["D2"]
+    "unresolved": [],
+    "leadGaps": [],
+    "jointCountDifferences": []
   },
   "geometrySha256": "9176afee7ee259e21474a39bfcb8228c2e03c2d261c477c2c8e2c6a09f545e1f"
 }

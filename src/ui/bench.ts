@@ -2,9 +2,9 @@ import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { boardSchema, boardFace, footprintKey } from '../core/board.ts';
-import type { Board } from '../core/board.ts';
-import { Renderer, pick, resolvePlacement, coating } from './render/render.ts';
+import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
+import type { Board, Pad, Part } from '../core/board.ts';
+import { Renderer, pick, coating, evidence, previewSummary } from './render/render.ts';
 
 const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
@@ -74,66 +74,30 @@ const measuredBoardArea = measureBoardArea().pipe(
   Mount.map((size) => benchMessage.MeasuredBoardArea({ size })),
 );
 
-const resolvePad = (board: Board, id: string | null) => {
-  if (id === null) {
-    return { part: undefined, pad: undefined };
+const resolvePad = (board: Board, id: string | null, technical = false) => {
+  if (id !== null) {
+    for (const part of board.parts) {
+      const pads = technical ? boardviewPads(part) : surfacePads(part);
+      const pad = pads.find((candidate) => candidate.id === id);
+
+      if (pad) {
+        return { part, pad };
+      }
+    }
   }
 
-  const part = board.parts.find((candidate) => candidate.pads.some((pad) => pad.id === id));
-  const pad = part?.pads.find((candidate) => candidate.id === id);
-
-  return { part, pad };
+  return { part: undefined, pad: undefined };
 };
 
-const bodyNotes = (info: ReturnType<typeof resolvePlacement>) => {
-  if (info.shape === 'estimated' && info.terminals === 'unknown') {
-    return ['Estimated envelope only'];
-  }
+const padDescription = (part: Part, pad: Pad) => {
+  const aperture =
+    (pad.exposed?.length ?? 0) > 0 ? ' · Drawn mask opening' : ' · No assigned mask opening';
 
-  const notes: string[] = [];
+  const copper = part.copperOnly?.includes(pad) === true ? aperture : '';
+  const number = pad.number ? ' · Pad ' + pad.number : '';
+  const net = pad.net ? (number ? ' / ' : ' · ') + pad.net : '';
 
-  if (info.shape !== 'unknown') {
-    const shape = info.shape === 'step' ? 'STEP model' : 'Estimated body';
-
-    notes.push(shape);
-  }
-
-  if (info.body) {
-    const finish = info.finish === 'led' ? 'LED' : info.finish;
-
-    notes.push('Estimated ' + finish + ' finish');
-  }
-
-  return notes;
-};
-
-const evidence = (board: Board, part: Board['parts'][number], back: boolean) => {
-  if (part.layout?.dnp === true) {
-    return ' · Not populated';
-  }
-
-  const info = resolvePlacement(board, part, back);
-  const notes = bodyNotes(info);
-
-  if (part.modelFallback === true) {
-    notes.push('Model unavailable');
-  }
-
-  if (info.conflict) {
-    notes.push('Footprint conflicts with value');
-  }
-
-  if (info.terminals === 'geometry') {
-    notes.push('Estimated leads');
-  }
-
-  if (info.marking) {
-    const source = info.ink === 'observed' ? 'Observed' : 'Estimated';
-
-    notes.push(source + ' marking ' + info.marking.text);
-  }
-
-  return notes.map((note) => ' · ' + note).join('');
+  return number + net + copper;
 };
 
 const describe = (board: Board, location: typeof point.Type | null) => {
@@ -142,7 +106,7 @@ const describe = (board: Board, location: typeof point.Type | null) => {
   }
 
   const hit =
-    location.padId === null ? pick(board, location, true) : resolvePad(board, location.padId);
+    location.padId === null ? pick(board, location, true) : resolvePad(board, location.padId, true);
 
   if (!hit?.part) {
     return 'Solder mask or opening';
@@ -158,13 +122,11 @@ const describe = (board: Board, location: typeof point.Type | null) => {
     hit.part.value +
     evidence(board, hit.part, location.back);
 
-  if (location.padId === null || !hit.pad || hit.pad.number === '') {
+  if (location.padId === null || !hit.pad) {
     return part;
   }
 
-  const net = hit.pad.net ? ' / ' + hit.pad.net : '';
-
-  return part + ' · Pad ' + hit.pad.number + net;
+  return part + padDescription(hit.part, hit.pad);
 };
 
 const contact = (pack: Board, location: typeof point.Type | null) => {
@@ -197,7 +159,7 @@ const viewDetails = (
   const back = reference ? model.referenceBack : model.back;
   const orientation = back ? 'Back' : 'Front';
   const selectionBoard = boardFace(board, model.selection?.back ?? back);
-  const net = resolvePad(selectionBoard, model.selection?.padId ?? null).pad?.net ?? '';
+  const net = resolvePad(selectionBoard, model.selection?.padId ?? null, true).pad?.net ?? '';
   const scope = reference ? 'Drawing' : 'Board';
 
   return { back, net, selectionBoard, scope, orientation };
@@ -439,6 +401,8 @@ export const bench = Html.component({
 
     const source = privateView === true ? 'Private layout' : 'Board pack';
 
+    const summary = privateView === true ? [html.p(previewSummary(board))] : [];
+
     const panel = html.aside(
       html.h2('Inspector'),
       html.p(describe(selectionBoard, model.selection)),
@@ -447,6 +411,7 @@ export const bench = Html.component({
       controls,
       html.h2(source),
       html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
+      ...summary,
       html.p(coating(boardFace(board, model.back)).description),
       html.p('KiCad geometry · Estimated component finishes · No electrical simulation'),
       details,

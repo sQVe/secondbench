@@ -15,11 +15,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { packagePrint } from './finish.ts';
+import { formedCase } from './formed.ts';
 import { headerMetal } from './headers.ts';
 import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
 import { packageBody, bodyDepth, buttonRadius, coreSize, gap } from './packages.ts';
-import { placement } from './placement.ts';
+import { placement, local, radians } from './placement.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 type Mark = Board['markings'][number];
@@ -189,11 +190,15 @@ const caseShape = (body: Body, width: number, depth: number) => {
   return new RoundedBoxGeometry(width, body.height, depth, segments, bevel);
 };
 
-const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
+const build = ({ body, first, mark, parts }: Batch, back: boolean, thickness: number) => {
   const { width, height } = coreSize(body);
   const depth = bodyDepth(body);
 
-  const geometry = outlineShape(first, body, depth) ?? caseShape({ ...body, height }, width, depth);
+  const formed = formedCase(first, body, depth);
+
+  const geometry =
+    formed ?? outlineShape(first, body, depth) ?? caseShape({ ...body, height }, width, depth);
+
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
 
@@ -202,7 +207,7 @@ const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
   }
 
   const map =
-    typeof document === 'undefined'
+    formed || typeof document === 'undefined'
       ? null
       : new CanvasTexture(packagePrint(first, body, mark, back));
 
@@ -218,7 +223,8 @@ const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
 
   owners.set(mesh, parts);
 
-  const center = new Matrix4().makeTranslation(body.offsetX ?? 0, -body.offset, depth / 2 + gap);
+  const z = body.evidence === 'straddle' ? -thickness / 2 : depth / 2 + gap;
+  const center = new Matrix4().makeTranslation(body.offsetX ?? 0, -body.offset, z);
 
   for (const [index, part] of parts.entries()) {
     const matrix = placement(part).multiply(center);
@@ -227,6 +233,24 @@ const build = ({ body, first, mark, parts }: Batch, back: boolean) => {
   }
 
   return mesh;
+};
+
+const batchKey = (part: Part, body: Body, mark: Mark | undefined, back: boolean) => {
+  const ring =
+    body.kind === 'through' || body.kind === 'neutral' || body.kind === 'contact'
+      ? part.layout?.fabrication
+      : undefined;
+
+  const shape =
+    body.kind === 'module' ? body : { ...body, solderIds: undefined, thermalId: undefined };
+
+  const followsPads = body.kind === 'array' || body.evidence === 'socket-lip';
+
+  const bands = followsPads
+    ? part.pads.map((pad) => local(pad, part, radians(part.angle)))
+    : undefined;
+
+  return JSON.stringify([printKey(part, mark, back), shape, ring, bands, verticalLed(part)]);
 };
 
 export const components = (
@@ -248,10 +272,7 @@ export const components = (
 
     const mark = resolvePlacement(board, part, back).marking;
 
-    const ring =
-      body.kind === 'through' || body.kind === 'neutral' ? part.layout?.fabrication : undefined;
-
-    const key = JSON.stringify([printKey(part, mark, back), body, ring, verticalLed(part)]);
+    const key = batchKey(part, body, mark, back);
     let group = groups.get(key);
 
     if (!group) {
@@ -262,7 +283,7 @@ export const components = (
     group.parts.push(part);
   }
 
-  const meshes = Array.from(groups.values(), (batch) => build(batch, back));
+  const meshes = Array.from(groups.values(), (batch) => build(batch, back, board.thickness));
 
   // The bend is inferred. It can cover a contact but cannot supply a pad identity.
   for (const { mesh, parts } of headerMetal(board.parts)) {

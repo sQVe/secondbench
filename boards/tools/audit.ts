@@ -1,22 +1,12 @@
 import { Schema } from 'effect';
-import {
-  Box3,
-  Group,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  Raycaster,
-  ShapeUtils,
-  Triangle,
-  Vector2,
-  Vector3,
-} from 'three';
+import { Box3, Group, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
 import { OBB } from 'three/addons/math/OBB.js';
 
 import { boardFace } from '../../src/core/board.ts';
 import type { Board, Pad } from '../../src/core/board.ts';
 import { bodyParts } from '../../src/ui/render/assembly.ts';
 import { pick } from '../../src/ui/render/geometry.ts';
+import { landFaces } from '../../src/ui/render/lands.ts';
 import { indexSlab } from '../../src/ui/render/picking.ts';
 import { stepParts } from '../../src/ui/render/step.ts';
 import { laminate } from '../../src/ui/render/substrate.ts';
@@ -30,6 +20,7 @@ export const probeSchema = Schema.Struct({
   y: Schema.Finite,
   back: Schema.Boolean,
   padId: Schema.NullOr(Schema.NonEmptyString),
+  bore: Schema.optionalKey(Schema.Boolean),
 });
 
 type Probe = typeof probeSchema.Type;
@@ -58,26 +49,18 @@ const envelopes = (assembly: Assembly) =>
     });
   });
 
-const triangles = (pad: Pad) => {
-  const rings = pad.outline.map((ring) => ring.map((p) => new Vector2(p.x, -p.y)));
-  const outside = rings.at(0);
-  const holes = rings.slice(1);
+const triangles = (pad: Pad) =>
+  landFaces(pad).flatMap(({ faces, points }) => {
+    const vertices = points.map((p) => new Vector3(p.x, p.y, 0));
 
-  if (!outside) {
-    return [];
-  }
+    return faces.map(([a, b, c]) => {
+      if (a === undefined || b === undefined || c === undefined) {
+        throw new Error('Invalid pad triangle');
+      }
 
-  const faces = ShapeUtils.triangulateShape(outside, holes);
-  const points = rings.flat().map((p) => new Vector3(p.x, p.y, 0));
-
-  return faces.map(([a, b, c]) => {
-    if (a === undefined || b === undefined || c === undefined) {
-      throw new Error('Invalid pad triangle');
-    }
-
-    return new Triangle().setFromPointsAndIndices(points, a, b, c);
+      return new Triangle().setFromPointsAndIndices(vertices, a, b, c);
+    });
   });
-};
 
 const projection = (box: OBB) => {
   const size = box.halfSize.clone().multiplyScalar(2);
@@ -135,12 +118,22 @@ const elevationOf = (z: number | undefined) => {
   return z === undefined ? null : Number(z.toFixed(precision));
 };
 
+const identity = (picked: ReturnType<typeof pick>) => ({
+  actual: picked?.pad?.id ?? null,
+  reference: picked?.part?.reference ?? null,
+});
+
 export const sample = (
   board: Board,
   front: Assembly,
   rear: Assembly,
   probes: readonly Probe[],
-): (Probe & { actual: string | null; reference: string | null; elevation: number | null })[] => {
+): (Probe & {
+  actual: string | null;
+  reference: string | null;
+  elevation: number | null;
+  openBore?: boolean;
+})[] => {
   const root = new Group();
   const slab = new Mesh(laminate(board), new MeshBasicMaterial());
 
@@ -151,7 +144,7 @@ export const sample = (
   const ray = new Raycaster();
   const down = new Vector3(0, 0, -1);
 
-  const results = probes.map(({ x, y, back, padId }) => {
+  const results = probes.map(({ x, y, back, padId, bore }) => {
     root.rotation.y = back ? Math.PI : 0;
     root.updateMatrixWorld(true);
     const u = back ? -x : x;
@@ -160,11 +153,20 @@ export const sample = (
     const hit = ray.intersectObject(root).at(0);
     const contact = hit ? hitContact(root, hit, board.thickness, back) : null;
     const picked = contact ? pick(boardFace(board, back), contact) : null;
-    const actual = picked?.pad?.id ?? null;
 
     const elevation = elevationOf(contact?.z);
 
-    return { x, y, back, padId, actual, elevation, reference: picked?.part?.reference ?? null };
+    const substrate = bore === true ? { openBore: ray.intersectObject(slab).length === 0 } : {};
+
+    return {
+      x,
+      y,
+      back,
+      padId,
+      ...identity(picked),
+      elevation,
+      ...substrate,
+    };
   });
 
   slab.geometry.dispose();

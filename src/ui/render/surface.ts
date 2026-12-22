@@ -18,19 +18,16 @@ import type { Orbit } from './cameras.ts';
 import { depositMeshes, deposits } from './deposits.ts';
 import { metalDetail } from './detail.ts';
 import { onTip, tipPixels } from './geometry.ts';
-import type { Camera, Point } from './geometry.ts';
+import type { Camera, PickPoint, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
 import { indexInstances } from './picking.ts';
 import { presentation } from './presentation.ts';
-import { solderJoints, terminalMeshes, solderMeshes, bareLands } from './solder.ts';
+import { solderContact, solderJoints, terminalMeshes, solderMeshes, bareLands } from './solder.ts';
 import { stepMeshes, stepContact } from './step.ts';
 import { substrate } from './substrate.ts';
 
-export type Contact = Point & {
-  readonly meshRef?: string;
-  readonly estimatedPadId?: string;
-  readonly terminal?: boolean;
+export type Contact = PickPoint & {
   readonly back: boolean;
   readonly z?: number;
 };
@@ -156,7 +153,7 @@ export const hitContact = (
     return null;
   }
 
-  const owner = stepContact(hit, z) ?? bodyContact(hit);
+  const owner = stepContact(hit, z) ?? bodyContact(hit) ?? solderContact(hit);
 
   return { x: local.x, y: -local.y, z: Math.max(0, z), back, ...owner };
 };

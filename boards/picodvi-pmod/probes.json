@@ -99,5 +99,31 @@
     "back": true,
     "padId": "derived:pad:11:20",
     "point": "J3.SH"
+  },
+  {
+    "x": 12,
+    "y": 15.5,
+    "back": false,
+    "padId": null,
+    "point": "J2.1 pin",
+    "surface": "body",
+    "bore": true
+  },
+  {
+    "x": 12,
+    "y": 15.5,
+    "back": true,
+    "padId": null,
+    "point": "J2.1 rear bore",
+    "bore": true,
+    "surface": "void"
+  },
+  {
+    "x": 21.5,
+    "y": 9.5,
+    "back": false,
+    "padId": null,
+    "point": "J3 shield face",
+    "surface": "body"
   }
 ]

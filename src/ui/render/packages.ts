@@ -1,4 +1,6 @@
 import type { Part } from '../../core/board.ts';
+import { local, radians } from './placement.ts';
+import { estimateDepth } from './thickness.ts';
 
 interface Body {
   readonly kind: string;
@@ -12,9 +14,17 @@ interface Body {
   readonly axis?: number;
   readonly pitch?: number;
   readonly opening?: number;
+  readonly depth?: number;
+  readonly actuator?: number;
+  readonly solderIds?: readonly string[];
+  readonly antenna?: number;
+  readonly rows?: number;
+  readonly spacing?: number;
 }
 
 const heights: Record<string, number> = {
+  array: 0.53,
+  contact: 0.78,
   flex: 0.28,
   neutral: 0.7,
   through: 2,
@@ -60,15 +70,29 @@ const packages: Record<string, Body> = {
   'JST_SMD_1.0mm-4_RA': qwiic,
 };
 
-const integratedCircuit = (name: string): Body | null => {
-  const dimensions = /(TSSOP|VSSOP|LGA|QFN|SOIC)-\d+_(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)mm/u.exec(name);
+const integratedCircuit = (name: string, part: Part): Body | null => {
+  const dimensions =
+    /(?:^|_)(TSSOP|VSSOP|LGA|QFN|SOIC)-(\d{1,4})_(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)mm/u.exec(
+      name,
+    );
 
   if (!dimensions) {
     return null;
   }
 
-  const width = Number(dimensions[2]);
-  const height = Number(dimensions[3]);
+  const width = Number(dimensions[3]);
+  const height = Number(dimensions[4]);
+  const pins = Number(dimensions[2]);
+  const minimum = 0.1;
+  const rows = part.fit?.kind === 'chip';
+
+  if (!rows && pins !== part.pads.length) {
+    return null;
+  }
+
+  if (pins < 2 || Math.min(width, height) < minimum) {
+    return null;
+  }
 
   if (dimensions[1] === 'TSSOP' || dimensions[1] === 'VSSOP') {
     return { kind: 'chip', width, height, offset: 0, core: 0, lead: 'fine' };
@@ -127,7 +151,101 @@ const namedBody = (part: Part): Body | null => {
     return { kind, width, height, offset: 0, core: width * coreFraction };
   }
 
-  return integratedCircuit(name) ?? measuredBody(part);
+  return integratedCircuit(name, part) ?? measuredBody(part);
+};
+
+const terminalCounts = { pair: 2, triple: 3, fivePin: 5, qwiic: 6, sensor: 8 };
+
+const straddles = (part: Part, body: Body, count: number) => {
+  if (part.pads.length !== count) {
+    return false;
+  }
+
+  const angle = radians(part.angle);
+  const ends = part.pads.map((pad) => local(pad, part, angle));
+  const margin = 0.1;
+  const sideClearance = body.height / 2 + margin;
+  const row = count === terminalCounts.pair ? margin : sideClearance;
+  const center = part.fit?.offsetX ?? 0;
+  const minimumReach = 0.3;
+  const near = body.width * minimumReach;
+  const far = body.width;
+  let left = 0;
+
+  for (const p of ends) {
+    const dx = p.x - center;
+
+    if (
+      Math.abs(dx) < near ||
+      Math.abs(dx) > far ||
+      Math.abs(p.y - (part.fit?.offset ?? 0)) > row
+    ) {
+      return false;
+    }
+
+    if (dx < 0) {
+      left++;
+    }
+  }
+
+  return Math.abs(count - 2 * left) <= 1;
+};
+
+const terminalPattern = (part: Part, body: Body) => {
+  if (body.core > 0 || isSod323(part) || isSod123(part)) {
+    return straddles(part, body, terminalCounts.pair);
+  }
+
+  if (isSot23Triple(part)) {
+    return straddles(part, body, terminalCounts.triple);
+  }
+
+  if (body.kind === 'chip') {
+    const count = /SOT-?23-5$/u.test(part.package) ? terminalCounts.fivePin : part.pads.length;
+
+    return straddles(part, body, count);
+  }
+
+  if (body.kind === 'sensor' && part.pads.length !== terminalCounts.sensor) {
+    return false;
+  }
+
+  const angle = radians(part.angle);
+
+  return part.pads.every((p) => {
+    const { x, y } = local(p, part, angle);
+
+    return Math.abs(x) <= body.width && Math.abs(y) <= body.height;
+  });
+};
+
+const corroborated = (part: Part, body: Body) => {
+  const fit = part.fit;
+
+  if (fit && fit.kind !== 'neutral') {
+    return true;
+  }
+
+  const tolerance = 0.25;
+
+  const mismatch =
+    fit &&
+    Math.max(Math.abs(fit.width / body.width - 1), Math.abs(fit.height / body.height - 1)) >
+      tolerance;
+
+  if (mismatch === true) {
+    return false;
+  }
+
+  if (body.kind === 'socket') {
+    return !part.layout || part.pads.length === terminalCounts.qwiic;
+  }
+
+  if (part.pads.some((pad) => pad.drill > 0)) {
+    return false;
+  }
+
+  return terminalPattern(part, body);
 };
 
 const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null): Body => {
@@ -148,7 +266,7 @@ const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null): Body => 
   }
 
   const passive =
-    fit.evidence !== 'four-lands' &&
+    !['four-lands', 'paired-array', 'recessed-sides', 'bottom-lands'].includes(fit.evidence) &&
     ['resistor', 'capacitor', 'inductor', 'led'].includes(fit.kind);
 
   const length = fit.axis === 1 ? fit.height : fit.width;
@@ -162,30 +280,43 @@ export const coreSize = (body: Body): { width: number; height: number } =>
     : { width: body.core || body.width, height: body.height };
 
 const withinClearance = (part: Part, body: Body): boolean => {
-  const points = part.layout?.courtyard.flat() ?? [];
+  const courtyard = part.layout?.courtyard;
+
+  // The importer checks the on-board seat of an edge plug. Its shell is outside the PCB.
+  if (!courtyard || body.evidence === 'straddle') {
+    return true;
+  }
+
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  let corners = 0;
+
+  for (const stroke of courtyard) {
+    for (const p of stroke) {
+      left = Math.min(left, p.x);
+      right = Math.max(right, p.x);
+      top = Math.min(top, p.y);
+      bottom = Math.max(bottom, p.y);
+    }
+
+    corners += stroke.length;
+  }
+
   const minimumCorners = 4;
 
-  if (points.length < minimumCorners) {
+  if (corners < minimumCorners) {
     return true;
   }
 
   const tolerance = 0.01;
 
-  const fits = (coordinates: number[], center: number, span: number) =>
-    center - span / 2 >= Math.min(...coordinates) - tolerance &&
-    center + span / 2 <= Math.max(...coordinates) + tolerance;
+  const fits = (low: number, high: number, center: number, span: number) =>
+    center - span / 2 >= low - tolerance && center + span / 2 <= high + tolerance;
 
   return (
-    fits(
-      points.map((p) => p.x),
-      body.offsetX ?? 0,
-      body.width,
-    ) &&
-    fits(
-      points.map((p) => p.y),
-      body.offset,
-      body.height,
-    )
+    fits(left, right, body.offsetX ?? 0, body.width) && fits(top, bottom, body.offset, body.height)
   );
 };
 
@@ -202,7 +333,7 @@ const chooseBody = (part: Part): Body | null => {
     return null;
   }
 
-  const known = namedBody(part);
+  const known = part.pads.length > 0 || part.models.length > 0 ? namedBody(part) : null;
   const fit = part.fit;
 
   if (useModel(part, known)) {
@@ -213,22 +344,36 @@ const chooseBody = (part: Part): Body | null => {
     return null;
   }
 
-  const candidate = fit ? fittedBody(fit, known) : known;
+  const supported = known && corroborated(part, known) ? known : null;
+  const candidate = fit ? fittedBody(estimateDepth(fit, part.package), supported) : supported;
 
   return candidate && withinClearance(part, candidate) ? candidate : null;
 };
 
 const lowProfileDepth = 0.8;
 
-export const shielded = (body: Body): boolean =>
-  body.evidence === 'shield-fab' || body.evidence === 'shield-tabs';
+const shieldEvidence = new Set([
+  'shield-fab',
+  'shield-tabs',
+  'card-frame',
+  'type-a-shell',
+  'type-c-shell',
+  'micro-b-shell',
+  'modular-jack',
+]);
+
+export const shielded = (body: Body): boolean => shieldEvidence.has(body.evidence ?? '');
 
 const buttonFraction = 0.31;
 
 export const buttonRadius = (body: Body): number =>
-  Math.min(body.width, body.height) * buttonFraction;
+  body.actuator ?? Math.min(body.width, body.height) * buttonFraction;
 
 export const bodyDepth = (body: Body): number => {
+  if (body.depth !== undefined) {
+    return body.depth;
+  }
+
   if (body.evidence === 'bent-rows' && body.pitch !== undefined) {
     return body.pitch * 2;
   }

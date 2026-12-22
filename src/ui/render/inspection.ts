@@ -1,0 +1,164 @@
+import type { Board, Part } from '../../core/board.ts';
+import { resolvePlacement } from './markings.ts';
+
+const uncertain = (part: Part) =>
+  /^(?:DNP|DNI|DNL|NA|NS|NOT FITTED|NO LOAD)(?:$|[ (/])/iu.test(part.value.trim());
+
+const placementNote = (part: Part) => {
+  switch (part.fit?.evidence ?? '') {
+    case 'opposite-paste':
+      return 'Estimated mounting side from paste';
+    case 'castellated-rows':
+      return 'Estimated module variant';
+    default:
+      return part.estimatedTail === undefined ? undefined : 'Estimated plug tails on both sides';
+  }
+};
+
+const bodyNotes = (info: ReturnType<typeof resolvePlacement>) => {
+  if (info.shape === 'estimated' && info.terminals === 'unknown') {
+    return ['Estimated envelope only'];
+  }
+
+  const notes: string[] = [];
+
+  if (info.shape !== 'unknown') {
+    const shape = info.shape === 'step' ? 'STEP model' : 'Estimated body';
+
+    notes.push(shape);
+  }
+
+  if (info.body) {
+    const finish = info.finish === 'led' ? 'LED' : info.finish;
+
+    notes.push('Estimated ' + finish + ' finish');
+  }
+
+  return notes;
+};
+
+const populationNotes = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
+  const notes: string[] = [];
+
+  if (part.mounted && uncertain(part)) {
+    notes.push('Population uncertain');
+  }
+
+  if (part.layout?.excludedFromBom === true) {
+    notes.push('Excluded from BOM');
+  }
+
+  const unmodelled = info.shape === 'unknown' && part.pads.length > 0;
+
+  if (part.mounted && part.layout?.role === 'unknown' && unmodelled) {
+    notes.push('Pads only');
+  }
+
+  return notes;
+};
+
+export const evidence = (board: Board, part: Part, back: boolean): string => {
+  if (part.layout?.dnp === true) {
+    return ' · Not populated';
+  }
+
+  const info = resolvePlacement(board, part, back);
+  const notes = bodyNotes(info);
+
+  const mounting = placementNote(part);
+
+  if (mounting) {
+    notes.push(mounting);
+  }
+
+  notes.push(...populationNotes(part, info));
+
+  if (part.modelFallback === true) {
+    notes.push('Model unavailable');
+  }
+
+  if (info.conflict) {
+    notes.push('Footprint conflicts with value');
+  }
+
+  if (info.terminals === 'geometry') {
+    notes.push('Estimated leads');
+  }
+
+  if (info.marking) {
+    const source = info.ink === 'observed' ? 'Observed' : 'Estimated';
+
+    notes.push(source + ' marking ' + info.marking.text);
+  }
+
+  return notes.map((note) => ' · ' + note).join('');
+};
+
+const quantity = (count: number, one: string, other: string) =>
+  count + ' ' + (count === 1 ? one : other);
+
+const outcome = (board: Board, part: Part, back: boolean) => {
+  if (part.layout?.dnp === true) {
+    return 'dnp';
+  }
+
+  if (!part.mounted || (part.layout?.role ?? 'unknown') !== 'unknown') {
+    return 'bare';
+  }
+
+  const info = resolvePlacement(board, part, back);
+
+  if (info.terminals !== 'unknown') {
+    return 'estimated';
+  }
+
+  if (info.shape === 'estimated') {
+    return 'envelope';
+  }
+
+  return part.pads.length > 0 ? 'unknown' : 'bare';
+};
+
+const summaries = new WeakMap<Board, string>();
+
+export const previewSummary = (board: Board): string => {
+  const saved = summaries.get(board);
+
+  if (saved !== undefined) {
+    return saved;
+  }
+
+  const counts = { estimated: 0, envelope: 0, unknown: 0, dnp: 0, bare: 0 };
+
+  // A through pad is present on both faces. Count only the assembly side.
+  for (const [back, side] of [
+    [false, board],
+    [true, board.back],
+  ] as const) {
+    for (const part of side.parts) {
+      counts[outcome(board, part, back)]++;
+    }
+  }
+
+  const notes = [quantity(counts.estimated, 'estimated body', 'estimated bodies')];
+
+  if (counts.envelope > 0) {
+    notes.push(quantity(counts.envelope, 'envelope', 'envelopes'));
+  }
+
+  if (counts.unknown > 0) {
+    notes.push(
+      quantity(counts.unknown, 'footprint shown as pads only', 'footprints shown as pads only'),
+    );
+  }
+
+  if (counts.dnp > 0) {
+    notes.push(counts.dnp + ' DNP');
+  }
+
+  const result = notes.join(' · ');
+
+  summaries.set(board, result);
+
+  return result;
+};
