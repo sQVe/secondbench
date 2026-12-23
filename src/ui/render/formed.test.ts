@@ -388,7 +388,7 @@ it('keeps a smaller via visible within a broad thermal land whatever their file 
     const edge = { x: 6.25, y: 5.25 };
     expect(pick(scene, edge, true)?.pad).toBe(via);
     expect(pick(scene, broad, true)?.pad).toBe(broad);
-    expect(pick(scene, edge)?.pad).toBeNull();
+    expect(pick(scene, edge)?.pad).toBe(via);
     expect(pick(scene, via, true)?.pad).toBeNull();
   }
 });

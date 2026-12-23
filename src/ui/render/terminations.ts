@@ -132,14 +132,14 @@ const chipInductor = (fit: Fit, part: Part, name: string) => {
   return inchSizes.has(printed) && drawnEnds(fit, part) && agrees(printed);
 };
 
-// A library name can hold any words, so there only a stated technology speaks against a chip.
+// A library name or a value can hold any words. There only a stated technology speaks against a chip.
 const otherTechnology =
   /tantal|niob|polym|polari[sz]|alumin|electrolyt|film|mou?ld|trimm|super-?cap|(?<![a-z])(?:tant|alum|elec(?!tr)|(?:c(?:ap)?[_-]?p(?:ol)?|tan?|nbo?|poly?|al|pet|pen|pps?|mica|trim|edlc)(?![a-z]))/iu;
 
 const ceramicName =
-  /^(?:_*|(?:[a-z]+[_-]+)+(?=C))(?:C(?:AP)?[_-]?)?(?<code>\d{4,5})(?:(?<unit>Metric)|[a-z]{0,2})(?<notes>(?:[_-].*)?)$/iu;
+  /^(?:_*|(?:[a-z]+[_-]+)+(?=C))(?:(?:C(?:AP)?|R(?:ES)?)[_-]?)?(?<code>\d{4,5})(?:(?<unit>Metric)|[a-z]{0,2})(?<notes>(?:[_-].*)?)$/iu;
 
-const ceramicIpcName = /^CAP(?<unit>C)(?<code>\d{4})X\d{2,3}[LMN]?(?<notes>(?:[_-].*)?)$/iu;
+const ceramicIpcName = /^(?:CAP|RES)(?<unit>C)(?<code>\d{4})X\d{2,3}[LMN]?(?<notes>(?:[_-].*)?)$/iu;
 
 // Pad sizes, assembly notes, density levels and short process tags do not change the part.
 const chipNote =
@@ -164,7 +164,8 @@ const ceramicCode = (name: string) => {
 
 /**
  * The size of a ceramic chip, if the name is that size and nothing else. An unknown word or a second
- * size can mean a moulded or wound part with the same lands, so neither is ignored.
+ * size can mean a moulded or wound part with the same lands, so neither is ignored. A chip resistor
+ * of that size has the same lands, so its footprint can hold the capacitor.
  */
 export const ceramicChip = (qualified: string): { length: number; breadth: number } | undefined => {
   const chip = ceramicCode(qualified.slice(qualified.lastIndexOf(':') + 1));
@@ -188,7 +189,7 @@ export const wrapsEnds = (fit: Fit, part: Part): boolean => {
   if (fit.kind === 'capacitor') {
     const chip = ceramicChip(part.package);
 
-    return chip !== undefined && sized(fit, chip);
+    return chip !== undefined && !otherTechnology.test(part.value) && sized(fit, chip);
   }
 
   if (fit.kind !== 'inductor') {

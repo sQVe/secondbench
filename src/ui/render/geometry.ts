@@ -1,6 +1,13 @@
 import { boardviewPads, exposedRings, footprintKey, surfacePads } from '../../core/board.ts';
 import type { Board, Part, Pad } from '../../core/board.ts';
-import { contains, distance as edgeDistance, onPad, solidLand } from './lands.ts';
+import {
+  contains,
+  distance as edgeDistance,
+  onPad,
+  primaryPad,
+  sharesTerminal,
+  solidLand,
+} from './lands.ts';
 import { capOverlap, packageBody, bodyDepth } from './packages.ts';
 import { local, radians, rotate } from './placement.ts';
 import { exposedToe, hasToes, insetLand } from './toes.ts';
@@ -337,9 +344,9 @@ const matchedPad = (part: Part, point: Point & { readonly terminal?: boolean }, 
     return { part, pad: contact ?? null };
   }
 
-  const pad = exposedPad(part, point);
+  const pad = surfacePads(part).find((land) => land.id === id && onOpening(land, point));
 
-  return { part, pad: pad?.id === id ? pad : null };
+  return { part, pad: pad ?? null };
 };
 
 const jointAt = (part: Part, point: Point) =>
@@ -431,20 +438,38 @@ const competingLand = (pad: Pad, point: Point) =>
   onOpening(pad, point) ||
   exposedRings(pad).some((ring) => edgeDistance(point, ring) <= boundaryTolerance);
 
-const accessible = (board: Board, point: PickPoint, pad: Pad) => {
-  // A lead can arch over the mask. Only a hit on its own metal can cross the rim.
-  if (point.leadPadId !== undefined) {
-    if (point.leadPadId !== pad.id) {
-      return false;
-    }
-  } else if (pad.exposed && !contains(pad.exposed, point)) {
-    return false;
+const landsAt = (board: Board, point: Point) =>
+  nearby(board, point).flatMap((part) =>
+    surfacePads(part).filter((pad) => competingLand(pad, point)),
+  );
+
+// A drawn mask opening is not a terminal, so it never stands in for one of the part's own pads.
+const oneTerminal = (part: Part, lands: readonly Pad[]) =>
+  lands.every((land) => part.pads.includes(land)) && sharesTerminal(lands);
+
+const reachablePad = (board: Board, point: PickPoint, part: Part, pad: Pad) => {
+  const lands = landsAt(board, point);
+  const rivals = lands.filter((land) => land !== pad);
+
+  if (rivals.length > 0 && !oneTerminal(part, [pad, ...rivals])) {
+    return null;
   }
 
-  // Coincident lands can carry different identities even on the same net.
-  return !nearby(board, point).some((part) =>
-    surfacePads(part).some((other) => other !== pad && competingLand(other, point)),
-  );
+  const touched = lands.filter((land) => onOpening(land, point));
+
+  // A lead can arch over the mask. Only a hit on its own metal can cross the rim.
+  if (point.leadPadId !== undefined) {
+    const owners = [pad, ...touched];
+
+    if (!owners.some((land) => land.id === point.leadPadId)) {
+      return null;
+    }
+  } else if (pad.exposed && !contains(pad.exposed, point)) {
+    return null;
+  }
+
+  // A pin or an arching lead can be hit beside its own land. It still belongs to that pad.
+  return touched.includes(pad) ? primaryPad(touched) : pad;
 };
 
 const identify = (board: Board, point: PickPoint, technical: boolean) => {
@@ -472,11 +497,11 @@ export const pick = (
     return board.milling ? overOpening(board, point.meshRef) : { part: hit.part, pad: null };
   }
 
-  if (hit.pad && !technical && !accessible(board, point, hit.pad)) {
-    return { part: hit.part, pad: null };
+  if (!hit.part || !hit.pad || technical) {
+    return hit;
   }
 
-  return hit;
+  return { part: hit.part, pad: reachablePad(board, point, hit.part, hit.pad) };
 };
 
 export const unproject = (camera: Camera, point: Point): Point => {

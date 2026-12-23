@@ -41,7 +41,11 @@ feet to surface pads by geometry. Every foot and pad must have a unique counterp
 checks the hit triangle and pad identity. A finish estimate alone never grants probe access.
 
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
-faces. Estimated package dimensions and lighting never change board data or electrical behavior.
+faces. Where pads of one part overlap, they are one terminal if they share a net and a number. A pad
+without a number joins the numbered pad on its net. The pick names one pad for the overlap: numbered
+before unnumbered, then plated before surface, then the smallest. It names none if the overlapping
+pads can be different terminals, even on one net. Estimated package dimensions and lighting never
+change board data or electrical behavior.
 
 Two workers paint the artwork of the two faces while the page builds geometry. They open while the
 board loads, so that their script does not add a second wait on a slow network. When a worker fails,

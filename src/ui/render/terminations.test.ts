@@ -2,6 +2,7 @@ import { expect, it } from '@effect/vitest';
 
 import board from '../../../boards/gm702b/board.json';
 import { deposits } from './deposits.ts';
+import { probed } from './fixtures/probed.ts';
 import { estimatedJoints, pick } from './geometry.ts';
 import { packageBody } from './packages.ts';
 
@@ -27,6 +28,7 @@ const passive = (
     vertical = false,
     drawnEnds = Array.of<number>(),
     land = breadth,
+    value = '',
   } = {},
 ) => {
   const turn = (-angle * Math.PI) / 180;
@@ -72,7 +74,7 @@ const passive = (
     y: 6,
     angle,
     reference: 'X1',
-    value: '',
+    value,
     package: name,
     mounted: true,
     models: [],
@@ -100,7 +102,16 @@ const passive = (
   const contacts = (inset: number) =>
     [-1, 1].map((side) => pick(scene, place({ x: side * (length / 2 - inset), y: 0 }))?.pad?.id);
 
-  return { part, scene, contacts };
+  const probe = (inset: number) => {
+    const empty = { ...scene, copper: [], silk: [], openings: [], vias: [], parts: [] };
+    const points = [-1, 1].map((side) => place({ x: side * (length / 2 - inset), y: 0 }));
+    const front = { ...empty, parts: [part], back: empty };
+    const rear = { ...empty, back: { ...empty, parts: [part] } };
+
+    return [probed(front, false, points), probed(rear, true, points)];
+  };
+
+  return { part, scene, contacts, probe };
 };
 
 const ends = ['end-1', 'end1'];
@@ -353,6 +364,49 @@ it('keeps end caps on ordinary chip capacitors and resistors', () => {
   expect(verdicts(samples)).toEqual(['capped']);
   expect(verdicts(samples, { land: 0.25 })).toEqual(['capped']);
   expect(verdicts([['Lab:Any', 3.2, 1.6]], { kind: 'resistor' })).toEqual(['capped']);
+});
+
+it('gives a capacitor on the lands of a chip resistor the metal ends of a chip', () => {
+  const samples: Sample[] = [
+    ['Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder', 3.2, 1.6],
+    ['Resistor_SMD:R_0402_1005Metric', 1, 0.5],
+    ['Lab:R0805', 2, 1.25],
+    ['Lab:R-1210', 3.2, 2.5],
+    ['Lab:RES_0603', 1.6, 0.8],
+    ['Lab:RESC2012X60N', 2, 1.25],
+  ];
+
+  expect(verdicts(samples, { value: '4.7uF 25V X7R' })).toEqual(['capped']);
+
+  for (const place of placements) {
+    const { probe } = passive('Lab:R_1206_3216Metric', 3.2, 1.6, place);
+    expect(probe(0.1)).toEqual([ends, ends]);
+
+    expect(probe(1.6)).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+  }
+});
+
+it('withholds end caps from a capacitor on resistor lands that is not shown to be a chip', () => {
+  const samples: Sample[] = [
+    ['Lab:R_1206_3216Metric', 7.3, 4.3],
+    ['Lab:R_1206_3528Metric', 3.2, 1.6],
+    ['Lab:R_3216', 3.2, 1.6],
+    ['Lab:R_1206_Shunt', 3.2, 1.6],
+    ['Lab:R_MELF_MMB-0207', 5.8, 2.2],
+    ['Lab:RM_1206', 3.2, 1.6],
+    ['Lab:RESMELF3216X18N', 3.2, 1.6],
+    ['Resistor_Film:R_1206', 3.2, 1.6],
+  ];
+
+  expect(verdicts(samples)).toEqual(['withheld']);
+
+  for (const value of ['10uF Tantalum', '10uF/16V TAN', 'CP 22u', '47uF polymer']) {
+    expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['withheld']);
+    expect(verdicts([['Lab:C_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['withheld']);
+  }
 });
 
 const height = (...sample: Sample) => packageBody(passive(...sample).part)?.statedHeight;

@@ -34,6 +34,34 @@ export const onPad = (pad: Pad, point: Point): boolean =>
     ? !contains([pad.slot], point)
     : Math.hypot(point.x - pad.x, point.y - pad.y) >= pad.drill / 2);
 
+/**
+ * Overlapping pads with one net and one number are one piece of metal. A pad without a number names
+ * no terminal, so it joins the numbered pad it overlaps.
+ */
+export const sharesTerminal = (pads: readonly Pad[]): boolean => {
+  const nets = new Set(pads.map((pad) => pad.net));
+  const numbered = pads.filter((pad) => pad.number !== '');
+  const numbers = new Set(numbered.map((pad) => pad.number));
+
+  return nets.size === 1 && !nets.has('') && numbers.size <= 1;
+};
+
+const rank = (pad: Pad) => (pad.number === '' ? 2 : 0) + (pad.drill > 0 ? 0 : 1);
+
+/**
+ * One pad stands for all overlapping pads of a terminal, whatever their file order. A plated pad
+ * comes before a surface pad, because it is the one that both faces share.
+ */
+export const primaryPad = (pads: readonly Pad[]): Pad | null => {
+  const ordered = pads.toSorted((a, b) => {
+    const area = a.width * a.height - b.width * b.height;
+
+    return rank(a) - rank(b) || area || a.id.localeCompare(b.id);
+  });
+
+  return ordered.at(0) ?? null;
+};
+
 // A single span across the pad must never bridge a cutout or a drill.
 export const solidLand = (pad: Pad): boolean => {
   const rings = exposedRings(pad);
