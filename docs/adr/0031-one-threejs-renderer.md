@@ -46,6 +46,13 @@ model of their own this is an inference, so the case stays labelled as estimated
 broad family name can also mislead, as for a relay shield or a transformer for a chassis. Drop such
 a case if it would hide a contact of another fitted part on the same face.
 
+A wire housing comes last: the other rules go first, and only a part they leave without a body can
+get one. The whole words of its own footprint name, its pads and its drawing must agree. If two
+outlines disagree about which metal they hide, draw no case. For a wire housing a vertical name
+means that it stands on the board, so its pins are covered. A side-entry housing stops at the notch
+behind it, because its pins stay open there. The same limits apply as for the families above: the
+case is an inference for members without a model, and a contact of another fitted part prevents it.
+
 Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
 recognition rules are shared across packs. For unfamiliar models, the importer can match isolated
 feet to surface pads by geometry. Every foot and pad must have a unique counterpart. The renderer

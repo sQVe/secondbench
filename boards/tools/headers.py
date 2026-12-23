@@ -5,6 +5,7 @@ from statistics import median
 
 from cases import bounds, moulded_body, strokes
 from connectors import aligned, box_at, walls
+from housings import open_rear
 from land_patterns import fit, rows, transpose
 
 
@@ -106,14 +107,15 @@ def wire_housing(name, pads, lands, fab):
             return fit("socket", "top-entry", box, axis=axis, pitch=pitch, depth=pitch * 3)
         delta = (box[axis] + box[axis + 2]) / 2 - mid
         if abs(delta) > pitch:
+            case, opening = open_rear(pads, fab, axis) or (box, 1 if delta > 0 else -1)
             return fit(
                 "socket",
                 "side-entry",
-                box,
+                case,
                 axis=axis,
                 pitch=pitch,
                 depth=pitch * (count + 1),
-                opening=1 if delta > 0 else -1,
+                opening=opening,
             )
 
 
