@@ -188,9 +188,15 @@ Leads drawn in front of a shell are not part of it.
 
 A type says what an outlined case is. It comes from whole words in the part's own name, value,
 description, tags and stated fields, and from the name of its only model. The designator must allow
-that type. Words that name two types give none, and a maker's part number is such a word only as
-described below. The words never change the size or the outline of a case. The import does not keep
-the description, tags or fields that it reads for this. The type is an estimate.
+that type. A designator that is no usual letter for a kind of part, such as RESET, allows every
+type. Then a name of the footprint or model must state it, because a description alone is too
+little. If a name there also speaks of a header, a wire, a cable, a strip or a breakout, the part
+itself is somewhere else and gets no type. A card socket may be numbered as a chip if its footprint
+name says that it is one. Words that name two types give none. One case is no such conflict: a
+footprint whose own name says that it is a terminal block, on a symbol that calls it a pin header. A
+maker's part number is such a word only as described below. The words never change the size or the
+outline of a case. The import does not keep the description, tags or fields that it reads for this.
+The type is an estimate.
 
 A maker's part number names a type only if all of this holds. It stands in the value or in the name
 of the footprint or model, because other texts can mention a part that goes with this one. It is one

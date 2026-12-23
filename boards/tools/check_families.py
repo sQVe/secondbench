@@ -74,11 +74,25 @@ class WordsTest(unittest.TestCase):
 
     def test_words_that_name_two_types_give_none(self):
         for arguments in (
-            ("J4", "1X08_SCREW", "", "PIN HEADER"), ("J4", "BoxHeader_USB"), ("J4", "DSUB-9_Male_Female"), ("J4", "DSUB-9"),
+            ("J4", "1X08_SCREW_PLUG"), ("J4", "TerminalBlock_Zed_Pin_Header"), ("J4", "BoxHeader_USB"), ("J4", "DSUB-9_Male_Female"), ("J4", "DSUB-9"),
             ("U3", "SOT-23_QFN"), ("U3", "5X6", "", "", "PQFN DFN SON LFPAK SOT669"), ("U3", "DIP-14", "", "SOIC-14"),
             ("U3", "DIP-8_Socket"), ("U3", "Zed", "", "LGA module"), ("X1", "Oscillator_Socket"),
         ):  # fmt: skip
             self.assertIsNone(said(*arguments), arguments)
+
+    def test_name_for_a_terminal_block_outweighs_a_symbol_for_a_pin_header(self):
+        for name in ("Header_1x04_Screw_Lock", "Header_Screw_Hole", "Header_ScrewFlange", "Header_Screw-Mount"):
+            self.assertNotEqual((said("J4", name, "", "male pin header") or ("", ""))[1], "socket", name)
+        for name in ("1X08_SCREW", "TerminalBlock_Zed_1x02", "Zed_ScrewTerminal"):
+            for words in (("", "PIN HEADER"), ("Male",), ("", "", "plug")):
+                self.assertEqual(said("J4", name, *words)[:2], ("terminal", "socket"), (name, words))
+        # Only the footprint's own name proves this, and only for contacts that hold a wire.
+        for arguments in (
+            ("J4", "Zed", "Screw terminal", "PIN HEADER"), ("J4", "Zed_Screwdriver", "Screw terminal", "PIN HEADER"),
+            ("J4", "RJ45_Zed", "", "Male"), ("J4", "USB_JST_Zed", "", "PIN HEADER"),
+        ):  # fmt: skip
+            self.assertIsNone(said(*arguments), arguments)
+        self.assertIsNone(said("J4", "Zed", "", "PIN HEADER", models=["TerminalBlock_Zed.step"]))
 
     def test_oscillator_in_a_chip_package_is_no_crystal_can(self):
         for name in ("TSOT-23-5", "SOT-23-5"):
@@ -95,6 +109,37 @@ class WordsTest(unittest.TestCase):
             ("FL1", "Zed", "", "filter for a switch"),
         ):  # fmt: skip
             self.assertIsNone(said(reference, *words), words)
+
+    def test_card_socket_numbered_as_a_chip_needs_its_own_name(self):
+        for name in ("SDCARD_Zed", "MicroSD_Zed", "Nano-SIM_Zed", "Zed_Card_Socket"):
+            self.assertEqual(said("U4", name)[:2], ("card", "socket"), name)
+        for arguments in (
+            ("U4", "Zed", "SD card"), ("U4", "Zed", "", "SD card reader"), ("U4", "SD_Card_Module"),
+            ("U4", "SD_Card_QFN-32"), ("R4", "SD_Card"), ("UN4", "SD_Card"), ("U4", "USB_Zed"),
+        ):  # fmt: skip
+            self.assertIsNone(said(*arguments), arguments)
+        self.assertIsNone(said("U4", models=["SD_Card.step"]))
+
+    def test_designator_that_states_no_kind_leaves_it_to_the_names(self):
+        for expected, *arguments in (
+            ("through", "VO", "Potentiometer_Zed"), ("chip", "STM32", "LQFP-48"), ("switch", "RESET", "SW_Push"),
+            ("socket", "USB-C1", "USB_C_Receptacle"), ("led", "VD1", "LED_D5.0mm"), ("through", "BC337", "TO-92"),
+            ("header", "DEBUG", "Box_Header_2x05"),
+        ):  # fmt: skip
+            self.assertEqual(kind(*arguments), expected, arguments)
+        self.assertEqual(kind("VO", models=["a/Potentiometer_Zed.step"]), "through")
+        for arguments in (
+            ("ID0", "Zed", "", "dip switch"), ("RESET", "Zed", "Push button"), ("DEBUG", "PinHeader_1x04", "", "male"),
+            ("RESET", "Relay_SPST", "", "LED"), ("LINE", "Jack_Zed", "", "male"), ("LINE", "DSUB-9", "", ""),
+            ("VO", "Potentiometer_Zed", "", "knob with LED"), ("VO", "Potentiometer_Socket"),
+            ("BUZZER", "Buzzer_Header_1x02"), ("STATUS", "LED_Headers_1x03"), ("VO", "Potentiometer_Wires"),
+            ("LINE", "Audio_Jack_Cable"), ("STATUS", "LED_Strip"), ("CARD", "MicroSD_Breakout"), ("VO", "Potentiometer_Wire"),
+        ):  # fmt: skip
+            self.assertIsNone(said(*arguments), arguments)
+        # A usual designator that names another kind still refuses.
+        for reference in ("U3", "J4", "R4", "C4", "SW3", "FL1", "GPS1", "HS1", "TP1", "l2", "mh1", "FID1", "JP1", "NT1", "ANT1", "H1"):
+            self.assertIsNone(said(reference, "Zed_Buzzer"), reference)
+        self.assertEqual(kind("BUZZ", "Zed_Buzzer"), "through")
 
     def numbered(self, *words, reference="J4", pads=None, **more):
         part = placed("Lab:Zed", pads or [land(i + 1, 3.81 * i, 0, 2, 2, 1) for i in range(4)])

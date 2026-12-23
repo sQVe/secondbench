@@ -18,6 +18,16 @@ _CHIP = r"(?:U|IC|Q|D|CR|VR|T|TR)\d"
 _CONTACTS = r"[sd\d]p[sd\d]t"
 
 
+# Common letters for a kind of part. The list is chosen, not taken from a standard. Many other designators, such as VO
+# or RESET, only say what a part does in the circuit.
+_USUAL = re.compile(
+    r"(?:A|AE|ANT|AT|B|BAT|BT|BTN|BZ|C|CN|CON|CONN|CP|CR|D|DL|DS|E|ENC|F|FB|FD|FID|FL|G|GPS|H|HS|HY|IC|J|JP|K|KEY"
+    r"|L|LD|LED|LS|M|MES|MH|MIC|MK|MOD|MOT|MP|N|NT|OSC|P|POT|PS|Q|R|REL|RL|RLY|RN|RT|RV|RY|S|SC|SD|SH|SP|SW|T|TB|TC"
+    r"|TH|TP|TR|U|UN|USB|V|VDR|VR|W|X|XTAL|Y|Z)\d",
+    re.I,
+)
+
+
 def _words(pattern):
     return re.compile(rf"(?<![a-z])(?:{pattern})(?![a-z])")
 
@@ -59,6 +69,7 @@ _FAMILIES = [
         ("to", "through", _CHIP, r"to-?(?!236|243|252|253|261|263|268|269|277)\d+"),
     )
 ]  # fmt: skip
+_CARD = next(words for name, _, _, words in _FAMILIES if name == "card")
 _CONTACT_FORM = _words(_CONTACTS)
 # This maker is known for terminal blocks, but it calls its plug-in headers connectors.
 _PHOENIX = _words(r"phoenix[-_ ]?contact")
@@ -73,6 +84,10 @@ _PORT = re.compile(_CONNECTOR, re.I)
 _FEMALE = _words(r"(?:pin[-_ ]?)?socket|receptacle|female")
 _PIN_HEADER = _words(r"pin[-_ ]?header")
 _MALE = _words(r"pin[-_ ]?header|male|plug")
+# These words name a part with its own contacts for wires, even if its symbol is described as a pin header.
+_WIRED = _words(r"terminal[-_ ]?blocks?|screw(?:[-_ ]?term(?:inal)?s?)?(?![-_ ]?(?:hole|lock|flange|mount))")
+# These name contacts for a part that is not on the board.
+_LEADS_AWAY = _words(r"headers?|wires?|cables?|strip|breakout")
 _D_SUB = _words(r"d-?sub(?:miniature)?|d[abce]-?(?:9|15|25|37)")
 # Terminal blocks and headers for plugs of the Würth WR-TBL line, by the six digits after 691. In each of them the
 # maker's 3D model, https://github.com/WurthElektronik/KiCad-Library, stands in its own footprint and covers what the
@@ -157,16 +172,28 @@ def family(texts, pads=(), lands=()):
     if _RELAY.search(everything):
         # The contacts of a relay are named like those of a switch.
         everything = _CONTACT_FORM.sub(" ", everything)
-    found = {
-        name: kind
+    usual = _USUAL.match(texts.reference)
+    named = {
+        name: (kind, words)
         for name, kind, reference, words in _FAMILIES
-        if reference.match(texts.reference) and words.search(everything)
+        if (reference.match(texts.reference) or not usual) and words.search(everything)
     }
+    # Without a usual designator less speaks for a type, so one of the names must state it.
+    if not usual and not any(words.search(names) for _, words in named.values()):
+        return None
+    if not usual and "box" not in named and _LEADS_AWAY.search(names):
+        return None
+    found = {name: kind for name, (kind, _) in named.items()}
     if _MODULAR.match(texts.reference) and _MODULE.search(names):
         found["module"] = "module"
-    female, male = bool(_FEMALE.search(everything)), bool(_MALE.search(everything))
+    own = texts.names[0]
+    # A card socket is often numbered as a chip. Then only its own name counts, because chips for cards mention them.
+    if re.match(r"U\d", texts.reference, re.I) and _CARD.search(own):
+        found["card"] = "socket"
+    female = bool(_FEMALE.search(everything))
+    male = bool(_MALE.search(own if _WIRED.search(own) else everything))
     kinds = set()
-    if _PORT.match(texts.reference):
+    if _PORT.match(texts.reference) or not usual:
         if _D_SUB.search(everything):
             if female == male:
                 return None
