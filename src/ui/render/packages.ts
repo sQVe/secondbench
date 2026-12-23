@@ -16,6 +16,7 @@ interface Body {
   readonly pitch?: number;
   readonly opening?: number;
   readonly depth?: number;
+  readonly rise?: number;
   readonly statedHeight?: number;
   readonly actuator?: number;
   readonly solderIds?: readonly string[];
@@ -381,6 +382,9 @@ const buttonFraction = 0.31;
 
 export const buttonRadius = (body: Body): number =>
   body.actuator ?? Math.min(body.width, body.height) * buttonFraction;
+
+/** Tell whether a body stands on pins, with room for other parts beneath it. */
+export const raised = (body: Body): boolean => body.rise !== undefined;
 
 export const bodyDepth = (body: Body): number => {
   if (body.depth !== undefined) {

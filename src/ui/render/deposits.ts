@@ -82,7 +82,9 @@ const drilledPackage = (part: Part) => {
 
   return (
     ['through', 'header'].includes(body.kind) ||
-    ['top-entry', 'side-entry', 'bent-rows', 'vertical-grid'].includes(body.evidence ?? '') ||
+    ['top-entry', 'side-entry', 'bent-rows', 'vertical-grid', 'raised-board'].includes(
+      body.evidence ?? '',
+    ) ||
     shielded(body)
   );
 };

@@ -8,7 +8,7 @@ import {
   sharesTerminal,
   solidLand,
 } from './lands.ts';
-import { capOverlap, packageBody, bodyDepth } from './packages.ts';
+import { capOverlap, packageBody, bodyDepth, raised } from './packages.ts';
 import { local, radians, rotate } from './placement.ts';
 import { exposedToe, hasToes, insetLand } from './toes.ts';
 
@@ -272,6 +272,12 @@ const underBody = (part: Part, point: Point) => {
   );
 };
 
+const overhead = (part: Part) => {
+  const body = packageBody(part);
+
+  return body !== null && raised(body);
+};
+
 const onOpening = (pad: Pad, point: Point) => {
   const exposed = !pad.exposed || contains(pad.exposed, point);
 
@@ -392,7 +398,10 @@ const inspectDrawing = (parts: readonly Part[], point: Point) => {
       return { part, pad };
     }
 
-    if (!body && underBody(part, point)) {
+    // A part beneath a raised board is the closer match for its own place in the drawing.
+    const open = !body || overhead(body);
+
+    if (open && underBody(part, point)) {
       body = part;
     }
   }
@@ -422,7 +431,8 @@ const identifySurface = (parts: readonly Part[], point: PickPoint) => {
       return { part, pad: joint.pad };
     }
 
-    if (underBody(part, point)) {
+    // A hit on a raised board names its mesh. Any other hit met the surface beneath it.
+    if (!overhead(part) && underBody(part, point)) {
       return { part, pad: null };
     }
 

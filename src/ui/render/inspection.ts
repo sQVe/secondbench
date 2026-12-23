@@ -11,6 +11,8 @@ const placementNote = (part: Part) => {
       return 'Estimated mounting side from paste';
     case 'castellated-rows':
       return 'Estimated module variant';
+    case 'raised-board':
+      return 'Estimated height on its pins';
     default:
       return part.estimatedTail === undefined ? undefined : 'Estimated plug tails on both sides';
   }

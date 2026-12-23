@@ -35,7 +35,10 @@ const uprightPins = (
   const center = vertical ? body.offset : (body.offsetX ?? 0);
   const length = 3.25;
   const lip = 0.8;
-  const rise = upright ? length * pitch : (body.depth ?? pitch) * lip;
+  const tip = 0.6;
+  const seated = upright ? length * pitch : (body.depth ?? pitch) * lip;
+  // The pins of a raised board end just above it, where they are soldered.
+  const rise = body.rise === undefined ? seated : body.rise + bodyDepth(body) + tip;
 
   return part.pads.map((pad) => {
     const p = local(pad, part, radians(part.angle));
@@ -151,7 +154,9 @@ export const headerPins = (part: Part): Pin[] => {
     return [];
   }
 
-  if (['vertical-grid', 'shrouded-grid', 'top-entry'].includes(body.evidence ?? '')) {
+  if (
+    ['vertical-grid', 'shrouded-grid', 'top-entry', 'raised-board'].includes(body.evidence ?? '')
+  ) {
     return uprightPins(part, body, body.pitch);
   }
 

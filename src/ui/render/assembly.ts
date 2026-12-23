@@ -223,7 +223,7 @@ const build = ({ body, first, mark, parts }: Batch, back: boolean, thickness: nu
 
   owners.set(mesh, parts);
 
-  const z = body.evidence === 'straddle' ? -thickness / 2 : depth / 2 + gap;
+  const z = body.evidence === 'straddle' ? -thickness / 2 : (body.rise ?? gap) + depth / 2;
   const center = new Matrix4().makeTranslation(body.offsetX ?? 0, -body.offset, z);
 
   for (const [index, part] of parts.entries()) {

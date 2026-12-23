@@ -23,7 +23,7 @@ from check_leadless import (
     written,
 )
 from leadless_sweep import crooked, rounded
-from modules import names_module
+from modules import names_module, names_raised
 from reconstruct import reconstruct
 
 NAME = "Lab:Radio_WROOM"
@@ -291,7 +291,208 @@ class ModuleTest(unittest.TestCase):
             self.assertEqual(fit is not None, seen, count)
 
 
+KIT = "Lab:Radio_DevKit"
+# Two rows of ten pins, each 1.27 inside a long wall of the drawn board.
+KIT_BOX = (-10.16, -15, 10.16, 17)
+
+
+def pins(count=10, across=8.89, drill=1.0, pitch=2.54):
+    """Lay out one row of pins on each side of the origin, or a single row when they coincide."""
+    sides = (-1, 1) if across else (0,)
+    places = [(side * across, (i - (count - 1) / 2) * pitch) for side in sides for i in range(count)]
+    return [land(i + 1, x, y, 1.7, 1.7, drill) for i, (x, y) in enumerate(places)]
+
+
+class RaisedTest(unittest.TestCase):
+    def assertRaised(self, fit, box_=KIT_BOX):
+        self.assertIsNotNone(fit)
+        self.assertEqual((fit["kind"], fit["evidence"]), ("module", "raised-board"))
+        x, y, u, v = box_
+        for actual, expected in zip(box(fit), ((x + u) / 2, (y + v) / 2, u - x, v - y)):
+            self.assertAlmostEqual(actual, expected, delta=0.021)
+
+    def test_board_on_two_rows_of_pins_stands_above_the_main_board(self):
+        for angle in (*ANGLES, 37):
+            for drawing in ("fab", "silk"):
+                fit = estimate(KIT, pins(), angle=angle, **{drawing: rectangle(*KIT_BOX)})
+                self.assertRaised(fit)
+                self.assertEqual((fit["rise"], fit["depth"], fit["pitch"]), (11.04, 0.8, 2.54))
+                self.assertNotIn("solderIds", fit)
+
+    def test_wide_plated_land_between_the_rows_does_not_lay_the_board_flat(self):
+        lands = [*pins(), land("EP", 0, 0, 3, 3, 1)]
+        self.assertRaised(estimate("Lab:Module_AB12", lands, silk=rectangle(*KIT_BOX)))
+
+    def test_board_on_one_row_of_pins_reaches_out_to_one_side(self):
+        for inset in (1.27, 2.54):
+            frame = (-inset, -14, 20, 14)
+            self.assertRaised(estimate(KIT, pins(across=0), rectangle(*frame)), frame)
+        for frame in ((-10, -14, 10, 14), (-1.27, -14, 20, 20), (-1.27, -14, 5, 14)):
+            self.assertIsNone(estimate(KIT, pins(across=0), rectangle(*frame)), frame)
+
+    def test_only_a_name_of_a_module_or_a_development_board_raises_it(self):
+        for name in (
+            "MODULE_AB12", "Lab:ESP32-DEVKITX", "Lab:Arduino_Mini", "Lab:ArduinoMini", "Lab:XR7_Dev_Board",
+            "Lab:XR7-development-board", "Lab:Pico_THT", "Lab:NodeMCU_V9",
+            "Lab:Pico_pin_or_castellation",
+        ):  # fmt: skip
+            self.assertTrue(names_raised(name), name)
+        for name in (
+            "Lab:AB12", "Module:AB12", "Arduino:AB12", "Lab:Submodule", "Lab:Arduino_Shield", "Lab:Pico_HAT",
+            "Lab:Module_Socket", "Lab:Pico_Pin_Header", "Lab:Relay_Module", "Lab:LCD_Module", "Lab:Power_Module",
+            "Lab:DIP-20_Module", "Lab:DIP20_Module", "Lab:SIP9_Module", "Lab:ArduinoNanoShield", "Lab:Feather_Wing",
+            "Lab:Pico_Carrier", "Lab:Pico_FeatherWing", "Lab:7segment_Module", "Lab:2x7SEG_Module",
+            "Lab:LCD20x4_Module", "Lab:Board_Castellated", "Lab:Device_Board", "Lab:PinHeader_1x20_P2.54mm_Vertical",
+        ):  # fmt: skip
+            self.assertFalse(names_raised(name), name)
+
+    def test_plain_pair_of_headers_stays_plain(self):
+        for name in ("Lab:AB12", "Lab:PinHeader_2x10", "Connector_PinHeader_2.54mm:PinHeader_1x10_P2.54mm_Vertical"):
+            for ref in ("U3", "J3"):
+                fit = estimate(name, pins(), rectangle(*KIT_BOX), ref=ref) or {}
+                self.assertNotEqual(fit.get("evidence"), "raised-board", (name, ref))
+                self.assertNotIn("rise", fit)
+
+    def test_header_named_after_a_board_stays_a_header(self):
+        def row(count, x=0.0, first=0):
+            return [land(first + i + 1, x, i * 2.54, 1.7, 1.7, 1) for i in range(count)]
+
+        slim = rectangle(-1.27, -1.27, 1.27, 36.83)
+        wide = rectangle(-1.27, -1.27, 3.81, 49.53)
+        lying = rectangle(1.5, -1.27, 4.04, 36.83)
+        for board in ("ESP32", "Pico", "devkit_V1", "Castellated"):
+            for name, pads, fab, kind, evidence in (
+                ("PinHeader_1x15_P2.54mm_Vertical", row(15), slim, "header", "vertical-grid"),
+                ("PinHeader_2x20_P2.54mm_Vertical", [*row(20), *row(20, 2.54, 20)], wide, "header", "vertical-grid"),
+                ("PinSocket_1x15_P2.54mm_Vertical", row(15), slim, "socket", "vertical-grid"),
+                ("PinHeader_1x15_P2.54mm_Horizontal", row(15), lying, "header", "bent-rows"),
+                ("PinSocket_1x15_P2.54mm_Horizontal", row(15), lying, "socket", "bent-rows"),
+            ):
+                for ref in ("J1", "U1"):
+                    fit = estimate(f"Lab:{name}_{board}", pads, fab, ref=ref)
+                    self.assertIsNotNone(fit, (name, board))
+                    self.assertEqual((fit["kind"], fit["evidence"]), (kind, evidence), (name, board))
+        bare = "Lab:PinHeader_1x15_P2.54mm_Vertical_NoHeader_ESP32"
+        self.assertIsNone(estimate(bare, row(15), slim, ref="J1"))
+
+    def test_board_named_after_its_headers_is_raised(self):
+        pads = [land(15 * side + i + 1, side * 25.4, i * 2.54, 1.7, 1.7, 1) for side in (0, 1) for i in range(15)]
+        frame = (-1.6, -8, 27, 43.5)
+        for ref in ("U1", "J1"):
+            fit = estimate("Lab:PinHeader_2x15_P2.54mm_Vertical_esp32", pads, rectangle(*frame), ref=ref)
+            self.assertRaised(fit, frame)
+
+    def test_castellated_board_over_holes_keeps_its_flat_body(self):
+        pads = [land(i + 1, 0, i * 2.54, 1.7, 1.7, 1) for i in range(10)]
+        fit = estimate("Lab:Castellated_PinHeader_1x10", pads, rectangle(-1.27, -1.27, 1.27, 24.13), ref="U1")
+        self.assertEqual((fit["kind"], fit["evidence"]), ("through", "drilled-fab"))
+
+    def test_part_with_too_few_pins_for_a_row_keeps_its_case(self):
+        pads = [land(1, 0, 0, 2.4, 2.4, 1.2), land(2, 12, 0, 2.4, 2.4, 1.2)]
+        for ref in ("F1", "U1"):
+            fit = estimate("Lab:Fuse_PICO_II_P12", pads, rectangle(2.44, -1.4, 9.56, 1.4), ref=ref)
+            self.assertEqual((fit["kind"], fit["evidence"]), ("through", "drilled-fab"), ref)
+
+    def test_narrow_in_line_case_is_no_board(self):
+        for across, narrow, wide in (
+            (3.81, (-5.08, -14, 5.08, 14), (-5.4, -14, 5.4, 14)),
+            (0, (-1.27, -14, 7.83, 14), (-1.27, -14, 9.53, 14)),
+        ):
+            self.assertIsNone(estimate(KIT, pins(across=across), rectangle(*narrow)), across)
+            self.assertRaised(estimate(KIT, pins(across=across), rectangle(*wide)), wide)
+
+    def test_name_and_pins_without_a_drawing_that_explains_them_draw_no_body(self):
+        x, y, u, v = KIT_BOX
+        lines = rectangle(*KIT_BOX)
+        self.assertIsNone(estimate(KIT, pins()))
+        for i in range(4):
+            self.assertIsNone(estimate(KIT, pins(), lines[:i] + lines[i + 1 :]), i)
+        for frame in ((x - 3, y, u + 3, v), (x, y, u + 0.8, v), (x, y, u + 5, v), (-8.5, y, 8.5, v), (x, -9, u, 9)):
+            self.assertIsNone(estimate(KIT, pins(), rectangle(*frame)), frame)
+
+    def test_holes_that_take_no_header_draw_no_raised_board(self):
+        lines = rectangle(*KIT_BOX)
+        gone = pins()[:4] + pins()[5:]
+        four = [*pins(), *(land(p["number"] + "B", p["at"][1], p["at"][0] * 1.6, 1.7, 1.7, 1) for p in pins())]
+        for reason, pads in (
+            ("small holes", pins(drill=0.6)),
+            ("another pitch", pins(pitch=2)),
+            ("surface pads", pins(drill=0)),
+            ("a surface pad for each pin", [*pins(), *pins(drill=0)]),
+            ("a gap in one row", gone),
+            ("four pins in a row", pins(count=4)),
+            ("rows on four sides", four),
+        ):
+            fit = estimate(KIT, pads, lines) or {}
+            self.assertNotEqual(fit.get("evidence"), "raised-board", reason)
+
+    def test_two_short_rows_can_belong_to_a_moulded_part(self):
+        self.assertRaised(estimate(KIT, pins(count=7), rectangle(*KIT_BOX)))
+        self.assertIsNone(estimate(KIT, pins(count=6), rectangle(*KIT_BOX)))
+        frame = (-1.27, -10, 20, 10)
+        self.assertRaised(estimate(KIT, pins(across=0, count=5), rectangle(*frame)), frame)
+
+    def test_module_on_pins_never_rests_flat_on_the_main_board(self):
+        gone = pins()[:4] + pins()[5:]
+        self.assertEqual(estimate("Lab:AB12", gone, rectangle(-7, -15, 7, 17))["kind"], "through")
+        self.assertIsNone(estimate(KIT, gone, rectangle(-7, -15, 7, 17)))
+
+    def test_few_spare_pins_do_not_change_the_rows(self):
+        spare = [land(f"D{i}", (i - 1) * 2.54, 15, 1.7, 1.7, 1) for i in range(3)]
+        self.assertRaised(estimate(KIT, [*pins(), *spare], rectangle(*KIT_BOX)))
+
+    def test_outlines_that_disagree_about_the_pins_draw_no_body(self):
+        x, y, u, v = KIT_BOX
+        lines = rectangle(*KIT_BOX)
+        self.assertRaised(estimate(KIT, pins(), [*lines, *rectangle(-5, -8, 5, 8)]))
+        for other in ((x, y, 5, v), (-5, -8, 9.5, 8), (x, y, u, 4)):
+            self.assertIsNone(estimate(KIT, pins(), [*lines, *rectangle(*other)]), other)
+
+    def test_outlines_that_disagree_about_a_neighbour_draw_no_body(self):
+        x, y, u, v = KIT_BOX
+        lines = [*rectangle(*KIT_BOX), *rectangle(x, y - 3, u, v)]
+        part = placed(KIT, pins())
+
+        def fitted(*contact):
+            def blocked(case):
+                return any(
+                    abs(a - case["offsetX"]) < case["width"] / 2 and abs(b - case["offset"]) < case["height"] / 2
+                    for a, b in contact
+                )
+
+            return reconstruct(part, points(lines), [], [], blocked)
+
+        self.assertRaised(fitted(), (x, y - 3, u, v))
+        # A part under both outlines stays below the board and does not rule it out.
+        self.assertRaised(fitted((0, 0), (3, 5)), (x, y - 3, u, v))
+        self.assertIsNone(fitted((0, y - 1.5)))
+
+    def test_board_stays_within_the_courtyard(self):
+        x, y, u, v = KIT_BOX
+        court = rectangle(x - 0.5, y - 0.5, u + 0.5, v + 0.5)
+        self.assertRaised(estimate(KIT, pins(), rectangle(*KIT_BOX), court=court))
+        self.assertIsNone(estimate(KIT, pins(), rectangle(*KIT_BOX), court=rectangle(x, y + 1, u, v)))
+
+    def test_hostile_drawing_stays_cheap(self):
+        lattice = [line for i in range(80) for line in (level(i / 2 - 20, 20), [(i / 2 - 20, -20), (i / 2 - 20, 20)])]
+        start = perf_counter()
+        estimate(KIT, pins(), lattice)
+        self.assertLess(perf_counter() - start, 1)
+
+
 class KicadTest(unittest.TestCase):
+    def test_raised_board_changes_nothing_beneath_it(self):
+        chip = [land(1, -1, 0, 1, 1), land(2, 1, 0, 1, 1)]
+        case = rectangle(-1.5, -0.8, 1.5, 0.8)
+        lower = [written("Lab:Chip", f"R{i}", chip, case, [], (30 + 4 * i, 30), 0, False) for i in range(3)]
+        lower.append(written("Lab:Chip", "R9", chip, case, [], (30, 30), 0, True))
+        for back in (False, True):
+            above = written(KIT, "U1", pins(), rectangle(*KIT_BOX), [], (32, 30), 0, back)
+            alone, both = imported(lower), imported([*lower, above])
+            part, rear = both.pop("U1")
+            self.assertEqual((part["fit"]["evidence"], rear), ("raised-board", back))
+            self.assertEqual(both, alone)
+
     def test_each_side_and_angle_keeps_the_board_on_its_own_lands(self):
         dx, dy = 1.3, -0.7
         pads = moved([*contacts(), land("EP", 0, 0, 5, 5)], dx, dy)

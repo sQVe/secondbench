@@ -64,7 +64,7 @@ from leadless import (
     seated_variant,
     spans,
 )
-from modules import castellated_module
+from modules import castellated_module, on_pins, raised_module
 from passives import sized_chip, surface_can
 from placement import local
 
@@ -621,7 +621,8 @@ def estimate(part, fab, silk, court, clearance, blocked):
         return module
     if module := castellated_module(part, pads, fab, silk, clearance):
         return module
-    if "module" in name and not envelope:
+    pinned = on_pins(part)
+    if "module" in name and not envelope and not pinned:
         return module_envelope(pads)
 
     if not fab and (can := surface_can(part, pads)):
@@ -633,6 +634,9 @@ def estimate(part, fab, silk, court, clearance, blocked):
         return None
     if grid := vertical_header(name, pads, part["pads"], fab, court):
         return grid
+    if pinned:
+        # A header can be named after the board that plugs into it.
+        return angled_connector(name, pads, fab) or raised_module(pads, part["pads"], fab or silk, blocked)
     for match in (wire_housing, dual_inline):
         if grid := match(name, pads, part["pads"], fab):
             return grid

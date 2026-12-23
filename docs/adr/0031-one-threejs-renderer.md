@@ -36,10 +36,11 @@ also removes the body, but only as an estimate that names its source. Never reco
 flag. If markers disagree, or only hint at it, keep the body. Pads, nets and holes never change.
 
 Without a model, a drilled part keeps the closed outline in its own footprint as its case. Leave the
-pads bare only if the footprint's own name says the part is open, a separate board, or upright and
-of no family below. A lying part ends at its drawn case, because its leads and holes stay open. A
-neighbour never removes such a body, because parts do sit over headers, vias and small chips. A
-library nickname describes a collection, so it never decides. A courtyard only limits a size.
+pads bare only if the footprint's own name says the part is open, a separate board that gets no
+raised board below, or upright and of no family below. A lying part ends at its drawn case, because
+its leads and holes stay open. A neighbour never removes such a body, because parts do sit over
+headers, vias and small chips. A library nickname describes a collection, so it never decides. A
+courtyard only limits a size.
 
 If a fabrication drawing only marks single leads, the silkscreen stands in for it. The lands decide
 what counts as a lead: each stroke lies on one land and is no longer than a common land. An open
@@ -93,10 +94,35 @@ checks the hit triangle and pad identity. A finish estimate alone never grants p
 A module gets a flat board from its drawing only when its own name says it is a module and its lands
 run out past the drawn edge on two sides, as castellated contacts do. It gets none if its frames
 disagree about a land, or if a hole could take a header pin, because a module on pins stands above
-the board. If one drawn wall crosses its courtyard slightly, the courtyard cuts it off. It also gets
-none if the board would cover a second row of its contacts, because a shorter module may be fitted
-there. Such a row repeats their numbers, or their pitch and land size. Only a value that names the
-longer module settles that. The drawn size, the height and the shield can are estimates.
+the main board. If one drawn wall crosses its courtyard slightly, the courtyard cuts it off. It also
+gets none if the board would cover a second row of its contacts, because a shorter module may be
+fitted there. Such a row repeats their numbers, or their pitch and land size. Only a value that
+names the longer module settles that. The drawn size, the height and the shield can are estimates.
+
+A module on header pins is drawn as a raised board with open air beneath it, never as a flat body.
+Its own name must say that it is a module or a development board, and every hole must take a header
+pin. The pins form one or two full rows at header pitch, and each row runs along its own wall of a
+drawn board. Two rows shorter than seven pins give no board, because a numeric display can also be
+called a module and rests on its own case. A drawing no wider than a narrow in-line package gives
+none either. A two-digit display that only its part number names has the pins and size of a small
+board, so one that is also called a module is drawn wrongly. A pin header that is named after a
+board stays a header, if its drawing fits the header that its name states. The word castellated
+alone does not state pins, because such an edge can lie flat. A name that says shield, carrier or
+wing states a board that carries the module. Outlines that disagree about a pin, or about a contact
+of another part, give no board. Two plain headers stay plain headers, because nothing in the file
+shows what is plugged into them.
+
+A raised board removes, moves and flags nothing beneath it. It blocks the view and the probe from
+straight above, as the real board does. From an angle, a probe reaches every contact in free sight.
+The pins of the module keep their pad IDs on the rear face and at their foot. The pin ends above the
+raised board are drawn, but like all inferred pins they give no contact.
+
+The layout does not state the height. KiCad's models show such boards 2.54 mm above the main board
+on soldered headers. A socket of 8.5 mm adds to that, for about 11 mm. The estimate is the socket,
+because parts under a module can be taller than 2.54 mm. The plastic around the pins is not drawn,
+because it is unknown which kind is fitted. A lower real board hides more from the side than the
+drawing does. A moulded module that rests on its case and whose name still says module is drawn
+wrongly.
 
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces, unless other pads overlap it. Where pads of one part overlap, they are one terminal if they

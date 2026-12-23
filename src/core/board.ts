@@ -57,6 +57,8 @@ const part = Schema.Struct({
       pitch: Schema.optionalKey(Schema.Finite),
       opening: Schema.optionalKey(Schema.Int),
       depth: Schema.optionalKey(Schema.Finite),
+      /** How far the body stands above the board, for a module on pins. This is an estimate. */
+      rise: Schema.optionalKey(Schema.Finite),
       actuator: Schema.optionalKey(Schema.Finite),
       solderIds: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
       thermalId: Schema.optionalKey(Schema.NonEmptyString),
