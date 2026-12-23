@@ -17,6 +17,9 @@ const field = 32;
 const turnDegrees = 360;
 const near = 0.01;
 const far = 10000;
+// A depth step grows with the square of the distance and shrinks with the near plane. A plane this
+// close hides a surface only when the camera is about to pass through it.
+const nearFraction = 0.003;
 const elevation = 100;
 const minimumDistance = 13;
 const normal = new Vector3(0, 0, 1);
@@ -33,6 +36,7 @@ export const cameras = (): {
   const top = new OrthographicCamera(0, 1, 1, 0, near, far);
   const angled = new PerspectiveCamera(field, 1, near, far);
   const raycaster = new Raycaster();
+  const forward = new Vector3();
   let camera: Lens = top;
   let width = 1;
   let height = 1;
@@ -43,6 +47,8 @@ export const cameras = (): {
     const cursor = new Vector2((point.x * 2) / width - 1, 1 - (point.y * 2) / height);
 
     raycaster.setFromCamera(cursor, camera);
+    // A pick starts where the picture does.
+    raycaster.near = camera.near / raycaster.ray.direction.dot(camera.getWorldDirection(forward));
 
     return raycaster;
   };
@@ -75,6 +81,7 @@ export const cameras = (): {
           span / (2 * Math.tan((angled.fov * Math.PI) / turnDegrees)),
         );
 
+        angled.near = distance * nearFraction;
         angled.zoom = (distance * 2 * Math.tan((angled.fov * Math.PI) / turnDegrees)) / span;
 
         angled.position

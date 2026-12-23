@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from '@effect/vitest';
 import {
   BufferGeometry,
+  CircleGeometry,
   EventDispatcher,
   Group,
   InstancedMesh,
   Mesh,
   MeshDepthMaterial,
   MeshStandardMaterial,
+  Object3D,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
@@ -248,6 +250,28 @@ it('turns the same plated contact about the inspection center and returns withou
     const face = boardFace(board, back);
     expect(pick(face, { x, y })?.pad?.id).toBe(padId);
   }
+});
+
+it('rests the whole probe tip on its contact at an angle', () => {
+  const add = vi.spyOn(Object3D.prototype, 'add');
+  const { view, show } = open();
+  const added = add.mock.calls.flat();
+
+  const tip = added.find(
+    (object) => object instanceof Mesh && object.geometry instanceof CircleGeometry,
+  );
+
+  if (!tip) {
+    throw new Error('Expected a probe tip');
+  }
+
+  for (const back of [false, true]) {
+    show({ ...front, mode: '3D', back, probe: { ...probe, back } });
+    expect(tip.position.z - tip.scale.x * Math.sin(orbit.tilt)).toBeCloseTo(0);
+    expect(view.onProbe({ x: viewport.width / 2, y: viewport.height / 2 })).toBe(true);
+  }
+
+  view.dispose();
 });
 
 it('limits components and probe targets to their mounting face', () => {

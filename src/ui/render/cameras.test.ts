@@ -46,3 +46,41 @@ it('avoids unstable pan near edge-on', () => {
   rig.frame(view, size, edge);
   expect(rig.ground({ x: 400, y: 301 })).toBeNull();
 });
+
+const viewport = { width: 1000, height: 700 };
+const lowest = { tilt: 1.2566, turn: 0 };
+const depthSteps = 2 ** 24;
+
+const wholeBoard = (width: number) => {
+  const scale = (viewport.width / width) * 0.67;
+
+  return { x: viewport.width / 2, y: viewport.height / 2, scale };
+};
+
+it.each([20, 300, 1000])('tells the layers of a whole %d mm board apart', (width) => {
+  const layer = width / 2500;
+
+  for (const zoom of [0.5, 1, 10]) {
+    const view = wholeBoard(width);
+
+    for (const orbit of [{ tilt: 0, turn: 0 }, { tilt: 0.66, turn: 0.28 }, lowest]) {
+      const camera = cameras().frame({ ...view, scale: view.scale * zoom }, viewport, orbit);
+      const corner = new Vector3(width / 2, width / 2, 0);
+      const covered = corner.clone().setZ(-layer).project(camera).z;
+
+      expect(((covered - corner.project(camera).z) / 2) * depthSteps).toBeGreaterThan(1);
+    }
+  }
+});
+
+it('keeps a surface just in front of the closest camera and starts the pick there', () => {
+  const rig = cameras();
+  const camera = rig.frame({ x: 500, y: 350, scale: 100 }, viewport, lowest);
+  const forward = camera.getWorldDirection(new Vector3());
+  const close = camera.position.clone().addScaledVector(forward, 0.05);
+  const shown = close.clone().project(camera);
+  expect(shown.z).toBeGreaterThan(-1);
+  const { ray, near } = rig.ray({ x: 0, y: 700 });
+  const start = ray.at(near, new Vector3()).project(camera);
+  expect(start.z).toBeCloseTo(-1);
+});

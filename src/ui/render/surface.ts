@@ -269,6 +269,19 @@ export const surface = (
     }
   };
 
+  // The tip faces the camera, so at an angle its lower half would sink into the board. Move it along
+  // the line of sight until its lowest point touches the contact. Its place on the screen stays.
+  const liftTip = (camera: ReturnType<typeof rig.frame>, tilt: number) => {
+    const height = camera.position.z - tip.position.z;
+
+    if (height > 0) {
+      const share = height / (height + tip.scale.x * Math.sin(tilt));
+
+      tip.position.lerpVectors(camera.position, tip.position, share);
+      tip.scale.multiplyScalar(share);
+    }
+  };
+
   const showMetal = (scale: number, tilt: number, projection: number, probe: Contact | null) => {
     // At an angle the near edge of the viewport magnifies the board plane more than its center.
     const perspective = Math.tan(tilt) / projection;
@@ -349,6 +362,7 @@ export const surface = (
         const tilt = display.mode === '3D' ? orbit.tilt : 0;
 
         showMetal(view.scale, tilt, camera.projectionMatrix.elements[5], display.probe);
+        liftTip(camera, tilt);
       }
 
       if (animate && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) {
