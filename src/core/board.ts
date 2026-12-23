@@ -62,6 +62,23 @@ const part = Schema.Struct({
       depth: Schema.optionalKey(Schema.Finite),
       /** How far the body stands above the board, for a module on pins. This is an estimate. */
       rise: Schema.optionalKey(Schema.Finite),
+      /** The header that shows the plugged-in board above this one too. */
+      mate: Schema.optionalKey(Schema.NonEmptyString),
+      /** The header that a plugged-in board stands on, drawn beneath it. */
+      seat: Schema.optionalKey(
+        Schema.Struct({
+          kind: Schema.NonEmptyString,
+          evidence: Schema.NonEmptyString,
+          width: Schema.Finite,
+          height: Schema.Finite,
+          offset: Schema.Finite,
+          offsetX: Schema.Finite,
+          axis: Schema.Int,
+          pitch: Schema.Finite,
+          depth: Schema.Finite,
+          rows: Schema.Int,
+        }),
+      ),
       /** Where the case leaves contacts free, in the coordinates of the part. These are estimates. */
       openings: Schema.optionalKey(
         Schema.Array(

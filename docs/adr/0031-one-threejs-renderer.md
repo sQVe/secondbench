@@ -183,8 +183,48 @@ board, so one that is also called a module is drawn wrongly. A pin header that i
 board stays a header, if its drawing fits the header that its name states. The word castellated
 alone does not state pins, because such an edge can lie flat. A name that says shield, carrier or
 wing states a board that carries the module. Outlines that disagree about a pin, or about a contact
-of another part, give no board. Two plain headers stay plain headers, because nothing in the file
-shows what is plugged into them.
+of another part, give no board. Two plain headers stay plain headers, unless the designer drew the
+board that goes into them.
+
+A qualifying drawing is one plain closed rectangle on a user layer, at any angle, around whole
+upright headers at 2.54 mm pitch. The board must stand on all of them, in one of two ways. Two
+headers with the same value face each other, each beside its own wall, with rows of equal length and
+at least seven pins, and a text inside the outline or that value names a board. Or one header of at
+least four pins stands over the middle of a wall, and its value names a display, module or board. A
+text on the board is not enough for a single header, because it can mark a place that is left empty.
+Silkscreen and fabrication outlines do not count, because they also frame groups of parts.
+
+A name counts only if every word in it is known, because one more word can make it the name of a
+cable or a signal. Only spaces, hyphens, underscores and dots may part the words, and any letter
+outside ASCII refuses the name. So most names are missed. For two headers, a text or their shared
+value is also refused if another fitted part anywhere on the board goes by it. Such a part has the
+make or the chip of that name in its own value, footprint name or model file name. If the name has
+neither, its kind of board counts. One name that is not refused is enough.
+
+A drawing gives no board if it leaves the main board. It also gives none if it follows the edge or a
+cut-out all the way around: all four walls lie less than 12 mm from it, and the largest and the
+smallest of these margins differ by less than 5.08 mm. Equal drawings that together fill over half
+of the main board are a panel. Qualifying drawings that compete for a header or for the same space
+give no board, in any order.
+
+A drawn wall is only roughly right. If it crosses a pad of a fitted part, it moves in until it
+clears the pad. If it would then move more than 2.54 mm or reach the plastic of its header, or the
+board would no longer qualify, draw no board.
+
+A board hides the parts beneath it, and the import cannot know which parts a real board would cover.
+So after its walls have moved, a drawing gives no board if the body or a pad of any other fitted
+part on that face lies beneath it. Only an upright header may, because its pins carry the board.
+This also refuses real boards with small parts, test pads or plated mounting holes beneath them.
+
+This rule rests on one known layout, so treat it as a guess. A named box around two alike headers
+that only belong together looks the same as a board and is drawn wrongly. So is a board that the
+designer planned but nobody fitted. The header stays drawn beneath the board, because its plastic
+still covers its contacts. One header shows the board, so the pins of the other end below it.
+
+To bound the work for a hostile layout, over 10,000 strokes or 100 rectangles on all user layers
+together give no board at all, and neither does a main board with over 10,000 edge points. If over
+1,000 texts name a board, none of them counts. A drawing whose walls must move 50 times or more
+gives no board.
 
 A raised board removes, moves and flags nothing beneath it. It blocks the view and the probe from
 straight above, as the real board does. From an angle, a probe reaches every contact in free sight.

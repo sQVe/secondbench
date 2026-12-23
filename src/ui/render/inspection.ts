@@ -5,6 +5,14 @@ import { resolvePlacement } from './markings.ts';
 const uncertain = (part: Part) =>
   /^(?:DNP|DNI|DNL|NA|NS|NOT FITTED|NO LOAD)(?:$|[ (/])/iu.test(part.value.trim());
 
+const pluggedNote = (fit: Part['fit']) => {
+  if (fit?.mate !== undefined) {
+    return 'Estimated board above, shown at ' + fit.mate;
+  }
+
+  return fit?.seat ? 'Estimated board plugged into this header' : undefined;
+};
+
 const placementNote = (part: Part) => {
   if (part.estimatedSide === 'model') {
     return 'Estimated mounting side from its 3D model';
@@ -12,6 +20,12 @@ const placementNote = (part: Part) => {
 
   if (part.estimatedSide === 'hat') {
     return 'Estimated mounting side from the Raspberry Pi HAT layout';
+  }
+
+  const plugged = pluggedNote(part.fit);
+
+  if (plugged !== undefined) {
+    return plugged;
   }
 
   switch (part.fit?.evidence ?? '') {
@@ -138,7 +152,7 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
 
   const mounting = placementNote(part);
 
-  if (mounting) {
+  if (mounting !== undefined) {
     notes.push(mounting);
   }
 

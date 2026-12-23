@@ -174,3 +174,68 @@ it('says that the height of a raised board is an estimate', () => {
   expect(note).toContain('Estimated body');
   expect(note).toContain('Estimated height on its pins');
 });
+
+const strip = {
+  ...common,
+  x: 20,
+  y: 20,
+  reference: 'J1',
+  package: 'Connector_PinHeader_2.54mm:PinHeader_1x10_P2.54mm_Vertical',
+  layout: { ...layout, courtyard: [square(0, 11.43, 13)] },
+  pads: rows.slice(0, 10),
+  fit: {
+    kind: 'header',
+    evidence: 'vertical-grid',
+    offsetX: 0,
+    offset: 11.43,
+    width: pitch,
+    height: 10 * pitch,
+    axis: 0,
+    pitch,
+    depth: pitch,
+    rows: 1,
+  },
+};
+
+const plugged = {
+  ...strip,
+  fit: { ...upper.fit, offsetX: 10, offset: 10, seat: strip.fit },
+};
+
+it('keeps the header beneath a plugged-in board over its own pads', () => {
+  const rings = strip.pads.map(({ x, y }) => ({ x: x + 0.65, y }));
+  const none = rings.map(() => null);
+
+  for (const lean of [undefined, aside, { x: -2.5, y: 0 }, { x: 2.5, y: 0 }]) {
+    expect(probed(scene(strip), false, rings, lean)).toEqual(none);
+    expect(probed(scene(plugged), false, rings, lean)).toEqual(none);
+  }
+
+  expect(probed(scene(plugged), true, rings)).toEqual(strip.pads.map((pad) => pad.id));
+});
+
+it('draws a plugged-in board past the courtyard of its header', () => {
+  const owned = drawn(scene(plugged)).filter((name) => name === 'J1');
+  const housings = 2;
+  expect(owned).toHaveLength(strip.pads.length + housings);
+
+  // Both housings belong to the part itself, because a view looks owners up by identity.
+  const owners = components(scene(plugged), false).flatMap((mesh) => bodyParts(mesh) ?? []);
+  expect(owners.every((part) => part === plugged)).toBe(true);
+
+  const board = scene(plugged, resistor);
+  expect(probed(board, false, ends)).toEqual([null, null]);
+  expect(probed(board, false, ends, aside)).toEqual(names);
+});
+
+it('says that a plugged-in board is an estimate', () => {
+  expect(evidence(scene(plugged), plugged, false)).toContain(
+    'Estimated board plugged into this header',
+  );
+});
+
+it('names the header that shows the board above another header', () => {
+  const second = { ...strip, reference: 'J2', fit: { ...strip.fit, mate: 'J1' } };
+  const note = evidence(scene(plugged, second), second, false);
+  expect(note).toContain('Estimated board above, shown at J1');
+});

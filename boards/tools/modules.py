@@ -1,11 +1,14 @@
-"""Fit a module to its drawn board, soldered flat by its edge or raised on header pins (millimetres, Y down)."""
+"""Fit a module to its drawn board: soldered flat, raised on header pins or plugged in (millimetres, Y down)."""
 
 from collections import Counter
 from itertools import combinations
+from math import atan2, degrees, dist, hypot
 import re
 from statistics import median
 
+from cases import limits, linked
 from land_patterns import fit
+from placement import local
 
 _MODULE = re.compile(r"modules?|castellat(?:ed|ions?)|wroom|wrover|esp(?:32(?:[chps]\d{1,2})?|8266)|pico|xiao|xbee")
 _OTHER = {
@@ -54,6 +57,28 @@ _INLINE = 4 * _PIN_PITCH
 # KiCad models boards on soldered headers, 2.54 above the main board, and on sockets that add 8.5. A layout does
 # not say which is fitted. The taller stack is the estimate, because parts can be too tall for the lower one.
 _STACK = 8.5 + 2.54
+# What may name a plugged-in board. Every word must be known, because one more word can turn the name of a board
+# into that of a cable, a signal or another place. So most names are missed.
+_NOUNS = {"oled", "lcd", "tft", "display", "screen", "module", "board", "breakout"}
+_ADJECTIVES = {"i2c", "spi", "inch"}
+_MAKES = {"esp", "raspberry", "pi", "nano"}
+# A number, a size such as 128x64 or a display chip such as SSD1306. Other letters with digits can name a connector.
+_DESIGNATION = re.compile(r"\d+(?:x\d+)?|(?:ili|sh|ssd|st)\d{4}")
+_LONGEST_NAME = 64
+# Chosen, not measured. A plugged-in board has fewer than two pitches between a row and its wall, or another row
+# would fit there. It needs at least four pins, for power, ground and two signals.
+_BESIDE = 2 * _PIN_PITCH
+# Millimetres. A drawing whose walls all lie this close to an edge, and about equally close, is a frame along it.
+_FRAME = 12
+_PLUGGED_PINS = 4
+# Millimetres. Chosen, not measured. A wall that is wrong by more than one pitch says little about the board.
+_MOVE = _PIN_PITCH
+# These bound the work for a hostile layout: the strokes on all layers or of the main board, the rectangles, the
+# texts that name a board and the pads that one drawing is moved past.
+_STROKES = 10_000
+_SKETCHES = 100
+_TITLES = 1000
+_MOVES = 50
 
 
 def words_of(text):
@@ -382,3 +407,314 @@ def raised_module(pads, lands, lines, blocked):
         depth=_LAMINATE,
         rise=_STACK,
     )
+
+
+def stands(part):
+    """Tell whether a part is an upright header or socket whose drilled pins another board can plug into."""
+    case = part.get("fit") or {}
+    upright = part["mounted"] and not part["models"] and case.get("evidence") == "vertical-grid"
+    return upright and abs(case["pitch"] - _PIN_PITCH) <= _STRAY and all(land["drill"] for land in part["pads"])
+
+
+def names_board(text, paired=False):
+    """Tell whether a text only names a board or display. Between two rows the make of a board is enough."""
+    if len(text) > _LONGEST_NAME or not text.isascii():
+        return False
+    # Any other mark stays in its word and makes it unknown, because it can change the meaning, as in LCD+ or ~{LCD}.
+    words = set(re.split(r"[-_.\s]+", text.strip().lower()))
+    makes = {word for word in words if word in _MAKES or _KIT.fullmatch(word) or _MODULE.fullmatch(word)}
+    known = _NOUNS | _ADJECTIVES | makes
+    named = words & _NOUNS or paired and makes
+    return bool(named) and all(word in known or _DESIGNATION.fullmatch(word) for word in words)
+
+
+def pieces(text):
+    return set(re.findall(r"[a-z]+|\d+", text.lower()))
+
+
+def distinct(text):
+    """Return what sets the name of a board apart: its make or its chip, or else the kind of board."""
+    words = words_of(text)
+    return {w for w in words - _NOUNS - _ADJECTIVES if not re.match(r"\d", w)} - {""} or words & _NOUNS
+
+
+def named_by(text, names):
+    """Return the parts whose own names hold a distinct word of a text, as ESP32-WROOM-32 holds that of ESP32 BOARD."""
+    words = [pieces(word) for word in distinct(text)]
+    return {part for part, own in names.items() if any(word <= own for word in words)}
+
+
+def turned(points, angle):
+    return [tuple(local(x, y, angle).values()) for x, y in points]
+
+
+def corners(place):
+    """Return the corners of a box on the board. A place is an angle and a box in a frame at that angle."""
+    angle, box = place
+    return turned([(box[i], box[j]) for i in (0, 2) for j in (1, 3)], -angle)
+
+
+def body_place(part):
+    x, y = turned([(part["x"], part["y"])], part["angle"])[0]
+    case = part["fit"]
+    x, y, u, v = x + case["offsetX"], y + case["offset"], case["width"] / 2, case["height"] / 2
+    return part["angle"], (x - u, y - v, x + u, y + v)
+
+
+def sketched(piece):
+    """Return the angle and the box of joined strokes that are one plain rectangle, or None."""
+    if any(len(ends) != 2 for ends in piece.values()):
+        return None
+    strokes = [(a, b) for a in piece for b in piece[a]]
+    a, b = max(strokes, key=lambda ends: dist(*ends))
+    angle = -degrees(atan2(b[1] - a[1], b[0] - a[0])) % 90
+    places = dict(zip(piece, turned(piece, angle)))
+    box = limits(places.values())
+    on_wall = all(
+        any(max(abs(places[p][i % 2] - box[i]) for p in ends) <= _CROOKED for i in range(4)) for ends in strokes
+    )
+    return (angle, box) if on_wall and min(box[2] - box[0], box[3] - box[1]) >= _SMALLEST else None
+
+
+def held(box, angle, headers):
+    """Return the headers inside a drawn board with the extent of their pins, or None if one is only partly inside."""
+    inside = []
+    for part, back in headers:
+        pins = turned([(land["x"], land["y"]) for land in part["pads"]], angle)
+        reach = [
+            min(x - box[0], box[2] - x, y - box[1], box[3] - y) >= land["drill"] / 2
+            for (x, y), land in zip(pins, part["pads"])
+        ]
+        if all(reach):
+            inside.append((part, back, limits(pins)))
+        elif any(reach):
+            return None
+    return inside
+
+
+def carries(box, inside, titled):
+    """Tell whether a drawn board stands on the headers inside it: a named facing pair, or one that names the board."""
+    if len(inside) not in (1, 2) or len({back for _, back, _ in inside}) > 1:
+        return False
+    spans = [span for *_, span in inside]
+    # The axis across the rows. A header that is turned against the board is wider than its rows.
+    axis = 0 if spans[0][2] - spans[0][0] < spans[0][3] - spans[0][1] else 1
+    if any(
+        abs(span[axis + 2] - span[axis] - (part["fit"]["rows"] - 1) * _PIN_PITCH) > _STRAY
+        for part, _, span in inside
+    ):
+        return False
+    first, last = min(spans, key=lambda s: s[axis]), max(spans, key=lambda s: s[axis])
+    gaps = first[axis] - box[axis], box[axis + 2] - last[axis + 2]
+    pins = [len(part["pads"]) // part["fit"]["rows"] for part, *_ in inside]
+    if len(inside) == 1:
+        named = names_board(inside[0][0]["value"]) and pins[0] >= _PLUGGED_PINS
+        middle = (first[1 - axis] + first[3 - axis] - box[1 - axis] - box[3 - axis]) / 2
+        wide = box[axis + 2] - box[axis] > _INLINE + _AGREES
+        return named and wide and min(gaps) < _BESIDE and abs(middle) <= _PIN_PITCH / 2
+    one, other = (part["value"] for part, *_ in inside)
+    level = max(abs(first[i] - last[i]) for i in (1 - axis, 3 - axis)) <= _PIN_PITCH / 2
+    apart = last[axis] - first[axis + 2] > _INLINE
+    return titled and one == other and level and apart and max(gaps) < _BESIDE and min(pins) >= _PAIRED_PINS
+
+
+def away(point, a, b):
+    """Measure how far a point lies from a stroke."""
+    (x, y), (u, v), (s, t) = point, a, b
+    span = (s - u) ** 2 + (t - v) ** 2
+    share = max(0, min(1, ((x - u) * (s - u) + (y - v) * (t - v)) / span)) if span else 0
+    return hypot(x - u - share * (s - u), y - v - share * (t - v))
+
+
+def beyond_or_along(box, angle, edges):
+    """Tell whether a drawing leaves the main board, or follows its edge or a cut-out all the way around."""
+    rings = [turned([(p["x"], p["y"]) for p in ring], angle) for ring in edges]
+    x, y, right, bottom = limits([p for ring in rings for p in ring])
+    if min(box[0] - x, box[1] - y, right - box[2], bottom - box[3]) < -_CROOKED:
+        return True
+    # The rest of the edge is too far away to matter.
+    x, y, right, bottom = box[0] - _FRAME, box[1] - _FRAME, box[2] + _FRAME, box[3] + _FRAME
+    strokes = [
+        (a, b)
+        for ring in rings
+        for a, b in zip(ring, ring[1:] + ring[:1])
+        if max(a[0], b[0]) > x and min(a[0], b[0]) < right and max(a[1], b[1]) > y and min(a[1], b[1]) < bottom
+    ]
+    if not strokes:
+        return False
+    u, v = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    middles = (box[0], v), (u, box[1]), (box[2], v), (u, box[3])
+    margins = [min(away(p, *ends) for ends in strokes) for p in middles]
+    return max(margins) < _FRAME and max(margins) - min(margins) < _BESIDE
+
+
+def in_panel(box, places, edges):
+    """Tell whether equal drawings side by side fill most of the main board, as the boards of a panel do."""
+
+    def size(box):
+        return sorted((box[2] - box[0], box[3] - box[1]))
+
+    def alike(one, other):
+        return max(abs(a - b) for a, b in zip(one, other)) <= _AGREES
+
+    cells = []
+    for _, other in places:
+        # The same drawing can lie on two layers.
+        if alike(size(other), size(box)) and not any(alike(other, cell) for cell in cells):
+            cells.append(other)
+    x, y, right, bottom = limits([(p["x"], p["y"]) for ring in edges for p in ring])
+    short, long = size(box)
+    return len(cells) > 1 and len(cells) * short * long > (right - x) * (bottom - y) / 2
+
+
+def collide(one, other):
+    """Tell whether two places on the board share more than a wall."""
+    for angle, _ in (one, other):
+        (x, y, u, v), (s, t, p, q) = (limits(turned(corners(place), angle)) for place in (one, other))
+        if min(u, p) - max(x, s) <= _AGREES or min(v, q) - max(y, t) <= _AGREES:
+            return False
+    return True
+
+
+def beneath(parts, behind):
+    """Return the corners of all pads that a wall must clear, and of all pads and bodies that no board may cover.
+
+    A board may cover an upright header, because the pins settle that. Of any other part nobody knows it.
+    The joints of a part on the other face show here too, but nothing of it stands in the way.
+    """
+
+    def rims_of(lands):
+        rims = ([(p["x"], p["y"]) for ring in land["outline"] for p in ring] for land in lands)
+        return [rim for rim in rims if rim]
+
+    pads, others = [], []
+    for part in behind:
+        if part["mounted"]:
+            pads += rims_of(land for land in part["pads"] if land["drill"])
+    for part in parts:
+        if part["mounted"]:
+            rims = rims_of(part["pads"])
+            pads += rims
+            if not stands(part):
+                others += rims + ([corners(body_place(part))] if part.get("fit") else [])
+    return [[(limits(rim), rim) for rim in rims] for rims in (pads, others)]
+
+
+def cleared(place, inside, found, titled):
+    """Move each wall that crosses a pad inwards past it, because a drawn wall is only roughly right.
+
+    Return None if the board cannot clear the pads, or if it then still covers another part.
+    """
+    angle, box = place
+    # Turn only what can lie under the board.
+    x, y, u, v = limits(corners(place))
+    lands, others = (
+        [limits(turned(rim, angle)) for (a, b, c, d), rim in rims if c > x and a < u and d > y and b < v]
+        for rims in found
+    )
+    least = limits([p for part, *_ in inside for p in turned(corners(body_place(part)), angle)])
+    least = [pick(a, b) for pick, a, b in zip((max, max, min, min), box, least)]
+    walls = list(box)
+    for _ in range(_MOVES):
+        moves = []
+        for a, b, c, d in lands:
+            if min(c, walls[2]) > max(a, walls[0]) and min(d, walls[3]) > max(b, walls[1]):
+                past = [(c - walls[0], 0, c)] if a < walls[0] else []
+                past += [(d - walls[1], 1, d)] if b < walls[1] else []
+                past += [(walls[2] - a, 2, a)] if c > walls[2] else []
+                past += [(walls[3] - b, 3, b)] if d > walls[3] else []
+                if past:
+                    moves.append((len(past), min(past)))
+        if not moves:
+            covers = any(
+                min(c, walls[2]) - max(a, walls[0]) > _AGREES and min(d, walls[3]) - max(b, walls[1]) > _AGREES
+                for a, b, c, d in others
+            )
+            return (angle, tuple(walls)) if not covers and carries(walls, inside, titled) else None
+        # A pad at a corner can be cleared by either wall, so settle the others first.
+        _, (_, wall, at) = min(moves)
+        walls[wall] = at
+        if abs(at - box[wall]) > _MOVE or (at > least[wall] if wall < 2 else at < least[wall]):
+            return None
+    return None
+
+
+def settled(boards):
+    """Return one outline for each place, whatever the order they are drawn in.
+
+    Two boards cannot fill one place, and the drawing does not say which of them is fitted. So outlines that differ
+    leave none, and neither does an outline that agrees with one of those.
+    """
+    rivals, twins = set(), {i: {i} for i in range(len(boards))}
+    for (i, one), (j, other) in combinations(enumerate(boards), 2):
+        if one[1] != other[1] or not collide(one[2], other[2]):
+            continue
+        if all(min(dist(p, q) for q in corners(other[2])) <= _AGREES for p in corners(one[2])):
+            twins[i].add(j)
+            twins[j].add(i)
+        else:
+            rivals |= {i, j}
+    return [boards[i] for i, alike in twins.items() if min(alike) == i and not alike & rivals]
+
+
+def plugged_boards(layers, edges, faces, titles, files):
+    """Return the headers that carry a board drawn on a user layer, each with its new fit.
+
+    The first header of a board shows it and stays below as its seat, because its plastic still covers its contacts.
+    A title is a place, a side and the text that names a board. Its side is None on a layer of both faces.
+    The files are the paths of the 3D models of a part, by its identity.
+    """
+    headers = [(part, back) for back, parts in enumerate(faces) for part in parts if stands(part)]
+    strokes = sum(len(line) - 1 for lines in layers for line in lines)
+    if not headers or max(strokes, sum(map(len, edges))) > _STROKES:
+        return []
+    titles = titles if len(titles) <= _TITLES else []
+    places = sorted(found for lines in layers for piece in linked(lines) if (found := sketched(piece)))
+    if len(places) > _SKETCHES:
+        return []
+
+    names = {}
+    for part in (part for parts in faces for part in parts if part["mounted"]):
+        models = (re.split(r"[/\\]", path)[-1] for path in files.get(id(part), ()))
+        names[id(part)] = pieces(" ".join((part["value"], part["package"].rpartition(":")[2], *models)))
+    values = {part["value"] for part, _ in headers if names_board(part["value"], paired=True)}
+    owners = {text: named_by(text, names) for text in values | {text for *_, text in titles}}
+
+    boards = []
+    for angle, box in places:
+        inside = held(box, angle, headers)
+        if not inside:
+            continue
+        back = inside[0][1]
+        seen = [title for title in titles if title[1] in (None, back)]
+        spots = turned([spot for spot, *_ in seen], angle)
+        within = {text for (x, y), (*_, text) in zip(spots, seen) if box[0] < x < box[2] and box[1] < y < box[3]}
+        # A text that another part goes by names that part. So the value of a header outside never counts.
+        carriers = {id(part) for part, *_ in inside}
+        titled = any(owners[text] <= carriers for text in within | values)
+        if not carries(box, inside, titled):
+            continue
+        if beyond_or_along(box, angle, edges) or in_panel(box, places, edges):
+            continue
+        # The one with the shorter and lower name shows the board. A blank name cannot point to it.
+        inside.sort(key=lambda item: (not item[0]["reference"], len(item[0]["reference"]), item[0]["reference"]))
+        boards.append((inside, back, (angle, box), titled))
+
+    found = [beneath(parts, faces[1 - back]) if boards else [] for back, parts in enumerate(faces)]
+    result = []
+    for inside, back, place, titled in settled(boards):
+        place = cleared(place, inside, found[back], titled)
+        if not place:
+            continue
+        part, *mates = [part for part, *_ in inside]
+        seat = part["fit"]
+        outline = limits(turned([(x - part["x"], y - part["y"]) for x, y in corners(place)], part["angle"]))
+        case = fit("module", "raised-board", outline, axis=seat["axis"], pitch=_PIN_PITCH, depth=_LAMINATE)
+        result.append((part, dict(case, rise=_STACK, seat=seat)))
+        # A shared name does not point to the one that shows the board. A blank one comes last, so it is shared too.
+        result += [
+            (mate, dict(mate["fit"], mate=part["reference"]))
+            for mate in mates
+            if part["reference"] != mate["reference"]
+        ]
+    return result

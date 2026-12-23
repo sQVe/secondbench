@@ -39,6 +39,7 @@ from connectors import straddle_plug
 from families import family, texts, typed
 from headers import shown_by_model
 from housings import housing
+from modules import names_board, plugged_boards
 from named_cases import named_case, redrawn
 from stackup import appearance, face_finish
 from other_side import Model, body_middles, case_below, hat_socket, move, piece_below
@@ -584,6 +585,35 @@ def join_faces(footprint, pair):
 for i, pair in placements.items():
     if len(pair) == 2 and not fitted_below(i, pair):
         join_faces(footprints[i], pair)
+
+
+def sketches():
+    """Collect the straight strokes on each user layer of the board and the places of texts that name a board."""
+    names = [k.Dwgs_User, k.Cmts_User, k.Eco1_User, k.Eco2_User]
+    layers = {index: [] for index in (*names, *(getattr(k, f"User_{i}") for i in range(1, 46)))}
+    sides = dict.fromkeys(layers) | {k.F_SilkS: False, k.F_Fab: False, k.B_SilkS: True, k.B_Fab: True}
+    titles = []
+    for item in board.GetDrawings():
+        if isinstance(item, k.PCB_TEXT) and item.GetLayer() in sides and names_board(item.GetText(), paired=True):
+            spot = tuple(point(item.GetBoundingBox().GetCenter()).values())
+            titles.append((spot, sides[item.GetLayer()], item.GetText()))
+        # KiCad also counts a text box as a shape.
+        if item.GetLayer() not in layers or not isinstance(item, k.PCB_SHAPE) or isinstance(item, k.PCB_TEXTBOX):
+            continue
+        shape = item.GetShape()
+        if shape == k.SHAPE_T_SEGMENT:
+            layers[item.GetLayer()].append([point(item.GetStart()), point(item.GetEnd())])
+        elif shape in (k.SHAPE_T_RECT, k.SHAPE_T_POLY):
+            corners = item.GetRectCorners() if shape == k.SHAPE_T_RECT else item.GetPolyPoints()
+            line = [point(p) for p in corners]
+            layers[item.GetLayer()].append(line + line[:1])
+    return layers.values(), titles
+
+
+files = {id(part): [m.m_Filename for m in footprints[i].Models()] for i, pair in placements.items() for part in pair}
+strokes, titles = sketches()
+for part, case in plugged_boards(strokes, rings(outline), (front["parts"], rear["parts"]), titles, files):
+    part["fit"] = case
 
 result = dict(
     width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),

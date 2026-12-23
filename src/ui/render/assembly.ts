@@ -20,7 +20,7 @@ import { headerMetal } from './headers.ts';
 import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
 import { openCase } from './openings.ts';
-import { packageBody, bodyDepth, buttonRadius, coreSize, gap } from './packages.ts';
+import { packageBody, bodyDepth, buttonRadius, coreSize, gap, seated } from './packages.ts';
 import { placement, local, radians } from './placement.ts';
 import { buttonTravel as travel } from './thickness.ts';
 
@@ -266,15 +266,11 @@ export const components = (
 ): InstancedMesh<BufferGeometry, MeshStandardMaterial>[] => {
   const groups = new Map<string, Batch>();
 
-  for (const part of board.parts) {
-    if (part.models.length > 0) {
-      continue;
-    }
-
+  const place = (part: Part, owner: Part) => {
     const body = packageBody(part);
 
     if (!body) {
-      continue;
+      return;
     }
 
     const mark = resolvePlacement(board, part, back).marking;
@@ -287,7 +283,21 @@ export const components = (
       groups.set(key, group);
     }
 
-    group.parts.push(part);
+    group.parts.push(owner);
+  };
+
+  for (const part of board.parts) {
+    if (part.models.length > 0) {
+      continue;
+    }
+
+    const seat = seated(part);
+
+    place(part, part);
+
+    if (seat) {
+      place(seat, part);
+    }
   }
 
   const meshes = Array.from(groups.values(), (batch) => build(batch, back, board.thickness));

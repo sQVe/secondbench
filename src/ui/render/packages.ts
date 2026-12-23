@@ -17,6 +17,7 @@ interface Body {
   readonly opening?: number;
   readonly depth?: number;
   readonly rise?: number;
+  readonly seat?: NonNullable<Part['fit']>['seat'];
   readonly statedHeight?: number;
   readonly openings?: NonNullable<Part['fit']>['openings'];
   readonly actuator?: number;
@@ -299,7 +300,8 @@ const withinClearance = (part: Part, body: Body): boolean => {
   const courtyard = part.layout?.courtyard;
 
   // The importer checks the on-board seat of an edge plug. Its shell is outside the PCB.
-  if (!courtyard || body.evidence === 'straddle') {
+  // The courtyard of a header does not bound the board that is plugged into it.
+  if (!courtyard || body.evidence === 'straddle' || body.seat !== undefined) {
     return true;
   }
 
@@ -386,6 +388,10 @@ export const buttonRadius = (body: Body): number =>
 
 /** Tell whether a body stands on pins, with room for other parts beneath it. */
 export const raised = (body: Body): boolean => body.rise !== undefined;
+
+/** Return the header beneath a plugged-in board as a part of its own. */
+export const seated = (part: Part): Part | undefined =>
+  part.fit?.seat && { ...part, fit: part.fit.seat };
 
 export const bodyDepth = (body: Body): number => {
   if (body.depth !== undefined) {
