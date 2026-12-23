@@ -102,7 +102,7 @@ const sized = (size: number) => {
   return file;
 };
 
-it.effect('imports a layout of up to 16 MiB and refuses a larger one before uploading it', () =>
+it.effect('imports a layout of up to 32 MiB and refuses a larger one before uploading it', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(preview, {});
 
@@ -110,7 +110,7 @@ it.effect('imports a layout of up to 16 MiB and refuses a larger one before uplo
       .mounted(session, { _tag: 'Session', signedIn: true, status: '' })
       .change(picker, { files: [sized(layoutLimit + 1)] })
       .expect(status)
-      .toHaveText('Choose a non-empty layout up to 16 MiB.')
+      .toHaveText('Choose a non-empty layout up to 32 MiB.')
       .change(picker, { files: [sized(layoutLimit)] })
       .expect(status)
       .toHaveText('Importing layout…')

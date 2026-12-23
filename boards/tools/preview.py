@@ -4,10 +4,17 @@ from collections import defaultdict
 import re
 import sys
 
-RAW_LIMIT = 16 * 1024**2
-LAYOUT_LIMIT = 8 * 1024**2
+RAW_LIMIT = 32 * 1024**2
+LAYOUT_LIMIT = 12 * 1024**2
 TOKEN_LIMIT = 4_000_000
 DEPTH_LIMIT = 128
+FOOTPRINT_LIMIT = 1000
+PAD_LIMIT = 4000
+TRACK_LIMIT = 30_000
+OUTPUT_LIMIT = 16 * 1024**2
+
+# The worker gives each of these exit codes its own message.
+OUTLINE, DRILLS, LAYOUT, FILE, DEPTH, TOKENS, FOOTPRINTS, PADS, TRACKS, VIAS, LANDS, OUTPUT = 12, 14, 15, *range(17, 26)
 
 # Split text exactly as KiCad does, or an asset could hide from this scan and still load. KiCad reads
 # line by line: a string ends on its own line, "#" starts a comment only at the start of a line, and
@@ -18,9 +25,11 @@ STRING = rb'"(?:[^"\\\n]|\\[^\n])*+"'
 TOKEN = re.compile(rb"\((?:%s)*+(%s)?|(\))|((?:%s|%s|%s)++)|\|" % (GAP, WORD, GAP, WORD, STRING))
 FIELD = re.compile(rb"%s|%s" % (WORD, STRING))
 
-ASSETS = {b"embedded_files": "files", b"image": "images"}
+# KiCad saves the shapes of text in a custom font, but reads them only if it has the font. The container has none.
+ASSETS = {b"embedded_files": "files", b"image": "images", b"render_cache": "fonts"}
 SHAPES = {b"%s_%s" % (owner, shape) for owner in (b"fp", b"gr") for shape in b"line arc circle rect poly curve".split()}
 COMMENT = re.compile(rb"[ \t\r]*+#")
+INDENT = re.compile(rb"(?:\n[ \t\r]*+(?:#[^\n]*+)?)++")
 UNDISPLAYED = re.compile(rb"User\.\d+|(?:Dwgs|Cmts|Eco1|Eco2)\.User")
 
 
@@ -42,6 +51,11 @@ def without(source, spans):
     return b" ".join([*kept, source[position:]])
 
 
+def compact(source):
+    """Cut indents, empty lines and comments. No string holds a line break, and KiCad limits the length of a line."""
+    return INDENT.sub(b"\n", source)
+
+
 def undisplayed_layers(rows):
     """Name the user layers no view shows, unless another layer also goes by that name."""
     names, taken = set(), set()
@@ -56,12 +70,12 @@ def scan(source):
     """Find the assets, the drawings by layer, the layer table's rows and what a preview must leave out."""
     stack, assets, drawings, rows, omitted = [], [], [], [], set()
     asset = None
-    position = 0
+    position = footprints = 0
     for count, token in enumerate(TOKEN.finditer(source)):
         if token.start() != position or (count and not stack):
             sys.exit(10)
         if count == TOKEN_LIMIT:
-            sys.exit(15)
+            sys.exit(TOKENS)
         position = token.end()
         head, close, fields = token.groups()
         if count == 0 and head != b"kicad_pcb":
@@ -82,9 +96,16 @@ def scan(source):
             if not asset:
                 sys.exit(10)
         else:
+            # Without this entry, the next word would become the name of its parent.
+            if head and stack and stack[-1].head is None:
+                sys.exit(10)
             stack.append(Item(head, token.start()))
             if len(stack) > DEPTH_LIMIT:
-                sys.exit(12)
+                sys.exit(DEPTH)
+            if len(stack) == 2 and head in (b"footprint", b"module"):
+                footprints += 1
+                if footprints > FOOTPRINT_LIMIT:
+                    sys.exit(FOOTPRINTS)
             if asset:
                 omitted.add(ASSETS[asset.head])
             elif head == b"face":
@@ -99,18 +120,28 @@ def scan(source):
 def read_layout(source):
     """Return the layout KiCad may read and what was left out, or exit with the reason to refuse it."""
     if len(source) > RAW_LIMIT:
-        sys.exit(15)
+        sys.exit(FILE)
     if b"\0" in source:
         sys.exit(10)
     source = source.strip(b" \t\r\n")
     assets, drawings, rows, omitted = scan(source)
-    layout = without(source, assets)
+    layout = compact(without(source, assets))
     if len(layout) > LAYOUT_LIMIT:
         layers = undisplayed_layers(rows)
-        layout = without(source, assets + [span for layer, span in drawings if layer in layers])
+        layout = compact(without(source, assets + [span for layer, span in drawings if layer in layers]))
     if len(layout) > LAYOUT_LIMIT:
-        sys.exit(15)
+        sys.exit(LAYOUT)
     return layout, omitted
+
+
+def check_counts(board):
+    footprints = board.GetFootprints()
+    if len(footprints) > FOOTPRINT_LIMIT:
+        sys.exit(FOOTPRINTS)
+    if sum(len(fp.Pads()) for fp in footprints) > PAD_LIMIT:
+        sys.exit(PADS)
+    if len(board.GetTracks()) > TRACK_LIMIT:
+        sys.exit(TRACKS)
 
 
 def standalone_ids(source, footprints):
@@ -156,7 +187,7 @@ def check_geometry(result):
     if not (0 < result["thickness"] <= 10 and 1 <= result["width"] <= 600 and 1 <= result["height"] <= 600):
         sys.exit(11)
     if sum(map(len, result["outline"])) > 5000 or len(result["outline"]) > 256:
-        sys.exit(12)
+        sys.exit(OUTLINE)
     for side in (result, result["back"]):
         if len({part["footprintId"] for part in side["parts"]}) != len(side["parts"]):
             sys.exit(11)
@@ -166,5 +197,7 @@ def check_geometry(result):
         if any(not pad["outline"] or len(pad["outline"][0]) < 3 for pad in pads):
             sys.exit(11)
         vertices = sum(len(ring) for p in pads for field in ("outline", "exposed") for ring in p.get(field, ()))
-        if len(side["vias"]) > 3000 or vertices > 60000:
-            sys.exit(12)
+        if len(side["vias"]) > 3000:
+            sys.exit(VIAS)
+        if vertices > 100_000:
+            sys.exit(LANDS)

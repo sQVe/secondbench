@@ -10,10 +10,12 @@ import sys
 
 preview = sys.argv[1] == "preview"
 mode = "standalone" if preview else sys.argv[1]
-limit = (16 if preview else 32) * 1024**2
+limit = 32 * 1024**2
+# The soft time limit ends the job with its own signal, so a refusal can name it.
+processor = 25 if preview else 120
+resource.setrlimit(resource.RLIMIT_CPU, (processor, processor + 1))
 for kind, maximum in (
     (resource.RLIMIT_AS, (2 if preview else 4) * 1024**3),
-    (resource.RLIMIT_CPU, 15 if preview else 120),
     (resource.RLIMIT_FSIZE, 64 * 1024**2),
     (resource.RLIMIT_NOFILE, 256),
     (resource.RLIMIT_CORE, 0),
@@ -22,13 +24,13 @@ for kind, maximum in (
 
 source = sys.stdin.buffer.read(limit + 1)
 if len(source) > limit:
-    sys.exit(15 if preview else 12)
+    sys.exit(17 if preview else 12)
 # The owner can agree to a repair for one measurement by naming these exact bytes.
 agreed = os.environ.get("CLOSE_GAP_SHA256") == hashlib.sha256(source).hexdigest()
 closing = preview and (agreed or sys.argv[2] == "close-gap")
 sys.path.insert(0, "/")
 if preview:
-    from preview import check_geometry, read_layout
+    from preview import DRILLS, OUTPUT, OUTPUT_LIMIT, check_counts, check_geometry, read_layout
     source = source.removeprefix(b"\xef\xbb\xbf")
     source, omitted = read_layout(source)
 
@@ -240,10 +242,7 @@ def contact(pad, copper, clip):
 
 footprints = board.GetFootprints()
 if preview:
-    if len(footprints) > 500 or sum(len(fp.Pads()) for fp in footprints) > 2000:
-        sys.exit(12)
-    if len(board.GetTracks()) > 30000:
-        sys.exit(12)
+    check_counts(board)
 elif mode != "standalone" and len({fp.m_Uuid.AsString() for fp in footprints}) < len(footprints):
     # Models are assigned by this ID.
     sys.exit("Repeated footprint ID.")
@@ -263,16 +262,11 @@ def machining_plan(cuts):
     if not material.OutlineCount():
         sys.exit(11 if preview else "No laminate left after drilling.")
     plan = []
-    total = 0
 
     def points(line):
-        nonlocal total
         size = line.PointCount()
-        total += size
         if size < 3:
             sys.exit(11 if preview else "Invalid milled edge.")
-        if preview and total > 42000:
-            sys.exit(14)
         return [point(line.CPoint(i)) for i in range(size)]
 
     for i in range(material.OutlineCount()):
@@ -298,7 +292,7 @@ def tooling():
                 samples += hole.Outline(0).PointCount()
                 slots += drill.x != drill.y
                 if samples > 64000 or slots > 300:
-                    sys.exit(14)
+                    sys.exit(DRILLS)
             if drill.x != drill.y:
                 mount["slot"] = rings(hole)[0]
             cuts.AddOutline(hole.Outline(0))
@@ -687,6 +681,6 @@ elif mode != "publish":
                   extractorMaxRssKiB=max(resource.getrusage(who).ru_maxrss
                               for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)))
 payload = json.dumps(result, allow_nan=False)
-if preview and len(payload) >= 12 * 1024**2:
-    sys.exit(12)
+if preview and len(payload) >= OUTPUT_LIMIT:
+    sys.exit(OUTPUT)
 print(payload)

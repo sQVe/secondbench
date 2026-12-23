@@ -14,7 +14,7 @@ const signedIn = async () => ({
   dispose: async () => undefined,
 });
 
-it('accepts a layout of exactly 16 MiB and names what the importer left out', async () => {
+it('accepts a layout of exactly 32 MiB and names what the importer left out', async () => {
   const sizes: number[] = [];
 
   const preview = previewServer(
@@ -45,13 +45,13 @@ it('accepts a layout of exactly 16 MiB and names what the importer left out', as
     fetch(origin + '/api/preview', { method: 'POST', headers, body: Buffer.alloc(size, 32) });
 
   try {
-    expect(layoutLimit).toBe(16 * 1024 * 1024);
+    expect(layoutLimit).toBe(32 * 1024 * 1024);
     const accepted = await upload(layoutLimit);
     expect(accepted.status).toBe(200);
     expect(await accepted.json()).toMatchObject({ omitted: ['files'] });
     const refused = await upload(layoutLimit + 1);
     expect(refused.status).toBe(413);
-    expect(await refused.text()).toBe('Choose one non-empty layout up to 16 MiB.');
+    expect(await refused.text()).toBe('Choose one non-empty layout up to 32 MiB.');
     expect(sizes).toEqual([layoutLimit]);
   } finally {
     listener.closeAllConnections();

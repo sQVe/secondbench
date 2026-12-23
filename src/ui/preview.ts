@@ -3,7 +3,13 @@ import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import type { OutlineGap } from '../core/board.ts';
-import { boardSchema, describeGap, layoutLimit, outlineGap } from '../core/board.ts';
+import {
+  boardSchema,
+  describeGap,
+  layoutLimit,
+  layoutMebibytes,
+  outlineGap,
+} from '../core/board.ts';
 
 const unauthorized = 401;
 const gapFound = 409;
@@ -168,7 +174,10 @@ export const preview = Html.component({
       }
 
       if (file.size === 0 || file.size > layoutLimit) {
-        return step.evolve({ status: 'Choose a non-empty layout up to 16 MiB.', offered: null });
+        return step.evolve({
+          status: `Choose a non-empty layout up to ${layoutMebibytes} MiB.`,
+          offered: null,
+        });
       }
 
       return step
@@ -210,7 +219,7 @@ export const preview = Html.component({
       .children(
         h.h1('Private board preview'),
         h.p(
-          'Open one .kicad_pcb layout up to 16 MiB. Embedded files and images are left out. Components are estimated from footprints. No STEP files or electrical simulation.',
+          `Open one .kicad_pcb layout up to ${layoutMebibytes} MiB. Embedded files and images are left out. Components are estimated from footprints. No STEP files or electrical simulation.`,
         ),
         h.p('The importer runs locally. Only this tab keeps the preview, for up to 30 minutes.'),
         action,

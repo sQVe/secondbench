@@ -8,7 +8,9 @@ from math import cos, radians, sin
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -104,7 +106,9 @@ class PreviewTest(unittest.TestCase):
             # A note ending in (embedded_files ("file"))
             (gr_text "quoted \" (parentheses) ; (embedded_files (image))" (at 0 0))
             (net 1 #PWR) (generator embedded_files))"""
-        self.assertEqual(read_layout(text), (text, []))
+        kept = text.replace(b"""
+            # A note ending in (embedded_files ("file"))""", b"").replace(b"\n            ", b"\n")
+        self.assertEqual(read_layout(text), (kept, []))
         self.assertEqual(read_layout(b"(kicad_pcb (embedded_files) (net 0))")[1], [])
 
     def test_malformed_layouts_are_refused(self):
@@ -119,7 +123,7 @@ class PreviewTest(unittest.TestCase):
             (b'(kicad_pcb (image (data "iVBO))', 10),
             (b"(kicad_pcb (net 0)", 10),
             (b'("kicad_pcb")', 10),
-            (b"(kicad_pcb" + b"(" * 128 + b")" * 129, 12),
+            (b"(kicad_pcb" + b"(" * 128 + b")" * 129, 18),
         ):
             with self.subTest(data=data[:40]):
                 self.refuses(data, code)
@@ -134,7 +138,6 @@ class PreviewTest(unittest.TestCase):
             (b"(net 1 ; ", b")"),
             (b'(net 1 a"', b'b")'),
             (b'(net 1 \x0b"', b'\x0b")'),
-            (b"(group\n(", b"))"),
         ):
             with self.subTest(before=before):
                 layout, omitted = read_layout(b"(kicad_pcb " + before + asset + after + b")")
@@ -145,6 +148,11 @@ class PreviewTest(unittest.TestCase):
             self.assertNotIn(b"x.step", read_layout(source)[0])
         # Removing the asset would turn the rest of its last line into a comment.
         self.refuses(b"(kicad_pcb\n" + asset + b'# "\n (net 0) # "\n)', 10)
+        self.refuses(b"(kicad_pcb\n" + asset + b' #x (net 1 "a")\n)', 10)
+        # Without the entry in front, the next word would become the name of its parent.
+        for entry in (asset, b"(image)", b'(render_cache "x" 0)', b'(gr_line (layer "User.1"))'):
+            for parent in (b"(%s)", b'(%s footprint "a:b" (layer "F.Cu") (at 1 1))', b"(group\n(\n # note\n%s))"):
+                self.refuses(b"(kicad_pcb " + parent % entry + b")", 10)
 
     def test_assets_are_left_out_and_reported_without_changing_the_board(self):
         from preview import read_layout
@@ -225,13 +233,14 @@ class PreviewTest(unittest.TestCase):
         spare = [line(b"User.1"), line(b"Cmts.User", b"fp_poly")]
         body = b"(footprint " + b" ".join(kept + spare) + b")"
         small = b"(kicad_pcb " + layers + body + b")"
-        self.assertEqual(read_layout(small), (small, []))
+        self.assertEqual(read_layout(small)[0].split(), small.split())
         count = LAYOUT_LIMIT // len(spare[0]) + 1
         large = small[:-1] + spare[0] * count + b")"
         layout, omitted = read_layout(large)
         self.assertEqual(omitted, [])
         expected = b"(kicad_pcb " + layers + b"(footprint " + b" ".join(kept) + b" ) )"
         self.assertEqual(layout.split(), expected.split())
+        self.assertNotIn(b"\n ", layout)
 
     def test_part_drawn_only_on_a_cut_user_layer_has_no_case_and_open_pads(self):
         from preview import LAYOUT_LIMIT
@@ -260,6 +269,136 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(large["J21"], small["J21"])
         self.assertEqual(large["J21"]["fit"]["evidence"], "drilled-fab")
 
+    def test_white_space_goes_but_strings_and_lines_stay(self):
+        from preview import read_layout
+
+        source = b"""(kicad_pcb
+            # note "
+            (net  1  "a  \\"  (b)   #c")\t \t(net 2 a"  b"  #d)   \r
+            \n\n   (name "x" "y"   z ) )\n"""
+        kept = b"""(kicad_pcb\n(net  1  "a  \\"  (b)   #c")\t \t(net 2 a"  b"  #d)   \r\n(name "x" "y"   z ) )"""
+        self.assertEqual(read_layout(source), (kept, []))
+
+    def test_white_space_does_not_count_towards_the_layout_limit(self):
+        from preview import LAYOUT_LIMIT
+
+        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = plain.replace(b"(gr_rect ", b"\n\t " * (LAYOUT_LIMIT // 2) + b"(gr_rect ", 1)
+        self.assertGreater(len(source), LAYOUT_LIMIT)
+        before, after = previews([(plain,), (source,)])
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertEqual(before.stdout, after.stdout)
+
+    def test_saved_text_shapes_are_left_out_without_changing_the_board(self):
+        from preview import read_layout
+
+        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        text = b"""(gr_text "HI" (at 25 15) (layer "F.SilkS")
+          (effects (font (face "Nowhere Sans") (size 1 1) (thickness 0.1))) %s)"""
+        saved = b'(render_cache "HI" 0 (polygon (pts (xy 21 12) (xy 29 12) (xy 29 18) (xy 21 18))))'
+        source = plain.replace(b'(44 "Edge.Cuts" user)', b'(37 "F.SilkS" user) (44 "Edge.Cuts" user)')
+        without, cached = (source.replace(b"(gr_rect ", text % cache + b" (gr_rect ", 1) for cache in (b"", saved))
+        layout, omitted = read_layout(cached)
+        self.assertNotIn(b"render_cache", layout)
+        self.assertEqual(omitted, ["fonts"])
+        before, after = previews([(without,), (cached,)])
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertEqual(json.loads(after.stdout)["omitted"], ["fonts"])
+        self.assertEqual(before.stdout, after.stdout)
+
+    def test_hostile_text_is_refused_before_kicad_reads_it(self):
+        from preview import FOOTPRINT_LIMIT, RAW_LIMIT
+
+        size = RAW_LIMIT - 100
+        cases = {
+            "only white space": (b" " * size, 10),
+            "deep nesting": (b"(kicad_pcb" + b"(a" * (size // 2), 18),
+            "huge string": (b'(kicad_pcb (net 1 "' + b"A" * size + b'"))', 15),
+            "unclosed string": (b'(kicad_pcb (net 1 "' + b"A" * size, 10),
+            "unclosed string of escaped quotes": (b'(kicad_pcb (net 1 "' + b'\\"' * (size // 2), 10),
+            "many tiny entries": (b"(kicad_pcb " + b"()" * (size // 2) + b")", 19),
+            "many tiny footprints": (b"(kicad_pcb " + b"(footprint)" * (size // 11) + b")", 20),
+            "old footprints": (b"(kicad_pcb " + b"(module)" * (FOOTPRINT_LIMIT + 1) + b")", 20),
+        }
+        results = previews([(source,) for source, _ in cases.values()])
+        for (name, (_, code)), result in zip(cases.items(), results, strict=True):
+            with self.subTest(name):
+                self.assertEqual((result.returncode, result.stdout), (code, b""))
+
+    def test_limits_are_the_measured_numbers(self):
+        import preview as p
+
+        limits = dict(RAW=32 * 1024**2, LAYOUT=12 * 1024**2, TOKEN=4_000_000, DEPTH=128,
+                      FOOTPRINT=1000, PAD=4000, TRACK=30_000, OUTPUT=16 * 1024**2)
+        self.assertEqual({name: getattr(p, name + "_LIMIT") for name in limits}, limits)
+        # The importer sets its own limits before it reads the layout.
+        start = (tools / "import.py").read_text().split("source = sys.stdin")[0]
+        shown = "print([resource.getrlimit(getattr(resource, 'RLIMIT_' + n)) for n in 'CPU AS FSIZE NOFILE CORE'.split()])"
+        for mode, processor, memory in (("preview", 25, 2), ("publish", 120, 4)):
+            with self.subTest(mode):
+                printed = subprocess.check_output([sys.executable, "-c", start + shown, mode], text=True)
+                same = [(limit, limit) for limit in (memory * 1024**3, 64 * 1024**2, 256, 0)]
+                self.assertEqual(printed.strip(), str([(processor, processor + 1), *same]))
+
+    def test_footprints_are_counted_again_after_loading(self):
+        from preview import FOOTPRINT_LIMIT, check_counts
+
+        def board(count):
+            return SimpleNamespace(GetFootprints=lambda: [SimpleNamespace(Pads=list)] * count, GetTracks=list)
+
+        check_counts(board(FOOTPRINT_LIMIT))
+        with self.assertRaises(SystemExit) as error:
+            check_counts(board(FOOTPRINT_LIMIT + 1))
+        self.assertEqual(error.exception.code, 20)
+
+    def test_each_count_has_its_own_limit(self):
+        from preview import FOOTPRINT_LIMIT, PAD_LIMIT, TRACK_LIMIT
+
+        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
+        footprint = b'(footprint "Lab:Dot" (layer "F.Cu") (at 0 0) %s)'
+        pad = '(pad "1" smd rect (at {x} {y}) (size 0.02 0.02) (layers "F.Cu"))'
+        track = '(segment (start {x} {y}) (end {x} {below}) (width 0.01) (layer "F.Cu") (net 0))'
+        via = '(via (at {x} {y}) (size 0.04) (drill 0.02) (layers "F.Cu" "B.Cu") (net 0))'
+
+        def spread(item, count):
+            """Keep the items apart, because KiCad needs long for thousands on one spot."""
+            places = [(21 + i % 200 * 0.05, 11 + i // 200 * 0.05) for i in range(count)]
+            return "".join(item.format(x=round(x, 3), y=round(y, 3), below=round(y + 0.02, 3)) for x, y in places).encode()
+
+        # The plain board has two footprints with three pads.
+        cases = [
+            (20, FOOTPRINT_LIMIT - 2, lambda count: footprint % b"" * count),
+            (21, PAD_LIMIT - 3, lambda count: footprint % spread(pad, count)),
+            (22, TRACK_LIMIT, lambda count: spread(track, count)),
+            (23, 3000, lambda count: spread(via, count)),
+        ]
+        sources = [plain[:-1] + build(count) + b")" for _, most, build in cases for count in (most, most + 1)]
+        results = iter(previews([(source,) for source in sources]))
+        for code, most, _ in cases:
+            with self.subTest(code=code, most=most):
+                self.assertEqual([next(results).returncode, next(results).returncode], [0, code])
+
+    def test_detail_limits_of_the_finished_preview(self):
+        from preview import DEPTH_LIMIT, check_geometry, read_layout
+
+        def board(rings=1, points=4, vias=0, corners=3):
+            land = dict(id="a", outline=[[0] * corners])
+            face = dict(parts=[dict(footprintId="f", pads=[land])], vias=[0] * vias)
+            return dict(outline=[[0] * points] * rings, thickness=1.6, width=10, height=10, back=face, **face)
+
+        for within, beyond, code in (
+            (dict(points=5000), dict(points=5001), 12),
+            (dict(rings=256), dict(rings=257), 12),
+            (dict(vias=3000), dict(vias=3001), 23),
+            (dict(corners=100_000), dict(corners=100_001), 24),
+        ):
+            with self.subTest(beyond):
+                check_geometry(board(**within))
+                with self.assertRaises(SystemExit) as error:
+                    check_geometry(board(**beyond))
+                self.assertEqual(error.exception.code, code)
+        read_layout(b"(kicad_pcb" + b"(a" * (DEPTH_LIMIT - 1) + b")" * DEPTH_LIMIT)
+
     def test_size_limits(self):
         from preview import LAYOUT_LIMIT, RAW_LIMIT, TOKEN_LIMIT, read_layout
 
@@ -270,16 +409,17 @@ class PreviewTest(unittest.TestCase):
 
         largest = padded(RAW_LIMIT)
         self.assertEqual(len(largest), RAW_LIMIT)
-        job = preview(largest)
+        text = b' (net 3 "', b'"))'
+        jobs = [(largest,), (padded(RAW_LIMIT + 1),)]
+        plain = read_layout(plain)[0]
+        jobs += [(padded(LAYOUT_LIMIT, *text),), (padded(LAYOUT_LIMIT + 1, *text),)]
+        dense = [b"(kicad_pcb" + b"()" * (count // 2 - 1) + b")" for count in (TOKEN_LIMIT, TOKEN_LIMIT + 2)]
+        self.assertLess(len(dense[1]), LAYOUT_LIMIT)
+        # KiCad itself refuses the empty entries of the first.
+        job, *others = previews(jobs + [(source,) for source in dense])
         self.assertEqual(job.returncode, 0, job.stderr)
         self.assertEqual(json.loads(job.stdout)["omitted"], ["files"])
-        self.assertEqual(preview(padded(RAW_LIMIT + 1)).returncode, 15)
-        text = b' (net 3 "', b'"))'
-        self.assertEqual(preview(padded(LAYOUT_LIMIT, *text)).returncode, 0)
-        self.assertEqual(preview(padded(LAYOUT_LIMIT + 1, *text)).returncode, 15)
-        dense = b"(kicad_pcb " + b"()" * (TOKEN_LIMIT // 2) + b")"
-        self.assertLess(len(dense), LAYOUT_LIMIT)
-        self.refuses(dense, 15)
+        self.assertEqual([other.returncode for other in others], [17, 0, 15, 10, 19])
 
     def test_only_the_drawn_mask_aperture_exposes_unassigned_copper(self):
         source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
@@ -412,7 +552,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_invalid_layout(self):
-        for source in (b"not a board", b"(kicad_pcb)", b" " * (16 * 1024**2 + 1)):
+        for source in (b"not a board", b"(kicad_pcb)", b" " * (32 * 1024**2 + 1)):
             with self.subTest(size=len(source)):
                 result = preview(source)
                 self.assertNotEqual(result.returncode, 0)
@@ -496,6 +636,26 @@ class PreviewTest(unittest.TestCase):
             self.assertEqual(len({p["id"] for p in front["pads"]}), 2)
             self.assertEqual(diode["pads"][0]["id"], "a0c0a000-1234-4321-8000-012345678901")
         self.assertEqual(runs[0], runs[1])
+
+    def test_drill_detail_and_output_limits(self):
+        from preview import OUTPUT_LIMIT
+
+        board = outlined(lines(rectangle(0, 0, 300, 200)))
+
+        def drilled(count):
+            hole = '(pad "" np_thru_hole circle (at {} {}) (size 0.6 0.6) (drill 0.6) (layers "*.Cu" "*.Mask"))'
+            holes = "".join(hole.format(5 + i % 60 * 4, 25 + i // 60 * 4) for i in range(count))
+            return board[:-1] + f'(footprint "Lab:Holes" (layer "F.Cu") (at 0 0) {holes})'.encode() + b")"
+
+        def named(length):
+            """Give a part that shows on both faces a reference of this length."""
+            return board.replace(b'"J1"', b'"J' + b"1" * length + b'"')
+
+        # Each round hole takes 26 points of the 64,000. The slot of the board takes a few more.
+        within, beyond, small, large = previews([(source,) for source in (
+            drilled(2400), drilled(2500), named(OUTPUT_LIMIT // 2 - 20_000), named(OUTPUT_LIMIT // 2))])
+        self.assertEqual((within.returncode, beyond.returncode), (0, 14), within.stderr)
+        self.assertEqual((small.returncode, large.returncode), (0, 25), small.stderr)
 
     def test_mount_limit(self):
         layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
@@ -680,7 +840,7 @@ class PreviewTest(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (2, b""))
 
     def test_a_measured_import_closes_a_gap_only_for_the_bytes_the_owner_named(self):
-        source = outlined(lines(rectangle(*OUTER, (0, 0.036))), lines(rectangle(*CUTOUT)))
+        source = outlined(lines(rectangle(*OUTER, (0, 0.036))), lines(rectangle(*CUTOUT))) + b"\n"
         named = hashlib.sha256(source).hexdigest()
 
         def measure(**consent):
@@ -689,7 +849,7 @@ class PreviewTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)["preview"]
 
-        for consent in ({}, dict(CLOSE_GAP_SHA256=""), dict(CLOSE_GAP_SHA256=hashlib.sha256(source + b" ").hexdigest())):
+        for consent in ({}, dict(CLOSE_GAP_SHA256=""), *(dict(CLOSE_GAP_SHA256=hashlib.sha256(other).hexdigest()) for other in (source + b" ", source.strip()))):
             with self.subTest(consent):
                 self.assertEqual(measure(**consent), "The board edge has a 0.036 mm gap.")
         self.assertEqual(measure(CLOSE_GAP_SHA256=named)["repaired"], dict(size=36_000, place="edge"))

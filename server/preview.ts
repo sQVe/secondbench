@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { layoutLimit } from '../src/core/board.ts';
+import { layoutLimit, layoutMebibytes } from '../src/core/board.ts';
 import { localAuth } from './previewAuth.ts';
 import { importPreview } from './previewWorker.ts';
 
@@ -70,7 +70,7 @@ const receive = async (
   const length = Number(request.headers['content-length']);
 
   if (!Number.isSafeInteger(length) || length < 1 || length > layoutLimit) {
-    reply(response, status.large, 'Choose one non-empty layout up to 16 MiB.');
+    reply(response, status.large, `Choose one non-empty layout up to ${layoutMebibytes} MiB.`);
 
     return undefined;
   }

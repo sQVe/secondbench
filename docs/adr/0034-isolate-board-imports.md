@@ -14,13 +14,25 @@ All imports run in a container with no network and no secrets. A private layout 
 or STEP conversion. Run one job at a time in a resource-limited systemd scope. Reject the import if
 isolation fails. Cap input, geometry and output before handing the result to the viewer.
 
-A private layout may be 16 MiB. Inside the container, cut out embedded files and images before KiCad
-reads the layout, and never decode them. Tell the user what was left out, and that custom fonts may
-look different. KiCad gets at most 8 MiB. If a layout is still larger, also cut drawings on user
-layers that no view shows. Refuse it if that isn't enough. A part that is outlined only on a cut
-layer then gets no case and its pads stay open, because a missing case never hides a contact. Never
-cut copper, mask, silkscreen, paste or fabrication drawings to make a layout fit. The scan must
-split text exactly as KiCad does, because an asset it misses would load.
+A private layout may be 32 MiB, because an embedded picture or model alone can take over half of
+that. The server holds at most two uploads and runs one import at a time, so layouts take at most 64
+MiB of its memory, however many people upload.
+
+Inside the container, cut out embedded files, images and saved text shapes before KiCad reads the
+layout, and never decode them. KiCad uses saved text shapes only if it has their font, and the
+container has no fonts. Tell the user what was left out, and that custom fonts may look different.
+Also cut indents, empty lines and comments, but never change a string. KiCad gets at most 12 MiB. If
+a layout is still larger, also cut drawings on user layers that no view shows. Refuse it if that
+isn't enough. A part that is outlined only on a cut layer then gets no case and its pads stay open,
+because a missing case never hides a contact. Never cut copper, mask, silkscreen, paste or
+fabrication drawings to make a layout fit. The scan must split text exactly as KiCad does, because
+an asset it misses would load.
+
+A preview has at most 1,000 footprints, 4,000 pads and 64,000 points around drilled holes, and 16
+MiB of output. It may use 25 seconds of processor time and 1 GiB of memory. Count footprints before
+KiCad reads the layout, because each empty one takes it several kilobytes. Every limit is fixed, and
+a refusal names the one that was reached. Raise a limit only after measuring the import and the
+drawing of a board near it.
 
 Refuse a private layout whose outline is open. If its only fault is one gap of at most 0.05 mm
 between two ends whose strokes overlap, offer to close it. Close it only for the bytes the user was
