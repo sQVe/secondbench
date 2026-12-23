@@ -3,7 +3,7 @@
 import re
 
 from land_patterns import fit
-from leadless import corner_frame, length_width, outlines, split
+from leadless import agreed, corner_frame, length_width, outlines, split
 
 # Each inch code with the metric code and the size of the same chip.
 _CHIPS = {
@@ -46,7 +46,7 @@ _SEAT = (0.1, 0.4)
 _REACH = (1, 3.3)
 _BREADTH = (0.85, 2.3)
 # Moulded tantalum parts stand on folded leads that are narrower than the case.
-_NARROW = (0.5, 1.3)
+_NARROW = 0.5
 _MOULDED = {(3.2, 1.6), (3.5, 2.8), (6.0, 3.2), (7.3, 4.3)}
 # Millimetres. The least land under each end and past it, then how far a drawing may stray from the size
 # it confirms, and from one it only orients.
@@ -109,19 +109,20 @@ def lands_along(pads):
     return axis, middle, near - end, far - start, max(a[along + 2], b[along + 2])
 
 
-def holds(size, gap, reach, breadth, moulded):
-    """Tell whether both ends of a chip land on metal that is neither too short nor made for another size."""
-    length, width = size
-    narrow = moulded and size in _MOULDED and _NARROW[0] <= breadth / width <= _NARROW[1]
-    rests = length >= gap + 2 * _HEEL and reach >= length + 2 * _TOE
-    return rests and all(
-        low <= share <= high
-        for share, (low, high) in (
-            ((length - gap) / 2 / length, _SEAT),
-            (reach / length, _REACH),
-            (1 if narrow else breadth / width, _BREADTH),
-        )
+def rests(size, gap, reach):
+    """Tell whether both ends of a chip lie on metal that is neither too short nor made for another length."""
+    length = size[0]
+    return (
+        length >= gap + 2 * _HEEL
+        and reach >= length + 2 * _TOE
+        and _SEAT[0] <= (length - gap) / 2 / length <= _SEAT[1]
+        and _REACH[0] <= reach / length <= _REACH[1]
     )
+
+
+def as_broad(size, breadth, moulded):
+    least = _NARROW if moulded and size in _MOULDED else _BREADTH[0]
+    return least <= breadth / size[1] <= _BREADTH[1]
 
 
 def drawn_spans(lines, axis, middle):
@@ -147,12 +148,13 @@ def stated_way(item, tokens, drawn, lands):
     sizes = length_width(item)
     tolerance = _NEAR if sizes else _MATCH / 3
     sizes += [tuple(map(float, size.groups())) for size in map(_SQUARE.fullmatch, tokens) if size]
-    if len(sizes) != 1:
+    size = agreed(sizes)
+    if not size:
         return None
     _, _, gap, reach, breadth = lands
     ways = {
         way
-        for way in (sizes[0], sizes[0][::-1])
+        for way in (size, size[::-1])
         if any(differs(way, box) <= tolerance for box in drawn)
         # The lands may end under a moulded part, but it must rest on both.
         and _SEAT[0] <= (way[0] - gap) / 2 / way[0] <= _SEAT[1]
@@ -193,8 +195,14 @@ def sized_chip(part, pads, fab, silk, envelope):
         way = stated_way(item, tokens, drawn_spans(fab or silk, axis, middle), lands)
         held, evidence = [way] if way else [], "stated-size"
     else:
-        held = [size for size in sizes if holds(size, gap, reach, breadth, kind == "capacitor")]
+        resting = [size for size in sizes if rests(size, gap, reach)]
+        held = [size for size in resting if as_broad(size, breadth, kind == "capacitor")]
         evidence = "size-code"
+        narrow = [size for size in resting if breadth < _BREADTH[0] * size[1]]
+        if narrow and not held:
+            # The code gives the right length, so narrow lands do not prove it wrong.
+            clash = any(contradicted(size, silk, axis, middle, gap, reach) for size in narrow)
+            return refused if clash else None
     if fab:
         return drawn_chip(kind, held, envelope, axis, middle)
     if len(held) != 1 or (sizes and contradicted(held[0], silk, axis, middle, gap, reach)):

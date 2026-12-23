@@ -47,6 +47,30 @@ it('accepts no free text as the source of an estimate', () => {
   }
 });
 
+const describeChip = (reference: string, kind: string) => {
+  const layout = {
+    role: 'unknown',
+    dnp: false,
+    excludedFromBom: false,
+    courtyard: [],
+    fabrication: [],
+  };
+
+  const fit = { kind, evidence: 'size-code', width: 1.6, height: 0.8, offset: 0, offsetX: 0 };
+  const [first] = data.parts;
+  const chip = { ...first, reference, package: 'Lab', mounted: true, models: [], layout };
+  const board = decode({ ...data, parts: [{ ...chip, fit: { ...fit, axis: 0 } }] });
+  const [part] = board.parts;
+
+  return part ? evidence(board, part, false) : '';
+};
+
+it('calls the finish of a fuse by its own name', () => {
+  expect(describeChip('F7', 'resistor')).toContain('Estimated fuse finish');
+  expect(describeChip('R7', 'resistor')).toContain('Estimated resistor finish');
+  expect(describeChip('FB7', 'inductor')).toContain('Estimated inductor finish');
+});
+
 const socket = {
   x: 5,
   y: 5,

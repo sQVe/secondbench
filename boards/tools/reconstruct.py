@@ -55,6 +55,7 @@ from leadless import (
     is_radio,
     leadless_case,
     names_leadless,
+    outlines,
     seated_variant,
     spans,
 )
@@ -473,11 +474,15 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
         # Rows without a closed drawing only guess the walls, so a drawn case that the lands prove wins.
         guessed = not result or not fab or not closed(fab)
         if guessed and not connector and re.match(r"^(U|IC)\d", ref):
-            if found := evident_case(name, pads, fab, silk):
+            found = evident_case(name, pads, fab, silk)
+            if found:
                 return fit("neutral", *found)
+            if found is False:
+                # Lands that run under a case are not bent leads.
+                result = None
         if result:
             return result
-    return neutral_body(ref, pads, fab, envelope)
+    return neutral_body(ref, pads, fab, envelope, connector=connector)
 
 
 def estimate(part, fab, silk, court, clearance, blocked):
@@ -545,14 +550,20 @@ def estimate(part, fab, silk, court, clearance, blocked):
     return surface_body(part, pads, fab, silk, connector=connector, envelope=envelope, clearance=clearance)
 
 
-def neutral_body(ref, pads, fab, envelope):
-    if not envelope or not closed(fab) or re.match(r"^(J|TP|JP|FID)\d", ref):
+def neutral_body(ref, pads, fab, envelope, *, connector=False):
+    # A pin-one bevel leaves loose ends in a whole outline. In a connector they can show its open side.
+    drawn = closed(fab) or (not connector and whole(fab, envelope))
+    if not envelope or not drawn or re.match(r"^(J|TP|JP|FID)\d", ref):
         return None
     for axis in (0, 1):
         center = (envelope[axis] + envelope[axis + 2]) / 2
         if not min(p[axis] for p in pads) <= center <= max(p[axis] for p in pads):
             return None
     return fit("neutral", "fabrication", envelope)
+
+
+def whole(lines, envelope):
+    return any(all(abs(a - b) < 0.001 for a, b in zip(box, envelope)) for box in outlines(lines))
 
 
 def closed(lines):

@@ -109,6 +109,32 @@ class PassiveTest(unittest.TestCase):
         self.assertIsNone(estimate("Lab:R2917", lands, ref="R1"))
         self.assertIsNone(estimate("Lab:C0805", pair(0.95, 1, 0.8), ref="C1"))
 
+    def test_lands_narrower_than_the_code_keep_the_estimate_from_the_lands(self):
+        narrow = pair(1.4625, 1.125, 2.0)
+        for item, ref, kind, lands in (
+            ("C1210", "C1", "capacitor", narrow),
+            ("R1210", "R1", "resistor", narrow),
+        ):
+            for angle in ANGLES:
+                for pads in (lands, upright(lands)):
+                    fit = estimate(f"Capacitor_SMD:{item}", pads, ref=ref, angle=angle)
+                    size = (2.925, 0.9 * lands[0]["size"][1])
+                    self.assertBody(fit, kind, *(size if pads is lands else size[::-1]), "paired-pads")
+        for breadth in (3.7, 3.84):
+            for pads in (pair(1.4625, 1.125, breadth), upright(pair(1.4625, 1.125, breadth))):
+                self.assertIsNone(estimate("Resistor_SMD:R1206", pads, ref="R1"), breadth)
+        self.assertIsNone(estimate("Lab:C1210", narrow, ref="C1"))
+        case = rectangle(-1, -0.6, 1, 0.6)
+        self.assertIsNone(estimate("Capacitor_SMD:C1210", narrow, silk=case, ref="C1"))
+        self.assertIsNone(estimate("Capacitor_SMD:C1812", narrow, ref="C1"))
+
+    def test_size_stated_twice_counts_once(self):
+        lands, case = pair(1.55, 1.3, 2.4), rectangle(-1.75, -1.4, 1.75, 1.4)
+        for item in ("CAP-SMD_3.5x2.8mm_L3.5-W2.8", "CAP-SMD_2.8x3.5mm_L3.5-W2.8"):
+            fit = estimate(f"Lab:{item}", lands, silk=case, ref="C1")
+            self.assertBody(fit, "capacitor", 3.5, 2.8, "stated-size")
+        self.assertIsNone(estimate("Lab:CAP-SMD_3.5x2.5mm_L3.5-W2.8", lands, silk=case, ref="C1"))
+
     def test_drawing_of_another_size_keeps_its_own_body(self):
         far = rectangle(-1.25, -1, 1.25, 1)
         fit = estimate("Lab:R0603", LANDS["1608"], far, ref="R1")

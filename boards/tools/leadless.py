@@ -15,13 +15,16 @@ _OTHER = re.compile(
 )
 # Real drawings hold few outlines. The cap bounds the work for a hostile layout.
 _OUTLINES = 16
-# Millimetres. Chosen, not measured: the least metal a probe can use, how far inside its wall a
-# terminal may end, how far a drawing may stray from the stated size, and how far a wall may
-# fall short of the overall extent, which includes half the pen width where a corner is an arc.
+# Millimetres. Chosen, not measured: the least metal a probe can use, the least that ink alone may
+# leave, how far inside its wall a terminal may end, how far a drawing may stray from the stated size,
+# how far a wall may fall short of the overall extent, which includes half the pen width where a
+# corner is an arc, and the least room between the rows of a leaded case.
 _TOE = 0.05
+_INK_TOE = 0.1
 _INSET = 0.15
 _TOLERANCE = 0.25
 _SLIP = 0.08
+_CASE = 0.5
 _NUMBER = r"(\d{1,2}(?:\.\d+)?)"
 _START, _END = r"(?:^|[_-])", r"(?=[_-]|$)"
 _SIZE = re.compile(rf"{_START}{_NUMBER}x{_NUMBER}(?:x\d{{1,2}}(?:\.\d+)?)?mm{_END}")
@@ -60,22 +63,27 @@ def framed(loop):
     return True
 
 
+def square_corners(lines):
+    ends = [set(), set()]
+    for a, b in strokes(lines):
+        for axis in (0, 1):
+            if a[axis] == b[axis]:
+                ends[axis].update((a, b))
+    return ends[0] & ends[1]
+
+
 def curved(line):
-    """Tell a drawn curve from a case outline, which slants only at its bevels.
+    """Tell a drawn curve from a case outline, which may have round corners but keeps three square ones.
 
     KiCad joins both rims of an open circle with a level bridge, which looks like a square corner.
     """
-    return sum(a[0] != b[0] and a[1] != b[1] for a, b in strokes([line])) > 4
+    slanted = sum(a[0] != b[0] and a[1] != b[1] for a, b in strokes([line]))
+    return slanted > 4 and len(square_corners([line])) < 3
 
 
 def corner_frame(lines):
     # Three square corners locate a case whose pin-one corner is cut, open or unmarked.
-    ends = [set(), set()]
-    for a, b in strokes(line for line in lines if not curved(line)):
-        for axis in (0, 1):
-            if a[axis] == b[axis]:
-                ends[axis].update((a, b))
-    corners = ends[0] & ends[1]
+    corners = square_corners(line for line in lines if not curved(line))
     if len(corners) < 3:
         return None
     x, y, right, bottom = limits(corners)
@@ -196,19 +204,24 @@ def length_width(item):
     return [tuple(map(float, size)) for size in _LENGTH_WIDTH.findall(item)]
 
 
+def agreed(sizes):
+    """Return the size that every statement gives, either way round."""
+    return sizes[0] if len({tuple(sorted(size)) for size in sizes}) == 1 else None
+
+
 def stated_size(name):
     item = split(name)[1]
     sizes = [tuple(map(float, size)) for size in _SIZE.findall(item)] + length_width(item)
     sizes += [tuple(int(side) / 100 for side in size) for size in _IPC_SIZE.findall(item)]
-    return sizes[0] if len(sizes) == 1 else None
+    return agreed(sizes)
 
 
 def confirmed_size(name, lines):
     """Return a size without a unit, once a drawn outline has that size too."""
     item = split(name)[1]
-    sizes = [tuple(map(float, size)) for size in _BARE_SIZE.findall(item)]
-    if len(sizes) == 1 and any(error(box, sizes[0]) <= _TOE for box in outlines(lines)):
-        return sizes[0]
+    size = agreed([tuple(map(float, size)) for size in _BARE_SIZE.findall(item)])
+    if size and any(error(box, size) <= _TOE for box in outlines(lines)):
+        return size
 
 
 def stated_cases(size, pads, grid):
@@ -326,7 +339,7 @@ def seated_variant(name, pads, fab, envelope):
         return leadless_seat(pads, fab, drawn_case(name, pads, fab, envelope) or envelope)
 
 
-def rooted(pads, box):
+def rooted(pads, box, toe):
     """Tell whether rows on opposite walls each cross their wall with at least half of every land inside."""
     if not seats(pads, box, False):
         return False
@@ -335,19 +348,39 @@ def rooted(pads, box):
         axis = points(p)
         reach = past(p, box)
         wall = max(range(4), key=lambda i: reach[i])
-        if axis is None or not _TOE < reach[wall] <= p[axis + 2] / 2:
+        if axis is None or not toe - 1e-6 < reach[wall] <= p[axis + 2] / 2:
             return False
         crossed[wall] += 1
     return min(crossed[:2]) >= 2 or min(crossed[2:]) >= 2
 
 
+def packed(pads, box):
+    """Tell whether equal square lands fill a case, too close together for a leaded one to fit between."""
+    if any(points(p) is not None for p in pads) or len({p[2:] for p in pads}) > 1:
+        return False
+    for axis in (0, 1):
+        ranks = sorted({round(p[axis], 3) for p in pads})
+        if len(ranks) < 2 or max(b - a for a, b in zip(ranks, ranks[1:])) - pads[0][axis + 2] >= _CASE:
+            return False
+    return all(-_TOLERANCE <= max(past(p, box)[wall] for p in pads) <= 0.01 for wall in range(4))
+
+
 def evident_case(name, pads, fab, silk):
-    """Find the drawn case of a chip whose name gives no package type."""
-    item = split(name)[1]
+    """Find the drawn case of a chip whose name gives no package type.
+
+    Return False when ink shows such a case but leaves too little metal to trust its walls.
+    """
+    library, item = split(name)
     if len(pads) < 4 or names_leadless(name) or _OTHER.search(item) or is_radio(name) or "module" in name:
         return None
-    for evidence, lines in (("fabrication", fab), ("silkscreen", silk)):
-        cases = [box for box in {*outlines(lines), corner_frame(lines)} if box and rooted(pads, box)]
+    # A library of leadless parts already says that such a case exists.
+    ink_toe = _TOE if _LIBRARY.search(library) else _INK_TOE
+    for evidence, lines, toe in (("fabrication", fab, _TOE), ("silkscreen", silk, ink_toe)):
+        frame = corner_frame(lines)
+        boxes = {*outlines(lines), frame and tuple(round(wall, 3) for wall in frame)} - {None}
+        cases = [box for box in boxes if rooted(pads, box, toe) or packed(pads, box)]
         if cases:
             # Two outlines that both suit the lands leave the case unknown.
             return (evidence, cases[0]) if len(cases) == 1 else None
+        if any(rooted(pads, box, _TOE) for box in boxes):
+            return False

@@ -409,6 +409,58 @@ it('withholds end caps from a capacitor on resistor lands that is not shown to b
   }
 });
 
+it('takes a capacitor that says it has no polarity for a chip', () => {
+  const values = [
+    '10uF non-polarized',
+    '10uF nonpolarised',
+    '10uF unpolarized',
+    '1uF NON POLARIZED',
+  ];
+
+  for (const value of [...values, '10uF non-pol', '100nF NB', 'NB 10uF']) {
+    expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['capped']);
+    expect(verdicts([['Lab:C_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['capped']);
+  }
+
+  for (const value of [
+    '10uF polarized',
+    '10uF Polarised',
+    '10uF pol',
+    'Niobium 10uF',
+    'NBO 10uF',
+    '10uF NbO',
+    'canon polarized',
+  ]) {
+    expect(verdicts([['Lab:C_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['withheld']);
+  }
+});
+
+it('knows a tantalum capacitor from the series in its part number', () => {
+  const tantalum = ['TAJA106K016RNJ', 'TCJA106M010R0300', 'T491A106K016AT'];
+
+  for (const value of [
+    ...tantalum,
+    'T520A107M006ATE070',
+    '293D106X9016A2TE3',
+    '10uF TAJ',
+    '594D',
+  ]) {
+    expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['withheld']);
+  }
+
+  const ceramic = ['GRM31CR61E106KA12', 'CL31A106KAHNNNE', 'TMK316BJ106KL-T', 'C1206C106K4RAC'];
+
+  for (const value of [
+    ...ceramic,
+    'CC1206KKX5R8BB106',
+    '12061C104KAT2A',
+    'C3216X5R1E106K',
+    'TPS 10uF',
+  ]) {
+    expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['capped']);
+  }
+});
+
 const height = (...sample: Sample) => packageBody(passive(...sample).part)?.statedHeight;
 
 it('reads the height of a can or a moulded case only when its drawn size agrees', () => {

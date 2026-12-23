@@ -305,6 +305,114 @@ class LeadlessTest(unittest.TestCase):
         for ref in ("J1", "SW1", "RN1", "Q1"):
             self.assertIsNone(body("Lab:XR7731", quad(), silk=corner_marks(2), ref=ref), ref)
 
+    def test_case_drawn_as_one_line_keeps_its_square_corners(self):
+        turns = [radians(180 + 10 * i) for i in range(10)]
+        round_corner = [(-1.1 + cos(a), -1.1 + sin(a)) for a in turns]
+        notch = [(0.3 * cos(radians(a)), -2.1 + 0.3 * sin(radians(a))) for a in range(180, -1, -20)]
+        corners = [(2.1, -2.1), (2.1, 2.1), (-2.1, 2.1)]
+        for case in ([*round_corner, *corners], [(-2.1, -2.1), *notch, *corners]):
+            case = [*case, case[0]]
+            for name in ("Lab:QFN20", "Lab:XR7731"):
+                for angle in ANGLES:
+                    fit = estimate(name, quad(), silk=[case], angle=angle)
+                    self.assertIsNotNone(fit)
+                    self.assertEqual(fit["evidence"], "silkscreen")
+                    for actual, wanted in zip(box(fit), (0, 0, 4.2, 4.2)):
+                        self.assertAlmostEqual(actual, wanted, delta=0.01)
+        halves = [[(-1, -2.1), (2.1, -2.1), (2.1, 0)], [(2.1, 0), (2.1, 2.1), (-2.1, 2.1), (-2.1, -1), (-1.6, -1.6)]]
+        self.assertBody(estimate("Lab:QFN20", quad(), silk=halves), 0, 0, 4.2, 4.2, "silkscreen")
+        two = [(-1.1, -2.1), *corners[1:], *round_corner]
+        self.assertIsNone(estimate("Lab:QFN20", quad(), silk=[two]))
+
+    def test_size_stated_twice_counts_once(self):
+        pads = lands("oblong", 0.8, 0.25)
+        for item in ("QFN-20_3x4mm_L3.0-W4.0", "QFN-20_3x4mm_L4.0-W3.0", "QFN50P300X400X60-21N_4.0x3.0mm"):
+            for library in ("Lab:", ""):
+                for angle in ANGLES:
+                    fit = estimate(library + item, pads, angle=angle)
+                    self.assertBody(fit, 0, 0, 3, 4, "stated-size")
+        self.assertBody(estimate("Lab:QFN-16_4x4mm_L4.0-W4.0", quad()), 0, 0, 4, 4, "stated-size")
+        case = rectangle(-2, -2, 2, 2)
+        self.assertBody(estimate("Lab:QFN20_4x4_4.0x4.0", quad(2.04), silk=case), 0, 0, 4, 4, "stated-size")
+        self.assertIsNone(estimate("Lab:QFN-20_3x4mm_L3.0-W4.5", pads))
+
+    def test_unnamed_chip_needs_wider_ends_beside_ink(self):
+        for half, ink, drawn in ((2.36, False, False), (2.35, False, True), (2.34, False, True), (2.31, False, True), (2.3, True, True)):
+            for angle in ANGLES:
+                case = rectangle(-half, -half, half, half)
+                for fab, silk, wanted in (([*case, [(-3, -3), (-3, -2.8)]], [], drawn), ([], case, ink), ([], corner_marks(half), ink)):
+                    fit = estimate("Lab:XR7731", quad(length=1.05), fab, silk, angle=angle)
+                    seen = (fit or {}).get("kind") == "neutral" and bool(toes(quad(length=1.05), fit))
+                    self.assertEqual(seen, wanted, (half, angle, fit))
+
+    def test_ink_that_leaves_too_little_metal_starts_no_leaded_guess(self):
+        pads, stray = dual(reach=1.6, count=3, pitch=0.9, thermal=None), [(-3, -3), (-3, -2.8)]
+        for name in ("Lab:XR7731", "XR7731"):
+            for angle in ANGLES:
+                for half, wanted in ((1.4, "neutral"), (1.52, None), (1.54, None), (1.57, "chip")):
+                    open_side = [(half, 1.5), (half, -1.5), (-half, -1.5), (-half, 1.5), (0, 1.5)]
+                    for silk in (rectangle(-half, -1.5, half, 1.5), [open_side]):
+                        self.assertEqual(kind(name, pads, silk=silk, angle=angle), wanted, half)
+                thin = rectangle(-1.52, -1.5, 1.52, 1.5)
+                self.assertIsNone(estimate(name, pads, [stray], thin, angle=angle))
+                whole = [*rectangle(-1.7, -1.5, 1.7, 1.5), [(-1.7, -0.5), (-0.7, -1.5)]]
+                drawn = estimate(name, pads, whole, thin, angle=angle)
+                self.assertEqual((drawn["kind"], drawn["evidence"], drawn["width"]), ("neutral", "fabrication", 3.4))
+        self.assertEqual(kind("Lab:SOIC-6", pads, silk=rectangle(-1.52, -1.5, 1.52, 1.5)), "chip")
+
+    def test_leadless_library_keeps_the_case_that_thin_ink_shows(self):
+        pads = dual(reach=1.6, count=3, pitch=0.9, thermal=None)
+        for angle in ANGLES:
+            for library, half, wanted in (
+                ("Package_DFN_QFN:", 1.52, ("neutral", "silkscreen", 3.04)),
+                ("Lab_QFN:", 1.54, ("neutral", "silkscreen", 3.08)),
+                ("Package_DFN_QFN:", 1.57, ("chip", "opposing-rows", None)),
+                ("Lab:", 1.52, None),
+                ("Package_SO:", 1.52, None),
+                ("Qfnlab:", 1.52, None),
+            ):
+                fit = estimate(f"{library}XR7731", pads, silk=rectangle(-half, -1.5, half, 1.5), angle=angle)
+                seen = fit and (fit["kind"], fit["evidence"], round(fit["width"], 3) if wanted and wanted[2] else None)
+                self.assertEqual(seen, wanted, (library, half, angle))
+        self.assertEqual(kind("QFN_XR:XR_Socket", pads, silk=rectangle(-1.52, -1.5, 1.52, 1.5)), "socket")
+
+    def test_one_case_drawn_at_two_precisions_is_not_two_cases(self):
+        fine = rectangle(-2.00004, -2.00004, 2.00004, 2.00004)
+        for angle in ANGLES:
+            for lines in (fine, [*fine, *corner_marks(2.00004)]):
+                part = placed("Lab:XR7731", quad(), angle=angle)
+                raw = [[dict(x=x, y=y) for x, y in line] for line in lines]
+                fit = reconstruct(part, [], [], raw)
+                self.assertIsNotNone(fit)
+                self.assertEqual((fit["kind"], fit["evidence"], *box(fit)), ("neutral", "silkscreen", 0, 0, 4, 4))
+
+    def test_pin_one_bevel_inside_the_outline_does_not_open_the_drawing(self):
+        case, bevel = rectangle(-2.4, -2.4, 2.4, 2.4), [(-2.4, -1.4), (-1.4, -2.4)]
+        for name in ("Lab:XR7731-QF60B", "XR7731"):
+            for angle in ANGLES:
+                for fab in (case, [*case, bevel]):
+                    fit = estimate(name, quad(2.4, length=0.5), fab, corner_marks(2.55), angle=angle)
+                    self.assertEqual((fit["kind"], fit["evidence"], *box(fit)), ("neutral", "fabrication", 0, 0, 4.8, 4.8))
+        for fab in ([*case[:3], bevel], [*case, [(-2.7, -1.4), (-1.4, -2.7)]]):
+            self.assertIsNone(estimate("Lab:XR7731", quad(2.4, length=0.5), fab))
+        self.assertIsNone(estimate("Lab:XR7731", quad(2.4, length=0.5), [*case, bevel], ref="J1"))
+        self.assertIsNone(estimate("Lab:Socket_XR", quad(2.4, length=0.5), [*case, bevel], ref="CN1"))
+
+    def test_square_lands_too_close_for_a_leaded_case_lie_under_the_outline(self):
+        balls, case = grid(2, 0.4, 0.23), rectangle(-0.4, -0.4, 0.4, 0.4)
+        for name in ("Lab:DSBGD_4", "DSBGD_4", "Lab:XR7731"):
+            for angle in ANGLES:
+                for fab, silk in (([], [*case, ring(-0.51, -0.51, 0.1)]), ([*case, [(-0.6, -0.6), (-0.6, -0.5)]], [])):
+                    fit = estimate(name, balls, fab, silk, angle=angle)
+                    self.assertEqual((fit["kind"], *box(fit)), ("neutral", 0, 0, 0.8, 0.8))
+                    self.assertEqual(fit["evidence"], "fabrication" if fab else "silkscreen")
+        far = [land(i, x, y, 0.4, 0.4) for i, (x, y) in enumerate(((-0.95, -0.95), (0.95, -0.95), (-0.95, 0.95), (0.95, 0.95)))]
+        row = [land(i, 0.4 * i - 0.6, 0, 0.23, 0.23) for i in range(4)]
+        mixed = [*balls[:3], land(4, 0.2, 0.2, 0.3, 0.3)]
+        for pads, u, v in ((balls, 0.3, 0.3), (balls, 0.7, 0.7), (far, 1.2, 1.2), (row, 0.8, 0.2), (mixed, 0.4, 0.4)):
+            fit = estimate("Lab:XR7731", pads, silk=rectangle(-u, -v, u, v)) or {}
+            self.assertNotEqual(fit.get("kind"), "neutral", (pads, u, v))
+
     def test_thermal_drills_use_the_case_instead_of_every_mark(self):
         pads = [*quad(), *(land("EP", x, y, 0.5, 0.5, 0.2) for x in (-0.6, 0.6) for y in (-0.6, 0.6))]
         marked = [*rectangle(-2, -2, 2, 2), dot(-6.5, -6.5)]
@@ -629,6 +737,29 @@ class KicadTest(unittest.TestCase):
                 fit = part["fit"]
                 self.assertEqual((rear, fit["kind"], fit["evidence"]), (back, "leadless", "silkscreen"))
                 for actual, wanted in zip(box(fit), (0, 0, 4.2, 4.2)):
+                    self.assertAlmostEqual(actual, wanted, delta=0.02)
+
+    def test_unnamed_cases_survive_the_import_on_both_faces(self):
+        case, small = rectangle(-2.4, -2.4, 2.4, 2.4), rectangle(-0.4, -0.4, 0.4, 0.4)
+        variants = [
+            (quad(2.4, length=0.5), [*case, [(-2.4, -1.4), (-1.4, -2.4)]], [], "fabrication", 4.8),
+            (grid(2, 0.4, 0.23), [], [*small, dict(center=(-0.51, -0.51), radius=0.1)], "silkscreen", 0.8),
+        ]
+        footprints, expected = [], {}
+        for column, (angle, back) in enumerate((a, b) for a in (*ANGLES, 37) for b in (False, True)):
+            for row, (pads, fab, silk, evidence, size) in enumerate(variants):
+                ref = f"U{column * len(variants) + row + 1}"
+                at = (10.13 + 14 * column, 6.07 + 8 * row)
+                footprints.append(written("Lab:XR7731", ref, pads, fab, silk, at, angle, back))
+                expected[ref] = back, angle, evidence, size
+        parts = imported(footprints)
+
+        for ref, (back, angle, evidence, size) in expected.items():
+            with self.subTest(angle=angle, back=back, evidence=evidence):
+                part, rear = parts[ref]
+                fit = part["fit"]
+                self.assertEqual((rear, fit["kind"], fit["evidence"]), (back, "neutral", evidence))
+                for actual, wanted in zip(box(fit), (0, 0, size, size)):
                     self.assertAlmostEqual(actual, wanted, delta=0.02)
 
 

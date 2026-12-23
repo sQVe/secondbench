@@ -16,7 +16,16 @@ const placementNote = (part: Part) => {
   }
 };
 
-const bodyNotes = (info: ReturnType<typeof resolvePlacement>) => {
+const finishName = (part: Part, finish: string) => {
+  // A fuse is drawn as a chip resistor, but it is not one.
+  if (finish === 'resistor' && /^F\d/u.test(part.reference)) {
+    return 'fuse';
+  }
+
+  return finish === 'led' ? 'LED' : finish;
+};
+
+const bodyNotes = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
   if (info.shape === 'estimated' && info.terminals === 'unknown') {
     return ['Estimated envelope only'];
   }
@@ -30,13 +39,11 @@ const bodyNotes = (info: ReturnType<typeof resolvePlacement>) => {
   }
 
   if (info.body) {
-    const finish = info.finish === 'led' ? 'LED' : info.finish;
-
     if (info.shape === 'estimated' && info.body.statedHeight !== undefined) {
       notes.push('Estimated height ' + info.body.statedHeight + ' mm from footprint');
     }
 
-    notes.push('Estimated ' + finish + ' finish');
+    notes.push('Estimated ' + finishName(part, info.finish) + ' finish');
   }
 
   return notes;
@@ -105,7 +112,7 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
   }
 
   const info = resolvePlacement(board, part, back);
-  const notes = bodyNotes(info);
+  const notes = bodyNotes(part, info);
 
   const mounting = placementNote(part);
 

@@ -134,7 +134,10 @@ const chipInductor = (fit: Fit, part: Part, name: string) => {
 
 // A library name or a value can hold any words. There only a stated technology speaks against a chip.
 const otherTechnology =
-  /tantal|niob|polym|polari[sz]|alumin|electrolyt|film|mou?ld|trimm|super-?cap|(?<![a-z])(?:tant|alum|elec(?!tr)|(?:c(?:ap)?[_-]?p(?:ol)?|tan?|nbo?|poly?|al|pet|pen|pps?|mica|trim|edlc)(?![a-z]))/iu;
+  /tantal|niob|polym|(?<!(?<![a-z])(?:non|un)[\s_-]*)polari[sz]|alumin|electrolyt|film|mou?ld|trimm|super-?cap|(?<![a-z])(?:tant|alum|elec(?!tr)|(?:c(?:ap)?[_-]?p(?:ol)?|tan?|nbo|(?<!(?<![a-z])non[\s_-]*)pol|poly|al|pet|pen|pps?|mica|trim|edlc)(?![a-z]))/iu;
+
+// The best-known tantalum series. Their part numbers name no technology.
+const tantalumSeries = /(?<![a-z\d])(?:taj|tcj|t(?:49|5[1-5])\d|[25]9[2-5]d)(?![a-z]{2})/iu;
 
 const ceramicName =
   /^(?:_*|(?:[a-z]+[_-]+)+(?=C))(?:(?:C(?:AP)?|R(?:ES)?)[_-]?)?(?<code>\d{4,5})(?:(?<unit>Metric)|[a-z]{0,2})(?<notes>(?:[_-].*)?)$/iu;
@@ -189,7 +192,9 @@ export const wrapsEnds = (fit: Fit, part: Part): boolean => {
   if (fit.kind === 'capacitor') {
     const chip = ceramicChip(part.package);
 
-    return chip !== undefined && !otherTechnology.test(part.value) && sized(fit, chip);
+    const other = otherTechnology.test(part.value) || tantalumSeries.test(part.value);
+
+    return chip !== undefined && !other && sized(fit, chip);
   }
 
   if (fit.kind !== 'inductor') {
