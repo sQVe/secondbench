@@ -172,6 +172,12 @@ tab has a land of its own size, so a land that no other contact shares gets no f
 land at an opening in the case, because the models disagree there. The limits are guesses that fit
 those models.
 
+A name such as DIP254P762X508-20 states a chip in a standard DIP. If the pins agree with the pitch,
+the span and the count in it, the chip gets the body of a common maker's DIP, close to JEDEC MS-001,
+for 14 to 20 pins in rows 7.62 to 8.26 mm apart. A name of that form with any other word gives none,
+and neither does another designator than U or IC. A fabrication drawing goes first. Without one, a
+socket under such a name is drawn as a chip.
+
 A small chip or crystal ends where its leads come out. A body size in its name goes before a
 drawing. For an SMA diode or an IPC-7351 name of a QFP the size is that of the public standard. The
 contacts must agree with that size. For a flat cable connector whose size is only a guess from its

@@ -135,7 +135,7 @@ const leaded = (fit: Fit, name: string) => {
 const packaged = (fit: Fit, name: string) => {
   const drilled = fit.evidence === 'drilled-fab' || fit.evidence === 'inline-rows';
 
-  if (fit.kind === 'through' && drilled && /^DIP-\d+_/iu.test(name)) {
+  if (fit.kind === 'through' && drilled && /^DIP(?:-\d+_|\d+P)/iu.test(name)) {
     return nominal.dip;
   }
 

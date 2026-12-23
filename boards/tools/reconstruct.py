@@ -33,6 +33,7 @@ from headers import (
     header_grids,
     left_bare,
     socket_lip,
+    standard_dip,
     top_entry,
     vertical_header,
     wire_housing,
@@ -645,6 +646,8 @@ def estimate(part, fab, silk, court, clearance, blocked):
     for match in (wire_housing, dual_inline):
         if grid := match(name, pads, part["pads"], fab):
             return grid
+    if not fab and (chip := standard_dip(part, name, pads)) and not blocked(chip):
+        return chip
     if any(drilled):
         if all(drilled):
             if ref.startswith("C") and re.search(

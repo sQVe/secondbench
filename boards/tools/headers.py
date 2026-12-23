@@ -179,6 +179,37 @@ def wire_housing(name, pads, lands, fab):
             )
 
 
+# The middle of the body lengths in millimetres for each count of pins, and of the width, for a plastic DIP whose rows
+# lie 7.62 to 8.26 mm apart. From TI's N package, which is close to JEDEC MS-001:
+# https://www.ti.com/lit/ml/mpdi002d/mpdi002d.pdf
+_DIP_LENGTHS = {14: 19.3, 16: 19.3, 18: 22.48, 20: 25.4}
+_DIP_WIDTH = 6.35
+_DIP_SPANS = 7.62, 8.26
+_DIP_NAME = re.compile(r"(?:^|:)dip254p(\d{3})x\d{3}-(\d\d)$")
+
+
+def standard_dip(part, name, pads):
+    """Return the standard body of a chip whose name states the pitch, the span and the pins of its rows."""
+    match = _DIP_NAME.search(name)
+    lands = part["pads"]
+    if not match or not re.match(r"(?:U|IC)\d", part["reference"], re.I):
+        return None
+    spacing, count = int(match[1]) / 100, int(match[2])
+    if count not in _DIP_LENGTHS or not _DIP_SPANS[0] <= spacing <= _DIP_SPANS[1]:
+        return None
+    if {p["number"] for p in lands} != {str(n + 1) for n in range(count)}:
+        return None
+    if any(p.get("slot") or not p["drill"] for p in lands) or _DIP_WIDTH > spacing - max(p["drill"] for p in lands):
+        return None
+    for axis in (0, 1):
+        if grid := pin_grid(pads, axis, 2, spacing, 2.54):
+            mid, lo, hi = grid
+            half, middle = _DIP_LENGTHS[count] / 2, (lo + hi) / 2
+            box = (mid - _DIP_WIDTH / 2, middle - half, mid + _DIP_WIDTH / 2, middle + half)
+            return fit("through", "inline-rows", transpose(box) if axis else box, axis=axis, pitch=2.54, rows=2, spacing=spacing)
+    return None
+
+
 def dual_inline(name, pads, lands, fab):
     match = re.search(r"(?:^|:)dip-(\d{1,3})_w(\d{1,2}(?:\.\d+)?)mm(?:_|$)", name)
     if not match or not fab or int(match[1]) != len(pads) or len(pads) < 4:

@@ -90,6 +90,46 @@ class PackageTest(unittest.TestCase):
         for drawing in (case[1:], frame(-6, -1.27, 6, 6.35), frame(-3, -1.27, 1, 6.35)):
             self.assertNotEqual((reconstruct(part, drawing, []) or {}).get("evidence"), "inline-rows")
 
+    def standard_dip(self, count=20, span=7.62, name=None, ref="U1", blocked=lambda case: False, change=lambda pads: pads, turn=False, fab=()):
+        half = count // 2
+        spots = [(0, 2.54 * i) for i in range(half)] + [(span, 2.54 * i) for i in reversed(range(half))]
+        pads = [land(x, y, 1.7, 1.7, 1.1, str(i)) for i, (x, y) in enumerate(spots, 1)]
+        part = component(name or f"Lab:DIP254P{round(span * 100)}X508-{count}", change(pads), ref)
+        return reconstruct(turned(part) if turn else part, list(fab), [], (), blocked)
+
+    def test_the_name_of_a_standard_dip_gives_its_body_between_the_rows(self):
+        for count, length in ((14, 19.3), (16, 19.3), (18, 22.48), (20, 25.4)):
+            for span in (7.62, 7.94, 8.26):
+                case = self.standard_dip(count, span)
+                self.assertEqual((case["evidence"], case["axis"], case["spacing"]), ("inline-rows", 0, span))
+                self.assertEqual((case["width"], case["height"]), (6.35, length))
+                self.assertAlmostEqual(case["offsetX"], span / 2, 4)
+                self.assertAlmostEqual(case["offset"], 1.27 * (count / 2 - 1), 4)
+        case = self.standard_dip(turn=True)
+        self.assertEqual((case["axis"], case["width"], case["height"]), (1, 25.4, 6.35))
+        self.assertIsNotNone(self.standard_dip(ref="IC1"))
+
+    def test_a_drawing_goes_before_the_standard_body(self):
+        case = self.standard_dip(fab=frame(0.26, -1.67, 7.36, 24.53))
+        self.assertEqual((case["width"], case["height"]), (7.1, 26.2))
+        socket = self.standard_dip(fab=frame(-1.27, -1.27, 8.89, 24.13))
+        self.assertNotEqual((socket or {}).get("width"), 6.35)
+
+    def test_a_dip_that_the_standard_does_not_give_gets_no_body(self):
+        def but(i, **changes):
+            return lambda pads: [dict(p, **changes) if j == i else p for j, p in enumerate(pads)]
+
+        for changes in (
+            dict(count=8), dict(count=24), dict(count=28), dict(name="Lab:DIP254P762X50-20"), dict(span=10.16), dict(span=7.5), dict(span=8.3), dict(ref="SW1"), dict(ref="J1"),
+            dict(name="Lab:DIP254P762X508-18"), dict(name="Lab:DIP254P794X508-20"), dict(name="Lab:DIP254P762X508-20_Socket"),
+            dict(name="Lab:SDIP178P762X508-20"), dict(name="Lab:XDIP254P762X508-20"), dict(blocked=lambda case: True),
+            dict(change=but(3, drill=2)), dict(change=but(3, drill=0)), dict(change=but(3, number="1")), dict(change=but(3, number="A")),
+            dict(change=but(3, slot=points((0, 0), (1, 0)))), dict(change=lambda pads: pads[1:]),
+            dict(change=lambda pads: [*pads, land(3, 3, 1, 1, 0.5, "20")]),
+            dict(change=lambda pads: [land(0.1, 0, 1.7, 1.7, 1.1, "1"), *pads[1:]]),
+        ):  # fmt: skip
+            self.assertNotEqual((self.standard_dip(**changes) or {}).get("evidence"), "inline-rows", changes)
+
     def test_socket_mouths_follow_the_inner_pitch_with_extended_surface_lands(self):
         locations = [(x, y) for x in (-4.445, 4.445) for y in (-2.54, 0, 2.54)]
         pads = [land(x, y, 3.1, 1.6, pin=str(i)) for i, (x, y) in enumerate(locations, 1)]
