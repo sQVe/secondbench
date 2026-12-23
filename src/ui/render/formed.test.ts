@@ -658,6 +658,18 @@ it('uses the radial profile, leaving corners and blank drill positions clear', (
   expect(sample({ ...fitted, mounted: false }, 6, 6)).toBeUndefined();
 });
 
+it('keeps the corners around a round drilled case open to a probe', () => {
+  const fit = { ...body, kind: 'through', width: 8, height: 8, depth: 5 };
+
+  for (const evidence of ['drilled-fab-round', 'drilled-silk-round']) {
+    const fitted = { ...part, fit: { ...fit, evidence } };
+
+    expect(sample(fitted, 6, 6)?.z).toBeCloseTo(5.035, 2);
+    expect(sample(fitted, 9.8, 6)?.z).toBeCloseTo(5.035, 2);
+    expect(sample(fitted, 9, 9)).toBeUndefined();
+  }
+});
+
 const tab = (x: number) => ({ ...pad(x, 7), number: 'SH', drill: 0.6 });
 
 it('keeps the dielectric insert behind the two outer jack walls', () => {

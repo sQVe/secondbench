@@ -1,14 +1,17 @@
 """Fit estimated bodies in footprint coordinates (millimetres, Y down)."""
 
+from bisect import bisect_left
 from collections import defaultdict
 from math import hypot
 import re
 from statistics import median
 
 from cases import (
+    Overworked,
     array_body,
     bounds,
     choke,
+    drilled_case,
     inset_coil,
     leadless_seat,
     moulded_body,
@@ -16,6 +19,7 @@ from cases import (
     radial_can,
     radio_case,
     sop_case,
+    spend,
     spring,
     strokes,
     tactile,
@@ -194,7 +198,7 @@ def unpopulated(value, fields):
     return "value" if marks(value) else None
 
 
-def reconstruct(part, fab, court, silk=()):
+def reconstruct(part, fab, court, silk=(), blocked=lambda case: False):
     if (
         not part["mounted"]
         or len(part["package"]) > 256
@@ -203,7 +207,7 @@ def reconstruct(part, fab, court, silk=()):
         return None
     points = [p for line in court for p in line]
     clearance = bounds(points) if len(points) >= 4 else None
-    result = estimate(part, fab, silk, court, clearance)
+    result = estimate(part, fab, silk, court, clearance, blocked)
     if result and clearance:
         x, y, right, bottom = clearance
         for low, high, center, span in (
@@ -237,16 +241,110 @@ def pad_geometry(part):
     return pads
 
 
-def through_body(ref, pads, fab, envelope):
-    if not re.match(r"^(?:U|IC|R|C|D|Q|L)\d", ref):
+CASED_REFERENCE = re.compile(r"(?:U|IC|R|RN|C|D|LED|Q|L|K|RL|SW|F|T|Y|BZ|LS)\d", re.I)
+# Only whole words in the footprint's own name count. A library name says too little about one part.
+# An LED stands on its leads unless its name says that it lies down.
+UPRIGHT_NAME = re.compile(r"(?<![a-z])(?:to-?\d|vertical(?![a-z])|led(?![a-z])(?!.*horizontal))")
+OPEN_NAME = re.compile(r"(?<![a-z])(?:holder|clip|module|breakout|board|pcb|carrier|open[-_ ]?frame)(?![a-z])")
+# KiCad's models of these families show a housing on the board above its own pads. Members without a model
+# get the same case by inference.
+RESTING = [
+    (re.compile(reference + r"\d", re.I), re.compile(name))
+    for reference, name in (
+        ("(?:K|RLY?|RY)", r"^relay[-_](?:\d-form|[sd\d]p[sd\d]t)(?![a-z])"),
+        ("(?:J|P|X|TB|CN|CON)", r"^(?:terminal[-_ ]?block|altech)[-_].*\d+x\d+.*[-_]p\d"),
+        ("(?:SW|S)", r"^sw[-_](?:th[-_])?(?:push|tactile|dip|slide|[sd]p[sd]t)(?![a-z])"),
+        ("TR?", r"^transformer[-_].*(?<![a-z])(?:ei|ui|ef)\d"),
+        ("(?:BZ|LS)", r"^(?:magnetic)?buzzer[-_]"),
+        ("(?:U|IC|PS)", r"^converter[-_]dcdc[-_]bothhand[-_]"),
+    )
+]
+
+
+def drilled_holes(part):
+    """Return each hole as (x, y, width, height) in the footprint frame."""
+    holes = []
+    for pad in part["pads"]:
+        center = local(pad["x"] - part["x"], pad["y"] - part["y"], part["angle"])
+        w = h = pad["drill"]
+        if pad.get("slot"):
+            slot = [local(p["x"] - part["x"], p["y"] - part["y"], part["angle"]) for p in pad["slot"]]
+            x, y, u, v = bounds(slot)
+            w, h = u - x, v - y
+        holes.append((center["x"], center["y"], w, h))
+    return holes
+
+
+def pin_strips(pads):
+    """Recognise complete rows at header pitch, which also carry daughterboards and sockets."""
+    for axis in (0, 1):
+        banks = {}
+        for p in pads:
+            banks.setdefault(round(p[axis], 2), []).append(p[1 - axis])
+        gaps = [b - a for bank in banks.values() for a, b in zip(sorted(bank), sorted(bank)[1:])]
+        if min(map(len, banks.values())) >= 3 and max(gaps) <= 2.55 and max(gaps) - min(gaps) <= 0.05:
+            return True
+    return False
+
+
+def rests_on_board(ref, item, pads):
+    """Name a family whose case may hide its own pads. A pin strip may carry a separate board instead."""
+    family = any(reference.match(ref) and name.search(item) for reference, name in RESTING)
+    return family and (item.startswith("sw") or not pin_strips(pads))
+
+
+def through_body(part, pads, fab, silk, envelope, blocked):
+    ref = part["reference"]
+    item = part["package"].lower().rpartition(":")[2]
+    if OPEN_NAME.search(item):
         return None
-    if envelope and closed(fab):
+    upright = UPRIGHT_NAME.search(item)
+    known = re.match(r"(?:U|IC|R|C|D|Q|L)\d", ref)
+    framed = known and envelope and closed(fab)
+    if found := drilled_case(pads, drilled_holes(part), fab or silk):
+        box, disc, support, clear = found
+        case = fit("through", ("drilled-fab" if fab else "drilled-silk") + "-round" * disc, box)
+        if clear:
+            # Silkscreen can also frame a clearance, so it needs a package type that explains it.
+            cased = CASED_REFERENCE.match(ref) and (fab or len(pads) == 2 and re.match(r"[RLDF]\d", ref))
+        elif framed:
+            cased = not upright
+        else:
+            # A neighbour says nothing about a body that the drawing gives. It can only rule out a guess by family.
+            family = not upright and support == "seated" and rests_on_board(ref, item, pads)
+            cased = family and not blocked(case)
+        if cased:
+            return case
+    if upright:
+        return None
+    if framed:
         return fit("through", "drilled-fab", envelope)
-    if len(pads) == 2 and ref[0] in "RCLD" and abs(pads[0][1] - pads[1][1]) < 0.05:
+    if len(pads) == 2 and known and ref[0] in "RCLD" and abs(pads[0][1] - pads[1][1]) < 0.05:
         x, y = sorted(p[0] for p in pads)
         mid = pads[0][1]
         r = min((y - x) * 0.15, median(p[3] for p in pads))
         return fit("through", "drilled-pair", (x + r, mid - r, y - r, mid + r))
+
+
+def crowded(part, case, contacts, owner):
+    """Check whether a case would hide a contact of another footprint. The contacts run from left to right."""
+    reach = hypot(abs(case["offsetX"]) + case["width"] / 2, abs(case["offset"]) + case["height"] / 2)
+    first, last = (bisect_left(contacts, (part["x"] + side,)) for side in (-reach, reach))
+    try:
+        spend(last - first)
+    except Overworked:
+        return True
+    for x, y, i in contacts[first:last]:
+        if i == owner or abs(y - part["y"]) > reach:
+            continue
+        q = local(x - part["x"], y - part["y"], part["angle"])
+        dx, dy = q["x"] - case["offsetX"], q["y"] - case["offset"]
+        if case["evidence"].endswith("-round"):
+            if hypot(dx, dy) < case["width"] / 2:
+                return True
+        elif abs(dx) < case["width"] / 2 and abs(dy) < case["height"] / 2:
+            return True
+    return False
 
 
 def two_terminal(name, ref, pads, envelope):
@@ -381,7 +479,7 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
     return neutral_body(ref, pads, fab, envelope)
 
 
-def estimate(part, fab, silk, court, clearance):
+def estimate(part, fab, silk, court, clearance, blocked):
     name = part["package"].lower()
     ref = part["reference"]
     pads = pad_geometry(part)
@@ -428,7 +526,7 @@ def estimate(part, fab, silk, court, clearance):
                 return usb_opening(part, result, pads)
             return modular_jack(name, result, pads, part["pads"], fab)
         if all(drilled):
-            return through_body(ref, pads, fab, envelope)
+            return through_body(part, pads, fab, silk, envelope, blocked)
         case = envelope
         named = names_leadless(name)
         if named:

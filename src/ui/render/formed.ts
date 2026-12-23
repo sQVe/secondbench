@@ -390,6 +390,20 @@ const connectors = (part: Part, body: Body, depth: number) => {
   return undefined;
 };
 
+const drilledCase = (body: Body, depth: number) => {
+  switch (body.evidence ?? '') {
+    case 'radial-can':
+      return radial(body, depth);
+    case 'radial-bead':
+      return radialBead(body, depth);
+    case 'drilled-fab-round':
+    case 'drilled-silk-round':
+      return disk(body.width / 2, depth, 0, 'moulding');
+    default:
+      return undefined;
+  }
+};
+
 export const formedCase = (part: Part, body: Body, depth: number): BufferGeometry | undefined => {
   if (body.kind === 'socket' || body.kind === 'plug' || body.kind === 'header') {
     return connectors(part, body, depth);
@@ -403,13 +417,13 @@ export const formedCase = (part: Part, body: Body, depth: number): BufferGeometr
     return resistorNetwork(body, depth, part);
   }
 
+  if (body.kind === 'through') {
+    return drilledCase(body, depth);
+  }
+
   switch (body.evidence ?? '') {
     case 'spring-arms':
       return spring(body, depth, part);
-    case 'radial-can':
-      return radial(body, depth);
-    case 'radial-bead':
-      return radialBead(body, depth);
     case 'surface-can':
       return surfaceMounted(body, depth, part);
     case 'recessed-sides':

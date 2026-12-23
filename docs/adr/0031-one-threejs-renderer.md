@@ -35,6 +35,17 @@ A part gets no body when KiCad flags it as not populated. An explicit marker in 
 also removes the body, but only as an estimate that names its source. Never record it as KiCad's own
 flag. If markers disagree, or only hint at it, keep the body. Pads, nets and holes never change.
 
+Without a model, a drilled part keeps the closed outline in its own footprint as its case. Leave the
+pads bare only if the footprint's own name says the part is upright, open or a separate board. A
+neighbour never removes such a body, because parts do sit over headers, vias and small chips. A
+library nickname describes a collection, so it never decides. A courtyard only limits a size.
+
+A case may newly cover the part's own holes only if its reference and its footprint name both state
+a family that KiCad's 3D models show resting on the board. For members of that family without a
+model of their own this is an inference, so the case stays labelled as estimated and can be wrong. A
+broad family name can also mislead, as for a relay shield or a transformer for a chassis. Drop such
+a case if it would hide a contact of another fitted part on the same face.
+
 Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
 recognition rules are shared across packs. For unfamiliar models, the importer can match isolated
 feet to surface pads by geometry. Every foot and pad must have a unique counterpart. The renderer

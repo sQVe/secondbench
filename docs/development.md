@@ -34,8 +34,8 @@ Choose one `.kicad_pcb` file up to 16 MiB. The preview leaves out embedded files
 so. Text in custom fonts may look different. If the board edge or a cutout has one gap of at most
 0.05 mm, the page offers to close it for that preview only. Close the preview or reload to discard
 it. It expires after 30 minutes. The development server accepts only localhost. Run `check.py`,
-`check_population.py`, `check_leadless.py` and `check_passives.py` in `boards/tools` with
-`python3 -I` for the offline importer tests.
+`check_population.py`, `check_leadless.py`, `check_passives.py` and `check_drilled.py` in
+`boards/tools` with `python3 -I` for the offline importer tests.
 
 ## Update a branch
 

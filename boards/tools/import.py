@@ -35,7 +35,7 @@ from cases import described_size
 from connectors import straddle_plug
 from stackup import appearance, face_finish
 from placement import local, placement_angle
-from reconstruct import opposite_pair, part_role, reconstruct, unpopulated
+from reconstruct import crowded, opposite_pair, part_role, reconstruct, unpopulated
 
 
 def digest(data):
@@ -325,6 +325,27 @@ detections = {}
 placements = {}
 
 
+def fitted_contacts(copper, mask):
+    """Place every contact of the fitted footprints that shows on this face, from left to right with its owner."""
+    contacts = []
+    for i, fp in enumerate(footprints):
+        if fp.IsDNP() or i in dnp_evidence:
+            continue
+        # A hole that shares the number of a surface pad is a via in that pad.
+        surface = {pad.GetNumber() for pad in fp.Pads() if pad.GetAttribute() == k.PAD_ATTRIB_SMD}
+        for pad in fp.Pads():
+            if pad.GetAttribute() == k.PAD_ATTRIB_NPTH or not (pad.IsOnLayer(copper) and pad.IsOnLayer(mask)):
+                continue
+            if pad.GetDrillSize().x and pad.GetNumber() in surface:
+                continue
+            p = point(pad.GetPosition())
+            contacts.append((p["x"], p["y"], i))
+    return sorted(contacts)
+
+
+contacts = {k.F_Cu: fitted_contacts(k.F_Cu, k.F_Mask), k.B_Cu: fitted_contacts(k.B_Cu, k.B_Mask)}
+
+
 def projected_footprint(i, copper, legend, pads, copper_only):
     footprint = footprints[i]
     on_face = footprint.GetLayer() == copper
@@ -364,7 +385,7 @@ def projected_footprint(i, copper, legend, pads, copper_only):
         )
         if mounted:
             ink = drawings(footprint, legend, angle) if not fab and pads else []
-            estimate = reconstruct(part, fab, court, ink)
+            estimate = reconstruct(part, fab, court, ink, lambda case: crowded(part, case, contacts[copper], i))
             if estimate:
                 part["fit"] = estimate
                 if fab and not models and "depth" not in estimate:

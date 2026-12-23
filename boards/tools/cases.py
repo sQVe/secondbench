@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from itertools import combinations
-from math import hypot
+from math import atan2, hypot, tau
 import re
 from statistics import median
 
@@ -52,26 +52,28 @@ def strokes(lines):
     }
 
 
-def contours(lines):
-    # A pin-one marker or a diagonal through the case can be a separate drawing.
+def linked(lines):
+    """Split a drawing into graphs of strokes that share their ends."""
     graph = defaultdict(set)
     for a, b in strokes(lines):
         graph[a].add(b)
         graph[b].add(a)
     while graph:
         pending = [next(iter(graph))]
-        vertices = []
-        complete = True
+        piece = {}
         while pending:
             p = pending.pop()
-            if p not in graph:
-                continue
-            edges = graph.pop(p)
-            complete &= len(edges) == 2
-            pending.extend(edges)
-            vertices.append(p)
-        if complete and len(vertices) >= 4:
-            yield vertices
+            if p in graph:
+                piece[p] = graph.pop(p)
+                pending.extend(piece[p])
+        yield piece
+
+
+def contours(lines):
+    # A pin-one marker or a diagonal through the case can be a separate drawing.
+    for piece in linked(lines):
+        if len(piece) >= 4 and all(len(ends) == 2 for ends in piece.values()):
+            yield list(piece)
 
 
 def limits(loop):
@@ -257,6 +259,207 @@ def radial_can(name, pads, artwork):
                 (x - r, y - r, x + r, y + r),
                 depth=round(depth, 4),
             )
+
+
+class Overworked(Exception):
+    """The drawings of this board took all the steps that one import may spend on them."""
+
+
+# Each import runs in its own process, so this counts for one board. Every step visits one point or one pad.
+# Fifty of KiCad's largest terminal blocks on each face need about half of it.
+steps = dict(left=2_000_000)
+
+
+def spend(count):
+    steps["left"] -= count
+    if steps["left"] < 0:
+        raise Overworked
+
+
+def boundary(piece):
+    """Walk around the outside of joined strokes. Lines drawn across the case stay inside the walk."""
+    start = min(piece)
+    loop = [start]
+    before = (start[0] - 1, start[1])
+    seen = {start}
+    p = start
+    while True:
+        back = atan2(before[1] - p[1], before[0] - p[0])
+
+        def turn(q):
+            angle = (atan2(q[1] - p[1], q[0] - p[0]) - back) % tau
+            return angle if q != before and angle > 1e-4 else tau
+
+        before, p = p, min(sorted(piece[p]), key=turn)
+        if p == start:
+            return loop if len(loop) >= 4 else None
+        # A walk that meets itself is not one plain outline. Stopping here also visits each point only once.
+        if p in seen:
+            return None
+        seen.add(p)
+        loop.append(p)
+
+
+def drawing_pieces(lines):
+    """Split a drawing into joined pieces. Only a circle or an outer loop encloses an area."""
+    rest = []
+    for line in lines:
+        if disc := round_drawing(line):
+            x, y, outer = disc
+            # Measure to the middle of the pen stroke when both of its rims are drawn.
+            r = (outer + min(hypot(p["x"] - x, p["y"] - y) for p in line)) / 2
+            yield dict(points=[(x, y)], box=(x - r, y - r, x + r, y + r), disc=(x, y, r))
+        else:
+            rest.append(line)
+    for piece in linked(rest):
+        # A lead can start at a corner of the case. Take such loose ends off before walking around it.
+        ends = [p for p in piece if len(piece[p]) == 1]
+        while ends:
+            p = ends.pop()
+            points = [p]
+            while len(piece.get(p, ())) == 1:
+                q = piece.pop(p).pop()
+                piece[q].discard(p)
+                points.append(q)
+                p = q
+            if not piece.get(p):
+                piece.pop(p, None)
+            if len(points) > 1:
+                yield dict(points=points, box=limits(points))
+        if not piece:
+            continue
+        case = dict(points=list(piece), box=limits(piece))
+        if loop := boundary(piece):
+            x, y, u, v = case["box"]
+            area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1]))) / 2
+            # The view draws a box, so a loop with large recesses would cover free pads.
+            if area >= 0.85 * (u - x) * (v - y):
+                case["loop"] = loop
+        yield case
+
+
+def inset(piece, point):
+    """Measure how far a point lies inside an enclosing piece. Outside is negative."""
+    x, y = point
+    if "disc" in piece:
+        return piece["disc"][2] - hypot(x - piece["disc"][0], y - piece["disc"][1])
+    inside = False
+    nearest = float("inf")
+    loop = piece["loop"]
+    spend(len(loop))
+    for (a, b), (c, d) in zip(loop, loop[1:] + loop[:1]):
+        if (b > y) != (d > y) and x < a + (y - b) * (c - a) / (d - b):
+            inside = not inside
+        u, v = c - a, d - b
+        t = max(0, min(1, ((x - a) * u + (y - b) * v) / (u * u + v * v)))
+        nearest = min(nearest, hypot(x - a - t * u, y - b - t * v))
+    return nearest if inside else -nearest
+
+
+def encloses(piece, hole):
+    x, y, w, h = hole
+    r = min(w, h) / 2
+    ends = {(x + i * (w / 2 - r), y + j * (h / 2 - r)) for i in (-1, 1) for j in (-1, 1)}
+    return all(inset(piece, end) >= r - 0.01 for end in ends)
+
+
+def is_lead(piece, pad, case):
+    """Recognise a narrow drawing from the case to the pad, or to the gap that silkscreen leaves."""
+    x, y, u, v = piece["box"]
+    spend(len(piece["points"]))
+    return (
+        "disc" not in piece
+        and min(u - x, v - y) <= max(pad[2:])
+        and any(all(abs(p[i] - pad[i]) <= pad[i + 2] / 2 + 0.4 for i in (0, 1)) for p in piece["points"])
+        and any(inset(case, p) >= -0.1 for p in piece["points"])
+    )
+
+
+def straddled(case, holes):
+    """Check for leads that leave both ends of a case by the same distance."""
+    if "disc" in case and any(inset(case, hole[:2]) < 0 for hole in holes):
+        return False
+    box = case["box"]
+    for axis in (0, 1):
+        low, high = box[axis], box[axis + 2]
+        ends = [[], []]
+        for hole in holes:
+            far = hole[axis] > (low + high) / 2
+            ends[far].append(hole[axis] - high if far else low - hole[axis])
+        along = 1 - axis
+        between = all(
+            box[along] <= hole[along] - hole[along + 2] / 2
+            and hole[along] + hole[along + 2] / 2 <= box[along + 2]
+            for hole in holes
+        )
+        if between and all(ends) and max(map(max, ends)) - min(map(min, ends)) <= 0.3:
+            return True
+    return False
+
+
+def carried(case, pads, holes, pieces):
+    """Name how a case holds its leads: inside it, along drawn leads, or out of both ends."""
+    spend(len(holes))
+    loose = [i for i, hole in enumerate(holes) if not encloses(case, hole)]
+    if not loose:
+        return "seated"
+    unled = [holes[i] for i in loose if not any(is_lead(p, pads[i], case) for p in pieces if p is not case)]
+    if not unled:
+        return "led"
+    return "straddled" if straddled(case, unled) else None
+
+
+def alone(case, pads, pieces):
+    """Check that nothing but leads and a few small marks is drawn beyond a case."""
+    margin = 0.6
+    x, y, u, v = case["box"]
+    spend(len(pieces))
+    marks = 0
+    for piece in pieces:
+        a, b, c, d = piece["box"]
+        if x - margin <= a and y - margin <= b and c <= u + margin and d <= v + margin:
+            continue
+        if any(is_lead(piece, pad, case) for pad in pads):
+            continue
+        marks += 1
+        if max(c - a, d - b) > 1.6 or marks > 4:
+            return False
+    return True
+
+
+def drilled_case(pads, holes, lines):
+    """Find the one drawn case that carries every drilled lead.
+
+    Return its box, whether it is round, how it carries the leads and whether its pins stay clear of it.
+    """
+    try:
+        return carrying_case(pads, holes, lines)
+    except Overworked:
+        return None
+
+
+def carrying_case(pads, holes, lines):
+    spend(sum(map(len, lines)))
+    pieces = list(drawing_pieces(lines))
+    closed = [p for p in pieces if "disc" in p or "loop" in p]
+    found = None
+    for case in closed:
+        x, y, u, v = case["box"]
+        if min(u - x, v - y) >= 1 and alone(case, pads, pieces):
+            if support := carried(case, pads, holes, pieces):
+                if found:
+                    return None
+                found = case, support
+    if not found:
+        return None
+    case, support = found
+    # A second outline that also holds every pin leaves the true size open.
+    if any(all(encloses(other, hole) for hole in holes) for other in closed if other is not case):
+        return None
+    # Pins that leave both ends evenly show that the case lies between them, even if a hole meets its wall.
+    room = 0 if support == "straddled" else 0.5
+    clear = all(inset(case, hole[:2]) <= -max(hole[2:]) * room for hole in holes)
+    return case["box"], "disc" in case, support, clear
 
 
 def inset_coil(pads, fab):
