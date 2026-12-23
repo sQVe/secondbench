@@ -3,7 +3,7 @@
 import re
 from typing import NamedTuple
 
-from housings import past
+from housings import past, pin_field
 
 # The caps bound the work for hostile text. A description can be long, but it names the part first.
 _TEXT = 200
@@ -23,7 +23,7 @@ def _words(pattern):
 
 
 # Family, the type of its body, the designators that can carry it, and its words. KiCad, IPC and JEDEC use these.
-# A maker's part number is no family.
+# A maker's part number is no family, except for the series below.
 _FAMILIES = [
     (family, kind, re.compile(reference, re.I), _words(words))
     for family, kind, reference, words in (
@@ -74,6 +74,23 @@ _FEMALE = _words(r"(?:pin[-_ ]?)?socket|receptacle|female")
 _PIN_HEADER = _words(r"pin[-_ ]?header")
 _MALE = _words(r"pin[-_ ]?header|male|plug")
 _D_SUB = _words(r"d-?sub(?:miniature)?|d[abce]-?(?:9|15|25|37)")
+# Terminal blocks and headers for plugs of the Würth WR-TBL line, by the six digits after 691. In each of them the
+# maker's 3D model, https://github.com/WurthElektronik/KiCad-Library, stands in its own footprint and covers what the
+# drawn case hides. Do not add a series without that proof: other models are turned or show contacts, and plugs for a
+# cable, coding keys and marker cards share the prefix.
+_WURTH_SERIES = frozenset((
+    "101710 102710 102810 103110 104700 111710 131710 131810 133710 201520 201720 213510 213610 213710 213810 "
+    "214110 214300 216410 216510 216710 216810 216900 216910 218410 221320 235510 236510 241510 241610 241710 "
+    "242510 242600 242610 242710 242910 243300 243410 244500 244510 244600 244700 244800 244810 249510 252700 "
+    "252710 253400 253410 253500 253510 253600 253700 253710 253900 253910 305130 305140 305330 305340 311400 "
+    "311500 311700 312410 312510 312710 313410 313510 313710 314520 317410 317510 317710 318400 318500 318700 "
+    "321100 321300 322110 322310 325310 347000 382000 382010 382030 412120 412220 412320 412420 416500 416600 "
+    "417220 417320 417420 418220 418320 418420 502710 701110 701130 701140 701340 701350 701530 701540 701550 "
+    "701740"
+).split())  # fmt: skip
+# The fourth digit of the series gives the pitch in millimetres, and the last two digits of the number give the pins.
+_WURTH_NUMBER = re.compile(r"(?<![a-z\d])691([0-9]{3}([0-9])[0-9]{2})[01]([0-9]{2})(?:[bs]|mb?)?(?![a-z\d])")
+_WURTH_PITCH = {"0": 2.5, "1": 3.5, "2": 7, "3": 3.81, "4": 7.62, "5": 5.08, "6": 10.16, "7": 5, "8": 10, "9": 7.5}
 # These take the place of the part that the other words describe.
 _STAND_IN = _words(r"adapt[eo]rs?|heat[-_ ]?sinks?|mounting[-_ ]?holes?|test[-_ ]?points?|stand-?offs?")
 _PUSHED = _words(r"push(?:[-_ ]?buttons?)?|buttons?|tact(?:ile)?")
@@ -120,8 +137,19 @@ def texts(reference, package, value, description, tags, models, fields):
     return Texts(reference[:_TEXT], tuple(map(clean, names)), tuple(map(clean, words)))
 
 
-def family(texts):
-    """Name the one type that all words of a part agree on, or None."""
+def numbered(text, pads, lands):
+    """Tell whether the one Würth number in a text is a known series and promises the pins that the part has."""
+    found = {match.groups() for match in _WURTH_NUMBER.finditer(text)}
+    if len(found) != 1:
+        return False
+    series, pitch, count = found.pop()
+    if series not in _WURTH_SERIES or not all(land["drill"] for land in lands):
+        return False
+    return pin_field(pads, lands, int(count), 1, _WURTH_PITCH[pitch]) is not None
+
+
+def family(texts, pads=(), lands=()):
+    """Name the one type that all words of a part agree on, or None. Only the pads can confirm a part number."""
     names, everything = " | ".join(texts.names), " | ".join(texts.names + texts.words)
     # A description can mention the holes or the heat sink that a part needs.
     if _STAND_IN.search(names):
@@ -144,6 +172,9 @@ def family(texts):
                 return None
             found["d-sub"] = "socket" if female else "header"
         if _SCREW.search(names) or _PHOENIX.search(everything) and not _CONNECTS.search(everything):
+            found["terminal"] = "socket"
+        # Other texts can hold the number of a part that goes with this one.
+        if numbered(" | ".join(texts.names + texts.words[:1]), pads, lands):
             found["terminal"] = "socket"
         # A pin header can carry the signals of such a port.
         if "usb" in found and male and not _PIN_HEADER.search(everything):

@@ -602,6 +602,27 @@ class KicadTest(unittest.TestCase):
         for reference in ("J2", "J3"):
             self.assertNotIn("fit", parts[reference][0], reference)
 
+    def test_import_draws_a_terminal_block_that_only_its_part_number_names(self):
+        pins = [land(i + 1, 3.81 * i - 5.715, 0, 2.1, 2.1, 1.4) for i in range(4)]
+        frame = rectangle(-8.2, -4.4, 8.2, 2.8)
+
+        def block(reference, x, angle=0, back=False, number="691321300004", pads=pins, lines=frame):
+            return written(f"Lab:{number}", reference, pads, lines, [], (x, 20), angle, back)
+
+        near = written("Lab:R_0603", "R1", [land(1, 0, 0, 1, 1), land(2, 1.6, 0, 1, 1)], [], [], (45, 17), 0, False)
+        short = [dict(p, at=(p["at"][0] * 3.5 / 3.81, 0)) for p in pins]
+        parts = imported([
+            block("J1", 12), block("J2", 27, 90), block("J3", 45), near, block("J4", 67, 30, True), block("J5", 89, 0, True),
+            block("J6", 105, 90, number="691361300004"), block("J7", 120, 90, pads=short), block("J8", 135, 90, lines=[]),
+        ])  # fmt: skip
+        for reference in ("J1", "J2", "J4", "J5"):
+            case = parts[reference][0]["fit"]
+            self.assertEqual((case["kind"], case["type"], case["evidence"]), ("through", "socket", "drilled-fab"), reference)
+            self.assertEqual((case["width"], case["height"]), (16.4, 7.2), reference)
+            self.assertNotIn("openings", case, reference)
+        for reference in ("J3", "J6", "J7", "J8"):
+            self.assertNotIn("fit", parts[reference][0], reference)
+
     def test_import_reads_user_layers_targets_and_drawn_mask_openings(self):
         def block(reference, x, lines, layer, pads=PINS, back=False, extra=""):
             text = written(f"Lab:TerminalBlock_{reference}", reference, pads, lines, [], (x, 20), 90, back)

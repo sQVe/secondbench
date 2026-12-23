@@ -152,9 +152,23 @@ Leads drawn in front of a shell are not part of it.
 
 A type says what an outlined case is. It comes from whole words in the part's own name, value,
 description, tags and stated fields, and from the name of its only model. The designator must allow
-that type. Words that name two types give none, and a maker's part number is no such word. The words
-never change the size or the outline of a case. The import does not keep the description, tags or
-fields that it reads for this. The type is an estimate.
+that type. Words that name two types give none, and a maker's part number is such a word only as
+described below. The words never change the size or the outline of a case. The import does not keep
+the description, tags or fields that it reads for this. The type is an estimate.
+
+A maker's part number names a type only if all of this holds. It stands in the value or in the name
+of the footprint or model, because other texts can mention a part that goes with this one. It is one
+whole number from a list of series in the importer, each of which the maker documents as one kind of
+part. The number itself states the pins and the pitch, and every contact of the part must agree with
+both. The part must fit the same rules as one that words name, so its case comes from its own
+drawing and never from the number. A series is listed only if the maker's own 3D models stand in the
+holes of the maker's own footprints and, seen from above, cover the contacts that the drawn case
+hides, with at most a sliver of a ring left free. The pins that show in an open header stay hidden,
+because only its case is drawn. A series that is missing from the list gives no case, even if its
+name sounds right, because one maker uses the same leading digits for plugs, coding keys and labels.
+Two different numbers on one part give none. The list holds the terminal blocks and the headers for
+plugs of the Würth WR-TBL line. A layout can still draw another outline than the maker does, so the
+case stays an estimate.
 
 Draw a case in the shape of its type only if that is truer. A push button gets its cap. A flat chip,
 a crystal or an inductor gets its shape only if its lands lie where that shape has its contacts. A

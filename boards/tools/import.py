@@ -471,7 +471,7 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             estimate = estimate or housing(part, pad_geometry(part), drawing, court, ink, blocked)
             estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
             if not models:
-                said = family(stated(footprint))
+                said = family(stated(footprint), pad_geometry(part), pads)
                 whole = part
                 if estimate:
                     estimate = redrawn(part, estimate, said, drawing, court, blocked)

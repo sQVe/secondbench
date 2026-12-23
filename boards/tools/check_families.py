@@ -12,8 +12,12 @@ from families import family, texts, typed
 from reconstruct import pad_geometry
 
 
-def said(reference, name="X1", value="", description="", tags="", models=(), fields=()):
-    return family(texts(reference, f"Lab:{name}", value, description, tags, list(models), list(fields)))
+def stated(reference, name="X1", value="", description="", tags="", models=(), fields=()):
+    return texts(reference, f"Lab:{name}", value, description, tags, list(models), list(fields))
+
+
+def said(*arguments, **options):
+    return family(stated(*arguments, **options))
 
 
 def kind(*arguments, **options):
@@ -92,6 +96,64 @@ class WordsTest(unittest.TestCase):
         ):  # fmt: skip
             self.assertIsNone(said(reference, *words), words)
 
+    def numbered(self, *words, reference="J4", pads=None, **more):
+        part = placed("Lab:Zed", pads or [land(i + 1, 3.81 * i, 0, 2, 2, 1) for i in range(4)])
+        return family(stated(reference, *words, **more), pad_geometry(part), part["pads"])
+
+    def test_known_part_number_whose_pins_agree_names_a_terminal_block(self):
+        block = ("terminal", "socket")
+        number = "691321300004"
+        for words in (
+            (number,), ("Zed", number), ("Zed", f"Wuerth {number}, 4 pins"), (f"J_Wurth_WR-TBL_{number}",),
+            (f"Wuerth_{number}_P3.81mm", number), ("691322310004B",), ("691412320004MB",),
+        ):  # fmt: skip
+            self.assertEqual(self.numbered(*words)[:2], block, words)
+        self.assertEqual(self.numbered(models=[f"a/{number}.step"])[:2], block)
+        for turn in (lambda x, y: (y, x), lambda x, y: (-x, -y)):
+            turned = [land(i + 1, *turn(3.81 * i, 1), 2, 2, 1) for i in range(4)]
+            self.assertEqual(self.numbered(number, pads=turned)[:2], block)
+        closed = [land(i + 1, 7.62 * i, 0, 2, 2, 1) for i in range(2)]
+        self.assertEqual(self.numbered("691311400102", pads=closed)[:2], block)
+
+    def test_each_part_number_states_its_own_pitch(self):
+        numbers = {
+            "691382000003": 2.5, "691321100003": 3.5, "691412220003": 7, "691321300003": 3.81, "691311400003": 7.62,
+            "691311500003": 5.08, "691416600003": 10.16, "691311700003": 5, "691102810003": 10, "691242910003": 7.5,
+        }  # fmt: skip
+        for number, own in numbers.items():
+            for pitch in numbers.values():
+                pads = [land(i + 1, 0, pitch * i, 2, 2, 1) for i in range(3)]
+                self.assertEqual(self.numbered(number, pads=pads) is not None, pitch == own, (number, pitch))
+
+    def test_part_number_without_proof_names_nothing(self):
+        for name in (
+            "WR-TBL_Zed", "691361300004", "691381300004", "691399900004", "691900310004", "691329300004",
+            "691321399004", "691321300204", "691321300", "6913213000040", "1691321300004", "x691321300004",
+            "691321300004x", "691321300003", "691322110004", "61300411121", "691321300004_691322310004",
+            "691321300004_691361300004",
+        ):  # fmt: skip
+            self.assertIsNone(self.numbered(name), name)
+        number = "691321300004"
+        self.assertIsNone(said("J4", number))
+        self.assertIsNone(self.numbered(number, reference="U4"))
+        self.assertIsNone(self.numbered(number, "", "Plug"))
+        self.assertIsNone(self.numbered(f"{number}_Adapter"))
+        self.assertIsNone(self.numbered("Zed", "", f"Mates with {number}"))
+        self.assertIsNone(self.numbered("Zed", "", "", number))
+        self.assertIsNone(self.numbered(fields=[("Manufacturer 1", number), ("MPN", number)]))
+
+    def test_contacts_must_be_the_pins_that_a_part_number_promises(self):
+        def row(count, pitch, drill=1, numbers=None):
+            return [land(numbers[i] if numbers else i + 1, pitch * i, 0, 2, 2, drill) for i in range(count)]
+
+        for pads in (
+            row(3, 3.81), row(5, 3.81), row(4, 3.5), row(4, 3.81, 0), row(4, 3.81, 1, [1, 2, 3, 3]),
+            [*row(4, 3.81), land("", 20, 0, 2, 2, 1)], [*row(3, 3.81), land(4, 7.62, 3.81, 2, 2, 1)],
+        ):  # fmt: skip
+            self.assertIsNone(self.numbered("691321300004", pads=pads), pads)
+        single = [land(1, 0, 0, 2, 2, 1)]
+        self.assertIsNone(self.numbered("691321300001", pads=single))
+
     def test_side_remarks_do_not_name_a_part(self):
         self.assertEqual(kind("U3", "SOT-223", "", "module CMS SOT223 4 pins"), "chip")
         self.assertIsNone(said("U3", "Zed", "", "Buck converter module"))
@@ -124,12 +186,15 @@ class WordsTest(unittest.TestCase):
         self.assertIsNone(said("J4", "Zed", "", "x " * 100 + "terminal block"))
         self.assertIsNone(said("U3", fields=[("Note", "")] * 64 + [("Package", "QFN")]))
         hostile = ("a" * 500_000, "terminal-" * 50_000, "micro_" * 50_000, "- _" * 90_000, "\\" * 90_000, "a.b" * 90_000)
+        hostile += ("691321300004 " * 40_000, "691" * 90_000, "6" * 500_000)
+        part = placed("Lab:Zed", [land(i, 0.01 * i, 0, 2, 2, 1) for i in range(5_000)])
+        crowd, lands = pad_geometry(part), part["pads"]
         start = perf_counter()
         for text in hostile:
             for reference in ("J4", "U3", "SW3"):
                 read = texts(reference, text, text, text, text, [text], [("Description", text)] * 5_000)
                 self.assertLess(sum(map(len, read.names + read.words)), 2_500)
-                family(read)
+                family(read, crowd, lands)
         self.assertLess(perf_counter() - start, 1)
 
 
