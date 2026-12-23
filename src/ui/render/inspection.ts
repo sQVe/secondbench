@@ -10,7 +10,13 @@ const pluggedNote = (fit: Part['fit']) => {
     return 'Estimated board above, shown at ' + fit.mate;
   }
 
-  return fit?.seat ? 'Estimated board plugged into this header' : undefined;
+  if (!fit?.seat) {
+    return undefined;
+  }
+
+  return fit.evidence === 'inline-rows'
+    ? 'Estimated chip in this socket'
+    : 'Estimated board plugged into this header';
 };
 
 const placementNote = (part: Part) => {

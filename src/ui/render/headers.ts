@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { Pad, Part } from '../../core/board.ts';
-import { bodyDepth, packageBody, shielded } from './packages.ts';
+import { bodyDepth, chipSocket, elevation, packageBody, shielded } from './packages.ts';
 import { placement, local, radians } from './placement.ts';
 
 interface Pin {
@@ -147,6 +147,39 @@ const stampedPins = (part: Part, body: NonNullable<ReturnType<typeof packageBody
   });
 };
 
+/** Stand the legs of a chip in the mouths of its socket, on top of the pins of the socket. */
+const socketedPins = (
+  part: Part,
+  body: NonNullable<ReturnType<typeof packageBody>>,
+  pitch: number,
+  floor: number,
+): Pin[] => {
+  const vertical = body.axis === 0;
+  const center = vertical ? (body.offsetX ?? 0) : body.offset;
+  const limit = (vertical ? body.width : body.height) / 2;
+  const mouth = (body.spacing ?? 0) / 2;
+  const width = 0.32;
+
+  return part.pads.map((pad) => {
+    const p = local(pad, part, radians(part.angle));
+    const from = vertical ? p.x : p.y;
+    const row = Math.sign(from - center);
+    const along = center + row * mouth;
+    const at = vertical ? { x: along, y: p.y } : { x: p.x, y: along };
+    const outward = vertical ? 0 : -Math.PI / 2;
+    const turn = row < 0 ? outward : outward + Math.PI;
+
+    const pose = placement(part)
+      .multiply(new Matrix4().makeTranslation(at.x, -at.y, floor))
+      .multiply(new Matrix4().makeRotationZ(turn));
+
+    const rise = elevation(body) + bodyDepth(body) / 2 - floor;
+    const reach = mouth - limit + width / 2;
+
+    return { part, pad, pose, width, breadth: pitch * pinFraction, rise, reach, row, tab: true };
+  });
+};
+
 export const headerPins = (part: Part): Pin[] => {
   const body = packageBody(part);
 
@@ -158,6 +191,14 @@ export const headerPins = (part: Part): Pin[] => {
     ['vertical-grid', 'shrouded-grid', 'top-entry', 'raised-board'].includes(body.evidence ?? '')
   ) {
     return uprightPins(part, body, body.pitch);
+  }
+
+  const socket = chipSocket(part);
+
+  if (socket) {
+    const [pin] = headerPins(socket);
+
+    return socketedPins(part, body, body.pitch, pin?.rise ?? 0);
   }
 
   if (body.evidence === 'inline-rows') {
@@ -223,7 +264,12 @@ export const headerMetal = (
   mesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
   parts: Part[];
 }[] => {
-  const metal = parts.flatMap(metalFor);
+  const metal = parts.flatMap((part) => {
+    const socket = chipSocket(part);
+    const pins = socket ? metalFor(socket).map((pin) => Object.assign(pin, { part })) : [];
+
+    return [...metalFor(part), ...pins];
+  });
 
   const groups = Map.groupBy(metal, ({ width, breadth, rise, reach, tab }) =>
     JSON.stringify([width, breadth, rise, reach, tab]),

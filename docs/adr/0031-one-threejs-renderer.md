@@ -295,6 +295,28 @@ because it is unknown which kind is fitted. A lower real board hides more from t
 drawing does. A moulded module that rests on its case and whose name still says module is drawn
 wrongly.
 
+A DIP socket shows its chip if the value of the part names one. KiCad's own models show the socket
+empty, so the value is the only sign. The chip is drawn if the part is a regular DIP socket without
+a model or a lever, its designator starts with U or IC, its value is the number of a chip, and the
+footprint draws exactly one chip between the rows of the socket, as long as its rows. A socket is
+otherwise drawn empty.
+
+A value is the number of a chip only if it starts with a listed prefix, such as TL, LM, 74HC or PIC,
+and goes on with the digits that makers use behind that prefix. A package or speed code may follow,
+but not a word that says that the part is not fitted. The list holds the prefixes of chips that are
+sold in a DIP. Other chips behind the same prefix pass too, and so does a short word joined to the
+number. A list of words to refuse never ends, because order codes of sockets and names of modules
+look like chip numbers: SA143000, DS1009-14 and STM32F103. So prefixes that sockets or modules share
+stay out, unless the digits tell them apart, as in DS1307. Chips that are not on the list are
+missed, and so are bare numbers such as 4017.
+
+The value of a module that is named after its chip, such as MAX7219, still gives a chip. A socket
+that was sold empty also looks the same in the layout. So the chip is an estimate.
+
+The chip has the drawn size and stands on the socket. Both heights are estimates. The socket alone
+decides which contacts are covered and where solder lies, so a chip opens and moves none. It blocks
+the view as a real one does. Its legs give no contact, like all inferred pins.
+
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces, unless other pads overlap it. Where pads of one part overlap, they are one terminal if they
 share a net and a number. A pad without a number joins the numbered pad on its net. The pick names

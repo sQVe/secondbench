@@ -20,7 +20,7 @@ import { headerMetal } from './headers.ts';
 import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
 import { openCase } from './openings.ts';
-import { packageBody, bodyDepth, buttonRadius, coreSize, gap, seated } from './packages.ts';
+import { packageBody, bodyDepth, buttonRadius, coreSize, elevation, seated } from './packages.ts';
 import { placement, local, radians } from './placement.ts';
 import { buttonTravel as travel } from './thickness.ts';
 
@@ -230,7 +230,7 @@ const build = ({ body, first, mark, parts }: Batch, back: boolean, thickness: nu
 
   owners.set(mesh, parts);
 
-  const z = body.evidence === 'straddle' ? -thickness / 2 : (body.rise ?? gap) + depth / 2;
+  const z = body.evidence === 'straddle' ? -thickness / 2 : elevation(body) + depth / 2;
   const center = new Matrix4().makeTranslation(body.offsetX ?? 0, -body.offset, z);
 
   for (const [index, part] of parts.entries()) {

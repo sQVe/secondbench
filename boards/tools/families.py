@@ -239,3 +239,36 @@ def typed(part, case, said, pads):
         return case
     lands = [p for p, land in zip(pads, part["pads"]) if land["number"] and not land["drill"]]
     return not drilled and lands and drawn_as(name, case, said, lands) or dict(case, type=said.kind)
+
+
+# The prefixes of chips that are sold in a DIP, each with the numbers that its makers put behind it. Sockets and
+# modules have numbers of the same form under other prefixes: SA143000, DS1009-14, ED3014 and STM32F103.
+_CHIP_NUMBERS = (
+    # Amplifiers, comparators, timers and sound
+    r"TL\d{3}|TLC\d{3,4}|LM\d{3,5}|LF[1-4]\d\d|LMC\d{3,4}|NE[56]\d{2,3}|UA7\d\d|OP\d{2,3}|OPA\d{3,4}|INA1\d\d",
+    r"AD[5-8]\d{2,3}|CA3\d{3}|RC4136|(?:J?RC|NJM|BA|KA)45[5-8]\d|TDA\d{4}|PT2\d{3}|XR-?2\d{3}|ICM7\d{3}",
+    r"V(?:2164|33[2-8]0)|SSM2\d{3}|CEM33\d\d|AS33\d\d|YM[23]\d{3}|AY-3-89\d\d|SN76\d{3}",
+    # Logic
+    r"(?:SN|CD|MC|MM|DM|HD|M|N)?[57]4(?:L|S|F|H|C|LS|AS|ALS|HC|HCT|AC|ACT|AHC|AHCT|LV|LVC|ABT|BCT)\d{2,5}|SN74\d{2,3}",
+    r"(?:CD|HEF|HCF)4\d{3,4}",
+    # Interfaces, drivers, converters and supplies
+    r"SN[67]5\d{3,4}|MAX\d{3,4}|MCP\d{3,5}|MCP23S\d\d|UL[NQ]2\d{3}|L272|L29\d|IRS?2\d{3,4}",
+    r"TC4\d{3}|PCF8\d{3}|DS13\d\d|(?:ADC|DAC)08\d\d|MC[136]\d{3,4}|LTC?1\d{3}|ICL[78]\d{3}|(?:UCC?|SG)[123][58]\d\d|TL7\d{3}",
+    # Optocouplers. A 4n25 is a capacitor.
+    r"(?-i:[46]N)\d{2,3}|MOC3\d{3}|PC8\d\d|EL8\d\d|HCPL-?\d{4}|TLP\d{3,4}|CNY(?:17|74)|LTV-?8\d\d",
+    # Processors, memories and programmable logic
+    r"ATMEGA\d{1,4}|ATTINY\d{1,4}|AT89[CS]\d{2,4}|(?:DS)?PIC\d\d(?:C|CE|F|LF|HV)\d{2,5}",
+    r"(?:DS)?PIC\d\dFJ\d{2,3}[A-Z]{2}\d{3}|MSP430[A-Z]\d{3,4}|[DP]8[0-27]C?\d\d|MC68[AB]\d\d|Z80|Z84C\d{2,4}|[RW]65C\d\d|TMS\d{4}|(?:HM|HY|KM)6\d{3,5}|AS[67]C\d{4,5}",
+    r"(?:M|AT|AM|CAT|TMS|W|X)?(?:(?:24|27|28|93)C|(?:24|25|93)(?:LC|AA)|2[89]F)\d{2,4}",
+    r"(?:GAL|PAL|PALCE|ATF)\d\d[A-Z]{1,2}\d{1,2}",
+)
+# Letters for the version, the temperature and the package. A dash can add the speed or the package.
+_ORDERED = r"(?:[A-Z]{1,4}\d{0,2})?(?:-\d{1,3}[A-Z]{0,3}(?:/S?P)?|-P[CDNU]?|-[CEI]/?S?P|_DIP\d{0,2}|/NOPB|#PBF|\+)?"
+# These say that a part is not fitted, even when they are joined to its number.
+_UNFITTED = r"(?!.*(?:DN[A-Z]|N[CFMPU]|NO|NOT|NONE|NOFIT|OPEN|OMIT|SKIP)\d*$)"
+_CHIP = re.compile(rf"{_UNFITTED}(?:{'|'.join(_CHIP_NUMBERS)}){_ORDERED}", re.I | re.A)
+
+
+def names_chip(value):
+    """Tell whether a value is the number of a chip whose prefix is used for chips in a DIP."""
+    return bool(_CHIP.fullmatch(value.strip(" ")))

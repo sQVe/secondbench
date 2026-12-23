@@ -64,7 +64,7 @@ const part = Schema.Struct({
       rise: Schema.optionalKey(Schema.Finite),
       /** The header that shows the plugged-in board above this one too. */
       mate: Schema.optionalKey(Schema.NonEmptyString),
-      /** The header that a plugged-in board stands on, drawn beneath it. */
+      /** The header under a plugged-in board or the socket under a chip, drawn beneath it. */
       seat: Schema.optionalKey(
         Schema.Struct({
           kind: Schema.NonEmptyString,
@@ -77,6 +77,7 @@ const part = Schema.Struct({
           pitch: Schema.Finite,
           depth: Schema.Finite,
           rows: Schema.Int,
+          spacing: Schema.optionalKey(Schema.Finite),
         }),
       ),
       /** Where the case leaves contacts free, in the coordinates of the part. These are estimates. */

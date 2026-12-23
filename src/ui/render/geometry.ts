@@ -9,7 +9,7 @@ import {
   solidLand,
 } from './lands.ts';
 import { underCase } from './openings.ts';
-import { capOverlap, packageBody, bodyDepth, raised } from './packages.ts';
+import { capOverlap, packageBody, bodyDepth, grounded, raised } from './packages.ts';
 import { local, radians, rotate } from './placement.ts';
 import { exposedToe, hasToes, insetLand } from './toes.ts';
 
@@ -229,16 +229,17 @@ export const estimatedJoints = (part: Part): readonly Joint[] => {
     return cached;
   }
 
-  const pads = fallbackLands(part);
-  const toes = part.models.length === 0 && hasToes(part);
-  const inset = pads.filter((pad) => toes || insetLand(part, pad));
+  const base = grounded(part);
+  const pads = fallbackLands(base);
+  const toes = base.models.length === 0 && hasToes(base);
+  const inset = pads.filter((pad) => toes || insetLand(base, pad));
 
   const joints = [
     ...inferJoints(
-      part,
+      base,
       pads.filter((pad) => !inset.includes(pad)),
     ),
-    ...toeJoints(part, inset),
+    ...toeJoints(base, inset),
   ];
 
   placements.set(part, joints);
@@ -265,7 +266,7 @@ const onJoint = (joint: Joint, point: Point) => {
 };
 
 const underBody = (part: Part, point: Point) => {
-  const body = packageBody(part);
+  const body = packageBody(grounded(part));
 
   if (!body) {
     return false;
@@ -291,7 +292,7 @@ const exposedPad = (part: Part, point: Point) =>
 
 // This only excludes distant footprints. The original outlines, bodies and joints decide contact.
 const reach = (part: Part) => {
-  const body = packageBody(part);
+  const body = packageBody(grounded(part));
 
   let radius = body
     ? Math.hypot(

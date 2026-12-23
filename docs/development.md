@@ -36,8 +36,8 @@ so. Text in custom fonts may look different. If the board edge or a cutout has o
 it. It expires after 30 minutes. The development server accepts only localhost. Run `check.py`,
 `check_population.py`, `check_leadless.py`, `check_passives.py`, `check_drilled.py`,
 `check_modules.py`, `check_plugged.py`, `check_housings.py`, `check_families.py`,
-`check_named_cases.py` and `check_other_side.py` in `boards/tools` with `python3 -I` for the offline
-importer tests.
+`check_named_cases.py`, `check_other_side.py` and `check_sockets.py` in `boards/tools` with
+`python3 -I` for the offline importer tests.
 
 ## Update a branch
 

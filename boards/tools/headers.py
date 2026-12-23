@@ -3,8 +3,9 @@
 import re
 from statistics import median
 
-from cases import bounds, contours, limits, moulded_body, rectangle, strokes
+from cases import bevelled, bounds, contours, limits, moulded_body, rectangle, strokes
 from connectors import aligned, box_at, walls
+from families import names_chip
 from housings import open_rear
 from land_patterns import fit, rows, transpose
 
@@ -225,6 +226,38 @@ def dual_inline(name, pads, lands, fab):
                 return fit(
                     "socket", "vertical-grid", box, axis=axis, pitch=pitch, depth=4, rows=2, spacing=seats
                 )
+
+
+# A lever holds these open, so a chip comes and goes.
+_LEVERED = re.compile(r"(?<![a-z])(?:zif|textool|lever)")
+# Both legs stand upright in the mouths, clear of the case.
+_DIP_LEGS = 0.5
+
+
+def with_chip(part, socket, fab):
+    """Put the chip that the value names on a DIP socket, if the footprint also draws it between the rows."""
+    if not socket or socket["kind"] != "socket" or "spacing" not in socket or part.get("models"):
+        return socket
+    name, value = part["package"].lower(), part["value"]
+    if not re.match(r"(?:U|IC)\d", part["reference"], re.I) or _LEVERED.search(name):
+        return socket
+    if not names_chip(value):
+        return socket
+    axis, spacing = socket["axis"], socket["spacing"]
+    length = len(part["pads"]) // 2 * socket["pitch"]
+    middle = socket["offsetX"], socket["offset"]
+
+    def between_rows(box):
+        centred = all(abs(box[i] + box[i + 2] - 2 * middle[i]) < 0.1 for i in (0, 1))
+        whole = abs(box[3 - axis] - box[1 - axis] - length) < 0.2
+        return centred and whole and spacing / 2 < box[axis + 2] - box[axis] <= spacing - _DIP_LEGS
+
+    drawn = {limits(loop) for loop in contours(fab) if rectangle(loop) or bevelled(loop)}
+    cases = [box for box in drawn if between_rows(box)]
+    if len(cases) != 1:
+        return socket
+    chip = fit("through", "inline-rows", cases[0], axis=axis, pitch=socket["pitch"], rows=2, spacing=spacing)
+    return dict(chip, seat=socket)
 
 
 def boxed_header(pads, fab):

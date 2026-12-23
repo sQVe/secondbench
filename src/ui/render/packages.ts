@@ -389,9 +389,30 @@ export const buttonRadius = (body: Body): number =>
 /** Tell whether a body stands on pins, with room for other parts beneath it. */
 export const raised = (body: Body): boolean => body.rise !== undefined;
 
-/** Return the header beneath a plugged-in board as a part of its own. */
-export const seated = (part: Part): Part | undefined =>
-  part.fit?.seat && { ...part, fit: part.fit.seat };
+const seats = new WeakMap<Part, Part>();
+
+/** Return the header beneath a plugged-in board, or the socket beneath a chip, as a part of its own. */
+export const seated = (part: Part): Part | undefined => {
+  if (!part.fit?.seat) {
+    return undefined;
+  }
+
+  const seat = seats.get(part) ?? { ...part, fit: part.fit.seat };
+
+  seats.set(part, seat);
+
+  return seat;
+};
+
+/** Return the socket beneath a chip as a part of its own. */
+export const chipSocket = (part: Part): Part | undefined =>
+  part.fit?.evidence === 'inline-rows' ? seated(part) : undefined;
+
+/** Return what lies on the board and covers or joins its lands. For a chip in a socket that is the socket. */
+export const grounded = (part: Part): Part => chipSocket(part) ?? part;
+
+/** Return how high the underside of a body stands above the board. */
+export const elevation = (body: Body): number => body.rise ?? gap + (body.seat?.depth ?? 0);
 
 export const bodyDepth = (body: Body): number => {
   if (body.depth !== undefined) {

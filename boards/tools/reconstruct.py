@@ -36,6 +36,7 @@ from headers import (
     top_entry,
     vertical_header,
     wire_housing,
+    with_chip,
 )
 from housings import beside, footed, past, seated
 from land_patterns import (
@@ -223,7 +224,7 @@ def reconstruct(part, fab, court, silk=(), blocked=lambda case: False):
         ):
             if center - span / 2 < low - 0.01 or center + span / 2 > high + 0.01:
                 return None
-    return result
+    return with_chip(part, result, fab)
 
 
 def sized_by_viewer(name, pads, envelope):

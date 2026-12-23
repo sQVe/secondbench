@@ -8,7 +8,7 @@ import { estimatedJoints } from './geometry.ts';
 import type { Joint } from './geometry.ts';
 import { pinSections } from './headers.ts';
 import { distance, hasRim, regions, solidLand } from './lands.ts';
-import { packageBody, shielded } from './packages.ts';
+import { grounded, packageBody, shielded } from './packages.ts';
 import { tessellate } from './tessellation.ts';
 import { insetLand } from './toes.ts';
 
@@ -115,7 +115,7 @@ export const deposits = (board: Board, joints: readonly Joint[]): Deposit[] => {
   const used = new Set(joints.map((j) => j.pad.id));
   const result: Deposit[] = [];
 
-  for (const part of board.parts) {
+  for (const part of board.parts.map(grounded)) {
     const partial = part.estimatedTerminals ? estimatedJoints(part) : [];
     const remaining = new Set(partial.map((joint) => joint.pad.id));
     const posts = part.pads.some((p) => p.drill > 0) ? pinSections(part) : undefined;
