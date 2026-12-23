@@ -23,7 +23,7 @@ from check_leadless import (
     written,
 )
 from leadless_sweep import crooked, rounded
-from modules import names_module, names_raised, states_board, valued_board
+from modules import known_board, names_module, names_raised, states_board, valued_board
 from reconstruct import pad_geometry, reconstruct
 
 NAME = "Lab:Radio_WROOM"
@@ -528,7 +528,105 @@ class ValuedTest(unittest.TestCase):
         self.assertIsNotNone(fitted(row, both))
 
 
+class KnownTest(unittest.TestCase):
+    MICRO = "Lab:Pro_Micro"
+
+    def known(self, name=MICRO, count=12, across=7.62, box=(-8.89, -16.51, 8.89, 16.51), shift=1.27, words=(), models=(), **options):
+        """Fit a board on pins that lie `shift` below the middle, as those of a Pro Micro do."""
+        angle = options.pop("angle", 0)
+        pads = options.pop("pads", None) or moved(pins(count, across, **options), 0, shift)
+        part = placed(name, pads, angle)
+        return known_board(part, pad_geometry(part), points(rectangle(*box)), words, models)
+
+    def test_a_known_board_needs_its_name_pins_and_outline(self):
+        for angle in ANGLES:
+            fit = self.known(angle=angle)
+            self.assertEqual((fit["evidence"], fit["width"], fit["height"], fit["offsetX"], fit["offset"]), ("raised-board", 17.78, 33.02, 0, 0))
+        for name in ("SPARKFUN_PRO_MICRO", "ProMicro", "ArduinoProMicro", "Pro-Micro"):
+            self.assertIsNotNone(self.known(f"Lab:{name}"), name)
+        for name in ("Pro_Micro_Socket", "Pro_Micro_ZigZag", "Pro_Mini", "Micro", "Shield_Pro_Micro", "Pololu_DRV8825"):
+            self.assertIsNone(self.known(f"Lab:{name}"), name)
+        self.assertIsNone(self.known("Pro_Micro:Zed"))
+        carrier = dict(count=8, across=6.35, box=(-7.62, -10.16, 7.62, 10.16), shift=0)
+        for name in ("POLOLU-DRV8825", "Pololu_A4988", "Pololu_Breakout-16_15.2x20.3mm"):
+            fit = self.known(f"Lab:{name}", **carrier)
+            self.assertEqual((fit["width"], fit["height"], fit["rise"], fit["depth"]), (15.24, 20.32, 11.04, 0.8), name)
+        # The name of the chip alone does not name the board that carries it.
+        for name in ("DRV8825", "A4988", "StepStick", "Pololu_Breakout-16"):
+            self.assertIsNone(self.known(f"Lab:{name}", **carrier), name)
+
+    def test_both_ends_and_both_directions_are_found(self):
+        self.assertEqual(self.known(shift=-1.27)["offset"], 0)
+        level = [dict(p, at=(p["at"][1], p["at"][0])) for p in moved(pins(12, 7.62), 0, 1.27)]
+        fit = self.known(pads=level, box=(-16.51, -8.89, 16.51, 8.89))
+        self.assertEqual((fit["width"], fit["height"], fit["axis"]), (33.02, 17.78, 1))
+
+    def test_other_pins_or_another_outline_give_no_board(self):
+        for change in (
+            dict(count=11), dict(count=13), dict(across=6.35), dict(across=7.55), dict(shift=0), dict(shift=0.95), dict(pitch=2.48),
+            dict(drill=0), dict(drill=0.6), dict(box=(-8.89, -16.51, 8.89, 16.1)), dict(box=(-8.5, -16.51, 8.89, 16.51)),
+            dict(box=(-8.89, -16.51, 8.89, 17.78)), dict(box=(-8.89, -15.24, 8.89, 17.78)),
+        ):  # fmt: skip
+            self.assertIsNone(self.known(**change), change)
+        for change in (dict(drill=0.65), dict(box=(-8.65, -16.51, 8.89, 16.25)), dict(shift=1.02)):
+            self.assertIsNotNone(self.known(**change), change)
+        full = moved(pins(12, 7.62), 0, 1.27)
+        for pads in ([*full, land(25, 0, 0, 1.7, 1.7, 1)], [*full[:-1], dict(full[-1], number="1")]):
+            self.assertIsNone(self.known(pads=pads))
+        part = placed(self.MICRO, full)
+        lines = points(rectangle(-8.89, -16.51, 8.89, 16.51))
+        self.assertIsNotNone(known_board(part, pad_geometry(part), lines, (), ()))
+        part["pads"][0]["slot"] = True
+        self.assertIsNone(known_board(part, pad_geometry(part), lines, (), ()))
+
+    def test_words_for_a_connector_leave_the_board_out(self):
+        for text in (
+            "ProMicro socket", "Female headers", "2x12 receptacle", "Receptacles", "Mill-Max 315", "millmax", "Conn_02x12_Counter_Clockwise", "CONN 24",
+            "Connector_02x12", "Generic connector, double row, 02x12", "pinsocket", "socketed",
+        ):  # fmt: skip
+            self.assertIsNone(self.known(words=("zed", text)), text)
+        for text in ("ATmega32U4", "Pro Micro footprint (with USB connector)", "stripped down", "reconn2"):
+            self.assertIsNotNone(self.known(words=("zed", text)), text)
+        for model in ("PinSocket_1x12_P2.54mm.step", "3d/pin_header_12.wrl", "C:\\3d\\Receptacle_12.wrl"):
+            self.assertIsNone(self.known(models=("ArduinoProMicro.wrl", model)), model)
+        self.assertIsNotNone(self.known(models=("Socket_boards/ArduinoProMicro.wrl", "socket\\ArduinoProMicro.wrl")))
+
+
 class KicadTest(unittest.TestCase):
+    def test_a_known_board_counts_for_any_designator_and_with_either_drawing(self):
+        pads, frame = moved(pins(12, 7.62), 0, 1.27), rectangle(-8.89, -16.51, 8.89, 16.51)
+        spots = [(ref, layer) for ref in ("U", "IC", "J", "A") for layer in ("fab", "silk")]
+        for start in (0, 4):
+            footprints = [
+                written("Lab:Pro_Micro", f"{ref}{i}", pads, frame * (layer == "fab"), frame * (layer == "silk"), (20 + 25 * i, 25), 0, False)
+                for i, (ref, layer) in enumerate(spots[start : start + 4], 1)
+            ]
+            hidden = '(model "Zed/PinSocket_1x12.step" (hide yes) (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))'
+            for extra in ('(descr "Socket for a Pro Micro")', hidden):
+                socket = written("Lab:Pro_Micro", "A9", pads, frame, [], (145, 25), 0, False)[:-1] + extra + ")"
+                parts = imported([*footprints, socket])
+                self.assertNotIn("fit", parts.pop("A9")[0], extra)
+                self.assertEqual(len(parts), 4)
+                for ref, (part, _) in parts.items():
+                    self.assertEqual((part["fit"]["evidence"], part["fit"]["rise"]), ("raised-board", 11.04), ref)
+
+    def test_a_known_board_stands_on_each_face_and_at_each_angle(self):
+        row = moved(pins(8, 6.35), 6.35, 8.89)
+        frame = rectangle(-1.27, -1.27, 13.97, 19.05)
+        cases = [(angle, back) for angle in (0, 90, 180, 37) for back in (False, True)]
+        parts = imported([
+            written("Lab:Pololu_A4988", f"X{i}", row, frame, [], (20 + 32 * (i % 4), 28 + 40 * (i // 4)), angle, back)
+            for i, (angle, back) in enumerate(cases)
+        ])  # fmt: skip
+        for i, (_, back) in enumerate(cases):
+            part, rear = parts[f"X{i}"]
+            fit = part["fit"]
+            self.assertEqual((rear, fit["evidence"], fit["width"], fit["height"]), (back, "raised-board", 15.24, 20.32))
+            middle = turn(fit["offsetX"], fit["offset"], part["angle"])
+            pads = [sum(p[key] for p in part["pads"]) / 16 for key in "xy"]
+            self.assertAlmostEqual(part["x"] + middle[0], pads[0], delta=0.02)
+            self.assertAlmostEqual(part["y"] + middle[1], pads[1], delta=0.02)
+
     def test_value_raises_a_board_over_the_drawing_of_its_header(self):
         header = [rectangle(-1.27, -12.7, 1.27, 12.7), rectangle(*ValuedTest.FRAME)]
         cases = (

@@ -114,6 +114,62 @@ def vertical_header(name, pads, lands, fab, court=()):
         return fit(kind, "vertical-grid", box, axis=axis, pitch=pitch, depth=depth, rows=count)
 
 
+# Names for a plain row of header pins outside KiCad's own libraries. They may count the rows last.
+_LOOSE = re.compile(
+    r"(?:male[-_ ]?)?(?:(?:pin[-_ ]?)?head(?:er)?s?|pin[-_ ]?strip)[-_ ]?(\d{1,2})(?:x(\d{1,2}))?(?:[-_ ]p?2\.54(?:mm)?)?"
+)
+# Another direction, the other gender, or contacts without a header.
+_NO_PINS = re.compile(
+    r"socket|female|recept|mill[-_ ]?max|horizontal|angle|(?<![a-z])right|hole|pads?(?![a-z])|bare(?![a-z])"
+    r"|pogo|castell|test[-_ ]?point|(?<![a-z])tp\d"
+)
+_THROUGH_HOLE = re.compile(r"thr(?:ough|u)[-_ ]?holes?")
+_SHOWS_PINS = re.compile(r"head(?:er)?s?(?![a-z])|pin[-_ ]?strip")
+# Millimetres. Chosen, not measured: the holes that suit the square post of 0.64 mm.
+_POST_HOLE = 0.7, 1.3
+# Millimetres. Chosen, not measured: how far an outline may lie from the housing, which silkscreen often surrounds.
+_AROUND = 0.35
+
+
+def loose_header(part, pads, lines, words, models, blocked):
+    """Fit an upright pin header if its whole name is a header, and its pads and its outline agree with that.
+
+    The words are all that the footprint says about itself. Each model is its file and whether it is shown.
+    """
+    lands = part["pads"]
+    match = _LOOSE.fullmatch(part["package"].lower().rpartition(":")[2])
+    if not match or not all(_POST_HOLE[0] <= d["drill"] <= _POST_HOLE[1] and not d.get("slot") for d in lands):
+        return None
+    files = [(re.split(r"[\\/]", file)[-1].lower(), shown) for file, shown in models]
+    if any(_NO_PINS.search(_THROUGH_HOLE.sub("", text.lower())) for text in (*words, *(file for file, _ in files))):
+        return None
+    # A designer who hides the only model may leave the holes bare for wires.
+    if files and not any(shown for _, shown in files) or any(shown and not _SHOWS_PINS.search(file) for file, shown in files):
+        return None
+    count, per_row = sorted((int(match[1]), int(match[2] or 1)))
+    if count not in (1, 2) or len(pads) != count * per_row or len({d["number"] for d in lands if d["number"]}) != len(pads):
+        return None
+    pitch = 2.54
+    points = [p for line in lines for p in line]
+    for axis in (0, 1):
+        grid = pin_grid(pads, axis, count, (count - 1) * pitch, pitch)
+        if not grid or not points:
+            continue
+        mid, lo, hi = grid
+        half = count * pitch / 2
+        box = box_at(axis, mid - half, mid + half, lo, hi)
+        # Each side of the housing is drawn, and nothing beyond it, as the pins of an angled header would be.
+        sides = walls(lines, axis, 0.9 * (hi - lo)), walls(lines, 1 - axis, 1.8 * half)
+        if any(len(side) < 2 for side in sides):
+            continue
+        drawn = box_at(axis, sides[0][0], sides[0][-1], sides[1][0], sides[1][-1])
+        if any(abs(a - b) > _AROUND for edges in (drawn, bounds(points)) for a, b in zip(edges, box)):
+            continue
+        case = fit("header", "vertical-grid", box, axis=axis, pitch=pitch, depth=housing_depth("header", pitch), rows=count)
+        return None if blocked(case) else case
+    return None
+
+
 def housing_depth(kind, pitch):
     return pitch if kind == "header" else pitch * 3.25
 
@@ -257,6 +313,38 @@ def dual_inline(name, pads, lands, fab):
                 return fit(
                     "socket", "vertical-grid", box, axis=axis, pitch=pitch, depth=4, rows=2, spacing=seats
                 )
+
+
+_CARRIER = re.compile(r"plcc[-_]?(\d{2})(?:[-_](?:tht|through[-_]?hole))?[-_]?socket")
+# Millimetres, from the drawing of the MC-20PLCC to MC-84PLCC from Multicomp: the distance between the inner pins of
+# opposite sides for each count of pins, the pitch, the height and how far the case reaches past the outer pins, with
+# room for the sockets of other makers. https://www.farnell.com/datasheets/1526456.pdf
+_CARRIER_PINS = {
+    20: (5.08, 5.08), 28: (7.62, 7.62), 32: (7.62, 10.16), 44: (12.7, 12.7),
+    52: (15.24, 15.24), 68: (20.32, 20.32), 84: (25.4, 25.4),
+}  # fmt: skip
+_CARRIER_PITCH, _CARRIER_HEIGHT, _CARRIER_WALL = 2.54, 8.1, (2.5, 3.3)
+
+
+def carrier_socket(name, pads, lands, fab):
+    """Fit a drilled socket for a chip in a PLCC, if its pins and its drawn case are those of such a socket."""
+    match = _CARRIER.fullmatch(name.rpartition(":")[2])
+    spans = _CARRIER_PINS.get(int(match[1])) if match else None
+    if not spans or {d["number"] for d in lands} != {str(n + 1) for n in range(int(match[1]))} or len(lands) != int(match[1]):
+        return None
+    if any(not d["drill"] or d.get("slot") for d in lands):
+        return None
+    x, y, u, v = limits([p[:2] for p in pads])
+    outer = sorted((u - x, v - y))
+    if any(abs(a - b - 2 * _CARRIER_PITCH) > 0.05 for a, b in zip(outer, spans)):
+        return None
+    if any(abs(step - round(step)) > 0.02 for p in pads for step in ((p[0] - x) / _CARRIER_PITCH, (p[1] - y) / _CARRIER_PITCH)):
+        return None
+    low, high = _CARRIER_WALL
+    for box in (limits(loop) for loop in contours(fab) if rectangle(loop) or bevelled(loop)):
+        if all(low <= reach <= high for reach in (x - box[0], y - box[1], box[2] - u, box[3] - v)):
+            return dict(fit("neutral", "case-fab", box, depth=_CARRIER_HEIGHT), type="socket")
+    return None
 
 
 # A lever holds these open, so a chip comes and goes.

@@ -432,6 +432,56 @@ def valued_board(part, pads, lines, blocked):
         return raised_module(pads, part["pads"], lines, blocked)
 
 
+# Boards that go by a name of their own, with the pins in each row, the space between the rows and the width and length
+# in millimetres. The first pin is half a pitch from one end. From SparkFun's board file and Pololu's drawing:
+# https://github.com/sparkfun/Pro_Micro/blob/main/Hardware/v13/SparkFun_Pro_Micro.brd
+# https://www.pololu.com/file/0J1075/drv8825-stepper-motor-driver-carrier-high-current-dimension-diagram.pdf
+_KNOWN = (
+    (re.compile(r"(?:(?:sparkfun|arduino)[-_ ]?)?pro[-_ ]?micro"), 12, 15.24, 17.78, 33.02),
+    (re.compile(r"pololu[-_ ](?:a4988|drv8825|breakout-16_15\.2x20\.3mm)"), 8, 12.7, 15.24, 20.32),
+)
+# Pololu's own tolerance for the edge of a board.
+_KNOWN_OFF = 0.3
+# The square post of a header. KiCad's own footprint for the carriers has holes too narrow for its corners.
+_KNOWN_POST = 0.64
+# Words for the connector alone, as in the generic symbol Conn_02x12, show that the board may be left out.
+_CONNECTOR = re.compile(
+    r"(?<![a-z])(?:pin)?(?:sockets?|socketed|headers?|strips?|females?|receptacles?)(?![a-z])"
+    r"|mill[-_ ]?max|(?<![a-z])conn(?:ector)?[-_ ]?\d|generic connector"
+)
+
+
+def known_board(part, pads, lines, words, models):
+    """Fit a well-known board on pins, if its pins and an outline drawn around them are those of the maker.
+
+    The words are all that the footprint says about itself. The models are the files of all its models, also hidden ones.
+    """
+    name = part["package"].rpartition(":")[2].lower()
+    known = next((sizes for title, *sizes in _KNOWN if title.fullmatch(name)), None)
+    files = [re.split(r"[\\/]", file)[-1] for file in models]
+    if not known or any(_CONNECTOR.search(text.lower()) for text in (*words, *files)):
+        return None
+    count, spacing, across, along = known
+    lands = part["pads"]
+    if len({land["number"] for land in lands if land["number"]}) != len(lands) or len(lands) != 2 * count:
+        return None
+    if any(land["drill"] < _KNOWN_POST or land.get("slot") for land in lands):
+        return None
+    found = pin_rows(pads)
+    if not found or len(found[1]) != 2:
+        return None
+    axis, ((left, low, high), (right, *_)) = found
+    if abs(right - left - spacing) > _STRAY:
+        return None
+    side, near = (left + right - across) / 2, _PIN_PITCH / 2
+    places = [(side, start, side + across, start + along) for start in (low - near, high + near - along)]
+    outlines = list(frames([straight(lines, i) for i in (0, 1)], None))
+    for place in ((p[1], p[0], p[3], p[2]) if axis else p for p in places):
+        if any(all(abs(a - b) <= _KNOWN_OFF for a, b in zip(place, box)) for box in outlines):
+            return fit("module", "raised-board", place, axis=axis, pitch=_PIN_PITCH, depth=_LAMINATE, rise=_STACK)
+    return None
+
+
 def stands(part):
     """Tell whether a part is an upright header or socket whose drilled pins another board can plug into."""
     case = part.get("fit") or {}

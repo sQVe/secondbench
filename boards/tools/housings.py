@@ -283,6 +283,108 @@ def two_wire(name, pads, lands, lines, clear):
     return None
 
 
+_PRESSED = re.compile(r"(?<![a-z])(?:tact(?:ile)?|push|button)(?![a-z])|(?:^|_)sw_spst(?![a-z])")
+_ON_SIDE = re.compile(r"(?<![a-z])(?:right[-_]?)?(?:angled?|horizontal)(?![a-z])")
+# Millimetres, from KiCad's own 3D models of the C&K PTS645V at a right angle: the height of its case. The drawings of
+# two like switches differ a little: 7.1 for the horizontal type of the Alps SKHH and 7.4 for the Omron B3F-315x.
+# https://sy-dep-epc-lpc.web.cern.ch/components/datasheets/epc-lpc%20(converters)/SKHH%20-%20Push%20Button%20-%20ALPS.pdf
+# https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf
+_BUTTON_HEIGHT = 7.0
+# Chosen, not measured: the widths of a case for which that height holds, the share of the front wall that a button
+# leaves free on each side, the least reach of the button, and how far a tab may lie beside its leg.
+_BUTTON_WIDTH = 7, 8
+_BUTTON_ASIDE, _BUTTON_REACH, _TAB_OFF = 0.1, 0.5, 0.1
+
+
+def quarter(points, turn):
+    """Turn points by quarter turns around the origin."""
+    for _ in range(turn):
+        points = [(y, -x) for x, y in points]
+    return points
+
+
+def pressed(segments, pins, tabs):
+    """Return the case of a button that points up in the drawing, and the free area between its two legs."""
+    every = [p for pair in segments for p in pair]
+    left, right, end = min(p[0] for p in every), max(p[0] for p in every), max(p[1] for p in every)
+    if not _BUTTON_WIDTH[0] <= right - left <= _BUTTON_WIDTH[1]:
+        return None
+    flat = [(min(a[0], b[0]), max(a[0], b[0]), a[1]) for a, b in segments if abs(a[1] - b[1]) <= _CROOKED]
+    fronts = [y for a, b, y in flat if a <= left + _CROOKED and b >= right - _CROOKED]
+    if len(fronts) != 1:
+        return None
+    front, aside = fronts[0], _BUTTON_ASIDE * (right - left)
+    button = [p for p in every if p[1] < front - _CROOKED]
+    if not button or min(p[1] for p in button) > front - _BUTTON_REACH:
+        return None
+    if any(not left + aside <= p[0] <= right - aside for p in button):
+        return None
+
+    steep = [(min(a[1], b[1]), max(a[1], b[1]), a[0]) for a, b in segments if abs(a[0] - b[0]) <= _CROOKED]
+
+    def drawn_at(strokes, *line):
+        return any(all(abs(u - v) <= _CROOKED for u, v in zip(stroke, line)) for stroke in strokes)
+
+    if not all(drawn_at(steep, front, end, x) for x in (left, right)):
+        return None
+    # The rear wall ends at the two legs, which reach back to the tabs.
+    for low, high, rear in flat:
+        if not (front < rear < end and left < low and high < right):
+            continue
+        feet = (left, low), (high, right)
+        if not all(drawn_at(flat, *foot, end) for foot in feet):
+            continue
+        if not all(drawn_at(steep, rear, end, x) for x in (low, high)):
+            continue
+        seated = all(left < x < right and front < y < rear for x, y in pins)
+        legs = [any(a - _TAB_OFF <= x <= b + _TAB_OFF and rear < y < end for x, y in tabs) for a, b in feet]
+        if seated and all(legs):
+            return [(left, front), (right, end)], [(low, rear), (high, end)]
+    return None
+
+
+def lying_button(name, pads, lands, lines, clear):
+    """Fit a tactile switch at a right angle. Its case covers both contacts, and its legs stand on the two tabs."""
+    if not _PRESSED.search(name) or not _ON_SIDE.search(name) or len(pads) != 4:
+        return None
+    if not all(d["drill"] and not d.get("slot") for d in lands):
+        return None
+    pins = [p[:2] for p, d in zip(pads, lands) if d["number"]]
+    tabs = [p[:2] for p, d in zip(pads, lands) if not d["number"]]
+    segments = [((a["x"], a["y"]), (b["x"], b["y"])) for line in lines for a, b in zip(line, line[1:])]
+    if len({d["number"] for d in lands if d["number"]}) != 2 or len(pins) != 2 or not 8 <= len(segments) <= 40:
+        return None
+    for turn in range(4):
+        found = pressed([quarter(pair, turn) for pair in segments], quarter(pins, turn), quarter(tabs, turn))
+        if not found:
+            continue
+        case, free = (around([(*p, *p) for p in quarter(area, -turn % 4)]) for area in found)
+        if not clear(case):
+            return None
+        x, y, u, v = (round(at, 5) for at in free)
+        opening = dict(x=x, y=y, width=round(u - x, 5), height=round(v - y, 5))
+        return fit("neutral", "case-fab", case, type="switch", depth=_BUTTON_HEIGHT, openings=[opening])
+    return None
+
+
+def covered(case):
+    """Return the case as the areas that it covers, without its one opening."""
+    if not case.get("openings"):
+        return [case]
+    (free,) = case["openings"]
+    x, y = case["offsetX"] - case["width"] / 2, case["offset"] - case["height"] / 2
+    u, v = x + case["width"], y + case["height"]
+    a, b = free["x"], free["y"]
+    c, d = a + free["width"], b + free["height"]
+    strips = (x, y, u, b), (x, d, u, v), (x, b, a, d), (c, b, u, d)
+    # A leg can be thinner than any case that `fit` accepts, and it still hides what lies under it.
+    return [
+        dict(case, offsetX=(p + r) / 2, offset=(q + s) / 2, width=r - p, height=s - q)
+        for p, q, r, s in strips
+        if r > p and s > q
+    ]
+
+
 def edge_walls(lines, axis, box):
     walls = straight(lines, axis)
     return [
@@ -337,6 +439,58 @@ def side_entry(name, pads, lands, fab, clear):
     return fit("socket", "side-entry", found[0], axis=axis, pitch=pitch, depth=pitch * 2, opening=found[1])
 
 
+_MINI_FIT = re.compile(
+    r"molex_mini-?fit[-_]jr[-_](?:(5566)-(\d\d)a|(5569)-(\d\d)a2)(?:-210)?_2x(\d\d)(?:_p|x)4\.20mm_(vertical|straight|horizontal|angled)"
+)
+# Millimetres, from Molex's drawings SD-5566-002 and SDA-5569-NA2: the pitch, the space between the rows, and how far
+# the case reaches past the outer pins of a row. Then where the case starts and ends across the rows, measured from
+# the row of circuit 1 towards the other row, and its height above the board.
+# https://docs.rs-online.com/a728/A700000014359318.pdf
+# https://www.zoro.com/static/cms/enhanced_pdf/Waldom%20Electronics_469990014xxsdxxe9fa8a.pdf
+_MINI_PITCH, _MINI_ROWS, _MINI_END = 4.2, 5.5, 2.7
+_MINI_UPRIGHT, _MINI_LYING = (-2.25, 7.35, 12.8), (-13.9, -1.1, 9.6)
+# Chosen, not measured: how far a pin or a drawn wall may stray.
+_MINI_OFF, _MINI_DRAWN = 0.05, 0.3
+
+
+def mini_fit(name, pads, lands, lines, clear):
+    """Fit a Mini-Fit Jr header, if its pins and an outline drawn around it are those of the maker."""
+    match = _MINI_FIT.fullmatch(name)
+    if not match or not all(d["drill"] and not d.get("slot") for d in lands):
+        return None
+    stands = match[6] in ("vertical", "straight")
+    count = int(match[5])
+    if stands != bool(match[1]) or int(match[2] or match[4]) != 2 * count:
+        return None
+    pins = {d["number"]: p[:2] for p, d in zip(pads, lands)}
+    if len(pads) != 2 * count or set(pins) != {str(n + 1) for n in range(2 * count)}:
+        return None
+    (x, y), (u, v) = pins["1"], pins[str(count + 1)]
+    axis = int(abs(v - y) > abs(u - x))
+    way = 1 if (u, v)[axis] > (x, y)[axis] else -1
+    start = (x, y)[axis]
+    step = 0 if count == 1 else _MINI_PITCH if pins["2"][1 - axis] > (x, y)[1 - axis] else -_MINI_PITCH
+    for n in range(2 * count):
+        row, place = divmod(n, count)
+        at = start + row * way * _MINI_ROWS, (x, y)[1 - axis] + place * step
+        pin = pins[str(n + 1)]
+        if any(abs(a - b) > _MINI_OFF for a, b in zip(at, (pin[axis], pin[1 - axis]))):
+            return None
+    near, far, height = _MINI_UPRIGHT if stands else _MINI_LYING
+    across = sorted((start + way * near, start + way * far))
+    along = [p[1 - axis] for p in pins.values()]
+    sides = [(min(along) - _MINI_END, max(along) + _MINI_END), across]
+    (left, right), (top, bottom) = sides if axis else sides[::-1]
+    case = tuple(round(v, 5) for v in (left, top, right, bottom))
+    if not clear(case):
+        return None
+    if not any(all(abs(a - b) <= _MINI_DRAWN for a, b in zip(case, box)) for box in frames(lines)):
+        return None
+    if stands:
+        return fit("socket", "top-entry", case, axis=axis, pitch=_MINI_PITCH, depth=height)
+    return fit("socket", "side-entry", case, axis=axis, pitch=_MINI_PITCH, depth=height, opening=-way)
+
+
 def housing(part, pads, fab, court, silk, blocked):
     """Return a case for a part that has none, unless it would hide a contact of another part."""
     if not part["mounted"] or part["layout"]["role"] != "unknown":
@@ -350,9 +504,9 @@ def housing(part, pads, fab, court, silk, blocked):
     def clear(box):
         return not limits or not any(reach > 0.01 for reach in beyond(box, limits))
 
-    for rule in (upright, side_entry, two_wire):
+    for rule in (mini_fit, upright, side_entry, lying_button, two_wire):
         # Silkscreen breaks at a land, so it cannot show how much of the land a case hides.
         lines = fab or silk if rule is upright else fab
         if case := rule(name, pads, part["pads"], lines, clear):
-            return None if blocked(case) else case
+            return None if any(map(blocked, covered(case))) else case
     return None

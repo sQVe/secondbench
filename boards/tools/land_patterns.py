@@ -1,9 +1,11 @@
 """Fit packages to rows of local lands represented by (x, y, width, height)."""
 
 from collections import Counter
-from math import hypot
+from math import cos, hypot, radians, sin
 import re
 from statistics import median
+
+from placement import local
 
 
 def fit(kind, evidence, box, **extra):
@@ -515,3 +517,157 @@ def triple(pads, body):
             continue
         if all(body[along] < p[along] < body[along + 2] for p in pads):
             return fit("chip", "opposing-rows", body, axis=axis, pitch=round(pitch, 5))
+
+
+# Millimetres, from the housing and the circuit board layouts on pages 10-2 and 10-3 of Cherry's "MX Series":
+# https://cdn.sparkfun.com/datasheets/Components/Switches/MX%20Series.pdf
+_KEY_HOUSING, _KEY_HEIGHT = 15.6, 11.6
+_KEY_MIDDLE, _KEY_CONTACT, _KEY_PEG = 4, 1.5, 1.7
+_KEY_CONTACTS = (-3.81, -2.54), (2.54, -5.08)
+_KEY_PEGS = (-5.08, 0), (5.08, 0)
+# Chosen, not measured: how far a hole may stray from its size or its place.
+_KEY_OFF = 0.15
+# The cap bounds the work for a hostile footprint. A switch with the stabilizer of a wide key has 9 holes.
+_KEY_HOLES = 40
+
+
+def _from_middle(point, middle, back, turn):
+    """Return where a point lies from the middle hole, seen from the face of the switch before its quarter turns."""
+    # The coordinates of the rear face are those of the front, so a part there looks mirrored.
+    x, y = (point[0] - middle[0]) * (-1 if back else 1), point[1] - middle[1]
+    for _ in range(turn):
+        x, y = y, -x
+    return x, y
+
+
+def _near(point, places):
+    return any(hypot(point[0] - u, point[1] - v) <= _KEY_OFF for u, v in places)
+
+
+def key_switch(holes, back):
+    """Return the housing of a Cherry MX switch if the holes of a footprint take one from this face and no other part.
+
+    Each hole is its number, place, width, height and whether it has copper. A land without a hole has no width.
+    """
+
+    def sized(hole, size):
+        return all(abs(side - size) <= _KEY_OFF for side in hole[3:5])
+
+    if len(holes) > _KEY_HOLES:
+        return None
+    contacts = [h for h in holes if h[5]]
+    bare = [h for h in holes if not h[5]]
+    if len(contacts) != 2 or len({h[0] for h in contacts} - {""}) != 2:
+        return None
+    if not all(sized(h, _KEY_CONTACT) for h in contacts):
+        return None
+
+    def at(hole, middle, places, turn):
+        return _near(_from_middle(hole[1:3], middle[1:3], back, turn), places)
+
+    def seats(middle, turn):
+        # Farther holes hold the stabilizer of a wide key.
+        inner = [h for h in bare if h is not middle and max(abs(h[1] - middle[1]), abs(h[2] - middle[2])) <= _KEY_HOUSING / 2]
+        return all(any(at(h, middle, [place], turn) for h in contacts) for place in _KEY_CONTACTS) and all(
+            sized(h, _KEY_PEG) and at(h, middle, _KEY_PEGS, turn) for h in inner
+        )
+
+    half = _KEY_HOUSING / 2
+    for middle in bare:
+        if sized(middle, _KEY_MIDDLE) and any(seats(middle, turn) for turn in range(4)):
+            x, y = middle[1:3]
+            return fit("through", "standard-holes", (x - half, y - half, x + half, y + half), depth=_KEY_HEIGHT, type="switch")
+    return None
+
+
+# Millimetres, from Kailh's drawing of the socket CPG151101S11, KHA-PG1511-319EN, seen from the face of the switch:
+# https://atta.szlcsc.com/upload/public/pdf/source/20221101/4EDD6C60B6ADE24F38491FFDD9B635E1.pdf
+_SEAT_BASE, _SEAT_HEIGHT = (-6.085, -6.755, 4.815, -0.865), 1.8
+_SEAT_BORE = 3
+# The corner that the base leaves free. The drawing states its depth, and its length is measured on the drawing.
+_SEAT_NOTCH = 5.6, 1.89
+# Chosen, not measured: the holes for the pegs of a switch, with room for the wider ones that some makers advise, and
+# how much of each land comes out from under the base.
+_SEAT_PEGS = 1.55, 2.05
+_SEAT_TOE = 0.5
+
+
+def key_socket(holes, lands, back):
+    """Return the base of a socket and the housing of the Cherry MX switch that it takes from the other face, or None.
+
+    The holes are those of `key_switch`. The lands are all lands without a hole, each with its number, place, width and
+    height. `back` tells whether the switch is on the rear face.
+    """
+    holes = [h for h in holes if h[3]]
+    if len(holes) > _KEY_HOLES or len(lands) != 2 or len({p[0] for p in lands} - {""}) != 2:
+        return None
+
+    def bore(hole, low, high):
+        return low <= min(hole[3:5]) and max(hole[3:5]) <= high
+
+    def seats(middle, turn):
+        filled = set()
+        for hole in holes:
+            x, y = _from_middle(hole[1:3], middle[1:3], back, turn)
+            here = [place for place in _KEY_CONTACTS if _near((x, y), [place])]
+            if here and bore(hole, _SEAT_BORE - _KEY_OFF, _SEAT_BORE + _KEY_OFF):
+                filled.update(here)
+            elif hole[5]:
+                return False
+            elif hole is middle or max(abs(x), abs(y)) > _KEY_HOUSING / 2:
+                continue
+            elif not (_near((x, y), _KEY_PEGS) and bore(hole, *_SEAT_PEGS)):
+                return False
+        return len(filled) == 2 and all(any(holds(land, i, middle, turn) for land in lands) for i in (0, 1))
+
+    def holds(land, i, middle, turn):
+        # A land reaches from under one end of the base to the open, in line with the contact there.
+        x, y = _from_middle(land[1:3], middle[1:3], back, turn)
+        half, end, way = land[3 + turn % 2] / 2, _SEAT_BASE[2 * i], 2 * i - 1
+        return abs(y - _KEY_CONTACTS[i][1]) <= _KEY_OFF and (x - end) * way + half >= _SEAT_TOE and (x - end) * way < half
+
+    def area(box, middle, turn):
+        corners = [box[:2], box[2:]]
+        for _ in range(turn):
+            corners = [(-y, x) for x, y in corners]
+        across, down = zip(*((middle[1] + (-x if back else x), middle[2] + y) for x, y in corners))
+        return min(across), min(down), max(across), max(down)
+
+    half = _KEY_HOUSING / 2
+    for middle in holes:
+        if not bore(middle, _KEY_MIDDLE - _KEY_OFF, _KEY_MIDDLE + _KEY_OFF):
+            continue
+        for turn in range(4):
+            if seats(middle, turn):
+                x, y = _SEAT_BASE[:2]
+                a, b, c, d = area((x, y, x + _SEAT_NOTCH[0], y + _SEAT_NOTCH[1]), middle, turn)
+                free = dict(x=round(a, 5), y=round(b, 5), width=round(c - a, 5), height=round(d - b, 5))
+                base = area(_SEAT_BASE, middle, turn)
+                x, y = middle[1:3]
+                housing = fit("through", "standard-holes", (x - half, y - half, x + half, y + half))
+                return fit("neutral", "standard-holes", base, depth=_SEAT_HEIGHT, type="socket", openings=[free]), housing
+    return None
+
+
+def overlapping(pairs):
+    """Return the parts whose housings run into each other. Each pair is a part and the housing at its place."""
+    cases = []
+    for part, case in pairs:
+        middle = local(case["offsetX"], case["offset"], -part["angle"])
+        place = part["x"] + middle["x"], part["y"] + middle["y"], part["angle"]
+        cases.append((part, *place, case["width"] / 2, case["height"] / 2))
+
+    def apart(one, two):
+        # Two rectangles are apart if they are apart along a side of one of them.
+        _, x, y, turn, *half = one
+        _, u, v, other, *reach = two
+        c, s = abs(cos(radians(turn - other))), abs(sin(radians(turn - other)))
+        gap = local(u - x, v - y, turn)
+        spread = reach[0] * c + reach[1] * s, reach[0] * s + reach[1] * c
+        # Housings that touch side by side are the rule in a keyboard.
+        return any(abs(gap[key]) > half[i] + spread[i] - 0.01 for i, key in enumerate("xy"))
+
+    return [
+        one[0] for i, one in enumerate(cases)
+        if any(i != j and not (apart(one, two) or apart(two, one)) for j, two in enumerate(cases))
+    ]  # fmt: skip

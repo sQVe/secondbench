@@ -50,6 +50,14 @@ courtyard has room for the housing. Bare pins without a courtyard can be meant t
 header name that ends in bare holes or pads gets no body, even with a drawing. Neither does the name
 of a leaded chip package that also says adapter, clip or socket.
 
+Other libraries call a plain header `pin_strip_4` or `Header-1x30`. Such a name counts only as a
+whole, because one more word can state bare holes, a socket or another direction. The drilled pins
+must form the grid of that name at a pitch of 2.54 mm. All four sides of the housing must be drawn
+around that grid, and nothing beyond them. The holes must suit a post of 0.64 mm. A shown 3D model
+must be named after a header or a pin strip. If the designer hid the only 3D model, the holes may be
+left bare for wires, so the part gets no body. The same goes for a value, a description, a tag or a
+model that speaks of a socket, bare holes, pogo pins, test points or a castellated edge.
+
 The file name of a footprint's only visible 3D model can say that a drilled, upright pin header is a
 socket, or the reverse. It counts only if it is a plain header or socket name with the same rows,
 pins, pitch and direction as the footprint name, and if the pins confirm that grid. Otherwise the
@@ -57,6 +65,11 @@ footprint name wins. The model name changes only the type and height of a case t
 there. It never adds, moves or resizes one. A surface header keeps its type, because its outline
 differs from that of a socket. The name is only a hint, so the case stays an estimate. If the author
 of a layout left the wrong model in place, the type is wrong too.
+
+A drilled socket for a chip in a PLCC gets its drawn case, if its name says so and its pins are
+those of such a socket. Its two rings of pins must have the size that the maker states for that
+count, and the case must reach as far past them as the makers' cases do. The height comes from the
+drawing of one maker. A surface socket has other lands, so this rule does not cover it.
 
 An outline can also frame a part together with its lands. It is no case if the lands lie beside
 another outline inside it, as bent leads do. A name alone never proves such a frame, because flat TO
@@ -87,6 +100,12 @@ means that it stands on the board, so its pins are covered. A side-entry housing
 behind it, because its pins stay open there. The same limits apply as for the families above: the
 case is an inference for members without a model, and a contact of another fitted part prevents it.
 
+KiCad has no 3D model of the Mini-Fit Jr headers from Molex, so the maker's drawings give the size
+of two types: the upright 5566 without pegs and the angled 5569 with one row of pegs. The name must
+state the type and the number of circuits. The numbered pins must lie as on the drawing, and an
+outline of that size must be drawn on that side of them. The angled one leaves its pins open behind
+it. The other types get no size here, because no drawing of them was read.
+
 A part that no other rule fits can still get a case if its words name a family that rests on the
 board and a drawn outline explains its contacts. The outline goes around the part, and every contact
 lies on it or right beside it. The fabrication layer goes before the silkscreen. A generic pin
@@ -99,6 +118,13 @@ upright, and a box header or an LED also if its case stands over the middle of t
 battery holder shows its middle contact. If the openings would take most of the case, draw none.
 KiCad has no model of a round DIN socket or an encoder, so their hidden pins are a guess from other
 jacks and switches. The case is an estimate, and so are its openings.
+
+A tactile switch at a right angle covers its two contacts and stands on two metal tabs behind them.
+KiCad's 3D models of the C&K PTS645V show this. The importer follows the drawn case, which must show
+the button in front, both legs and the free area between them. Each tab must lie at its own leg. The
+height of 7.0 mm is that of these models, so the case must have about their width. It is an estimate
+for other makes: the drawings give 7.1 mm for the Alps SKHH and 7.4 mm for the Omron B3F-315x. The
+button itself is not drawn. A lying slide switch stands on more contacts, so it still gets no case.
 
 Some footprints draw such a part only on a user layer. That layer also holds keep-outs, mating
 plugs, cable room, key spacing, screw heads and dimensions. Most of those hold all lands of a part
@@ -251,6 +277,29 @@ prove which way it faces, and a model turned the wrong way in the layout puts th
 face. None of KiCad's own footprints has a model this low. The rule rests on three public keyboard
 libraries: zzeneg/zzkeeb, ufan/mylib-footprints and diegolhambi/urxin.
 
+The holes of a Cherry MX key switch are evidence of their own, because the maker publishes them with
+the size of the housing. Two contacts, a middle hole of 4 mm and perhaps two pegs must all have
+their place, and no other hole or land may lie under the housing. The contacts do not match their
+own mirror image, so the switch goes in from one face only, and these holes prove the side too. A
+footprint with contacts for both faces fits a switch from either, so it gets no case. Nothing else
+in such a layout settles the side: one board can serve as the left or the right half of a keyboard.
+Holes for an LED also prevent a case, because without the LED its contacts show through the opening
+in the housing. So does a contact of another part under the housing. Keyboards often offer two
+places for one key. Housings that would run into each other show that, and none of them is drawn,
+because the file does not say which place is used. A drawing of the switch goes first. Switches of
+other types have other holes. The case is a square block, although a real housing is narrower near
+the board.
+
+A switch can also plug into a socket on the other face. The importer draws the base of the common
+one, the CPG151101S11 from Kailh, from the maker's drawing. Its footprint has the same middle hole,
+two holes of 3 mm for the contacts and two lands. The holes prove the face of the switch, and the
+lands must all lie on the other face, each in line with its contact and partly outside the base. The
+socket is drawn on the face with the lands, even if the footprint lies on the other one, and the
+part then says that its side is an estimate. The switch itself comes and goes, so it is not drawn.
+Its housing still needs its place, so another part there prevents the socket too. Lands on both
+faces leave the side open. So does the low Choc switch from Kailh, whose holes match their own
+mirror image.
+
 A Raspberry Pi HAT plugs onto the header of the Pi from above, so its own socket sits on the back.
 The importer puts that socket there if the footprint is on the front, names HAT as a whole word and
 shows no 3D model. Its 40 drilled pins must form the 2x20 grid with the numbers of a HAT that lies
@@ -307,6 +356,16 @@ footprint, and one of them must look like a part number. So "SI5351 board" on Ma
 board, and "Power board" on a plain connector only names what the cable leads to. The pins and the
 drawing must pass the same tests, and here the silkscreen counts beside the fabrication layer,
 because that layer can show only the header.
+
+A few common boards go by a name of their own. The importer knows the Pro Micro from SparkFun and
+the stepper driver carriers from Pololu, with the rows, the pitch and the outline that their makers
+publish. The whole name of the footprint must be the name of the board. Its pins must be exactly
+those of the board, and an outline of that size must be drawn around them. The board then counts for
+any designator, and it goes before the solid case that a drawing around a chip `U1` would give. Any
+other word in the name leaves the part without a raised board. So does a value, a description, a tag
+or a 3D model, even a hidden one, that names a socket, a header or a generic connector, because then
+the connector may be all that is fitted. The holes may be narrower than for other boards on pins, as
+in KiCad's own footprint for the carriers.
 
 A qualifying drawing is one plain closed rectangle on a user layer, at any angle, around whole
 upright headers at 2.54 mm pitch. The board must stand on all of them, in one of two ways. Two

@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 from baseline import measure
 from cases import steps
 from check_leadless import box, land, placed, points, rectangle, turn
+from check_leadless import written as outlined
 from other_side import Model, body_middles, case_below, hat_socket, move, piece_below, recesses
 
 tools = Path(__file__).resolve().parent
@@ -410,6 +411,20 @@ def imported(footprints, corners=()):
     layout = "\n".join([head, *footprints, edge, ")\n"])
     command = ["sh", tools / "import.sh", "-", "preview"]
     return json.loads(subprocess.run(command, input=layout.encode(), check=True, capture_output=True).stdout)
+
+
+def on_each_face(name, pads, lines):
+    """Import a drawn footprint at four angles on both faces. Return each part with its case, and where it lies."""
+    cases, found = [(angle, back) for angle in (0, 90, 180, 37) for back in (False, True)], []
+    # Two at a time, so that none hides the pins of another.
+    for start in range(0, len(cases), 2):
+        chosen = cases[start : start + 2]
+        board = imported([outlined(name, f"X{i}", pads, lines, [], (25 + 50 * i, 30), *case) for i, case in enumerate(chosen)])
+        sides = by_name(board), by_name(board["back"])
+        for i, (angle, back) in enumerate(chosen):
+            assert "fit" not in sides[not back][f"X{i}"], (name, angle, back)
+            found.append((sides[back][f"X{i}"], (angle, back)))
+    return found
 
 
 def by_name(face):

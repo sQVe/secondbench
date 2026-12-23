@@ -29,6 +29,7 @@ from cases import (
 from connectors import card_socket, modular_jack, surface_shield, type_a, type_c, usb_opening
 from headers import (
     boxed_header,
+    carrier_socket,
     dual_inline,
     header_grids,
     left_bare,
@@ -647,6 +648,8 @@ def estimate(part, fab, silk, court, clearance, blocked):
     for match in (wire_housing, dual_inline):
         if grid := match(name, pads, part["pads"], fab):
             return grid
+    if (socket := carrier_socket(name, pads, part["pads"], fab)) and not blocked(socket):
+        return socket
     if not fab and (chip := standard_dip(part, name, pads)) and not blocked(chip):
         return chip
     if any(drilled):

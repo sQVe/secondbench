@@ -39,9 +39,10 @@ import pcbnew as k
 from cases import described_size
 from connectors import straddle_plug
 from families import family, landed, texts, typed
-from headers import shown_by_model
+from headers import loose_header, shown_by_model
 from housings import housing
-from modules import names_board, plugged_boards, valued_board
+from land_patterns import key_socket, key_switch, overlapping
+from modules import known_board, names_board, plugged_boards, valued_board
 from named_cases import all_lands, box_of, named_case, readable, redrawn, touched
 from stackup import appearance, face_finish
 from other_side import Model, body_middles, case_below, hat_socket, move, piece_below
@@ -417,6 +418,15 @@ def stated(footprint):
     )  # fmt: skip
 
 
+def bores(footprint, angle):
+    """Return the holes and lands of a footprint, also those without copper, in its own frame."""
+    origin = footprint.GetPosition()
+    for pad in footprint.Pads():
+        spot, hole = pad.GetPosition() - origin, pad.GetDrillSize()
+        place = local(mm(spot.x), mm(spot.y), angle)
+        yield pad.GetNumber(), place["x"], place["y"], mm(hole.x), mm(hole.y), pad.GetAttribute() != k.PAD_ATTRIB_NPTH
+
+
 def projected_footprint(i, copper, legend, pads, copper_only):
     footprint = footprints[i]
     on_face = footprint.GetLayer() == copper
@@ -468,11 +478,18 @@ def projected_footprint(i, copper, legend, pads, copper_only):
                 words = stated(footprint)
                 said = family(words, pad_geometry(part), pads)
                 whole = part
-                if estimate:
+                board = None
+                # A drawing around drilled pins does not show that the board stands above them.
+                if not estimate or estimate["evidence"].startswith("drilled-"):
+                    silk = ink or drawings(footprint, angle, legend)
+                    files = [m.m_Filename for m in footprint.Models()]
+                    board = known_board(part, pad_geometry(part), [*fab, *silk], words.words, files)
+                if board:
+                    estimate = board
+                elif estimate:
                     estimate = redrawn(part, estimate, said, drawing, court, blocked)
                 else:
                     whole = all_lands(part)
-                    silk = ink or drawings(footprint, angle, legend)
                     estimate = not said and valued_board(part, pad_geometry(part), [*fab, *silk], blocked)
                     estimate = estimate or named_case(
                         whole, said, drawing, silk, court,
@@ -480,8 +497,13 @@ def projected_footprint(i, copper, legend, pads, copper_only):
                         lambda: user_drawings(footprint, angle),
                         lambda: targets[copper],
                     )  # fmt: skip
+                    files = [(m.m_Filename, m.m_Show) for m in footprint.Models()]
+                    estimate = estimate or loose_header(part, pad_geometry(part), fab or silk, words.words, files, blocked)
                 ends = pad_geometry(whole)
                 estimate = typed(whole, estimate, said or landed(words, estimate, ends, whole["pads"], drawing or ink), ends)
+                if not estimate and part_role(part) == "unknown":
+                    switch = key_switch(list(bores(footprint, angle)), copper == k.B_Cu)
+                    estimate = None if not switch or blocked(switch) else switch
             if estimate:
                 part["fit"] = estimate
                 if fab and not models and "depth" not in estimate:
@@ -595,6 +617,35 @@ def fitted_below(i, pair):
     return True
 
 
+def key_seated(i, pair):
+    """Return the socket that a key switch plugs into from the other face, its part and the housing of the switch.
+
+    Its lands show the face that it is soldered to.
+    """
+    footprint = footprints[i]
+    part = next((p for p in pair if p["mounted"]), None)
+    if not part or part.get("fit") or part["models"] or part["layout"]["role"] != "unknown":
+        return None
+    surfaces = [p for p in pair if any(not pad["drill"] for pad in p["pads"])]
+    if len(surfaces) != 1 or any(not pad["drill"] for p in pair for pad in p.get("copperOnly", ())):
+        return None
+    face = surfaces[0]
+    below = (footprint.GetLayer() == k.B_Cu) == (face is part)
+    shapes = zip(face["pads"], pad_geometry(face) or ())
+    lands = [(pad["number"], *shape) for pad, shape in shapes if not pad["drill"]]
+    found = key_socket(list(bores(footprint, face["angle"])), lands, not below)
+    if not found:
+        return None
+    case, switch = found
+    near, far = (k.B_Cu, k.F_Cu) if below else (k.F_Cu, k.B_Cu)
+    if crowded(face, case, firm[near], i) or touched(face, box_of(case), targets[near]):
+        return None
+    # Another part in the place of the switch shows two ways to use it.
+    if crowded(face, switch, firm[far], i):
+        return None
+    return part, face, case, switch, far
+
+
 def join_faces(footprint, pair):
     part, other = sorted(pair, key=lambda p: not p["mounted"])
     if not part["mounted"] or part["layout"]["role"] != "unknown":
@@ -623,8 +674,26 @@ def join_faces(footprint, pair):
         other["estimatedTail"] = dict(axis=axis, start=edge if part["angle"] == other["angle"] else -edge)
 
 
+seated = {i: found for i, pair in placements.items() if (found := key_seated(i, pair))}
+for copper, side in (k.F_Cu, front), (k.B_Cu, rear):
+    switches = [(p, p["fit"]) for p in side["parts"] if p.get("fit", {}).get("evidence") == "standard-holes"]
+    sockets = {id(face): i for i, (_, face, _, _, far) in seated.items() if far == copper}
+    switches += [seated[i][1::2] for i in sockets.values()]
+    # Two places that cannot hold a switch at once are alternatives, and the file does not say which one is used.
+    for part in overlapping(switches):
+        if id(part) in sockets:
+            del seated[sockets[id(part)]]
+        else:
+            del part["fit"]
+
 for i, pair in placements.items():
-    if len(pair) == 2 and not fitted_below(i, pair):
+    if i in seated:
+        part, face, case, *_ = seated[i]
+        if face is part:
+            part["fit"] = case
+        else:
+            move(part, face, "lands", case)
+    elif len(pair) == 2 and not fitted_below(i, pair):
         join_faces(footprints[i], pair)
 
 

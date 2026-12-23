@@ -23,12 +23,21 @@ def turn(x, y, angle):
     return c * x + s * y, -s * x + c * y
 
 
+def turned(lines, angle):
+    return [[tuple(round(v, 5) for v in turn(*p, angle)) for p in line] for line in lines]
+
+
 def land(number, x, y, width, height, drill=0):
     return dict(number=str(number), at=(x, y), size=(width, height), drill=drill)
 
 
 def moved(pads, dx, dy):
     return [dict(p, at=(p["at"][0] + dx, p["at"][1] + dy)) for p in pads]
+
+
+def spun(pads, angle):
+    """Turn a footprint within its own frame, by quarter turns."""
+    return [dict(p, at=turned([[p["at"]]], angle)[0][0], size=p["size"] if angle % 180 == 0 else p["size"][::-1]) for p in pads]
 
 
 def rectangle(left, top, right, bottom):
@@ -122,6 +131,11 @@ def kind(*arguments, **options):
 
 def box(fit):
     return tuple(fit[key] for key in ("offsetX", "offset", "width", "height"))
+
+
+def edges(fit):
+    x, y, width, height = box(fit)
+    return tuple(round(v, 3) for v in (x - width / 2, y - height / 2, x + width / 2, y + height / 2))
 
 
 def toes(pads, fit):

@@ -50,7 +50,8 @@ it('accepts no free text as the source of an estimate', () => {
 it.each([
   ['model', 'Estimated mounting side from its 3D model'],
   ['hat', 'Estimated mounting side from the Raspberry Pi HAT layout'],
-])('says that the mounting side comes from a %s', (estimatedSide, note) => {
+  ['lands', 'Estimated mounting side from its lands'],
+])('says that the mounting side comes from: %s', (estimatedSide, note) => {
   const [part] = data.parts;
   const moved = { ...part, mounted: true, models: [], estimatedSide };
   const board = decode({ ...data, parts: [moved] });

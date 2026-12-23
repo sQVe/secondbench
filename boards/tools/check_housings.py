@@ -62,10 +62,12 @@ def two_wires():
     return [*signals, land("MP", -3, 1, 1.6, 2), land("MP", 3, 1, 1.6, 2)]
 
 
-def housed(name, pads, fab=(), silk=(), court=(), contacts=(), role="unknown", mounted=True, angle=0):
+def housed(name, pads, fab=(), silk=(), court=(), contacts=(), role="unknown", mounted=True, angle=0, slot=False):
     """Fit a footprint by the rules for housings. The contacts of other parts are given in its own frame."""
     part = placed(name, pads, angle, "J1")
     part.update(layout=dict(role=role), mounted=mounted)
+    if slot:
+        part["pads"][0]["slot"] = True
     spots = []
     for x, y in contacts:
         u, v = turn(x, y, part["angle"])

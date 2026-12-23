@@ -31,6 +31,10 @@ const placementNote = (part: Part) => {
     return 'Estimated mounting side from the Raspberry Pi HAT layout';
   }
 
+  if (part.estimatedSide === 'lands') {
+    return 'Estimated mounting side from its lands';
+  }
+
   const plugged = pluggedNote(part.fit);
 
   if (plugged !== undefined) {
