@@ -60,6 +60,7 @@ _STACK = 8.5 + 2.54
 # What may name a plugged-in board. Every word must be known, because one more word can turn the name of a board
 # into that of a cable, a signal or another place. So most names are missed.
 _NOUNS = {"oled", "lcd", "tft", "display", "screen", "module", "board", "breakout"}
+_BOARDS = {"board", "breakout", "module"}
 _ADJECTIVES = {"i2c", "spi", "inch"}
 _MAKES = {"esp", "raspberry", "pi", "nano"}
 # A number, a size such as 128x64 or a display chip such as SSD1306. Other letters with digits can name a connector.
@@ -98,6 +99,19 @@ def names_raised(name):
     parts = {part.removesuffix("s") for part in re.split(r"[^a-z]+", item.lower())}
     other = parts & (_OTHER | _RESTING) or any(part.endswith(_ENDINGS) for part in parts)
     return bool(kit or any(map(_MODULE.fullmatch, words))) and not other
+
+
+def states_board(value, name):
+    """Tell whether a value calls the very thing that the footprint is named after a board, as in SI5351 board.
+
+    A value alone can name the board at the other end of a cable.
+    """
+    words, item = re.findall(r"[a-z0-9]+", value[:_LONGEST_NAME].lower()), name.rpartition(":")[2]
+    parts = {part.removesuffix("s") for part in re.split(r"[^a-z]+", item.lower())}
+    if not words or words[-1] not in _BOARDS or parts & (_OTHER | _RESTING):
+        return False
+    number = any(re.search(r"\d{2}", word) and re.search(r"[a-z]{2}", word) for word in words[:-1])
+    return number and set(words[:-1]) <= words_of(item)
 
 
 def merge(spans):
@@ -359,10 +373,13 @@ def explained(box, axis, rows):
     return min(first, last) <= _PIN_PITCH + _STRAY and abs(middle) <= _PIN_PITCH / 2
 
 
+def takes_header(part):
+    return all(land["drill"] >= _POST * _PIN_PITCH and not land.get("slot") for land in part["pads"])
+
+
 def on_pins(part):
     """Tell whether a named module has a row of holes for header pins and no others, so it cannot lie flat."""
-    holes = all(land["drill"] >= _POST * _PIN_PITCH and not land.get("slot") for land in part["pads"])
-    return holes and len(part["pads"]) >= _PINS and names_raised(part["package"])
+    return takes_header(part) and len(part["pads"]) >= _PINS and names_raised(part["package"])
 
 
 def raised_module(pads, lands, lines, blocked):
@@ -407,6 +424,12 @@ def raised_module(pads, lands, lines, blocked):
         depth=_LAMINATE,
         rise=_STACK,
     )
+
+
+def valued_board(part, pads, lines, blocked):
+    """Fit a raised board whose value names it. The fabrication layer can show its header alone, so all lines count."""
+    if pads and takes_header(part) and states_board(part["value"], part["package"]):
+        return raised_module(pads, part["pads"], lines, blocked)
 
 
 def stands(part):

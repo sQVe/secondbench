@@ -23,8 +23,8 @@ from check_leadless import (
     written,
 )
 from leadless_sweep import crooked, rounded
-from modules import names_module, names_raised
-from reconstruct import reconstruct
+from modules import names_module, names_raised, states_board, valued_board
+from reconstruct import pad_geometry, reconstruct
 
 NAME = "Lab:Radio_WROOM"
 WIDTH, HEIGHT = 16, 24
@@ -488,7 +488,62 @@ class RaisedTest(unittest.TestCase):
         self.assertLess(perf_counter() - start, 1)
 
 
+class ValuedTest(unittest.TestCase):
+    FRAME = (-1.27, -14, 20, 14)
+
+    def test_value_must_call_the_named_part_itself_a_board(self):
+        for value, item in (
+            ("AB1234 board", "Maker_AB1234"), ("ab1234 Breakout", "AB1234_Breakout"), ("AB1234-module", "Maker-ab1234-v2"),
+            ("AB1234 Maker board", "Maker_AB1234"),
+        ):  # fmt: skip
+            self.assertTrue(states_board(value, f"Lab:{item}"), (value, item))
+        for value, item in (
+            ("AB1234 board", "Zed"), ("AB1234 board", "AB12345"), ("AB1234", "Maker_AB1234"), ("board", "Board"),
+            ("Maker board", "Maker_AB1234"), ("AB1234 board cable", "Maker_AB1234"), ("Power AB1234 board", "Maker_AB1234"),
+            ("AB1234 board", "Header_AB1234"), ("AB1234 board", "AB1234_Display"), ("board AB1234", "Maker_AB1234"),
+            ("1234 board", "Maker_1234"), ("AB1 board", "Maker_AB1"), ("AB1234 board", "AB1234_Dip"),
+            ("AB1234 board maker", "Maker_AB1234_Board"), ("", "Maker_AB1234"),
+        ):  # fmt: skip
+            self.assertFalse(states_board(value, f"Lab:{item}"), (value, item))
+        self.assertFalse(states_board("AB1234 board", "AB1234:Zed"))
+        self.assertFalse(states_board("AB1234 " * 5000 + "board", "Lab:Maker_AB1234"))
+
+    def test_value_gives_a_board_only_with_its_pins_and_drawing(self):
+        row, lines = pins(across=0), points(rectangle(*self.FRAME))
+
+        def fitted(pads, lines, blocked=lambda case: False, value="AB1234 board"):
+            part = dict(placed("Lab:Maker_AB1234", pads), value=value)
+            return valued_board(part, pad_geometry(part), lines, blocked)
+
+        self.assertEqual((fitted(row, lines)["kind"], fitted(row, lines)["evidence"]), ("module", "raised-board"))
+        self.assertIsNone(fitted(row, lines, value="AB1234"))
+        self.assertIsNone(fitted(row, []))
+        self.assertIsNone(fitted(pins(across=0, drill=0.6), lines))
+        self.assertIsNone(fitted([], lines))
+        # Pads that cannot be measured have no geometry.
+        self.assertIsNone(valued_board(dict(placed("Lab:Maker_AB1234", row), value="AB1234 board"), None, lines, None))
+        # Two outlines disagree about the contact of another part between them.
+        both = [*lines, *points(rectangle(-1.27, -14, 24, 14))]
+        self.assertIsNone(fitted(row, both, lambda case: True))
+        self.assertIsNotNone(fitted(row, both))
+
+
 class KicadTest(unittest.TestCase):
+    def test_value_raises_a_board_over_the_drawing_of_its_header(self):
+        header = [rectangle(-1.27, -12.7, 1.27, 12.7), rectangle(*ValuedTest.FRAME)]
+        cases = (
+            ("Maker_AB1234", "AB1234 board", 1), ("Maker_AB1234", "AB1234", 0), ("Zed", "AB1234 board", 0),
+            ("RJ45_AB1234", "AB1234 board", 0),
+        )  # fmt: skip
+        for back in (False, True):
+            for name, value, raised in cases:
+                text = written(f"Lab:{name}", "J3", pins(across=0), *header, (40, 30), 90, back)
+                text = text.replace("(pad ", f'(property "Value" "{value}" (at 0 0) (layer "F.Fab"))\n(pad ', 1)
+                fit = imported([text])["J3"][0].get("fit", {})
+                self.assertEqual("rise" in fit, bool(raised), (name, value, back))
+                if raised:
+                    self.assertEqual((fit["width"], fit["height"]), (21.27, 28), back)
+
     def test_raised_board_changes_nothing_beneath_it(self):
         chip = [land(1, -1, 0, 1, 1), land(2, 1, 0, 1, 1)]
         case = rectangle(-1.5, -0.8, 1.5, 0.8)

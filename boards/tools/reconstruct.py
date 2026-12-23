@@ -45,6 +45,7 @@ from land_patterns import (
     exposed_land,
     fit,
     heat_tab,
+    hoperf_radio,
     lead_rows,
     module_envelope,
     perimeter,
@@ -623,7 +624,7 @@ def estimate(part, fab, silk, court, clearance, blocked):
         return None
     if module := radio_module(part, pads):
         return module
-    if module := radio_case(part, pads, fab):
+    if module := radio_case(part, pads, fab) or not fab and hoperf_radio(part, pads):
         return module
     if module := castellated_module(part, pads, fab, silk, clearance):
         return module

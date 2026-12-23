@@ -272,6 +272,10 @@ gets none if the board would cover a second row of its contacts, because a short
 fitted there. Such a row repeats their numbers, or their pitch and land size. Only a value that
 names the longer module settles that. The drawn size, the height and the shield can are estimates.
 
+A module of a documented series gets the size that its maker states, if its name or value gives the
+part number and every land lies across the walls of that size at the stated pitch. The list holds
+the RFM69W, RFM69HW and RFM9xW radios of HopeRF. A drawn board goes first.
+
 A module on header pins is drawn as a raised board with open air beneath it, never as a flat body.
 Its own name must say that it is a module or a development board, and every hole must take a header
 pin. The pins form one or two full rows at header pitch, and each row runs along its own wall of a
@@ -284,6 +288,13 @@ alone does not state pins, because such an edge can lie flat. A name that says s
 wing states a board that carries the module. Outlines that disagree about a pin, or about a contact
 of another part, give no board. Two plain headers stay plain headers, unless the designer drew the
 board that goes into them.
+
+The value can also say that a part is such a board, if nothing else gave it a body or a type. The
+value must end in board, breakout or module. Every other word in it must stand in the name of the
+footprint, and one of them must look like a part number. So "SI5351 board" on Maker_Si5351 is a
+board, and "Power board" on a plain connector only names what the cable leads to. The pins and the
+drawing must pass the same tests, and here the silkscreen counts beside the fabrication layer,
+because that layer can show only the header.
 
 A qualifying drawing is one plain closed rectangle on a user layer, at any angle, around whole
 upright headers at 2.54 mm pitch. The board must stand on all of them, in one of two ways. Two

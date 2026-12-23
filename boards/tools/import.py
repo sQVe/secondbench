@@ -39,7 +39,7 @@ from connectors import straddle_plug
 from families import family, texts, typed
 from headers import shown_by_model
 from housings import housing
-from modules import names_board, plugged_boards
+from modules import names_board, plugged_boards, valued_board
 from named_cases import all_lands, box_of, named_case, readable, redrawn, touched
 from stackup import appearance, face_finish
 from other_side import Model, body_middles, case_below, hat_socket, move, piece_below
@@ -478,7 +478,8 @@ def projected_footprint(i, copper, legend, pads, copper_only):
                 else:
                     whole = all_lands(part)
                     silk = ink or drawings(footprint, angle, legend)
-                    estimate = named_case(
+                    estimate = not said and valued_board(part, pad_geometry(part), [*fab, *silk], blocked)
+                    estimate = estimate or named_case(
                         whole, said, drawing, silk, court,
                         lambda case: crowded(part, case, firm[copper], i),
                         lambda: user_drawings(footprint, angle),

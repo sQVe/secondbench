@@ -381,6 +381,45 @@ def radio_module(part, pads):
     )
 
 
+# HopeRF's radios with eight contacts at 2 mm on each of two walls, by the distance between those walls. The sizes are
+# from HopeRF's datasheets: page 78 of RFM69HW V1.3 and of the RFM69 specification give 19.7 x 16 mm, page 122 of
+# RFM95W V2.0 and page 120 of RFM95/96/97/98(W) give 16 x 16 mm. The RFM69CW and RFM69HCW are narrower and stay out.
+_HOPERF = re.compile(r"(?<![a-z0-9])rfm(?:(69)h?|9[5-8x])w(?![a-z0-9])")
+_HOPERF_LENGTH = 16
+
+
+def hoperf_radio(part, pads):
+    """Fit a HopeRF radio whose lands lie across the walls that its name promises."""
+    item = part["package"].lower().rpartition(":")[2]
+    found = {match[1] for match in _HOPERF.finditer(f"{item} {part.get('value', '').lower()}")}
+    if len(found) != 1 or any(land["drill"] for land in part["pads"]):
+        return None
+    width = 19.7 if found.pop() else 16
+    for axis in (0, 1):
+        sides = group_rows(pads, axis)
+        if not sides or len(sides[0]) != 8 or len(sides[1]) != 8:
+            continue
+        places = [sorted(p[1 - axis] for p in side) for side in sides]
+        level = all(abs(p - places[0][0] - 2 * i) < 0.05 for row in places for i, p in enumerate(row))
+        middle = (sides[0][0][axis] + sides[1][0][axis]) / 2
+        across = all(abs(abs(p[axis] - middle) - width / 2) < p[axis + 2] / 2 for p in pads)
+        if level and across:
+            along = places[0][0] + 7
+            box = (middle - width / 2, along - _HOPERF_LENGTH / 2, middle + width / 2, along + _HOPERF_LENGTH / 2)
+            return fit(
+                "module",
+                "castellated-rows",
+                box if axis == 0 else transpose(box),
+                axis=1 - axis,
+                opening=1,
+                pitch=2,
+                antenna=0,
+                depth=0.8,
+                solderIds=[land["id"] for land in part["pads"]],
+            )
+    return None
+
+
 def exposed_land(pads, lands, body):
     if not body or len(pads) < 5 or len(pads) != len(lands):
         return None

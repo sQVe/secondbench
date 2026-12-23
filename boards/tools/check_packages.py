@@ -130,6 +130,44 @@ class PackageTest(unittest.TestCase):
         ):  # fmt: skip
             self.assertNotEqual((self.standard_dip(**changes) or {}).get("evidence"), "inline-rows", changes)
 
+    def test_documented_radio_takes_its_size_from_its_series_if_its_lands_agree(self):
+        def lands(width, pitch=2.0, count=8, reach=1.5, drill=0):
+            return [
+                land(side * width / 2, pitch * (i - (count - 1) / 2), 2 * reach, 1.2, drill, str(i + 1 + count * (side > 0)))
+                for side in (-1, 1)
+                for i in range(count)
+            ]
+
+        def fitted(name, pads, value="", fab=()):
+            return reconstruct(component(f"Lab:{name}", pads, "U1", value), list(fab), []) or {}
+
+        for name, value, width in (
+            ("RFM69HW_SMD", "", 19.7), ("RFM69W", "", 19.7), ("Zed", "RFM69HW", 19.7), ("RFM95W", "", 16), ("HOPERF_RFM9XW", "", 16),
+            ("RFM96W", "", 16), ("RFM97W", "", 16), ("RFM98W", "", 16),
+        ):  # fmt: skip
+            part = component(f"Lab:{name}", lands(width), "U1", value)
+            for drawn, size in ((part, (width, 16)), (turned(part), (16, width))):
+                fit = reconstruct(drawn, [], [])
+                self.assertEqual((fit["kind"], fit["evidence"]), ("module", "castellated-rows"), name)
+                self.assertEqual((fit["width"], fit["height"], fit["offsetX"], fit["offset"]), (*size, 0, 0), name)
+                self.assertEqual((len(fit["solderIds"]), fit["antenna"], fit["axis"]), (16, 0, int(drawn is part)), name)
+        for name, pads, value in (
+            ("RFM69HCW", lands(16), ""), ("RFM69HCW", lands(19.7), ""), ("RFM69HW", lands(16), "RFM95W"),
+            ("RFM69CW", lands(16), ""), ("Zed", lands(19.7), ""), ("RFM69HW", lands(16), ""),
+            ("RFM95W", lands(19.7), ""), ("RFM69HW", lands(19.7, pitch=1.9), ""), ("RFM69HW", lands(19.7, count=7), ""),
+            ("RFM69HW", lands(19.7, count=9), ""), ("RFM69HW", lands(19.7, drill=0.8), ""), ("RFM69HW", lands(19.7), "RFM95W"),
+            ("RFM94W", lands(16), ""), ("RFM99W", lands(16), ""), ("RFM95W2", lands(16), ""), ("RFM95", lands(16), ""),
+            ("RFM69HW", lands(19.7, pitch=2.01), ""),
+            ("XRFM69HW", lands(19.7), ""), ("RFM69HW", [*lands(19.7)[:8], *lands(19.7, pitch=2.1)[8:]], ""),
+        ):  # fmt: skip
+            self.assertNotEqual(fitted(name, pads, value).get("evidence"), "castellated-rows", (name, value))
+        # A drawn board goes before the size of the series.
+        drawing = frame(-10, -8.2, 10, 8.2)
+        self.assertEqual(fitted("RF_Module_RFM69HW", lands(19.7), fab=drawing)["width"], 20)
+        for name, width, drawn in (("RFM69HW", 19.7, (19, 15)), ("RFM95W", 16, (16, 24))):
+            fit = fitted(name, lands(width), fab=frame(-drawn[0] / 2, -drawn[1] / 2, drawn[0] / 2, drawn[1] / 2))
+            self.assertNotEqual((fit.get("width"), fit.get("height")), (width, 16), name)
+
     def test_socket_mouths_follow_the_inner_pitch_with_extended_surface_lands(self):
         locations = [(x, y) for x in (-4.445, 4.445) for y in (-2.54, 0, 2.54)]
         pads = [land(x, y, 3.1, 1.6, pin=str(i)) for i, (x, y) in enumerate(locations, 1)]
