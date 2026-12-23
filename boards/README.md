@@ -119,6 +119,77 @@ matches by the annotated footprint of the body. Visible lead rows are scored sep
 fails on new gaps or incorrect contacts. These boards informed the rules and are retired from blind
 evaluation. Passing the trial establishes neither visual accuracy nor electrical behavior.
 
+## Choosing the boards of a blind trial
+
+`boards/tools/curate.py` chooses 30 public boards by a rule that is fixed, with the importer, before
+anybody searches. Its header lists the steps. Every step writes a record that names the digest of
+the one before it. Every step also checks all earlier records and its own tools against the plan,
+and stops on a difference.
+
+A practice round was held before this trial, to find faults in the importer. It drew 42 public
+boards. The importer was changed after seeing them, so all 42 are shut out, with their owners and
+relatives. The plan fixes their number and digests before the draw. Their list and layouts are not
+in this repository. The plan and the ranked list of the draw name them too, so those two files stay
+private. Only their digests are public.
+
+1. **Plan.** Save the time of the draw, the digests of the tools, and every repository and owner
+   that may not return: the boards of the earlier trial and of the practice round, every repository
+   that a tracked file names, and the origins of their forks. Names in test files are invented and
+   do not count. The plan also holds the number of old boards, and the digest of each file and old
+   layout this was read from.
+2. **Publish** two digests before the draw exists: of the plan, and of the saved search. `search`
+   prints both texts to post. A plan is void only if no search digest was posted before its round.
+   Only then may a new plan follow, with the reason published. Otherwise somebody could make several
+   plans and keep the one with the best draw. Choose a time at least a day ahead, because the search
+   takes about an hour.
+3. **Search.** Ask GitHub for `kicad <term>` in name, description, topics and readme of public
+   repositories, without forks, with 5 stars or more. There are 53 terms in 15 subject groups. Each
+   query covers one year of creation dates. A year with over 1,000 results is split again, because
+   GitHub shows no more. The saved answers are the frame, because a later search will differ.
+4. **Draw** the order by a random number that nobody knows yet: the first round of
+   [drand](https://drand.love) after the planned time. Two separate operators must give the same
+   value, and it must be the hash of its signature. The signature itself is not checked. Rank by
+   SHA-256 of the value and the lowercase `owner/repository`.
+5. **Pin** each repository at its last commit before the round, and record the commit, path, blob ID
+   and licence before any layout is read.
+6. **Filter** by script. A repository stays in line if it has:
+   - a layout of 20 kB to 32 MiB that is not a backup, panel, template or tutorial. If there are
+     several, the lowest SHA-256 of the value, `owner/repository`, `/` and path wins
+   - a schematic and a file named as a parts list, such as `bom.csv`, `cpl.csv` or `ibom.html`. No
+     other layout may lie closer to them in the folder tree
+   - licence files at or above the layout, all on this list: MIT, BSD, Apache, GPL, CERN-OHL,
+     Solderpad, TAPR, CC0, CC BY and CC BY-SA. A file that holds the LGPL or AGPL fails, also beside
+     the GPL. Non-commercial and no-derivatives terms fail
+7. **Mix** two ages (repository made up to 2020, or later) and three layout sizes (under 1 MB, 1 to
+   5 MB, over 5 MB), with 5 boards in each of the 6 cells. The first in line wins. Take one board
+   per owner and at most 4 per subject group. If several groups found a board, the draw picks one.
+   If a cell runs dry, the next smaller size of the same age fills its places.
+8. **Read** the readme and licence of each board that would get in. Only three reasons reject it: no
+   real electronic board, unclear rights or a copy of a commercial layout, and "never built" stated
+   by its maker. The verdicts are saved before the first layout is read. After that, only new ones
+   may be added.
+9. **Leave out relatives.** A relative has 30% or more of its footprints with the same package at
+   the same relative place as an earlier, practice or chosen board, at any shift or quarter turn.
+   One shared footprint is not enough.
+10. **Freeze** the choice in slots `second-01` to `second-30`, in the order of the draw, with the
+    reason for every repository that is not in it. After that a board leaves for one reason only:
+    more than 5% of its parts are unsettled. The next in line that fits takes the empty slot, and no
+    other board moves. A withdrawn board never returns.
+
+A repository, layout or licence that vanishes before it is read gets the reason "gone", and the next
+in line follows. `gone.json` is only a note of that. Before each freeze, the script asks GitHub
+again for every new entry, and stops if the files are still there.
+
+Only the script reads candidate layouts, for the relative check, after step 6 and in the inventory's
+sandbox. A layout leaves the line as "unreadable" if the inventory refuses its content, or if it
+holds a position that is not finite or over a kilometre away. It leaves as "too heavy to read" if it
+needs over 30 seconds of processor time or 2 GiB of memory, twice, with no other layout being read.
+Any other fault stops the step.
+
+The result speaks for boards whose makers publish a parts list. The 30% rule can also hit an
+unrelated board by chance, if it is small or very regular, such as a keyboard. The next in line then
+takes its place.
+
 ## Blind evaluation
 
 `pnpm run bench:blind` measures the frozen importer on layouts nobody has tuned it for. This is the
