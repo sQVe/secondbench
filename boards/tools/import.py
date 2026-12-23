@@ -3,12 +3,12 @@
 import hashlib
 from itertools import chain
 import json
+import os
 import resource
 from pathlib import Path
 import sys
 
 preview = sys.argv[1] == "preview"
-closing = preview and sys.argv[2] == "close-gap"
 mode = "standalone" if preview else sys.argv[1]
 limit = (16 if preview else 32) * 1024**2
 for kind, maximum in (
@@ -23,6 +23,9 @@ for kind, maximum in (
 source = sys.stdin.buffer.read(limit + 1)
 if len(source) > limit:
     sys.exit(15 if preview else 12)
+# The owner can agree to a repair for one measurement by naming these exact bytes.
+agreed = os.environ.get("CLOSE_GAP_SHA256") == hashlib.sha256(source).hexdigest()
+closing = preview and (agreed or sys.argv[2] == "close-gap")
 sys.path.insert(0, "/")
 if preview:
     from preview import check_geometry, read_layout

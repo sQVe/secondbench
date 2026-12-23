@@ -114,7 +114,7 @@ export const importPreview = (
     child.stdin?.end(source);
   });
 
-/** Import a layout exactly as drawn. A gap is always a refusal here. */
+/** Import a layout without offering to close a gap. An open gap is a refusal here. */
 export const importLayout = async (
   source: Buffer,
   signal: AbortSignal,

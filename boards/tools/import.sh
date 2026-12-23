@@ -30,7 +30,7 @@ exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-p
   --ro-bind /usr/bin/python3 /usr/bin/python3 --ro-bind /usr/lib /usr/lib \
   --ro-bind-try /usr/lib64 /usr/lib64 --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 \
   --ro-bind-try /usr/share/kicad /usr/share/kicad --dev /dev --proc /proc \
-  --size 536870912 --tmpfs /tmp --setenv GLIBC_TUNABLES glibc.malloc.arena_max=2 --setenv OPENBLAS_NUM_THREADS 1 --setenv HOME /tmp --chdir /tmp \
+  --size 536870912 --tmpfs /tmp --setenv GLIBC_TUNABLES glibc.malloc.arena_max=2 --setenv OPENBLAS_NUM_THREADS 1 --setenv HOME /tmp --setenv CLOSE_GAP_SHA256 "${CLOSE_GAP_SHA256:-}" --chdir /tmp \
   --ro-bind "$tools/stackup.py" /stackup.py \
   --ro-bind "$tools/placement.py" /placement.py \
   --ro-bind "$tools/modules.py" /modules.py \

@@ -179,6 +179,10 @@ passes only if it would pass with every unknown wrong. Any unknown size withhold
 `seal` lists the unknown claims, which can't change afterwards. Scoring rejects evidence once the
 harness or any file that decides a score has changed.
 
+If a layout has one tiny gap in its outline that a preview would offer to close, its slot fails. To
+measure it anyway, set `CLOSE_GAP_SHA256` to the SHA-256 of that unzipped layout for one replay. The
+recorded projection names the repair. Leave it unset for a first run.
+
 `seal` rejects a layout, arrangement, repository or project name that repeats or belongs to an
 earlier board. A person must still check for renamed or edited copies, the licence and every
 annotation. The sessions check uses a stand-in importer, and the worker check uses separate

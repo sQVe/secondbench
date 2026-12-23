@@ -2,8 +2,10 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product, repeat
+import hashlib
 import json
 from math import cos, radians, sin
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -608,9 +610,17 @@ class PreviewTest(unittest.TestCase):
                 result = subprocess.run(["sh", tools / "import.sh", pack, mode, "close-gap"], capture_output=True, timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (2, b""))
 
-    def test_a_measured_import_never_closes_a_gap(self):
+    def test_a_measured_import_closes_a_gap_only_for_the_bytes_the_owner_named(self):
         source = outlined(lines(rectangle(*OUTER, (0, 0.036))), lines(rectangle(*CUTOUT)))
-        result = subprocess.run(["node", tools / "trial.ts"], input=source, capture_output=True, timeout=60,
-                                cwd=tools.parents[1])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["preview"], "The board edge has a 0.036 mm gap.")
+        named = hashlib.sha256(source).hexdigest()
+
+        def measure(**consent):
+            result = subprocess.run(["node", tools / "trial.ts"], input=source, capture_output=True, timeout=60,
+                                    cwd=tools.parents[1], env=os.environ | consent)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)["preview"]
+
+        for consent in ({}, dict(CLOSE_GAP_SHA256=""), dict(CLOSE_GAP_SHA256=hashlib.sha256(source + b" ").hexdigest())):
+            with self.subTest(consent):
+                self.assertEqual(measure(**consent), "The board edge has a 0.036 mm gap.")
+        self.assertEqual(measure(CLOSE_GAP_SHA256=named)["repaired"], dict(size=36_000, place="edge"))
