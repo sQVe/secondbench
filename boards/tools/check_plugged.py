@@ -638,6 +638,16 @@ class KicadTest(unittest.TestCase):
             chip = written("Lab:Zed", "U1", lands, rectangle(-1.5, -0.8, 1.5, 0.8), [], at, 0, False)
             self.assertEqual("seat" in layout([*rows, chip], sketch)["J1"][0]["fit"], kept, at)
 
+    def test_import_draws_no_board_over_a_body_that_only_a_user_layer_shows(self):
+        rows = [strip("J1", (32.5, 34)), strip("J2", (57.5, 34))]
+        sketch = [*sketched(PAIR, "Dwgs.User"), written_text("LCD", "F.SilkS")]
+        lands = [land(1, -3, 0, 2, 2, 1.2), land(2, 3, 0, 2, 2, 1.2)]
+        # The lands lie beside the drawn board, and only the body reaches under it.
+        for name, kept in (("TerminalBlock_Zed", False), ("Zed", True)):
+            block = written(f"Lab:{name}", "J5", lands, rectangle(-3.5, -5, 3.5, 5), [], (45, 65.5), 0, False)
+            parts = layout([*rows, block.replace('"F.Fab"', '"Dwgs.User"')], sketch)
+            self.assertEqual(("fit" in parts["J5"][0], "seat" in parts["J1"][0]["fit"]), (not kept, kept), name)
+
     def test_import_reads_the_model_files_of_other_parts(self):
         rows = [strip("J1", (32.5, 34)), strip("J2", (57.5, 34))]
         sketch = [*sketched(PAIR, "Dwgs.User"), written_text("LCD", "F.SilkS")]

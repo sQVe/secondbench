@@ -1,12 +1,13 @@
 """Fit a case to a part whose words name its family and whose drawing shows its outline (millimetres, Y down)."""
 
+from itertools import product
 from math import atan2, hypot, pi, tau
 import re
 
-from cases import Overworked, bounds, spend, steps
+from cases import Overworked, bounds, drawing_pieces, spend, steps
 from housings import agreed, around, beyond, drawn, inside, past, sketch, straight
 from land_patterns import fit
-from reconstruct import LYING, pad_geometry, pin_strips
+from reconstruct import LYING, copper_boxes, pad_geometry, pin_strips
 
 # KiCad's 3D models of these families cover the drilled contacts inside their outline. KiCad has no model of a
 # round DIN socket or an encoder, so those two follow the other jacks and switches.
@@ -29,6 +30,8 @@ _UPRIGHT = re.compile(r"(?<![a-z])(?:vertical|upright)(?![a-z])")
 _COVERS_FEET = {"switch", "jst", "crystal"}
 # The fabrication layer can show only the front of these.
 _FRONTED = {"jack", "coax", "din"}
+_PORTS = _FRONTED | {"usb", "hdmi"}
+_KNOBBED = {"switch", "encoder"}
 _FAMILIES = _COVERS_HOLES | _COVERS_UPRIGHT | {"fpc"}
 _LYING = re.compile(LYING)
 # The leads of these come out past the case. The models cover the rest of each contact.
@@ -52,6 +55,18 @@ _QFP_LEADS = 2
 _AGREES = 0.1
 _NEAR = 1
 _SLACK = 0.3
+# How far the front of a port may hang over the edge of the board, where many courtyards end.
+_OVERHANG = 1
+# The most corners of a courtyard line that can show the part.
+_CORNERS = 40
+# KiCad's clearance between a part and its courtyard, which is wider for connectors and crystals.
+_CLEARANCE = 0.25
+_WIDE_CLEARANCE = 0.5
+_WIDE = _PORTS | {"terminal", "card", "fpc", "jst", "battery", "box", "d-sub", "crystal"}
+# How far a courtyard line must pass every land to show the part.
+_CLEAR = 1
+# How far such a line may reach past the lands, as a share of their longer span.
+_REACH = 2
 _ROOM = 0.15
 _SMALLEST = 1.5
 # The smallest side of a small part.
@@ -77,8 +92,18 @@ _WINDOWS = 40
 _ROW = 1.15
 
 
-# How much work the drawings of one board may take here.
-allowance = {"left": 1_000_000}
+# How much work the drawings of one board may take here, and how many shapes on user layers it may read.
+allowance = {"left": 1_000_000, "shapes": 5_000}
+# The most shapes on the user layers of one part. The outline of a part takes few.
+_SHAPES = 200
+
+
+def readable(count):
+    """Tell whether the user layers of a part may be read, and count their shapes."""
+    if count > min(_SHAPES, allowance["shapes"]):
+        return False
+    allowance["shapes"] -= count
+    return True
 
 
 def area(box):
@@ -134,6 +159,24 @@ def walled(lines):
     return box
 
 
+def printed(lines, pads):
+    """Add to each drawn outer wall the stretches where silkscreen has to stop, because a land crosses the wall."""
+    box = bounds([p for line in lines for p in line])
+    extra = []
+    for axis, (u, v) in enumerate(("xy", "yx")):
+        walls = straight(lines, axis)
+        spend(2 * (len(walls) + len(pads)))
+        for end in (box[axis], box[axis + 2]):
+            if not any(abs(w[0] - end) <= _AGREES and sum(b - a for a, b in w[1]) >= _WALL for w in walls):
+                continue
+            for pad in pads:
+                if abs(pad[axis] - end) < pad[axis + 2] / 2:
+                    reach = pad[3 - axis] / 2
+                    low, high = max(box[1 - axis], pad[1 - axis] - reach), min(box[3 - axis], pad[1 - axis] + reach)
+                    extra.append([{u: end, v: low}, {u: end, v: high}])
+    return [*lines, *extra]
+
+
 def whole(lines):
     """Return the box around a drawing that goes all around it."""
     if box := walled(lines):
@@ -145,13 +188,26 @@ def whole(lines):
     return box if min(box[2] - box[0], box[3] - box[1]) >= _SMALLEST and surrounded(strokes, box) else None
 
 
+def land_boxes(part):
+    """Return the middle and size of the copper of each land. An offset hole or a custom shape moves it off its pad."""
+    boxes = copper_boxes(part) or ()
+    return [tuple(round(n, 5) for n in ((x + u) / 2, (y + v) / 2, u - x, v - y)) for x, y, u, v in boxes]
+
+
+def all_lands(part):
+    """Add the lands whose mask openings the footprint draws instead of setting them on the pads."""
+    return dict(part, pads=[*part["pads"], *(land for land in part.get("copperOnly", ()) if land.get("exposed"))])
+
+
 class Contacts:
     """The contacts of a part and what a case of its family is known to do with them."""
 
     def __init__(self, part, families):
         name = part["package"].lower().rpartition(":")[2]
         lying = bool(_LYING.search(name))
+        # KiCad's models support hiding by position. Whatever only bounds the part leaves the copper itself open.
         self.pads = pad_geometry(part)
+        self.copper = land_boxes(part)
         self.lands = part["pads"]
         self.families = families
         self.holes = all(f in _COVERS_HOLES or f in _COVERS_UPRIGHT and not lying for f in families)
@@ -183,6 +239,15 @@ class Contacts:
             and (out is None or land["drill"] and self.deep and max(beyond(edges(pad), box)) > -self.deep)
         ]
 
+    def reached(self, box):
+        """Count the lands whose copper a box touches."""
+        spend(len(self.copper))
+        return sum(touches(p, box) for p in self.copper)
+
+    def beside(self, box, shown):
+        """Return the copper under a case of each open contact, and of each one whose position lies past the case."""
+        return [c for p, c in zip(self.pads, self.copper) if touches(c, box) and (p in shown or not touches(p, box))]
+
 
 def centred(pads, box):
     """Tell whether a case stands over the middle of its contacts."""
@@ -194,20 +259,47 @@ def edges(pad):
     return pad[0] - pad[2] / 2, pad[1] - pad[3] / 2, pad[0] + pad[2] / 2, pad[1] + pad[3] / 2
 
 
-def outline(lines, contacts):
+def near_contacts(boxes, contacts):
+    """Return the outlines that can be a case. One with a contact far away is a detail of the drawing."""
+    spend(len(boxes) * len(contacts.pads))
+    near = [b for b in boxes if all(touches(p, b, _NEAR) for p in contacts.pads)]
+    return [b for b in near if min(b[2] - b[0], b[3] - b[1]) >= _SMALLEST]
+
+
+def crossed(box, pads):
+    """Tell whether most lands run out past the walls of an outline, as they do only where leads leave a part.
+
+    The room for a plug, a tool or a cable, a keep-out, the spacing of keys and the head of a screw hold all lands
+    or none.
+    """
+    return 2 * sum(max(past(p, box)) >= _AGREES for p in pads) > len(pads)
+
+
+def outline(lines, contacts, layer):
     """Return the drawn outline of a case and its open contacts, or None if two outlines hide other metal."""
     pieces, framed = sketch(lines, contacts.pads)
     closed = [p["box"] for p in pieces if "loop" in p or "disc" in p]
     discs = [p["box"] for p in pieces if "disc" in p]
     spend(sum(map(len, lines)))
-    around = whole(lines)
-    for found in (closed, framed + [around] * bool(around)):
-        # An outline with a contact far away is a detail of the drawing.
-        near = [b for b in found if all(touches(p, b, _NEAR) for p in contacts.pads)]
-        near = [b for b in near if min(b[2] - b[0], b[3] - b[1]) >= _SMALLEST]
+    if layer == "user":
+        around = bounds([p for line in lines for p in line])
+        # A lone circle can be the coin in a holder or the mark of a hole.
+        drawings = ([p["box"] for p in pieces if "loop" in p and crossed(p["box"], contacts.copper)],)
+    else:
+        around = whole(lines)
+        drawings = closed, framed + [around] * bool(around)
+    for found in drawings:
+        near = near_contacts(found, contacts)
         if not near:
             continue
         case = max(near, key=area)
+        # An outline that reaches more lands shows a larger part, so this is a shaft, a cell or another detail of it.
+        if layer == "user" and max(map(contacts.reached, closed)) > contacts.reached(case):
+            return None
+        knob = contacts.families <= _KNOBBED and not any(touches(p, case) for p in contacts.copper)
+        if knob and around and area(case) < area(around) / 2:
+            # Only the knob is closed, and the case around it is not. The user layers can show much more than the part.
+            return None if layer == "user" else bounding(around, contacts)
         bare = contacts.bare([p for p in pieces if "ring" in p and area(p["box"]) >= area(case) / 2])
         hidden = contacts.hidden(case, bare)
         # A smaller outline is a knob or another detail on top of the case.
@@ -216,8 +308,72 @@ def outline(lines, contacts):
                 for a, b in zip(hidden, contacts.hidden(other, bare)):
                     if (a is None) != (b is None) or a and any(abs(u - v) > _AGREES for u, v in zip(a, b)):
                         return None
-        return joined(case, closed, contacts.pads), case in discs, contacts.open(case, hidden)
+        # A shell beside a disc would make a box of it, whose corners hide more than either.
+        box = case if case in discs else joined(case, closed, contacts.pads)
+        if layer == "user":
+            # The outline can go around the tips of the leads, so it does not show which contacts lie under the case.
+            return bounding(box, contacts)
+        return box, case in discs, contacts.open(case, hidden)
+    if layer == "silk":
+        # The lands that break such an outline show beside the part, so none of them counts as covered.
+        return bounding(whole(printed(lines, contacts.copper)), contacts)
     return None
+
+
+def bounding(box, contacts):
+    """Return an outline that only bounds the part, so that each of its contacts stays open."""
+    if not box or not near_contacts([box], contacts):
+        return None
+    return box, False, [p for p in contacts.copper if touches(p, box)]
+
+
+def notches(ring, box, inset):
+    """Return the largest free rectangle at each corner of the box around a line, up to a wall inside that line."""
+    if len(ring) > _CORNERS:
+        return None
+    xs, ys = (sorted({p[i] for p in ring}) for i in (0, 1))
+    spend(4 * len(xs) * len(ys) * len(ring))
+    sides = list(zip(ring, ring[1:] + ring[:1]))
+    found = []
+    for cx, cy in product((box[0], box[2]), (box[1], box[3])):
+        free = []
+        for x, y in product(xs, ys):
+            a, b, c, d = min(x, cx), min(y, cy), max(x, cx), max(y, cy)
+            if min(c - a, d - b) < _WALL or inside(((a + c) / 2, (b + d) / 2), ring):
+                continue
+            # A side of the ring whose own box reaches into the rectangle can cross it.
+            if all(max(p[0], q[0]) <= a or min(p[0], q[0]) >= c or max(p[1], q[1]) <= b or min(p[1], q[1]) >= d for p, q in sides):
+                free.append((a, b, c, d))
+        if free:
+            a, b, c, d = max(free, key=area)
+            found.append([a - inset * (cx > a), b - inset * (cy > b), c + inset * (cx < c), d + inset * (cy < d)])
+    return found
+
+
+def courtyard_case(court, drawn, contacts):
+    """Return the case that a courtyard line shows, or None if it can be just the room around the lands.
+
+    A line that most lands cross was drawn around the part alone. One with steps follows the part if it also passes
+    every land clearly on three sides. A line that reaches far past the lands also holds the room for a cable.
+    """
+    spend(sum(map(len, court)))
+    pieces = list(drawing_pieces(court))
+    if len(pieces) != 1 or "ring" not in pieces[0]:
+        return None
+    box, ring, inset = pieces[0]["box"], pieces[0]["ring"], 0
+    # A line that the other drawings of the part pass is not around the whole part.
+    if any(drawn) and max(beyond(bounds([p for line in drawn for p in line]), box)) > _SLACK:
+        return None
+    lands = around([edges(p) for p in contacts.copper])
+    if max(beyond(box, lands)) > _REACH * max(lands[2] - lands[0], lands[3] - lands[1]):
+        return None
+    if not crossed(box, contacts.copper):
+        if len(ring) <= 4 or sum(reach >= _CLEAR for reach in beyond(box, lands)) < 3:
+            return None
+        inset = _WIDE_CLEARANCE if contacts.families <= _WIDE else _CLEARANCE
+    cut = notches(ring, box, inset)
+    found = cut is not None and bounding(tuple(v + inset * (1 if i < 2 else -1) for i, v in enumerate(box)), contacts)
+    return (*found, cut) if found else None
 
 
 def joined(case, closed, pads):
@@ -264,9 +420,31 @@ def openings(shown, case):
     return windows
 
 
+def opened(case, windows):
+    """Add the openings to a case, or return None if they would take most of it."""
+    if windows is None:
+        return None
+    if windows:
+        case["openings"] = [
+            *case.get("openings", []),
+            *(dict(x=round(a, 5), y=round(b, 5), width=round(c - a, 5), height=round(d - b, 5)) for a, b, c, d in windows),
+        ]
+    return case
+
+
+def boxes_of(lines):
+    return [p["box"] for p in sketch(lines, ())[0] if "loop" in p or "disc" in p]
+
+
 def box_of(case):
     x, y, w, h = case["offsetX"], case["offset"], case["width"] / 2, case["height"] / 2
     return x - w, y - h, x + w, y + h
+
+
+def touched(part, box, targets):
+    """Return the copper of the bare targets that the case of a part reaches."""
+    lands = [land for land in targets if any(land["outline"])]
+    return [m for m in land_boxes(dict(part, pads=lands)) if touches(m, box)]
 
 
 def stated_size(name, families):
@@ -280,8 +458,9 @@ def stated_size(name, families):
     return None
 
 
-def small_case(part, families, fab, silk):
+def small_case(part, families, fab, silk, user):
     """Fit a chip or a crystal to an outline that its surface contacts reach under, or to the size in its name."""
+    # The pads lie evenly around such a part, even if the copper of one does not.
     pads = pad_geometry(part)
     lands = part["pads"]
     surface = {d["number"] for d in lands if not d["drill"]}
@@ -294,23 +473,31 @@ def small_case(part, families, fab, silk):
     largest = max(feet, key=lambda p: p[2] * p[3])
 
     def fits(box, gap=0):
-        outs = [(p, past(p, box)) for p in feet]
         if min(box[2] - box[0], box[3] - box[1]) < _THIN or not all(touches(p, box, gap) for p in feet):
             return False
+        outs = [(p, past(p, box)) for p in feet]
         # Only a thermal land lies wholly under a case with bent leads, and each lead leaves over one wall.
         toes = all(max(out) >= _AGREES or p is largest and len(feet) > 3 for p, out in outs)
         across = all(min(max(out[0], out[2]) / p[2], max(out[1], out[3]) / p[3]) < 0.5 for p, out in outs)
         return families <= _SEATED or toes and across
 
+    seen = []
+
     def drawn_case(name, lines):
         pieces, framed = sketch(lines, pads) if lines else ((), ())
         # Lines beside each other can join into a frame that nobody drew, so a closed outline goes first.
-        for found in ([p["box"] for p in pieces if "loop" in p], framed):
+        closed = [p["box"] for p in pieces if "loop" in p]
+        seen.extend(p["box"] for p in pieces if "loop" in p or "disc" in p)
+        for found in ([b for b in closed if crossed(b, feet)],) if name == "user" else (closed, framed):
             if fitting := [box for box in found if fits(box)]:
                 box = agreed(fitting, feet)
                 # A larger outline can frame the part together with its leads.
                 wider = [other for other in found if box and area(other) > area(box)]
-                return box and agreed([box, *wider], feet) and fit("neutral", f"case-{name}", box)
+                if not box or not agreed([box, *wider], feet):
+                    return None
+                case = fit("neutral", f"case-{name}", box)
+                # As for a large part, a user layer does not show which contacts lie under the case.
+                return case if name != "user" else opened(case, openings([p for p in land_boxes(part) if touches(p, box)], box))
         return None
 
     def sized_case():
@@ -329,15 +516,24 @@ def small_case(part, families, fab, silk):
         return fit("neutral", evidence, boxes[0]) if len(boxes) == 1 else None
 
     # A drawing can show the leads as well, and silkscreen runs around a small body. A stated size is that of the body.
-    return sized_case() or drawn_case("fab", fab) or drawn_case("silk", silk)
+    if case := sized_case() or drawn_case("fab", fab) or drawn_case("silk", silk):
+        return case
+    # The large rules read the silkscreen of a crystal once more, and that goes before its user layers.
+    # As for a large part, another layer does not settle a doubt in a drawing of the case itself.
+    if families <= _FAMILIES or near_contacts(seen, Contacts(part, families)):
+        return None
+    return drawn_case("user", user())
 
 
-def named_case(part, said, fab, silk, court, blocked):
-    """Return the drawn case of a part that has none, if its words name a family that rests on the board."""
+def named_case(part, said, fab, silk, court, blocked, user=lambda: (), targets=lambda: ()):
+    """Return the drawn case of a part that has none, if its words name a family that rests on the board.
+
+    Its outline can also lie on the user layers. Targets are bare lands that belong to no part.
+    """
     if not said or not part["mounted"] or part["layout"]["role"] != "unknown" or len(part["pads"]) < 2:
         return None
     families = set(said.families)
-    if not families or not families <= _FAMILIES | _BENT | _SEATED or not pad_geometry(part):
+    if not families or not families <= _FAMILIES | _BENT | _SEATED or not land_boxes(part):
         return None
     numbers = {d["number"] for d in part["pads"]}
     # A single metal clip has one number, and a full row of pins can carry another board.
@@ -347,46 +543,84 @@ def named_case(part, said, fab, silk, court, blocked):
     if families & _STANDS and _LYING.search(name) or _EITHER_FACE.search(name):
         return None
     corners = [p for line in court for p in line]
-    limits = bounds(corners) if len(corners) >= 4 else None
+    room = bounds(corners) if len(corners) >= 4 else None
     # The other rules share one count, and this one must not use it up for the parts that follow.
     shared, steps["left"] = steps["left"], allowance["left"]
     try:
-        case = families <= _BENT | _SEATED and small_case(part, families, fab, silk)
-        case = case or families <= _FAMILIES and large_case(part, families, fab, silk, limits)
+        case = families <= _BENT | _SEATED and small_case(part, families, fab, silk, user)
+        if case and touched(part, box_of(case), targets()):
+            return None
+        case = case or families <= _FAMILIES and large_case(part, families, fab, silk, court, room, user, targets)
     except Overworked:
         return None
     finally:
         allowance["left"], steps["left"] = steps["left"], shared
-    if not case or limits and max(beyond(box_of(case), limits)) > 0.01 or blocked(case):
+    if not case or room and max(beyond(box_of(case), room)) > 0.01 or blocked(case):
         return None
     return case
 
 
-def large_case(part, families, fab, silk, limits):
+def fitted(box, disc, room, fronted, pads):
+    """Return a case cut to its courtyard, or None if it passes the courtyard too far."""
+    if not room:
+        return box
+    reach = beyond(box, room)
+    cut = tuple(max(a, b) if i < 2 else min(a, b) for i, (a, b) in enumerate(zip(box, room)))
+    if disc:
+        # A disc shrinks on its centre, because the viewer draws it whole.
+        inset = max(0, *reach)
+        return tuple(v + inset * (1 if i < 2 else -1) for i, v in enumerate(box)) if inset <= _SLACK else None
+    if max(reach) <= _SLACK:
+        return cut
+    front = [i for i in range(4) if reach[i] > _SLACK]
+    # Only the front of a port hangs over the edge of the board, and its contacts end before it.
+    held = max(beyond(around([edges(p) for p in pads]), room)) <= 0
+    return cut if fronted and len(front) == 1 and reach[front[0]] <= _OVERHANG and held else None
+
+
+def large_case(part, families, fab, silk, court, room, user, targets):
     """Fit a case to the outline that explains the contacts, with an opening over each that may show."""
     contacts = Contacts(part, families)
     for name, lines in (("fab", fab), ("silk", silk)):
-        if found := lines and outline(lines, contacts):
+        if found := lines and outline(lines, contacts, name):
             break
     else:
-        return None
-    box, disc, shown = found
-    if name == "silk" and families <= _FRONTED:
-        box = mated(box, [*fab, *silk], contacts.pads)
-    if limits:
-        if max(beyond(box, limits)) > _SLACK:
+        # A drawing of the case itself that explains nothing is in doubt, and no other layer settles that.
+        if any(near_contacts(boxes_of(lines), contacts) for lines in (fab, silk)):
             return None
-        box = tuple(max(a, b) if i < 2 else min(a, b) for i, (a, b) in enumerate(zip(box, limits)))
+        name, lines = "user", user()
+        found = lines and outline(lines, contacts, name)
+        if not found:
+            name, found = "court", courtyard_case(court, [*fab, *silk], contacts)
+    if not found:
+        return None
+    box, disc, shown, *cut = found
+    if name == "silk" and not disc and families <= _FRONTED:
+        box = mated(box, [*fab, *silk], contacts.pads)
+    hangs = room and max(beyond(box, room)) > _SLACK
+    # A frame on the silkscreen can go around more than the part, and it would hide contacts here.
+    box = fitted(box, disc, room, name != "silk" and families <= _PORTS, contacts.pads)
+    if not box:
+        return None
     if "module" in families and min(box[2] - box[0], box[3] - box[1]) < _CONVERTER:
         return None
-    windows = openings(shown, box)
-    if windows is None:
+    under = touched(part, box, targets())
+    # Only the fabrication layer shows that a part covers a mark on the board.
+    if under and name != "fab":
         return None
+    # KiCad's models cover copper beside the position of a contact only in coaxial connectors.
+    if (hangs or under or any(land.get("exposed") for land in part["pads"])) and not families <= {"coax"}:
+        shown = [*shown, *contacts.beside(box, shown)]
+    windows = openings(shown, box)
+    marks = openings(under, box)
+    if windows is None or marks is None:
+        return None
+    windows += marks
+    # An opening cannot reach out of its case.
+    windows += [[*(max(p, q) for p, q in zip(w[:2], box)), *(min(p, q) for p, q in zip(w[2:], box[2:]))] for c in cut for w in c]
     drilled = all(d["drill"] for d in part["pads"])
     case = fit("through" if drilled else "neutral", f"{'drilled' if drilled else 'case'}-{name}" + "-round" * disc, box)
-    if windows:
-        case["openings"] = [dict(x=round(a, 5), y=round(b, 5), width=round(c - a, 5), height=round(d - b, 5)) for a, b, c, d in windows]
-    return case
+    return opened(case, windows)
 
 
 def redrawn(part, estimate, said, fab, court, blocked):
@@ -394,6 +628,7 @@ def redrawn(part, estimate, said, fab, court, blocked):
     if estimate["evidence"] != "anchored-row":
         return estimate
     case = named_case(part, said, fab, [], court, blocked)
-    if case and any(abs(case[side] / estimate[side] - 1) > _DIFFERS for side in ("width", "height")):
+    # A courtyard line shows less than the contacts do.
+    if case and not case["evidence"].endswith("-court") and any(abs(case[side] / estimate[side] - 1) > _DIFFERS for side in ("width", "height")):
         return case
     return estimate

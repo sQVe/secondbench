@@ -40,7 +40,7 @@ from families import family, texts, typed
 from headers import shown_by_model
 from housings import housing
 from modules import names_board, plugged_boards
-from named_cases import named_case, redrawn
+from named_cases import all_lands, box_of, named_case, readable, redrawn, touched
 from stackup import appearance, face_finish
 from other_side import Model, body_middles, case_below, hat_socket, move, piece_below
 from placement import local, placement_angle
@@ -162,7 +162,7 @@ def slot(pad):
     return {} if size.x == size.y else dict(slot=rings(hole_shape(pad))[0])
 
 
-def drawings(fp, layer, angle):
+def drawings(fp, angle, *layers):
     center = fp.GetPosition()
 
     def xy(p):
@@ -170,7 +170,8 @@ def drawings(fp, layer, angle):
 
     lines = []
     for item in fp.GraphicalItems():
-        if item.GetLayer() != layer or not isinstance(item, k.PCB_SHAPE):
+        layer = item.GetLayer()
+        if layer not in layers or not isinstance(item, k.PCB_SHAPE):
             continue
         shape = item.GetShape()
         if shape == k.SHAPE_T_SEGMENT:
@@ -190,6 +191,14 @@ def drawings(fp, layer, angle):
                     line.append(line[0])
                 lines.append(line)
     return lines
+
+
+USER_LAYERS = {k.Dwgs_User, k.Cmts_User, k.Eco1_User, k.Eco2_User, *(getattr(k, f"User_{i}") for i in range(1, 46))}
+
+
+def user_drawings(fp, angle):
+    count = sum(item.GetLayer() in USER_LAYERS for item in fp.GraphicalItems())
+    return drawings(fp, angle, *USER_LAYERS) if readable(count) else []
 
 
 def drawn_mask(mask, openings):
@@ -358,7 +367,7 @@ def is_via(pad, lands):
     return drill.x and lands and (small or any(land.HitTest(pad.GetPosition()) for land in lands))
 
 
-def fitted_contacts(copper, mask):
+def fitted_contacts(copper, mask, where=k.PAD.GetPosition):
     """Place every contact of the fitted footprints that shows on this face, from left to right with its owner."""
     contacts = []
     for i, fp in enumerate(footprints):
@@ -373,12 +382,35 @@ def fitted_contacts(copper, mask):
                 continue
             if is_via(pad, surface.get(pad.GetNumber())):
                 continue
-            p = point(pad.GetPosition())
+            p = point(where(pad))
             contacts.append((p["x"], p["y"], i))
     return sorted(contacts)
 
 
+def middle(pad):
+    return pad.GetBoundingBox().GetCenter()
+
+
+def is_target(i):
+    """Tell a bare land that belongs to no part and no net, as a fiducial does."""
+    pads = list(footprints[i].Pads())
+    return len(pads) == 1 and pads[0].GetNumber() in ("", "~") and not pads[0].GetNetname() and not pads[0].GetDrillSize().x
+
+
+bare = {i for i in range(len(footprints)) if is_target(i)}
 contacts = {k.F_Cu: fitted_contacts(k.F_Cu, k.F_Mask), k.B_Cu: fitted_contacts(k.B_Cu, k.B_Mask)}
+
+
+# Such a target can lie under a part, so it does not prevent a case. It stays free through an opening instead.
+# The copper of a contact can also lie beside its position.
+firm = {
+    copper: sorted({c for c in (*contacts[copper], *fitted_contacts(copper, mask, middle)) if c[2] not in bare})
+    for copper, mask in ((k.F_Cu, k.F_Mask), (k.B_Cu, k.B_Mask))
+}
+targets = {
+    copper: [contact(footprints[i].Pads()[0], copper, None) for _, _, i in face if i in bare]
+    for copper, face in contacts.items()
+}
 
 
 def stated(footprint):
@@ -415,8 +447,8 @@ def projected_footprint(i, copper, legend, pads, copper_only):
     if footprint.m_Uuid.AsString() in failed and mounted:
         part["modelFallback"] = True
     if on_face:
-        fab = drawings(footprint, k.F_Fab if copper == k.F_Cu else k.B_Fab, angle)
-        court = drawings(footprint, k.F_CrtYd if copper == k.F_Cu else k.B_CrtYd, angle)
+        fab = drawings(footprint, angle, k.F_Fab if copper == k.F_Cu else k.B_Fab)
+        court = drawings(footprint, angle, k.F_CrtYd if copper == k.F_Cu else k.B_CrtYd)
         # Private previews have no separate footprint inventory.
         if not preview and not any((pads, copper_only, models, fab, court, footprint.IsDNP(), inferred)):
             return None
@@ -430,7 +462,7 @@ def projected_footprint(i, copper, legend, pads, copper_only):
         )
         if mounted:
             drawing = case_drawing(part, fab)
-            ink = drawings(footprint, legend, angle) if not drawing and pads else []
+            ink = drawings(footprint, angle, legend) if not drawing and pads else []
 
             def blocked(case):
                 return crowded(part, case, contacts[copper], i)
@@ -440,12 +472,19 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
             if not models:
                 said = family(stated(footprint))
+                whole = part
                 if estimate:
                     estimate = redrawn(part, estimate, said, drawing, court, blocked)
                 else:
-                    silk = ink or drawings(footprint, legend, angle)
-                    estimate = named_case(part, said, drawing, silk, court, blocked)
-                estimate = typed(part, estimate, said, pad_geometry(part))
+                    whole = all_lands(part)
+                    silk = ink or drawings(footprint, angle, legend)
+                    estimate = named_case(
+                        whole, said, drawing, silk, court,
+                        lambda case: crowded(part, case, firm[copper], i),
+                        lambda: user_drawings(footprint, angle),
+                        lambda: targets[copper],
+                    )  # fmt: skip
+                estimate = typed(whole, estimate, said, pad_geometry(whole))
             if estimate:
                 part["fit"] = estimate
                 if fab and not models and "depth" not in estimate:
@@ -543,11 +582,16 @@ def fitted_below(i, pair):
     if pasted == {k.F_Paste if far == k.B_Cu else k.B_Paste}:
         return False
     layers = (k.B_Fab, k.B_SilkS, k.B_CrtYd) if far == k.B_Cu else (k.F_Fab, k.F_SilkS, k.F_CrtYd)
-    drawn = [drawings(footprint, layer, other["angle"]) for layer in layers]
+    drawn = [drawings(footprint, other["angle"], layer) for layer in layers]
     fields = [(field.GetName(), field.GetText()) for field in footprint.GetFields()]
     words = footprint.GetLibDescription(), footprint.GetKeywords(), fields
     seated = dict(other, mounted=True, layout=dict(role="unknown", fabrication=drawn[0], courtyard=drawn[2]))
-    case = case_below(seated, piece, len(models) == 1, words, drawn, lambda case: crowded(other, case, contacts[far], i))
+
+    def blocked(case):
+        # The usual rules open no target, so none may lie under this part.
+        return crowded(other, case, firm[far], i) or touched(other, box_of(case), targets[far])
+
+    case = case_below(seated, piece, len(models) == 1, words, drawn, blocked)
     if not all(on_board(face, *place) for face, place in body_middles(part, other, case, drawn[0] or drawn[2])):
         return False
     move(part, other, "model", case)

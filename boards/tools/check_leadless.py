@@ -782,11 +782,11 @@ def arc_corners(width, height):
     return [line if len(line) == 2 else [line[0], line[3], line[6]] for line in rounded(width, height)]
 
 
-def imported(footprints):
+def imported(footprints, more=""):
     edge = '(gr_rect (start 0 0) (end 150 60) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
     layers = '(0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user)'
     layers += ' (7 "B.SilkS" user) (13 "F.Paste" user) (15 "B.Paste" user) (25 "Edge.Cuts" user)'
-    layers += ' (35 "F.Fab" user) (33 "B.Fab" user)'
+    layers += ' (35 "F.Fab" user) (33 "B.Fab" user)' + more
     head = f'(kicad_pcb (version 20241229) (generator "pcbnew") (general (thickness 1.6)) (layers {layers})'
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "board.kicad_pcb").write_text("\n".join([head, *footprints, edge, ")\n"]))

@@ -9,7 +9,7 @@ from families import family, texts, typed
 from headers import housing_depth
 from housings import around, housing
 from land_patterns import fit
-from named_cases import edges, named_case, redrawn, within
+from named_cases import all_lands, edges, named_case, redrawn, within
 from reconstruct import SOD_BODIES, case_drawing, pad_geometry, reconstruct
 
 # Chosen, not measured: how far from the other face a model may start, as a share of the board. Feet and solder add
@@ -222,14 +222,16 @@ def usual_case(part, piece, words, drawings, blocked):
     part = dict(part, package=_REVERSIBLE.sub("", part["package"]))
     drawing = case_drawing(part, fab)
     ink = [] if drawing else silk
-    pads = pad_geometry(part)
     said = family(texts(part["reference"], part["package"], part["value"], *words[:2], [piece.file], words[2]))
-    case = reconstruct(part, drawing, court, ink, blocked) or housing(part, pads, drawing, court, ink, blocked)
+    case = reconstruct(part, drawing, court, ink, blocked) or housing(part, pad_geometry(part), drawing, court, ink, blocked)
     if case:
         case = redrawn(part, case, said, drawing, court, blocked)
     else:
-        case = named_case(part, said, drawing, silk, court, blocked) or sod_case(part, piece, said)
-    return typed(part, case, said, pads)
+        # A drawing on a user layer names no face, so it gives no case here.
+        whole = all_lands(part)
+        case = named_case(whole, said, drawing, silk, court, blocked) or sod_case(part, piece, said)
+        part = whole
+    return typed(part, case, said, pad_geometry(part))
 
 
 def plain_words(text):

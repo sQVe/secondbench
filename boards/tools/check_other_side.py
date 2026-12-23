@@ -116,8 +116,9 @@ class EvidenceTest(unittest.TestCase):
         self.assertIsNone(lies_below(model(), models=["M0"]), "the view draws the model itself")
 
 
-def case(name, pads, silk=(), fab=(), ref="D1", file="Zed.step", alone=True, blocked=lambda case: False):
+def case(name, pads, silk=(), fab=(), ref="D1", file="Zed.step", alone=True, blocked=lambda case: False, bare=()):
     part = placed(name, pads, ref=ref)
+    part["copperOnly"] = [dict(land, exposed=land["outline"]) for land in placed(name, bare)["pads"]]
     part["layout"] = dict(role="unknown", fabrication=points(fab), courtyard=[])
     drawings = [points(lines) for lines in (fab, silk, ())]
     return case_below(part, model(file=file), alone, ("", "", []), drawings, blocked)
@@ -239,6 +240,12 @@ class CaseTest(unittest.TestCase):
         lands = [land(1, -3, 0, 2, 2), land(2, 3, 0, 2, 2)]
         fit = case("Lab:Terminal_Block_Reversible", lands, fab=rectangle(-6, -5, 6, 5), ref="J1")
         self.assertEqual((fit["type"], box(fit)), ("socket", (0, 0, 12, 10)))
+
+    def test_land_with_a_drawn_mask_opening_counts_for_the_shape(self):
+        lands, outline = [land(1, -4, 0, 3, 3), land(2, 4, 0, 3, 3)], rectangle(-5, -5, 5, 5)
+        plain, more = (case("Lab:Inductor_Zed", lands, fab=outline, ref="L1", bare=bare) for bare in ((), [land(1, 0, 3, 1, 1)]))
+        self.assertEqual((plain["kind"], more["kind"], more["type"]), ("inductor", "neutral", "inductor"))
+        self.assertEqual(len(more["openings"]), 3)
 
     def test_case_that_hides_a_neighbour_is_left_out(self):
         for name, pads, silk, fab, ref, file in (
@@ -392,7 +399,7 @@ def written(ref, at, angle, back, pads, models, name="Lab:Diode_SOD123", extra="
 
 def imported(footprints, corners=()):
     layers = '(0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user)'
-    layers += ' (13 "F.Paste" user) (15 "B.Paste" user) (35 "F.Fab" user) (33 "B.Fab" user) (29 "B.CrtYd" user) (7 "B.SilkS" user) (25 "Edge.Cuts" user)'
+    layers += ' (13 "F.Paste" user) (15 "B.Paste" user) (35 "F.Fab" user) (33 "B.Fab" user) (29 "B.CrtYd" user) (7 "B.SilkS" user) (17 "Dwgs.User" user) (25 "Edge.Cuts" user)'
     edge = '(gr_rect (start 0 0) (end 100 60) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
     if corners:
         edge = "".join(
@@ -536,6 +543,58 @@ class ImportTest(unittest.TestCase):
         front, rear = by_name(board), by_name(board["back"])
         for ref, moved in (("J1", False), ("J2", True), ("J3", False), ("J4", False), ("J5", False), ("J6", False), ("LED1", False), ("LED2", True)):
             self.assertEqual((front[ref]["mounted"], rear[ref]["mounted"]), (not moved, moved), ref)
+
+    def test_a_moved_part_and_the_metal_around_it_leave_each_other_free(self):
+        lands, name, low = [land(1, -3, 0, 2, 2), land(2, 3, 0, 2, 2)], "Lab:TerminalBlock_Zed", [(model(), "offset")]
+
+        def frame(layer, flip=1):
+            corners = f"(start -6 {-5 * flip}) (end 6 {5 * flip})"
+            return f'(fp_rect {corners} (stroke (width 0.1) (type solid)) (fill no) (layer "{layer}"))'
+
+        def metal(ref, at, side, number="", reach=0):
+            """Write one land whose copper can reach to the left of its position."""
+            shape = "custom" if reach else "rect"
+            points = f"(xy 0 -.4) (xy {-reach} -.4) (xy {-reach} .4) (xy 0 .4)"
+            more = f"(options (clearance outline) (anchor rect)) (primitives (gr_poly (pts {points}) (width 0) (fill yes)))" if reach else ""
+            return (f'(footprint "Lab:Zed" (layer "{side}.Cu") (at {at[0]} {at[1]}) (property "Reference" "{ref}" (at 0 0) (layer "{side}.SilkS"))'
+                    f' (pad "{number}" smd {shape} (at 0 0) (size 0.5 0.5) (layers "{side}.Cu" "{side}.Mask") {more}))')  # fmt: skip
+
+        # What lies beside or under each part: its place, whether it is on the new face, its number and its reach.
+        around = {
+            "J1": (), "J2": [("FID2", 0, True, "")], "J3": [("FID3", 0, False, "")],
+            "J4": [("FID4", 6.4, True, "", 1)], "J5": [("X5", 6.4, True, "1", 3)], "J6": [("FID6", 6.4, True, "")],
+        }  # fmt: skip
+        for back in (False, True):
+            near, far, flip = ("B", "F", -1) if back else ("F", "B", 1)
+            places = {ref: (10 + 16 * i, 10) for i, ref in enumerate(around)}
+            blocks = [written(ref, at, 0, back, lands, low, name, frame(f"{far}.Fab", flip)) for ref, at in places.items()]
+            for ref, others in around.items():
+                for other, x, new, *more in others:
+                    blocks.append(metal(other, (places[ref][0] + x, 10), far if new else near, *more))
+            # The mask of this land is a drawing of its own.
+            middle = f'(pad "1" smd rect (at 0 0) (size 1 1) (layers "{far}.Cu"))'
+            middle += f'(fp_rect (start -0.5 -0.5) (end 0.5 0.5) (stroke (width 0) (type solid)) (fill solid) (layer "{far}.Mask"))'
+            blocks += [
+                written("J7", (10, 30), 0, back, lands, low, name, frame(f"{far}.Fab", flip) + middle),
+                written("J8", (26, 30), 0, back, lands, low, name, frame("Dwgs.User", flip)),
+                # The first two stand over the lands of a moved part, one on each face. The third covers a target only.
+                written("J9", (42, 30), 0, back, lands, [], name, frame(f"{near}.Fab", flip)),
+                written("D9", (42, 32), 0, back, LANDS, low),
+                written("J10", (58, 30), 0, not back, lands, [], name, frame(f"{far}.Fab", -flip)),
+                written("D10", (58, 32), 0, back, LANDS, low),
+                written("J11", (74, 30), 0, not back, lands, [], name, frame(f"{far}.Fab", -flip)),
+                metal("FID11", (74, 30), far),
+            ]
+            layout = imported(blocks)
+            old, new = (by_name(f) for f in ((layout["back"], layout) if back else (layout, layout["back"])))
+            for ref in (*around, "J7", "J8", "D9", "D10"):
+                self.assertEqual((old[ref]["mounted"], new[ref]["mounted"]), (False, True), ref)
+            for ref, cased in (("J1", True), ("J2", False), ("J3", True), ("J4", False), ("J5", False), ("J6", True), ("J7", True), ("J8", False)):
+                self.assertEqual("fit" in new[ref], cased, (ref, back))
+            for face, ref, cased in ((old, "J9", False), (new, "J10", False), (new, "J11", True)):
+                self.assertEqual((face[ref]["mounted"], "fit" in face[ref]), (True, cased), (ref, back))
+            for ref, count in (("J1", 2), ("J7", 3), ("J11", 3)):
+                self.assertEqual(len(new[ref]["fit"]["openings"]), count, (ref, back))
 
     def test_only_the_z_scale_of_a_model_turns_it_over(self):
         def scaled(ref, x, scale):

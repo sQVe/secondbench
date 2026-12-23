@@ -17,9 +17,10 @@ isolation fails. Cap input, geometry and output before handing the result to the
 A private layout may be 16 MiB. Inside the container, cut out embedded files and images before KiCad
 reads the layout, and never decode them. Tell the user what was left out, and that custom fonts may
 look different. KiCad gets at most 8 MiB. If a layout is still larger, also cut drawings on user
-layers that no view shows. Refuse it if that isn't enough. Never cut copper, mask, silkscreen, paste
-or fabrication drawings to make a layout fit. The scan must split text exactly as KiCad does,
-because an asset it misses would load.
+layers that no view shows. Refuse it if that isn't enough. A part that is outlined only on a cut
+layer then gets no case and its pads stay open, because a missing case never hides a contact. Never
+cut copper, mask, silkscreen, paste or fabrication drawings to make a layout fit. The scan must
+split text exactly as KiCad does, because an asset it misses would load.
 
 Refuse a private layout whose outline is open. If its only fault is one gap of at most 0.05 mm
 between two ends whose strokes overlap, offer to close it. Close it only for the bytes the user was

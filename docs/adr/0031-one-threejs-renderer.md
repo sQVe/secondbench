@@ -40,7 +40,7 @@ pads bare only if the footprint's own name says the part is open, a separate boa
 raised board below, or upright and of no family below. A lying part ends at its drawn case, because
 its leads and holes stay open. A neighbour never removes such a body, because parts do sit over
 headers, vias and small chips. A library nickname describes a collection, so it never decides. A
-courtyard only limits a size.
+courtyard only limits a size, except for the named parts below.
 
 If a fabrication drawing only marks single leads, the silkscreen stands in for it. The lands decide
 what counts as a lead: each stroke lies on one land and is no longer than a common land. An open
@@ -100,6 +100,48 @@ battery holder shows its middle contact. If the openings would take most of the 
 KiCad has no model of a round DIN socket or an encoder, so their hidden pins are a guess from other
 jacks and switches. The case is an estimate, and so are its openings.
 
+Some footprints draw such a part only on a user layer. That layer also holds keep-outs, mating
+plugs, cable room, key spacing, screw heads and dimensions. Most of those hold all lands of a part
+or none, but leads leave a part through its walls. So a user layer gives a case only from a closed
+outline that more than half of the lands run out past. If another closed outline there touches more
+lands, the first is only a detail such as a shaft, and it gives none. If the larger outline is not
+closed, the detail is still taken for the part, as for some lying potentiometers whose silkscreen
+lies on a user layer. A circle gives none, because the coin in a holder and the mark of a hole cross
+lands as well. Outlines that disagree about hidden metal give no case. The outline can go around the
+tips of the leads, so every contact stays open. The fabrication layer and the silkscreen go first,
+and a user layer never settles a doubt in them. A knob drawn beside loose lines gives none.
+
+A courtyard comes last, because most only show the room around the lands. It shows the part in two
+cases. The first is a line that more than half of the lands cross. The second is a line with steps
+that passes every land by at least 1 mm on three sides. In KiCad's own library such a line follows
+the drawn part, 0.5 mm outside a connector or crystal and 0.25 mm outside other parts, so the case
+ends that far inside the line. A plain rectangle, a second line or a drawing past the line gives no
+case. Neither does a line that reaches more than twice the span of the lands past them, because it
+can hold the room for a cable. Shorter cable room would still be taken for the part. Every contact
+stays open under a courtyard case, and so does each free corner beside the steps.
+
+Silkscreen stops where a land crosses it. If only such gaps break an outline, it still goes around
+the part, but then every contact stays open. For a switch or an encoder, a closed outline that is
+much smaller than the whole drawing and touches no contact is only the knob. The case is then the
+whole drawing, which can include the leads, so every contact stays open.
+
+The front of a port may pass its courtyard by up to 1 mm on one side, where it hangs over the edge
+of the board, unless only the silkscreen shows it. The case ends at the courtyard. A round case
+shrinks on its center instead, because it is drawn whole.
+
+The copper of a contact can lie beside the position of its pad. Where every contact stays open, an
+opening goes around the copper, so seen from above all of it is free. Any other opening goes around
+the position, and the case can hide a strip of such copper. KiCad's models of coaxial connectors
+cover that strip. Other parts have no such proof, so in three situations an opening goes around
+both: if the front of a port hangs over its courtyard by more than 0.3 mm, if the part covers a
+target, or if the footprint draws the mask opening of a land. Coaxial connectors keep the strip
+hidden there too. From a slant a case can hide more, as the real part does.
+
+A lone bare land without a number or a net is a target for a camera and belongs to no part. A large
+part can stand over it, but only the fabrication layer shows that. Such a case leaves the target
+free through an opening. A small chip or crystal over a target gets no case, and neither does a part
+that any other layer outlines there.
+
 A small chip or crystal ends where its leads come out. A body size in its name goes before a
 drawing. For an SMA diode or an IPC-7351 name of a QFP the size is that of the public standard. The
 contacts must agree with that size. For a flat cable connector whose size is only a guess from its
@@ -135,10 +177,11 @@ Such a part gets a case on its new face by the usual rules, and its old face sho
 socket for a plug-in part can also get its case from two strokes that run from one of its two lands
 to the other, one on each side, because ink stops at a land. A recess at a corner of that outline
 stays open. A diode can get the size of the SOD package that its names state. If the case would hide
-a contact of another part, draw none. The side is an estimate and labelled as one. A model on its
-side does not prove which way it faces, and a model turned the wrong way in the layout puts the part
-on the wrong face. None of KiCad's own footprints has a model this low. The rule rests on three
-public keyboard libraries: zzeneg/zzkeeb, ufan/mylib-footprints and diegolhambi/urxin.
+a contact of another part or reach a target on that face, draw none. A user layer names no face, so
+it gives no case there. The side is an estimate and labelled as one. A model on its side does not
+prove which way it faces, and a model turned the wrong way in the layout puts the part on the wrong
+face. None of KiCad's own footprints has a model this low. The rule rests on three public keyboard
+libraries: zzeneg/zzkeeb, ufan/mylib-footprints and diegolhambi/urxin.
 
 A Raspberry Pi HAT plugs onto the header of the Pi from above, so its own socket sits on the back.
 The importer puts that socket there if the footprint is on the front, names HAT as a whole word and

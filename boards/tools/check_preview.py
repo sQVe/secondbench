@@ -233,6 +233,33 @@ class PreviewTest(unittest.TestCase):
         expected = b"(kicad_pcb " + layers + b"(footprint " + b" ".join(kept) + b" ) )"
         self.assertEqual(layout.split(), expected.split())
 
+    def test_part_drawn_only_on_a_cut_user_layer_has_no_case_and_open_pads(self):
+        from preview import LAYOUT_LIMIT
+
+        def block(reference, x, layer):
+            pads = "".join(
+                f'(pad "{n}" thru_hole circle (at {at} 0) (size 1 1) (drill 0.6) (layers "*.Cu" "*.Mask"))'
+                for n, at in ((1, -1), (2, 1))
+            )
+            return f"""(footprint "Lab:TerminalBlock_Zed" (layer "F.Cu") (at {x} 17)
+              (fp_text reference "{reference}" (at 0 0) (layer "F.Fab"))
+              (fp_rect (start -1.2 -1.5) (end 1.2 1.5) (stroke (width 0.05) (type solid)) (fill none)
+                (layer "{layer}")) {pads})"""
+
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_text()
+        source = source[: source.index(' (footprint "Test:OffsetDiode"')]
+        source = source.replace('(44 "Edge.Cuts" user)', '(40 "Dwgs.User" user) (44 "Edge.Cuts" user)')
+        source += block("J20", 23, "Dwgs.User") + block("J21", 29, "F.Fab") + lines(rectangle(20, 10, 13, 10))
+        note = '(gr_line (start 1 1) (end 2 2) (layer "Dwgs.User"))'
+        jobs = previews([(text.encode(),) for text in (source + ")", source + note * (LAYOUT_LIMIT // len(note)) + ")")])
+        self.assertEqual([job.returncode for job in jobs], [0, 0], [job.stderr for job in jobs])
+        small, large = ({p["reference"]: p for p in json.loads(job.stdout)["parts"]} for job in jobs)
+        self.assertEqual(small["J20"]["fit"]["evidence"], "drilled-user")
+        self.assertNotIn("fit", large["J20"])
+        self.assertEqual(large["J20"]["pads"], small["J20"]["pads"])
+        self.assertEqual(large["J21"], small["J21"])
+        self.assertEqual(large["J21"]["fit"]["evidence"], "drilled-fab")
+
     def test_size_limits(self):
         from preview import LAYOUT_LIMIT, RAW_LIMIT, TOKEN_LIMIT, read_layout
 

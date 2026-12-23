@@ -232,20 +232,24 @@ def sized_by_viewer(name, pads, envelope):
     return level and not envelope and re.search(r"(^|:)(r|c|led)_(0402|0603|0805|1206)", name)
 
 
-def pad_geometry(part):
-    pads = []
-
-    def relative(p):
-        return local(p["x"] - part["x"], p["y"] - part["y"], part["angle"])
-
+def copper_boxes(part):
+    """Return the box around the copper of each land, or None if one has no copper."""
+    boxes = []
     for pad in part["pads"]:
-        center = relative(pad)
-        corners = [relative(p) for ring in pad["outline"] for p in ring]
+        corners = [local(p["x"] - part["x"], p["y"] - part["y"], part["angle"]) for ring in pad["outline"] for p in ring]
         if not corners:
             return None
-        box = bounds(corners)
-        pads.append((center["x"], center["y"], round(box[2] - box[0], 5), round(box[3] - box[1], 5)))
-    return pads
+        boxes.append(bounds(corners))
+    return boxes
+
+
+def pad_geometry(part):
+    """Return the position of each pad and the size of its copper, which can lie beside that position."""
+    boxes = copper_boxes(part)
+    if boxes is None:
+        return None
+    centers = [local(pad["x"] - part["x"], pad["y"] - part["y"], part["angle"]) for pad in part["pads"]]
+    return [(c["x"], c["y"], round(u - x, 5), round(v - y, 5)) for c, (x, y, u, v) in zip(centers, boxes)]
 
 
 CASED_REFERENCE = re.compile(r"(?:U|IC|R|RN|C|D|LED|Q|L|K|RL|SW|F|T|Y|BZ|LS)\d", re.I)

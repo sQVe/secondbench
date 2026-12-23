@@ -29,7 +29,8 @@ Switching boards clears local probe and inspection state.
 
 Each face uses KiCad's closed outline, stored copper fills and clipped silk. Reviewed STEP models
 take precedence over estimated packages. Without a model, pad rows and fabrication outlines can
-support a body estimate. Courtyards limit its size. Unsupported footprints keep their pads.
+support a body estimate. Courtyards limit its size, and a few outline the part themselves.
+Unsupported footprints keep their pads.
 
 The importer converts up to four verified models at once. Each worker has its own temporary files
 and KiCad settings. A conversion failure leaves the other models available and the inspector flags
