@@ -576,6 +576,29 @@ it('keeps alternate module lands bare and the antenna lower than the can', () =>
   expect(sample(fitted, 6, 6)?.owner).toEqual({ meshRef: 'K8', terminal: false });
 });
 
+it('draws only the bare board of a module whose can is unknown', () => {
+  const fit = {
+    ...body,
+    kind: 'module',
+    axis: 1,
+    evidence: 'castellated-frame',
+    width: 18,
+    height: 24,
+    pitch: 1.5,
+    antenna: 0,
+    depth: 0.8,
+    opening: 1,
+    solderIds: [],
+  };
+
+  const bare = { ...part, fit };
+  expect(sample(bare, 6, 6)).toMatchObject({ owner: { meshRef: 'K8', terminal: false } });
+  expect(sample(bare, 6, 6)?.z).toBeCloseTo(0.835, 2);
+  expect(sample(bare, 15.4, 6)).toBeUndefined();
+  const canned = { ...part, fit: { ...fit, antenna: 6, depth: 3 } };
+  expect(sample(canned, 6, 6)?.z).toBeCloseTo(3.035, 2);
+});
+
 it('turns the two metal tabs with a recessed winding', () => {
   const shape = {
     ...body,

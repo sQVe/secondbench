@@ -207,20 +207,19 @@ const radioShield = (body: Body, clearance: number) => {
     : { width, height, x: 0, y: -center };
 };
 
+const radioCan = (body: Body, clearance: number, cover: number) => {
+  const { width, height, x, y } = radioShield(body, clearance);
+
+  return cover > 0 ? [box(width, height, cover, 'tin').translate(x, y, 0)] : [];
+};
+
 const radio = (body: Body, depth: number, part: Part) => {
   const laminate = 0.8;
   const clearance = body.pitch ?? 1;
   const cover = depth - laminate;
-  const shield = radioShield(body, clearance);
   const base = box(body.width, body.height, laminate, 'board').translate(0, 0, -cover / 2);
-
-  const can = box(shield.width, shield.height, cover, 'tin').translate(
-    shield.x,
-    shield.y,
-    laminate / 2,
-  );
-
-  const parts = [base, can];
+  const can = radioCan(body, clearance, cover).map((lid) => lid.translate(0, 0, laminate / 2));
+  const parts = [base, ...can];
 
   if (body.evidence === 'module-grid') {
     return mergeGeometries(parts);

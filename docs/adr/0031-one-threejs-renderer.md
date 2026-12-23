@@ -51,6 +51,13 @@ recognition rules are shared across packs. For unfamiliar models, the importer c
 feet to surface pads by geometry. Every foot and pad must have a unique counterpart. The renderer
 checks the hit triangle and pad identity. A finish estimate alone never grants probe access.
 
+A module gets a flat board from its drawing only when its own name says it is a module and its lands
+run out past the drawn edge on two sides, as castellated contacts do. It gets none if its frames
+disagree about a land, or if a hole could take a header pin, because a module on pins stands above
+the board. It also gets none if the board would cover a second row of its contacts, because a
+shorter module may be fitted there. Only a value that names the longer module settles that. The
+drawn size, the height and the shield can are estimates.
+
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces. Where pads of one part overlap, they are one terminal if they share a net and a number. A pad
 without a number joins the numbered pad on its net. The pick names one pad for the overlap: numbered

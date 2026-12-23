@@ -58,6 +58,7 @@ from leadless import (
     seated_variant,
     spans,
 )
+from modules import castellated_module
 from passives import sized_chip
 from placement import local
 
@@ -496,6 +497,8 @@ def estimate(part, fab, silk, court, clearance, blocked):
     if module := radio_module(part, pads):
         return module
     if module := radio_case(part, pads, fab):
+        return module
+    if module := castellated_module(part, pads, fab, silk, clearance):
         return module
     if "module" in name and not envelope:
         return module_envelope(pads)
