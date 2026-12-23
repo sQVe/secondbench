@@ -4,6 +4,7 @@ import re
 from typing import NamedTuple
 
 from housings import past, pin_field
+from leadless import bent_leads, flat_terminals, is_radio, outlines
 
 # The caps bound the work for hostile text. A description can be long, but it names the part first.
 _TEXT = 200
@@ -218,6 +219,20 @@ def family(texts, pads=(), lands=()):
         return None
     pushed = bool(_PUSHED.search(everything)) and not _UNPUSHED.search(everything)
     return Family(next(iter(found)) if len(found) == 1 else "", kinds.pop(), pushed, tuple(found))
+
+
+def landed(texts, case, pads, lands, drawing=()):
+    """Name a leadless chip whose words name no type, if its lands fit no other part."""
+    if not case or not pads or case["kind"] != "neutral" or not re.match(r"(?:U|IC|Q)\d", texts.reference, re.I):
+        return None
+    everything = " | ".join(texts.names + texts.words)
+    if _MODULE.search(everything) or is_radio(everything) or any(land["drill"] for land in lands):
+        return None
+    # A drawing can show the leads around the case.
+    if any(bent_leads(pads, box) for box in outlines(drawing)):
+        return None
+    x, y, w, h = case["offsetX"], case["offset"], case["width"] / 2, case["height"] / 2
+    return Family("", "leadless") if flat_terminals(pads, (x - w, y - h, x + w, y + h)) else None
 
 
 def lead_axis(pads, box):

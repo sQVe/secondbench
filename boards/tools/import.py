@@ -36,7 +36,7 @@ import pcbnew as k
 
 from cases import described_size
 from connectors import straddle_plug
-from families import family, texts, typed
+from families import family, landed, texts, typed
 from headers import shown_by_model
 from housings import housing
 from modules import names_board, plugged_boards, valued_board
@@ -471,7 +471,8 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             estimate = estimate or housing(part, pad_geometry(part), drawing, court, ink, blocked)
             estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
             if not models:
-                said = family(stated(footprint), pad_geometry(part), pads)
+                words = stated(footprint)
+                said = family(words, pad_geometry(part), pads)
                 whole = part
                 if estimate:
                     estimate = redrawn(part, estimate, said, drawing, court, blocked)
@@ -485,7 +486,8 @@ def projected_footprint(i, copper, legend, pads, copper_only):
                         lambda: user_drawings(footprint, angle),
                         lambda: targets[copper],
                     )  # fmt: skip
-                estimate = typed(whole, estimate, said, pad_geometry(whole))
+                ends = pad_geometry(whole)
+                estimate = typed(whole, estimate, said or landed(words, estimate, ends, whole["pads"], drawing or ink), ends)
             if estimate:
                 part["fit"] = estimate
                 if fab and not models and "depth" not in estimate:

@@ -20,13 +20,14 @@ _OUTLINES = 16
 # Millimetres. Chosen, not measured: the least metal a probe can use, the least that ink alone may
 # leave, how far inside its wall a terminal may end, how far a drawing may stray from the stated size,
 # how far a wall may fall short of the overall extent, which includes half the pen width where a
-# corner is an arc, and the least room between the rows of a leaded case.
+# corner is an arc, the least room between the rows of a leaded case, and the pitch that only a chip has.
 _TOE = 0.05
 _INK_TOE = 0.1
 _INSET = 0.15
 _TOLERANCE = 0.25
 _SLIP = 0.08
 _CASE = 0.5
+_FINE = 0.75
 _NUMBER = r"(\d{1,2}(?:\.\d+)?)"
 _START, _END = r"(?:^|[_-])", r"(?=[_-]|$)"
 _SIZE = re.compile(rf"{_START}{_NUMBER}x{_NUMBER}(?:x\d{{1,2}}(?:\.\d+)?)?mm{_END}")
@@ -367,6 +368,26 @@ def rooted(pads, box, toe):
             return False
         crossed[wall] += 1
     return min(crossed[:2]) >= 2 or min(crossed[2:]) >= 2
+
+
+def flat_terminals(pads, box):
+    """Tell a leadless chip by its lands alone: fine rows that start under its walls, around a broad land for heat.
+
+    A bent lead stands on a land that lies mostly past the wall. Boards and leaded cases that keep their
+    lands under the wall, such as a PLCC, use a pitch of 0.8 mm or more.
+    """
+    heat, ends = [], []
+    for p in pads:
+        (heat if max(past(p, box)) < -_INSET else ends).append(p)
+    if max((p[2] * p[3] for p in heat), default=0) < area(box) / 10 or not rooted(ends, box, _TOE):
+        return False
+    walls = [[], [], [], []]
+    for p in ends:
+        reach = past(p, box)
+        wall = max(range(4), key=lambda i: reach[i])
+        walls[wall].append(p[1 - wall // 2])
+    ranks = [sorted(wall) for wall in walls]
+    return median(b - a for rank in ranks for a, b in zip(rank, rank[1:])) < _FINE
 
 
 def packed(pads, box):

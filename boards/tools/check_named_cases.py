@@ -91,6 +91,38 @@ class NamedCaseTest(unittest.TestCase):
         self.assertTrue(all(free(card, *p["at"]) for p in CARD))
         self.assertEqual((card["kind"], len(card["openings"])), ("neutral", 2))
 
+    def test_card_drawn_in_its_slot_is_no_part_of_the_holder(self):
+        walls = [[(-2, -5), (-6, -5), (-6, 5), (6, 5), (6, -5), (2, -5)]]
+        ends = [(-4, -5), (-4, -8.5), (-3.8, -8.9), (-3.4, -9.1), (3.4, -9.1), (3.8, -8.9), (4, -8.5), (4, -5)]
+        card = [list(edge) for edge in zip(ends, ends[1:])]
+        name = "SD_Card_Holder_Zed"
+        for layers in (([*walls, *card], []), ([], [*walls, *card])):
+            case = drawn("J4", name, CARD, *layers)
+            self.assertEqual(box(case), (0, 0, 12, 10))
+            self.assertTrue(all(free(case, *p["at"]) for p in CARD))
+        # Another port reaches as far as its drawing, and so does a holder without three square corners.
+        self.assertEqual(box(drawn("J4", "Jack_Zed", CARD, [], [*walls, *card]))[3], 14.1)
+        slanted = [[(-2, -5), (-6, -5), (-6, 4), (-5, 5), (5, 5), (6, 4), (6, -5), (2, -5)]]
+        self.assertEqual(box(drawn("J4", name, CARD, [], [*slanted, *card]))[3], 14.1)
+        chamfered = [[(-5, -5), (5, -5), (6, -4), (6, 4), (5, 5), (-5, 5), (-6, 4), (-6, -4), (-5, -5)]]
+        detail = drawn("J4", name, CARD, [], [*chamfered, *rectangle(-1, 1, 1, 3)])
+        self.assertEqual(box(detail), (0, 0, 12, 10))
+        # The user layers can frame more than the part.
+        self.assertIsNone(drawn("J4", name, CARD, user=walls))
+        # Drilled contacts under the holder stay covered, with and without a card in the slot.
+        pins = [land(i + 1, 2.54 * i - 3.81, 2, 1.6, 1.6, 0.9) for i in range(4)]
+        for lines in ([*walls, *card], rectangle(-6, -5, 6, 5)):
+            for reference in ("J4", "U4"):
+                case = drawn(reference, name, pins, lines)
+                self.assertEqual(box(case), (0, 0, 12, 10), reference)
+                self.assertFalse(any(free(case, *p["at"]) for p in pins), reference)
+        # The square detail lies inside a holder that has round corners itself.
+        ring = [(-5, -5), (5, -5), (6, -4), (6, 4), (5, 5), (-5, 5), (-6, 4), (-6, -4), (-5, -5)]
+        inner = drawn("J4", name, CARD[:7], [ring, *rectangle(-5, -4, 5, 4)])
+        self.assertEqual(box(inner), (0, 0, 12, 10))
+        # A contact far outside these corners belongs to a larger part.
+        self.assertIsNone(drawn("J4", name, [*CARD, land(9, 0, 9, 1, 1)], [], walls))
+
     def test_lying_part_shows_its_pins_even_if_its_name_does_not_say_that_it_lies(self):
         behind = rectangle(-6, -2, 6, 9)
         for reference, name, frame in (

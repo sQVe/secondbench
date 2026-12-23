@@ -7,8 +7,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
-from check_leadless import imported, land, placed, points, rectangle, written
-from families import family, texts, typed
+from check_leadless import imported, land, placed, points, quad, rectangle, written
+from families import family, landed, texts, typed
 from reconstruct import pad_geometry
 
 
@@ -81,8 +81,9 @@ class WordsTest(unittest.TestCase):
             self.assertIsNone(said(*arguments), arguments)
 
     def test_name_for_a_terminal_block_outweighs_a_symbol_for_a_pin_header(self):
-        for name in ("Header_1x04_Screw_Lock", "Header_Screw_Hole", "Header_ScrewFlange", "Header_Screw-Mount"):
+        for name in ("Header_1x04_Screw_Lock", "Header_Screw_Hole", "Header_Screw_Flange", "Header_Screw-Mount"):
             self.assertNotEqual((said("J4", name, "", "male pin header") or ("", ""))[1], "socket", name)
+        self.assertEqual(kind("J4", "DSUB-9_Screw_Hole", "", "Male"), "header")
         for name in ("1X08_SCREW", "TerminalBlock_Zed_1x02", "Zed_ScrewTerminal"):
             for words in (("", "PIN HEADER"), ("Male",), ("", "", "plug")):
                 self.assertEqual(said("J4", name, *words)[:2], ("terminal", "socket"), (name, words))
@@ -128,6 +129,7 @@ class WordsTest(unittest.TestCase):
         ):  # fmt: skip
             self.assertEqual(kind(*arguments), expected, arguments)
         self.assertEqual(kind("VO", models=["a/Potentiometer_Zed.step"]), "through")
+        self.assertEqual(kind("J4", "Audio_Jack_Header"), "socket")
         for arguments in (
             ("ID0", "Zed", "", "dip switch"), ("RESET", "Zed", "Push button"), ("DEBUG", "PinHeader_1x04", "", "male"),
             ("RESET", "Relay_SPST", "", "LED"), ("LINE", "Jack_Zed", "", "male"), ("LINE", "DSUB-9", "", ""),
@@ -292,7 +294,60 @@ class ShapeTest(unittest.TestCase):
         self.assertEqual(give(ENDS, rows, "U3", "Module_Zed"), rows)
 
 
+FLAT = case("neutral", 4.4, 4.4, "fabrication")
+
+
+class LandsTest(unittest.TestCase):
+    def seen(self, pads=None, fit=FLAT, reference="U3", drawing=(), **words):
+        part = placed("Lab:Zed", pads or quad(count=6), ref=reference)
+        return landed(stated(reference, **words), fit, pad_geometry(part), part["pads"], points(drawing))
+
+    def test_lands_alone_name_a_leadless_chip(self):
+        for reference in ("U3", "IC3", "q3"):
+            self.assertEqual(self.seen(reference=reference)[:2], ("", "leadless"), reference)
+        # Several long lands for heat beside the middle belong to a chip with power stages.
+        split = [p for p in quad(count=6) if p["size"][0] < 2 or p["size"][1] < 2]
+        split += [land(f"H{i}", 0.8 * i, 0, 1, 2.6) for i in (-1, 1)]
+        self.assertEqual(self.seen(split).kind, "leadless")
+
+    def test_lands_that_fit_another_part_name_nothing(self):
+        leads = [land(i, x, 0.5 * i - 1.25, 1.4, 0.3) for i in range(6) for x in (-2.85, 2.85)]
+        for pads in (
+            quad(count=6, thermal=1), [p for p in quad(count=6) if max(p["size"]) < 1], [*leads, land("H", 0, 0, 2, 2)],
+            quad(count=4, pitch=0.8), quad(count=1), quad(count=3)[:3], [land("H", 0, 0, 2, 2)], quad(reach=2.2, count=6),
+            [dict(p, drill=0.2) if i == 0 else p for i, p in enumerate(quad(count=6))],
+        ):  # fmt: skip
+            self.assertIsNone(self.seen(pads), pads)
+
+    def test_pitch_between_most_lands_must_be_fine(self):
+        self.assertEqual(self.seen(quad(count=5, pitch=0.74)).kind, "leadless")
+        self.assertIsNone(self.seen(quad(count=5, pitch=0.76)))
+        # Two lands close together do not make the others fine.
+        wide = quad(count=5, pitch=0.8)
+        wide[0]["at"] = (wide[0]["at"][0], wide[0]["at"][1] + 0.3)
+        self.assertIsNone(self.seen(wide))
+
+    def test_drawn_leads_show_a_leaded_chip(self):
+        body = rectangle(-1.5, -1.5, 1.5, 1.5)
+        self.assertEqual(self.seen(drawing=rectangle(-2.2, -2.2, 2.2, 2.2)).kind, "leadless")
+        self.assertIsNone(self.seen(drawing=[*rectangle(-2.2, -2.2, 2.2, 2.2), *body]))
+
+    def test_other_parts_can_have_the_lands_of_a_chip(self):
+        for options in (
+            dict(name="Module_Zed"), dict(value="Zed module"), dict(description="WiFi module"), dict(tags="radio"),
+            dict(reference="J3"), dict(reference="L3"), dict(fit=None), dict(fit=dict(FLAT, kind="chip")),
+        ):  # fmt: skip
+            self.assertIsNone(self.seen(**options), options)
+        self.assertIsNone(landed(stated("U3"), FLAT, None, []))
+
+
 class KicadTest(unittest.TestCase):
+    def test_import_types_a_chip_by_its_lands(self):
+        for name, expected in (("Lab:Zed", "leadless"), ("Lab:Zed_Module", "neutral")):
+            part = imported([written(name, "U3", quad(count=6), rectangle(-2.2, -2.2, 2.2, 2.2), [], (20, 20), 0, False)])
+            fit = part["U3"][0]["fit"]
+            self.assertEqual((fit["kind"], fit["width"], fit["height"]), (expected, 4.4, 4.4), name)
+
     def test_import_reads_every_source_and_keeps_text_and_metal(self):
         frame = rectangle(-4, -3, 4, 3)
         secret = "LED for the attic lamp"

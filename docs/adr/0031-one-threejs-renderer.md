@@ -183,6 +183,10 @@ drawing. For an SMA diode or an IPC-7351 name of a QFP the size is that of the p
 contacts must agree with that size. For a flat cable connector whose size is only a guess from its
 row of contacts, a drawn outline replaces the guess.
 
+A card holder ends at its own square corners if its drawing shows at least three of them and passes
+that frame on one side only. What lies past it there is the card in its slot, not the holder. The
+drilled contacts under the holder stay covered.
+
 The shell of a port needs a drawing. Its mounting tabs show where it is fixed and not where it ends.
 Leads drawn in front of a shell are not part of it.
 
@@ -190,13 +194,21 @@ A type says what an outlined case is. It comes from whole words in the part's ow
 description, tags and stated fields, and from the name of its only model. The designator must allow
 that type. A designator that is no usual letter for a kind of part, such as RESET, allows every
 type. Then a name of the footprint or model must state it, because a description alone is too
-little. If a name there also speaks of a header, a wire, a cable, a strip or a breakout, the part
-itself is somewhere else and gets no type. A card socket may be numbered as a chip if its footprint
-name says that it is one. Words that name two types give none. One case is no such conflict: a
-footprint whose own name says that it is a terminal block, on a symbol that calls it a pin header. A
-maker's part number is such a word only as described below. The words never change the size or the
-outline of a case. The import does not keep the description, tags or fields that it reads for this.
-The type is an estimate.
+little. If a name there also speaks of a header other than a box header, a wire, a cable, a strip or
+a breakout, the part itself is somewhere else and gets no type. A card socket may be numbered as a
+chip if its footprint name says that it is one. Words that name two types give none. One case is no
+such conflict: a footprint whose own name says that it is a terminal block, on a symbol that calls
+it a pin header. A maker's part number is such a word only as described below. The words never
+change the size or the outline of a case. The import does not keep the description, tags or fields
+that it reads for this. The type is an estimate.
+
+A chip whose words name no type is still leadless if its lands say so. All of its lands are on the
+surface. Those at the walls start under the case, with at least half of their length inside, and
+stand closer together than 0.75 mm. A broad land for heat lies wholly inside. A bent lead stands
+mostly outside its case, and boards and other leaded cases use a wider pitch. A part that is called
+a module or a radio gets no such type, and neither does one whose drawing shows the leads beside the
+case. A single frame drawn around the tips of the leads looks like a leadless case, and the import
+cannot tell the two apart.
 
 A maker's part number names a type only if all of this holds. It stands in the value or in the name
 of the footprint or model, because other texts can mention a part that goes with this one. It is one

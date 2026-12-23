@@ -7,6 +7,7 @@ import re
 from cases import Overworked, bounds, drawing_pieces, spend, steps
 from housings import agreed, around, beyond, drawn, inside, past, sketch, straight
 from land_patterns import fit
+from leadless import corner_frame
 from reconstruct import LYING, copper_boxes, pad_geometry, pin_strips
 
 # KiCad's 3D models of these families cover the drilled contacts inside their outline. KiCad has no model of a
@@ -277,6 +278,8 @@ def crossed(box, pads):
 
 def outline(lines, contacts, layer):
     """Return the drawn outline of a case and its open contacts, or None if two outlines hide other metal."""
+    if layer != "user" and (box := holder(lines, contacts)):
+        return box, False, contacts.open(box, contacts.hidden(box, contacts.bare([])))
     pieces, framed = sketch(lines, contacts.pads)
     closed = [p["box"] for p in pieces if "loop" in p or "disc" in p]
     discs = [p["box"] for p in pieces if "disc" in p]
@@ -318,6 +321,15 @@ def outline(lines, contacts, layer):
         # The lands that break such an outline show beside the part, so none of them counts as covered.
         return bounding(whole(printed(lines, contacts.copper)), contacts)
     return None
+
+
+def holder(lines, contacts):
+    """Return the walls of a card holder without the card drawn in its slot."""
+    box = corner_frame(lines) if contacts.families == {"card"} else None
+    # Without a card past one of its walls, the other rules know which contacts the holder covers.
+    if not box or sum(reach > _AGREES for reach in beyond(bounds([p for line in lines for p in line]), box)) != 1:
+        return None
+    return box if near_contacts([box], contacts) else None
 
 
 def bounding(box, contacts):
