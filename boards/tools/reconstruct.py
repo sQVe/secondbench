@@ -489,6 +489,9 @@ def through_body(part, pads, fab, silk, envelope, blocked):
         return fit("through", "drilled-fab", box)
     if framed:
         return fit("through", "drilled-fab", envelope)
+    # Two holes under a label can also be for wires.
+    if part.get("labelled"):
+        return None
     if len(pads) == 2 and known and ref[0] in "RCLD" and abs(pads[0][1] - pads[1][1]) < 0.05:
         x, y = sorted(p[0] for p in pads)
         mid = pads[0][1]

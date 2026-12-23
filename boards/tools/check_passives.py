@@ -344,6 +344,72 @@ class KicadTest(unittest.TestCase):
                 self.assertAlmostEqual(part["x"] + x, middle[0], delta=0.02)
                 self.assertAlmostEqual(part["y"] + y, middle[1], delta=0.02)
 
+    def test_unnamed_parts_get_a_chip_on_each_side(self):
+        lands = [land(1, 0, 0, 0.8, 0.95), land(2, 1.65, 0, 0.8, 0.95)]
+        cases = [(ref, angle, back) for back in (False, True) for ref, angle in (("R", 0), ("C", 90), ("FB", 37), ("L", 0))]
+        placed = [written("", f"{ref}{n}", lands, [], [], (12 + 14 * n, 20), angle, back) for n, (ref, angle, back) in enumerate(cases)]
+        parts = imported(placed)
+        for n, (ref, _, back) in enumerate(cases):
+            part, rear = parts[f"{ref}{n}"]
+            self.assertEqual(rear, back)
+            if ref == "L":
+                self.assertNotIn("fit", part)
+            else:
+                self.assertEqual((part["fit"]["evidence"], part["fit"]["width"], part["fit"]["height"]), ("paired-pads", 1.6, 0.8))
+
+
+class UnnamedTest(unittest.TestCase):
+    """A part without any name, as KiCad imports it from some other programs."""
+
+    def size(self, pads, ref="R1", name="", **drawn):
+        fit = estimate(name, pads, ref=ref, **drawn)
+        return fit and (fit["kind"], fit["evidence"], fit["width"], fit["height"])
+
+    def test_usual_lands_give_a_common_size(self):
+        for ref, kind in (("R1", "resistor"), ("C1", "capacitor"), ("FB1", "inductor")):
+            for code, size in (("1005", (1.0, 0.5)), ("1608", (1.6, 0.8)), ("2012", (2.0, 1.25)), ("3216", (3.2, 1.6))):
+                self.assertEqual(self.size(LANDS[code], ref), (kind, "paired-pads", *size))
+                self.assertEqual(self.size(upright(LANDS[code]), ref), (kind, "paired-pads", *size[::-1]))
+
+    def test_lands_for_a_tantalum_capacitor_or_a_broad_chip_give_none(self):
+        # KiCad's lands for 3528 with and without room for hand soldering, then for 3225 and for the metric 0603.
+        for pads in (pair(1.5375, 1.325, 2.35), pair(1.625, 1.5, 2.35), pair(1.475, 1.15, 2.65), pair(1.475, 1.15, 2.05), pair(0.32, 0.3, 0.35)):
+            for ref in ("C1", "R1"):
+                self.assertIsNone(self.size(pads, ref), pads)
+
+    def test_the_letters_and_the_empty_name_must_both_agree(self):
+        for ref in ("L1", "F1", "D1", "LED1", "J1", "TP1", "RN1", "L_IN", "TP_R1", ""):
+            self.assertIsNone(self.size(LANDS["1608"], ref), ref)
+        self.assertIsNone(self.size(LANDS["1608"], name="Lab:Zed"))
+
+    def test_lands_between_or_beyond_the_common_sizes_give_none(self):
+        # The middles 1.65 mm apart are usual for 1608 and 2012. Only the breadth tells which.
+        for breadth, size in ((0.67, None), (0.69, (1.6, 0.8)), (0.97, (1.6, 0.8)), (1.0, None), (1.15, None), (1.18, (2.0, 1.25)), (1.68, (2.0, 1.25)), (1.7, None)):
+            pads = pair(0.875, 0.85, breadth)
+            self.assertEqual(self.size(pads), size and ("resistor", "paired-pads", *size), breadth)
+        for code in ("0402", "0603"):
+            self.assertIsNone(self.size(LANDS[code]), code)
+        for pads in (pair(2.2, 1.3, 3.4), pair(2.95, 1.2, 3.35)):
+            self.assertIsNone(self.size(pads))
+
+    def test_the_length_the_gap_and_the_reach_must_all_be_usual(self):
+        for middle, length, fits in (
+            # One line for each limit: the distance, the gap and the reach, first the least and then the most.
+            (1.38, 1.2, True), (1.34, 1.2, False), (1.9, 1.6, True), (1.94, 1.6, False),
+            (1.45, 1.75, True), (1.45, 1.85, False), (1.7, 1.1, True), (1.7, 1.05, False),
+            (1.45, 0.96, True), (1.45, 0.9, False), (1.9, 2.4, True), (1.9, 2.5, False),
+        ):  # fmt: skip
+            self.assertEqual(self.size(pair(middle, length, 1.75)) is not None, fits, (middle, length))
+
+    def test_lands_must_match_and_an_outline_must_agree(self):
+        a, b = LANDS["1608"]
+        self.assertIsNone(self.size([a, dict(b, size=[0.8, 1.2])]))
+        self.assertIsNone(self.size([a, dict(b, at=[b["at"][0], 0.2])]))
+        self.assertIsNotNone(self.size(LANDS["3216"], silk=rectangle(-2.4, -1.2, 2.4, 1.2)))
+        self.assertIsNone(self.size(LANDS["3216"], silk=rectangle(-1.4, -1.25, 1.4, 1.25)))
+        fab = rectangle(-1.4, -1.25, 1.4, 1.25)
+        self.assertEqual(self.size(LANDS["3216"], fab=fab), ("resistor", "fabrication", 2.8, 2.5))
+
 
 if __name__ == "__main__":
     unittest.main()

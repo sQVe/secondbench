@@ -120,7 +120,7 @@ _LOOSE = re.compile(
 )
 # Another direction, the other gender, or contacts without a header.
 _NO_PINS = re.compile(
-    r"socket|female|recept|mill[-_ ]?max|horizontal|angle|(?<![a-z])right|hole|pads?(?![a-z])|bare(?![a-z])"
+    r"socket|female|recept|mill[-_ ]?max|horizontal|angle|right[-_ ]?ang|hole|pads?(?![a-z])|bare(?![a-z])"
     r"|pogo|castell|test[-_ ]?point|(?<![a-z])tp\d"
 )
 _THROUGH_HOLE = re.compile(r"thr(?:ough|u)[-_ ]?holes?")

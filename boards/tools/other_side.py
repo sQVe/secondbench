@@ -5,7 +5,7 @@ import re
 from typing import NamedTuple
 
 from cases import Overworked, bounds, limits, spend
-from families import family, texts, typed
+from families import family, relabelled, texts, typed
 from headers import housing_depth
 from housings import around, housing
 from land_patterns import fit
@@ -206,23 +206,29 @@ def socket_case(part, drawings):
     return None
 
 
-def case_below(part, piece, alone, words, drawings, blocked):
+def case_below(part, piece, alone, words, drawings, blocked, labelled=False):
     """Fit a case on the face that a part is fitted on, if it hides no contact of another part there."""
     case = socket_case(part, drawings) if _SOCKET.search(piece.name) else None
     # The words of the footprint describe the whole assembly.
     if not case and alone:
-        case = usual_case(part, piece, words, drawings, blocked)
+        case = usual_case(part, piece, words, drawings, blocked, labelled)
     return None if not case or blocked(case) else case
 
 
-def usual_case(part, piece, words, drawings, blocked):
-    """Fit a case by the rules for a part on its own face."""
+def usual_case(part, piece, words, drawings, blocked, labelled):
+    """Fit a case by the rules for a part on its own face, or by those for what its label stands for."""
     fab, silk, court = drawings
     # The model settles which face holds the part, so this word leaves nothing open.
     part = dict(part, package=_REVERSIBLE.sub("", part["package"]))
     drawing = case_drawing(part, fab)
     ink = [] if drawing else silk
-    said = family(texts(part["reference"], part["package"], part["value"], *words[:2], [piece.file], words[2]))
+    told = texts(part["reference"], part["package"], part["value"], *words[:2], [piece.file], words[2])
+    if labelled:
+        again = relabelled(part, told)
+        if not again:
+            return None
+        part, told = again
+    said = family(told)
     case = reconstruct(part, drawing, court, ink, blocked) or housing(part, pad_geometry(part), drawing, court, ink, blocked)
     if case:
         case = redrawn(part, case, said, drawing, court, blocked)

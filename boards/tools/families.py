@@ -3,6 +3,7 @@
 import re
 from typing import NamedTuple
 
+from designators import designator
 from housings import past, pin_field
 from leadless import bent_leads, flat_terminals, is_radio, outlines
 
@@ -151,6 +152,22 @@ def texts(reference, package, value, description, tags, models, fields):
     stated = [text for name, text in fields[:_SEARCHED] if _FIELD.fullmatch(name.strip()[:_TEXT])]
     words = [value, description, tags, *stated[:_FIELDS]]
     return Texts(reference[:_TEXT], tuple(map(clean, names)), tuple(map(clean, words)))
+
+
+def relabelled(part, texts):
+    """Return a part and its texts under what its label stands for, such as R1 for R_GATE, or None."""
+    read = designator(texts.reference)
+    if read == texts.reference or part["layout"]["role"] != "unknown" or not allows(texts.names, read):
+        return None
+    return dict(part, reference=read, labelled=True), texts._replace(reference=read)
+
+
+def allows(names, read):
+    """Tell whether the names of a part leave its letters their meaning. R_ENC on an encoder is no resistor."""
+    stated = " | ".join(names)
+    allowed = [bool(reference.match(read)) for _, _, reference, words in _FAMILIES if words.search(stated)]
+    # The name of one type can also be that of another, as SMA for a diode and a socket.
+    return not allowed or any(allowed)
 
 
 def numbered(text, pads, lands):

@@ -231,6 +231,28 @@ mean the same as capitals. The case letters A to D of a tantalum capacitor stand
 3528, 6032 and 7343. Without a height in the name it gets the usual one of its case, 1.8 to 3.1 mm,
 as an estimate. Its two lands may differ in width.
 
+A layout from another program can have footprints without any name. Then lands alone may give a
+resistor, a capacitor or a ferrite bead one of the sizes 1005, 1608, 2012 and 3216. The two lands
+must be alike and must suit that size as those of KiCad's footprints do. Lands that lie near a
+second size give none. Neither do lands for a 3225 chip, because a tantalum capacitor of size 3528
+has similar ones. A fabrication drawing goes first, and a silkscreen outline of another size
+prevents the body. With the names hidden on 71 boards, 5 of 3033 sizes were wrong, and 358 parts got
+none. A MELF resistor on lands like those of a chip, such as MMU-0102 or MMA-0204, gets the body of
+a chip. Coils and fuses get no size this way. Coils have too many sizes for their lands to tell.
+
+A person can put a name after the letters of a designator, as in R_GATE_1. All rules go by the
+written designator first. Only a part that still has no body at the end is read once more, as R1. So
+a label can add a body, but it never changes or removes one. It counts if the letters name one kind
+of part and an underscore follows, or if the designator has no number, such as R?. If the names of
+the footprint and its only model state only types that the letters do not allow, as for C_BAT on a
+battery clip, the label gives nothing. A description does not count here, because it often mentions
+what a part works with. Letters such as J, S, H, MH and TP never count this way, because they can
+also start the name of a signal, a hole or a test point. A hyphen does not either, because it joins
+any two words, as in D-SUB. Two holes without a drawing, or two lands without a name, get no body
+from a label, because they can be for wires. The letters can still mislead. A crystal with four pins
+and no fabrication drawing gets the case of a transistor if its label is Q_XTAL, as it does if its
+designator is Q1. The user always sees the written designator.
+
 A small chip or crystal ends where its leads come out. A body size in its name goes before a
 drawing. If the name cites one standard package, such as SMB, SOD-523, SOT-23 or SOT-89, or is an
 IPC-7351 name of a QFP, the size is that of the public standard. The height comes from the same

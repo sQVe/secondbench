@@ -117,12 +117,12 @@ class EvidenceTest(unittest.TestCase):
         self.assertIsNone(lies_below(model(), models=["M0"]), "the view draws the model itself")
 
 
-def case(name, pads, silk=(), fab=(), ref="D1", file="Zed.step", alone=True, blocked=lambda case: False, bare=()):
+def case(name, pads, silk=(), fab=(), ref="D1", file="Zed.step", alone=True, blocked=lambda case: False, bare=(), labelled=False):
     part = placed(name, pads, ref=ref)
     part["copperOnly"] = [dict(land, exposed=land["outline"]) for land in placed(name, bare)["pads"]]
     part["layout"] = dict(role="unknown", fabrication=points(fab), courtyard=[])
     drawings = [points(lines) for lines in (fab, silk, ())]
-    return case_below(part, model(file=file), alone, ("", "", []), drawings, blocked)
+    return case_below(part, model(file=file), alone, ("", "", []), drawings, blocked, labelled)
 
 
 class CaseTest(unittest.TestCase):

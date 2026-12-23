@@ -49,6 +49,14 @@ _BREADTH = (0.85, 2.3)
 # Moulded tantalum parts stand on folded leads that are narrower than the case.
 _NARROW = 0.5
 _MOULDED = {(3.2, 1.6), (3.5, 2.8), (6.0, 3.2), (7.3, 4.3)}
+# The sizes that lands alone can tell apart, and the usual lands for them: the distance between their middles as a share
+# of the length, their breadth as a share of the width, then their gap and their reach as shares of the length. The
+# ranges lie around those of KiCad's own footprints. Lands within the last factor of a second size name neither.
+_COMMON = [_METRIC[code] for code in ("1005", "1608", "2012", "3216")]
+# Lands for this size also suit a tantalum capacitor of 3528, so they name neither.
+_BROADER = _METRIC["3225"]
+_USUAL = (0.85, 1.2), (0.85, 1.35), (0.35, 0.72), (1.2, 1.95)
+_BETWEEN = 1.08
 _LETTERS = {"a": "3216", "b": "3528", "c": "6032", "d": "7343"}
 # Millimetres. The least land under each end and past it, then how far a drawing may stray from the size
 # it confirms, and from one it only orients.
@@ -141,6 +149,20 @@ def lands_along(pads, uneven=False):
         return None
     middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
     return axis, middle, near - end, far - start, max(a[along + 2], b[along + 2])
+
+
+def unnamed_chip(kind, lands, silk):
+    """Fit the one common size whose usual lands these are, for a part that has no name at all."""
+
+    def usual(size, slack=1):
+        gap, reach, breadth = lands[2:]
+        shares = (gap + reach) / 2 / size[0], breadth / size[1], gap / size[0], reach / size[0]
+        return all(low / slack <= share <= high * slack for share, (low, high) in zip(shares, _USUAL))
+
+    near = [size for size in (*_COMMON, _BROADER) if usual(size, _BETWEEN)]
+    if len(near) != 1 or near[0] == _BROADER or not usual(near[0]) or contradicted(near[0], silk, *lands[:4]):
+        return None
+    return chip_on(kind, "paired-pads", near[0], *lands[:2])
 
 
 def seated(length, gap):
@@ -241,6 +263,10 @@ def sized_chip(part, pads, fab, silk, envelope):
     if not lands:
         return refused
     axis, middle, gap, reach, breadth = lands
+    if not item:
+        # Coils come in too many sizes, and a fuse was never measured.
+        told = re.match(r"(?:R|C|FB)\d", part["reference"], re.I)
+        return unnamed_chip(kind, lands, silk) if told and not fab and not part.get("labelled") else None
 
     if sizes is None:
         way = stated_way(item, tokens, drawn_spans(fab or silk, axis, middle), lands)

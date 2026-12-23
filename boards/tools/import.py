@@ -38,7 +38,7 @@ import pcbnew as k
 
 from cases import described_size
 from connectors import straddle_plug
-from families import family, landed, texts, typed
+from families import family, landed, relabelled, texts, typed
 from headers import loose_header, shown_by_model
 from housings import housing
 from land_patterns import key_socket, key_switch, overlapping
@@ -349,6 +349,8 @@ else:
     meshes, instances, failed = convert(board, pack.get("modelCatalog"), audit, dnp_evidence)
 detections = {}
 placements = {}
+# The parts without a body whose label can still give one, each with the step that tries it.
+unfitted = []
 
 
 # Vias between the lands of KiCad's thermal pads have holes up to 0.3 mm, and the legs of parts start at 0.4 mm.
@@ -471,45 +473,54 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             def blocked(case):
                 return crowded(part, case, contacts[copper], i)
 
-            estimate = reconstruct(part, drawing, court, ink, blocked)
-            estimate = estimate or housing(part, pad_geometry(part), drawing, court, ink, blocked)
-            estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
-            if not models:
-                words = stated(footprint)
-                said = family(words, pad_geometry(part), pads)
-                whole = part
-                board = None
-                # A drawing around drilled pins does not show that the board stands above them.
-                if not estimate or estimate["evidence"].startswith("drilled-"):
-                    silk = ink or drawings(footprint, angle, legend)
-                    files = [m.m_Filename for m in footprint.Models()]
-                    board = known_board(part, pad_geometry(part), [*fab, *silk], words.words, files)
-                if board:
-                    estimate = board
-                elif estimate:
-                    estimate = redrawn(part, estimate, said, drawing, court, blocked)
-                else:
-                    whole = all_lands(part)
-                    estimate = not said and valued_board(part, pad_geometry(part), [*fab, *silk], blocked)
-                    estimate = estimate or named_case(
-                        whole, said, drawing, silk, court,
-                        lambda case: crowded(part, case, firm[copper], i),
-                        lambda: user_drawings(footprint, angle),
-                        lambda: targets[copper],
-                    )  # fmt: skip
-                    files = [(m.m_Filename, m.m_Show) for m in footprint.Models()]
-                    estimate = estimate or loose_header(part, pad_geometry(part), fab or silk, words.words, files, blocked)
-                ends = pad_geometry(whole)
-                estimate = typed(whole, estimate, said or landed(words, estimate, ends, whole["pads"], drawing or ink), ends)
-                if not estimate and part_role(part) == "unknown":
-                    switch = key_switch(list(bores(footprint, angle)), copper == k.B_Cu)
-                    estimate = None if not switch or blocked(switch) else switch
-            if estimate:
-                part["fit"] = estimate
-                if fab and not models and "depth" not in estimate:
-                    size = described_size(footprint.GetLibDescription())
-                    if size:
-                        part["layout"]["bodySizeMm"] = size
+            def estimated(part, words):
+                estimate = reconstruct(part, drawing, court, ink, blocked)
+                estimate = estimate or housing(part, pad_geometry(part), drawing, court, ink, blocked)
+                estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
+                if not models:
+                    said = family(words, pad_geometry(part), pads)
+                    whole = part
+                    board = None
+                    # A drawing around drilled pins does not show that the board stands above them.
+                    if not estimate or estimate["evidence"].startswith("drilled-"):
+                        silk = ink or drawings(footprint, angle, legend)
+                        files = [m.m_Filename for m in footprint.Models()]
+                        board = known_board(part, pad_geometry(part), [*fab, *silk], words.words, files)
+                    if board:
+                        estimate = board
+                    elif estimate:
+                        estimate = redrawn(part, estimate, said, drawing, court, blocked)
+                    else:
+                        whole = all_lands(part)
+                        estimate = not said and valued_board(part, pad_geometry(part), [*fab, *silk], blocked)
+                        estimate = estimate or named_case(
+                            whole, said, drawing, silk, court,
+                            lambda case: crowded(part, case, firm[copper], i),
+                            lambda: user_drawings(footprint, angle),
+                            lambda: targets[copper],
+                        )  # fmt: skip
+                        files = [(m.m_Filename, m.m_Show) for m in footprint.Models()]
+                        estimate = estimate or loose_header(part, pad_geometry(part), fab or silk, words.words, files, blocked)
+                    ends = pad_geometry(whole)
+                    estimate = typed(whole, estimate, said or landed(words, estimate, ends, whole["pads"], drawing or ink), ends)
+                    if not estimate and part_role(part) == "unknown":
+                        switch = key_switch(list(bores(footprint, angle)), copper == k.B_Cu)
+                        estimate = None if not switch or blocked(switch) else switch
+                return estimate
+
+            def put(case):
+                if case:
+                    part["fit"] = case
+                    if fab and not models and "depth" not in case:
+                        size = described_size(footprint.GetLibDescription())
+                        if size:
+                            part["layout"]["bodySizeMm"] = size
+
+            words = stated(footprint)
+            put(estimated(part, words))
+            again = relabelled(part, words)
+            if again and "fit" not in part:
+                unfitted.append((part, lambda: put(estimated(*again))))
     if len(models) == 1 and pads and not meshes[models[0]]["terminalFinish"]:
         key = models[0]
         if key not in detections:
@@ -610,10 +621,16 @@ def fitted_below(i, pair):
         # The usual rules open no target, so none may lie under this part.
         return crowded(other, case, firm[far], i) or touched(other, box_of(case), targets[far])
 
+    def put():
+        case = case_below(seated, piece, len(models) == 1, words, drawn, blocked, labelled=True)
+        if case:
+            other["fit"] = case
+
     case = case_below(seated, piece, len(models) == 1, words, drawn, blocked)
     if not all(on_board(face, *place) for face, place in body_middles(part, other, case, drawn[0] or drawn[2])):
         return False
     move(part, other, "model", case)
+    unfitted.append((other, put))
     return True
 
 
@@ -724,6 +741,11 @@ files = {id(part): [m.m_Filename for m in footprints[i].Models()] for i, pair in
 strokes, titles = sketches()
 for part, case in plugged_boards(strokes, rings(outline), (front["parts"], rear["parts"]), titles, files):
     part["fit"] = case
+
+# A label only adds a body, so every rule for the written reference goes first.
+for part, put in unfitted:
+    if part["mounted"] and "fit" not in part:
+        put()
 
 result = dict(
     width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),

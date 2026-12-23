@@ -108,11 +108,12 @@ class HeaderTest(unittest.TestCase):
         pads, lines = grid(4), rectangle(*around(4))
         for text in (
             "", "WAVEBLASTER_13X2", "Through hole straight pin header, 1x04", "Thru-Hole header", "Pin strip 4pin", "upright pins",
+            "Right motor", "J_RIGHT", "Bright", "right",
             "Generic connector, single row, 01x04", "HTTP1",
         ):  # fmt: skip
             self.assertIsNotNone(header("Header_4", pads, lines, words=("value", text)), text)
         for text in (
-            "Conn_01x04_Socket", "female", "Receptacle", "Mill-Max 0305", "right angle", "Angled", "horizontal", "mounting holes", "Solder pads",
+            "Conn_01x04_Socket", "female", "Receptacle", "Mill-Max 0305", "right angle", "Right-Angled", "RightAng", "right ang.", "Angled", "horizontal", "mounting holes", "Solder pads",
             "Bare", "Pogo pins", "castellated edge", "Test points", "TESTPOINT", "TP4",
         ):  # fmt: skip
             self.assertIsNone(header("Header_4", pads, lines, words=("value", text)), text)
