@@ -567,6 +567,65 @@ class SmallCaseTest(unittest.TestCase):
         self.assertEqual(box(drawn("D9", "DO214AC", upright)), (0, 0, 2.67, 4.25))
         self.assertIsNone(drawn("D9", "D_Zed", ends))
 
+    def test_standard_diode_lies_along_its_lands(self):
+        for names, size, top, reach in (
+            (("SMA", "DO-214AC"), (4.25, 2.67), 2.14, 2), (("SMB_Standard", "DO214AA"), (4.32, 3.62), 2.29, 2.15),
+            (("SMC", "DO-214AB"), (6.86, 5.91), 2.34, 3.4), (("SOD-523",), (1.2, 0.8), 0.6, 0.7),
+            (("SOD-123F", "SOD123FL"), (2.6, 1.6), 0.98, 1.5),
+        ):  # fmt: skip
+            length = size[0] / 3
+            ends = [land(1, -reach, 0, length, size[1] * 0.7), land(2, reach, 0, length, size[1] * 0.7)]
+            turned = [dict(p, at=p["at"][::-1], size=p["size"][::-1]) for p in ends]
+            for name in names:
+                case = drawn("D9", name, ends)
+                self.assertEqual((box(case), case["depth"]), ((0, 0, *size), top), name)
+                self.assertEqual(box(drawn("D9", name, turned)), (0, 0, *size[::-1]), name)
+                self.assertIsNone(drawn("J9", name, ends), name)
+                far = [dict(p, at=(2 * p["at"][0] + 3 * size[0], 0)) for p in ends]
+                self.assertIsNone(drawn("D9", name, [ends[0], far[1]]), name)
+        ends = [land(1, -2, 0, 2, 1.8), land(2, 2, 0, 2, 1.8)]
+        for name in ("SMA-SMB_Universal", "SMAX", "SMA2", "SOD-128"):
+            self.assertIsNone(drawn("D9", name, ends), name)
+
+    def test_standard_transistor_lies_across_its_rows(self):
+        three = [land(1, -1.1, -0.95, 1, 0.6), land(2, -1.1, 0.95, 1, 0.6), land(3, 1.1, 0, 1, 0.6)]
+        five = [land(i, x, y, 1, 0.6) for i, (x, y) in enumerate([(-1.2, -0.95), (-1.2, 0), (-1.2, 0.95), (1.2, 0.95), (1.2, -0.95)], 1)]
+        six = [*five, land(6, 1.2, 0, 1, 0.6)]
+        small = [dict(p, at=(p["at"][0] * 0.8, p["at"][1] * 0.68), size=(0.6, 0.4)) for p in three]
+        tab = [*(land(i, 1.85, 1.5 * (i - 2), 1.5, 1) for i in (1, 2, 3)), land(2, -1.1, 0, 3, 2), land(2, 0.75, 0, 0.75, 1.5)]
+        for name, pads, size, top in (
+            ("SOT-23", three, (1.3, 2.9), 1.02), ("SOT23-3", three, (1.3, 2.9), 1.02), ("TSOT-23", three, (1.6, 2.9), 0.92),
+            ("SOT-23-5", five, (1.6, 2.9), 1.15),
+            ("SOT-23_6", six, (1.6, 2.9), 1.15), ("TSOT-23-6", six, (1.6, 2.9), 0.92),
+            ("sc70", small, (1.25, 2), 1), ("SOT-323_SC-70", small, (1.25, 2), 1), ("SOT89-3_Housing", tab, (2.5, 4.5), 1.5),
+        ):  # fmt: skip
+            for turned in (False, True):
+                lands = [dict(p, at=p["at"][::-1], size=p["size"][::-1]) for p in pads] if turned else pads
+                case = drawn("U3", name, lands)
+                self.assertEqual((case["evidence"], case["depth"]), ("standard-size", top), name)
+                self.assertEqual((case["width"], case["height"]), size[::-1] if turned else size, name)
+        square = [land(i, x, y, 0.6, 0.4) for i, (x, y) in enumerate([(-0.9, -0.65), (-0.9, 0.65), (0.9, 0.65), (0.9, -0.65)], 1)]
+        for name, pads in (("SOT-23-8", three), ("SOT-230", three), ("SOT-23W", three), ("SOT-23", tab), ("SOT-23", six), ("SOT-23-THIN", six), ("SOT-23", five), ("SC-70-4", [*square, land(5, 0, 0, 0.3, 0.3)])):
+            self.assertIsNone(drawn("U3", name, pads), name)
+        # The largest of three lands is a lead too, so it must run out past the case. A fourth land can be for heat.
+        under, case = [*three[:2], land(3, 0.2, 0, 0.8, 1)], rectangle(-1.15, -1.45, 0.75, 1.45)
+        self.assertIsNone(drawn("U3", "SOT-143", under, case))
+        self.assertIsNotNone(drawn("U3", "SOT-143", [*under, land(4, 1.2, 0, 1, 0.6)], case))
+        # SMB is also a bus.
+        seated = [land(i, x, y, 1, 0.6) for i, (x, y) in enumerate([(-2.4, -1), (-2.4, 1), (2.4, 1), (2.4, -1)], 1)]
+        self.assertIsNone(drawn("U3", "QFN-4_SMB", seated))
+
+    def test_stated_size_takes_no_height_from_a_standard_name(self):
+        ends = [land(1, -2, 0, 2, 1.8), land(2, 2, 0, 2, 1.8)]
+        self.assertNotIn("depth", drawn("D9", "D_4.6x3.0mm_SMA", ends))
+
+    def test_drawing_of_the_case_goes_before_its_standard_size(self):
+        ends = [land(1, -2, 0, 2, 1.8), land(2, 2, 0, 2, 1.8)]
+        larger = rectangle(-2.3, -1.5, 2.3, 1.5)
+        self.assertEqual(drawn("D9", "SMA", ends, larger)["evidence"], "case-fab")
+        self.assertEqual(drawn("D9", "SMA", ends, silk=larger)["evidence"], "standard-size")
+        self.assertEqual(drawn("D9", "SMA_4.6x3.0mm", ends, larger)["evidence"], "stated-size")
+
 
 class GuessTest(unittest.TestCase):
     ROW = dict(kind="socket", evidence="anchored-row", width=8, height=3, offsetX=0, offset=0, axis=1, pitch=1, opening=1)
@@ -621,6 +680,21 @@ USER_LAYERS = """(17 "Dwgs.User" user) (19 "Cmts.User" user) (21 "Eco1.User" use
 
 
 class KicadTest(unittest.TestCase):
+    def test_import_gives_a_standard_package_its_size_on_both_faces(self):
+        three = [land(1, -0.7, -0.95, 1, 0.6), land(2, -0.7, 0.95, 1, 0.6), land(3, 1.5, 0, 1, 0.6)]
+        ends = [land(1, -1.75, 0, 2.4, 2.3), land(2, 2.55, 0, 2.4, 2.3)]
+        parts, turns = [], [(angle, back) for angle in (0, 90, 37) for back in (False, True)]
+        for i, (angle, back) in enumerate(turns):
+            for letter, name, pads, y in (("Q", "TSOT-23", three, 12), ("D", "SMB_Zed", ends, 30)):
+                parts.append(written(f"Lab:{name}", f"{letter}{i}", pads, [], [], (15 + 20 * i, y), angle, back))
+        parts = imported(parts)
+        for i, (_, back) in enumerate(turns):
+            for letter, size in (("Q", (1.6, 2.9)), ("D", (4.32, 3.62))):
+                part, rear = parts[f"{letter}{i}"]
+                self.assertEqual((rear, part["fit"]["evidence"]), (back, "standard-size"), (letter, i))
+                for actual, expected in zip(box(part["fit"]), (-0.4 if back else 0.4, 0, *size)):
+                    self.assertAlmostEqual(actual, expected, delta=0.02, msg=(letter, i))
+
     def test_import_draws_a_named_case_unless_it_hides_a_neighbour(self):
         def card(reference, name, x):
             return written(f"Lab:{name}", reference, CARD, FRAME, [], (x, 20), 90, False)

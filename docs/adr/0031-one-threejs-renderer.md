@@ -37,18 +37,39 @@ flag. If markers disagree, or only hint at it, keep the body. Pads, nets and hol
 
 Without a model, a drilled part keeps the closed outline in its own footprint as its case. Leave the
 pads bare only if the footprint's own name says the part is open, a separate board that gets no
-raised board below, or upright and of no family below. A lying part ends at its drawn case, because
+raised board below, or upright and of no family below. An upright diode, resistor or coil gets a
+cylinder if the fabrication layer draws its circle around one hole and its lead from there to the
+other. From above it hides only the contact that it stands on. Its underside stands clear of the
+board, as in KiCad's models: 0.5 mm for a diode, 1.3 mm for a resistor and 0.3 mm for a coil. The
+name must say that the part is axial, or a diode, resistor or coil of KiCad's form, and not a clip,
+a spring, a connector, a potentiometer or a photodiode. Its length comes from its name, and a length
+that no axial part of that thickness has gives no body. Without a stated length it is twice the
+diameter and at most 9.5 mm, as in most of KiCad's models of upright diodes. An upright LED whose
+circle is drawn open on the silkscreen takes the diameter in its name. Arcs around the middle of its
+two leads must show at least half of the rim. A name with a right angle, a side view, a spacer, an
+adapter or a light pipe gives no case there, because the lens is then somewhere else.
+
+A name in KiCad's form can state the family of a drilled part, such as a ceramic disc, a film
+capacitor, a round LED, an HC-49 crystal or a TO-92. Then its height is that of KiCad's 3D models of
+the family. A lying axial part is as high as it is thick. A disc is drawn as a box, so it gets 0.7
+times its diameter. That is a compromise: a box of the full height hides contacts that can be seen
+past the round edge, and a lower one shows contacts that the disc hides. A height in the name or the
+description goes first. Such a height is an estimate: a film capacitor gets the usual height for its
+length, and an upright TO-220 only that of its plastic, because its tab is much thinner. Any other
+drilled part without a known height is drawn 2 mm high. A lying part ends at its drawn case, because
 its leads run beside it. A neighbour never removes such a body, because parts do sit over headers,
 vias and small chips. A library nickname describes a collection, so it never decides. A courtyard
 only limits a size, except for the named parts below.
 
 If a fabrication drawing only marks single leads, the silkscreen stands in for it. The lands decide
-what counts as a lead: each stroke lies on one land and is no longer than a common land. An open
-side is no objection when a header name states a grid that the pins confirm, because the housing is
-then as wide as its rows of pins. Without any drawing, such a header gets its case only if its
-courtyard has room for the housing. Bare pins without a courtyard can be meant to stay open. A
-header name that ends in bare holes or pads gets no body, even with a drawing. Neither does the name
-of a leaded chip package that also says adapter, clip or socket.
+what counts as a lead: each stroke lies on one land and is no longer than a common land. The same
+goes for a drawing of round marks no larger than a land and beside the middle of the part, because
+they show pin one. No body is narrower than 0.2 mm, the width of the smallest stock chip, 01005. An
+open side is no objection when a header name states a grid that the pins confirm, because the
+housing is then as wide as its rows of pins. Without any drawing, such a header gets its case only
+if its courtyard has room for the housing. Bare pins without a courtyard can be meant to stay open.
+A header name that ends in bare holes or pads gets no body, even with a drawing. Neither does the
+name of a leaded chip package that also says adapter, clip or socket.
 
 Other libraries call a plain header `pin_strip_4` or `Header-1x30`. Such a name counts only as a
 whole, because one more word can state bare holes, a socket or another direction. The drilled pins
@@ -204,10 +225,20 @@ for 14 to 20 pins in rows 7.62 to 8.26 mm apart. A name of that form with any ot
 and neither does another designator than U or IC. A fabrication drawing goes first. Without one, a
 socket under such a name is drawn as a chip.
 
+The size code of a two-terminal chip goes before a drawing that has the length of the code but is
+narrower, because old libraries draw some coils too narrow. Small letters in a name such as r_0603
+mean the same as capitals. The case letters A to D of a tantalum capacitor stand for the sizes 3216,
+3528, 6032 and 7343. Without a height in the name it gets the usual one of its case, 1.8 to 3.1 mm,
+as an estimate. Its two lands may differ in width.
+
 A small chip or crystal ends where its leads come out. A body size in its name goes before a
-drawing. For an SMA diode or an IPC-7351 name of a QFP the size is that of the public standard. The
-contacts must agree with that size. For a flat cable connector whose size is only a guess from its
-row of contacts, a drawn outline replaces the guess.
+drawing. If the name cites one standard package, such as SMB, SOD-523, SOT-23 or SOT-89, or is an
+IPC-7351 name of a QFP, the size is that of the public standard. The height comes from the same
+drawing, except for a QFP, and is labelled as an estimate like the rest of the body. SOT-23 alone
+means the case with three contacts, because the ones with five or six are wider. A fabrication
+drawing goes before a standard size, and silkscreen goes after it, because it runs around the body.
+The contacts must agree with that size. For a flat cable connector whose size is only a guess from
+its row of contacts, a drawn outline replaces the guess.
 
 A card holder ends at its own square corners if its drawing shows at least three of them and passes
 that frame on one side only. What lies past it there is the card in its slot, not the holder. The

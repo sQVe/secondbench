@@ -1,4 +1,5 @@
 import type { Part } from '../../core/board.ts';
+import { drilledHeight } from './drilledHeights.ts';
 import { surfaceCan } from './terminations.ts';
 
 type Fit = NonNullable<Part['fit']>;
@@ -38,24 +39,6 @@ const ledDepth = (fit: Fit, name: string) => {
   return fit.evidence === 'fabrication' ? moulding(fit, 'led') : undefined;
 };
 
-const layered = (fit: Fit, name: string) => {
-  switch (fit.kind) {
-    case 'switch':
-      return fit.opening === undefined ? moulding(fit, 'switch') : undefined;
-    case 'led':
-      return ledDepth(fit, name);
-    case 'array':
-      return moulding(fit, 'array');
-    case 'inductor':
-      return moulding(fit, 'inductor');
-    case 'resistor':
-    case 'capacitor':
-      return fit.evidence === 'fabrication' ? moulding(fit, fit.kind) : undefined;
-    default:
-      return undefined;
-  }
-};
-
 const matchesDrawing = (fit: Fit, size: Size) => {
   const { width, height, depth } = size;
   const minimum = 0.1;
@@ -71,6 +54,47 @@ const matchesDrawing = (fit: Fit, size: Size) => {
     Math.abs(fit.width / x - 1) <= tolerance && Math.abs(fit.height / y - 1) <= tolerance;
 
   return fits(width, height) || fits(height, width);
+};
+
+// The last two digits of a moulded case code are its height in tenths of a millimetre.
+const codedDepth = (fit: Fit, code: string) => {
+  const tenths = 10;
+  const digits = /^(\d{2})(\d{2})-(\d{2})$/u.exec(code)?.slice(1).map(Number);
+  const [width = 0, height = 0, depth = 0] = digits?.map((n) => n / tenths) ?? [];
+
+  return fit.kind === 'capacitor' && matchesDrawing(fit, { width, height, depth })
+    ? depth
+    : undefined;
+};
+
+const mouldedDepth = (fit: Fit, name: string) =>
+  codedDepth(fit, /(?:^|_)EIA-(\d{4}-\d{2})(?!\d)/iu.exec(name)?.[1] ?? '');
+
+// The usual tantalum cases A to D, as in KiCad's 3D models.
+const tantalumCases = ['3216-18', '3528-21', '6032-28', '7343-31'];
+
+const tantalumDepth = (fit: Fit, name: string) =>
+  /tant|(?:^|_)EIA-/iu.test(name)
+    ? tantalumCases.map((code) => codedDepth(fit, code)).find((depth) => depth !== undefined)
+    : undefined;
+
+const layered = (fit: Fit, name: string) => {
+  switch (fit.kind) {
+    case 'switch':
+      return fit.opening === undefined ? moulding(fit, 'switch') : undefined;
+    case 'led':
+      return ledDepth(fit, name);
+    case 'array':
+      return moulding(fit, 'array');
+    case 'inductor':
+      return moulding(fit, 'inductor');
+    case 'capacitor':
+      return fit.evidence === 'fabrication' ? moulding(fit, 'capacitor') : tantalumDepth(fit, name);
+    case 'resistor':
+      return fit.evidence === 'fabrication' ? moulding(fit, 'resistor') : undefined;
+    default:
+      return undefined;
+  }
 };
 
 const describedSize = (fit: Fit, layout: Part['layout']) => {
@@ -104,17 +128,6 @@ const dimensioned = (fit: Fit, name: string, layout: Part['layout']) => {
   const conflict = named !== undefined && named.depth !== described.depth;
 
   return !conflict && matchesDrawing(fit, described) ? described.depth : undefined;
-};
-
-// The last two digits of a moulded case code are its height in tenths of a millimetre.
-const mouldedDepth = (fit: Fit, name: string) => {
-  const tenths = 10;
-  const digits = /(?:^|_)EIA-(\d{2})(\d{2})-(\d{2})(?!\d)/iu.exec(name)?.slice(1).map(Number);
-  const [width = 0, height = 0, depth = 0] = digits?.map((n) => n / tenths) ?? [];
-
-  return fit.kind === 'capacitor' && matchesDrawing(fit, { width, height, depth })
-    ? depth
-    : undefined;
 };
 
 const leaded = (fit: Fit, name: string) => {
@@ -161,7 +174,7 @@ export const estimateDepth = (fit: Fit, part: Part): Fit & { statedHeight?: numb
     return { ...fit, depth: statedHeight - travel, statedHeight };
   }
 
-  const depth = layered(fit, name) ?? packaged(fit, name);
+  const depth = layered(fit, name) ?? packaged(fit, name) ?? drilledHeight(fit, name);
 
   return depth === undefined ? fit : { ...fit, depth };
 };

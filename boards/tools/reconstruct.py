@@ -2,7 +2,7 @@
 
 from bisect import bisect_left
 from collections import defaultdict
-from math import hypot
+from math import atan2, hypot, pi, tau
 import re
 from statistics import median
 
@@ -230,10 +230,11 @@ def reconstruct(part, fab, court, silk=(), blocked=lambda case: False):
     return with_chip(part, result, fab)
 
 
-def sized_by_viewer(name, pads, envelope):
+def sized_by_viewer(part, pads, envelope):
     """Tell whether the viewer already knows this chip by its name and checks its lands itself."""
     level = abs(pads[0][0] - pads[1][0]) >= 0.05
-    return level and not envelope and re.search(r"(^|:)(r|c|led)_(0402|0603|0805|1206)", name)
+    # The viewer tells capitals from small letters.
+    return level and not envelope and re.search(r"(^|:)(R|C|LED)_(0402|0603|0805|1206)(_|$)", part["package"])
 
 
 def copper_boxes(part):
@@ -296,10 +297,17 @@ RESTING = [
 
 
 def case_drawing(part, fab):
-    """Drop a fabrication drawing that only shows leads, so that the silkscreen can give the case."""
+    """Drop a fabrication drawing that only shows leads or marks pin one, so that the silkscreen can give the case."""
     pads = pad_geometry(part) or []
     longest = median(max(p[2:]) for p in pads) if pads else 0
+    middle = pads and [(min(p[i] for p in pads) + max(p[i] for p in pads)) / 2 for i in (0, 1)]
     margin = 0.15
+
+    def is_dot(box, piece):
+        """Tell whether a drawing is a small round mark that lies off the middle of the lands."""
+        w, h = box[2] - box[0], box[3] - box[1]
+        off = pads and any(not box[i] <= middle[i] <= box[i + 2] for i in (0, 1))
+        return off and len(piece) >= 8 and max(w, h) <= longest and abs(w - h) <= 0.1 * w
 
     def leads(box, p):
         """Tell whether a drawing no longer than a common land lies on or against this one."""
@@ -308,19 +316,21 @@ def case_drawing(part, fab):
             for i in (0, 1)
         )
 
-    held = set()
+    held, dots = set(), []
     try:
         for piece in linked(fab):
             spend(len(pads))
             box = limits(piece)
+            dots.append(is_dot(box, piece))
             owners = [i for i, p in enumerate(pads) if leads(box, p)]
-            if len(owners) != 1:
+            if len(owners) == 1:
+                held.update(owners)
+            elif not dots[-1]:
                 return fab
-            held.update(owners)
     except Overworked:
         return fab
     # A single drawing on one land can still be a small case over a wide land for heat.
-    return fab if len(held) < 2 else []
+    return [] if len(held) > 1 or dots and all(dots) else fab
 
 
 def drilled_holes(part):
@@ -362,6 +372,16 @@ def rests_on_board(ref, item, pads):
 WIDEST_CAN = 5.5
 
 
+# Millimetres, from KiCad's 3D models of upright diodes. Most are twice as long as they are thick, up to a DO-201.
+LONGEST_DIODE = 9.5
+# How far the rim of the body stands above the board in KiCad's 3D models of upright diodes, resistors and coils. The
+# rim of a resistor is rounded, and it is this high for the usual DIN0207.
+CLEARANCES = {"d": 0.5, "r": 1.3}
+COIL_CLEARANCE = 0.3
+AXIAL_NAME = re.compile(r"(?<![a-z])(?:axial|(?:do|sod)-?\d)|^[rdl]_")
+NOT_AXIAL_NAME = re.compile(r"clip|spring|conn|(?<![a-z])pot|trim|photo")
+
+
 def laid_down(item, pads, box):
     """An upright transistor is flat, so a case that is deeper across its row of leads shows it lying down."""
     if not re.search(TRANSISTOR, item):
@@ -383,6 +403,49 @@ def drawn_can(ref, box, pads):
     if box[2] - box[0] > WIDEST_CAN * hypot(pads[0][0] - pads[1][0], pads[0][1] - pads[1][1]):
         return None
     return fit("through", "radial-can", box, depth=round(max(5, box[2] - box[0]), 4))
+
+
+def standing_part(ref, item, pads, holes, found):
+    """Fit an axial part that stands on one lead. Its circle lies on that hole, and the other lead runs down beside it."""
+    box, disc, *_ = found
+    if not disc or len(pads) != 2 or not re.match(r"(?:R|D|L|FB)(?![a-z])", ref, re.I):
+        return None
+    if not AXIAL_NAME.search(item) or NOT_AXIAL_NAME.search(item):
+        return None
+    diameter = box[2] - box[0]
+    apart = [hypot(p[0] - (box[0] + box[2]) / 2, p[1] - (box[1] + box[3]) / 2) for p in pads]
+    if min(apart) > 0.1 or max(apart) - max(max(hole[2:]) for hole in holes) / 2 < diameter / 2:
+        return None
+    stated = re.search(r"_l(\d{1,2}(?:\.\d+)?)mm", item)
+    length = float(stated[1]) if stated else min(2 * diameter, LONGEST_DIODE)
+    # KiCad's axial parts with a stated length are 1.4 to 4.3 times as long as they are thick.
+    if stated and not diameter <= length <= 5 * diameter:
+        return None
+    rise = CLEARANCES.get(ref[0].lower(), COIL_CLEARANCE)
+    return fit("through", "drilled-fab-round", box, depth=round(length, 2), rise=rise)
+
+
+# These hold the lens beside its leads or above the board.
+MOUNTED_LED = re.compile(rf"{LYING}|(?<![a-z])side|(?<![\d.])90(?![\d.])|spacer|light[-_ ]?pipe|adapt")
+
+
+def open_led(ref, item, pads, lines):
+    """Fit a round LED of a stated diameter around the middle of its leads, if arcs there show at least half of its rim."""
+    stated = re.search(r"(?<![a-z])led[-_ ]?d?(\d{1,2}(?:\.\d+)?)[-_ ]?mm(?![a-z\d])", item)
+    if not stated or MOUNTED_LED.search(item) or len(pads) != 2 or not re.match(r"(?:D|LED)\d", ref):
+        return None
+    radius = float(stated[1]) / 2
+    x, y = ((a + b) / 2 for a, b in zip(pads[0][:2], pads[1][:2]))
+    if hypot(pads[0][0] - x, pads[0][1] - y) > radius:
+        return None
+    curves = [[(p["x"] - x, p["y"] - y) for p in line] for line in lines if len(line) > 4]
+    # The flange is wider than the lens, and a drawing can follow either.
+    if any(not -0.3 <= hypot(*p) - radius <= 0.7 for curve in curves for p in curve):
+        return None
+    # An arc can run beside another one, so count the directions in which there is any.
+    seen = {int((atan2(b, a) + pi) / tau * 24) % 24 for curve in curves for a, b in curve}
+    box = (x - radius, y - radius, x + radius, y + radius)
+    return fit("through", "drilled-silk-round", box) if len(seen) >= 12 else None
 
 
 def through_body(part, pads, fab, silk, envelope, blocked):
@@ -420,7 +483,8 @@ def through_body(part, pads, fab, silk, envelope, blocked):
         if cased:
             return case
     if upright:
-        return None
+        case = found and fab and standing_part(ref, item, pads, holes, found) or not found and open_led(ref, item, pads, silk)
+        return case if case and not blocked(case) else None
     if known and re.search(LYING, item) and (box := beside(pads, holes, fab)):
         return fit("through", "drilled-fab", box)
     if framed:
@@ -456,8 +520,6 @@ def crowded(part, case, contacts, owner):
 def two_terminal(name, ref, pads, envelope):
     a, b = pads
     axis = int(abs(a[0] - b[0]) < 0.05)
-    if sized_by_viewer(name, pads, envelope):
-        return None
     if abs(a[1 - axis] - b[1 - axis]) >= 0.05:
         return None
     if not envelope and not re.search(r"resistor|capacitor|inductor|led|passive|(?:^|:)[rcl]_\d{4}", name):
@@ -560,7 +622,8 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance, block
         result = array_body(name, pads, part["pads"], envelope)
         if result:
             return result
-    if len(pads) == 2 and not sized_by_viewer(name, pads, envelope):
+    known = len(pads) == 2 and sized_by_viewer(part, pads, envelope)
+    if len(pads) == 2 and not known:
         chip = sized_chip(part, pads, fab, silk, envelope)
         if chip is not None:
             return chip or None
@@ -584,7 +647,7 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance, block
             if not all(case[1 - axis] < p[1 - axis] < case[3 - axis] for p in pads):
                 return None
             return fit("chip", "diode-frame", case, axis=axis)
-        result = two_terminal(name, ref, pads, envelope)
+        result = None if known else two_terminal(name, ref, pads, envelope)
         if result:
             return result
     if LEADED_NAME.search(name) and CHIPLESS_NAME.search(name.rpartition(":")[2]):

@@ -914,7 +914,7 @@ class KicadTest(unittest.TestCase):
     def test_leads_beside_a_case_stay_open_after_the_import(self):
         long = [land(1, -3.15, 0, 1.2, 3.4), land(2, 3.15, 0, 1.2, 3.4)]
         variants = [
-            ("Lab:SOT23-3", "D", SOT23, FRAMED_SOT23, None),
+            ("Lab:SOT23-3", "D", SOT23, FRAMED_SOT23, ("neutral", 1.3, 2.9)),
             ("Lab:SOT-563-6", "U", SOT563, OPEN_SOT563, ("chip", 1.3, 1.7)),
             ("Lab:R_2512_MM", "R", long, [], ("resistor", 6.3, 3.2)),
         ]

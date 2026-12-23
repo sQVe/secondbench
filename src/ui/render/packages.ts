@@ -386,8 +386,14 @@ const buttonFraction = 0.31;
 export const buttonRadius = (body: Body): number =>
   body.actuator ?? Math.min(body.width, body.height) * buttonFraction;
 
-/** Tell whether a body stands on pins, with room for other parts beneath it. */
+/** Tell whether a body stands clear of the board, so that a slanted line can pass beneath it. */
 export const raised = (body: Body): boolean => body.rise !== undefined;
+
+const lowestRoom = 2;
+
+/** Tell whether a body stands high enough for other parts and their leads beneath it. */
+export const roomBeneath = (body: Body): boolean =>
+  body.rise !== undefined && body.rise >= lowestRoom;
 
 const seats = new WeakMap<Part, Part>();
 

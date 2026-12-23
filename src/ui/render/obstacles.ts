@@ -3,7 +3,7 @@ import type { Pad, Part } from '../../core/board.ts';
 import type { Point } from './geometry.ts';
 import { contains } from './lands.ts';
 import { underCase } from './openings.ts';
-import { packageBody, raised } from './packages.ts';
+import { packageBody, roomBeneath } from './packages.ts';
 import { local, radians, rotate } from './placement.ts';
 
 interface Box {
@@ -78,7 +78,7 @@ const rectangle = (x: number, y: number, width: number, height: number) => [
 const bodyObstacle = (part: Part): Obstacle | undefined => {
   const body = packageBody(part);
 
-  if (!body || raised(body)) {
+  if (!body || roomBeneath(body)) {
     return undefined;
   }
 

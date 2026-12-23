@@ -278,6 +278,7 @@ it('keeps every wire off the pads, holes and bodies of other parts', () => {
   expect(wired(axial(), { ...body, fit })).toEqual(['2']);
   expect(wired(axial(), { ...body, fit: { ...fit, offset: 1 } })).toEqual(both);
   expect(wired(axial(), { ...body, fit: { ...fit, rise: 11 } })).toEqual(both);
+  expect(wired(axial(), { ...body, fit: { ...fit, rise: 1.3 } })).toEqual(['2']);
 });
 
 const posts = (...parts: Part[]) =>

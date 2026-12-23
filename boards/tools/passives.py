@@ -49,6 +49,7 @@ _BREADTH = (0.85, 2.3)
 # Moulded tantalum parts stand on folded leads that are narrower than the case.
 _NARROW = 0.5
 _MOULDED = {(3.2, 1.6), (3.5, 2.8), (6.0, 3.2), (7.3, 4.3)}
+_LETTERS = {"a": "3216", "b": "3528", "c": "6032", "d": "7343"}
 # Millimetres. The least land under each end and past it, then how far a drawing may stray from the size
 # it confirms, and from one it only orients.
 _HEEL = 0.12
@@ -108,6 +109,12 @@ def coded_sizes(tokens):
     return set.intersection(*readings) - {None} if readings else None
 
 
+def case_letter(item):
+    """Read the case letter of a tantalum capacitor. Makers agree on these four and not on the later ones."""
+    stated = re.search(r"(?<![a-z])tant(?:al|alum)?[-_ ](?:case|size)?[-_ ]?([a-d])(?![a-z\d])", item)
+    return {_METRIC[_LETTERS[stated[1]]]} if stated else None
+
+
 def family(tokens, reference):
     """Name the part from its designator. A footprint for an LED proves itself under any designator."""
     letters = re.match(r"(?:R|F|C|L|FB)(?=\d)", reference.upper())
@@ -117,13 +124,17 @@ def family(tokens, reference):
     return _REFERENCES[letters[0]] if letters else None
 
 
-def lands_along(pads):
-    """Return the axis, the middle, the gap, the reach and the breadth of two matching lands."""
+def lands_along(pads, uneven=False):
+    """Return the axis, the middle, the gap, the reach and the breadth of two matching lands.
+
+    Under a polarised part the breadth of the two may differ.
+    """
     axis = int(abs(pads[0][0] - pads[1][0]) < 0.05)
     a, b = sorted(pads, key=lambda p: p[axis])
     along = 1 - axis
     level = abs(a[along] - b[along]) < 0.05
-    alike = all(abs(a[i] - b[i]) <= 0.05 + 0.1 * min(a[i], b[i]) for i in (2, 3))
+    compared = (axis + 2,) if uneven else (2, 3)
+    alike = all(abs(a[i] - b[i]) <= 0.05 + 0.1 * min(a[i], b[i]) for i in compared)
     near, far = b[axis] - b[axis + 2] / 2, b[axis] + b[axis + 2] / 2
     start, end = a[axis] - a[axis + 2] / 2, a[axis] + a[axis + 2] / 2
     if not level or not alike or near <= end:
@@ -193,10 +204,20 @@ def stated_way(item, tokens, drawn, lands):
 
 
 def drawn_chip(kind, sizes, envelope, axis, middle):
-    """Keep the drawing as the body when one of the sizes confirms it."""
-    if envelope and centered(envelope, middle):
-        if any(differs(size, span(envelope, axis)) <= _MATCH for size in sizes):
-            return fit(kind, "fabrication", envelope, axis=axis)
+    """Keep the drawing as the body when a size confirms it. One that is only too narrow gives way to the size."""
+    if not envelope or not centered(envelope, middle):
+        return None
+    length, breadth = span(envelope, axis)
+    if any(differs(size, (length, breadth)) <= _MATCH for size in sizes):
+        return fit(kind, "fabrication", envelope, axis=axis)
+    wider = [size for size in sizes if abs(size[0] - length) <= _MATCH and size[1] > breadth]
+    return chip_on(kind, "size-code", wider[0], axis, middle) if len(wider) == 1 else None
+
+
+def chip_on(kind, evidence, size, axis, middle):
+    half = size[::-1] if axis else size
+    box = [middle[i] + sign * half[i] / 2 for sign in (-1, 1) for i in (0, 1)]
+    return fit(kind, evidence, box, axis=axis)
 
 
 def contradicted(size, silk, axis, middle, gap, reach):
@@ -213,8 +234,10 @@ def sized_chip(part, pads, fab, silk, envelope):
     if not kind or _OTHER.intersection(tokens):
         return None
     sizes = coded_sizes(tokens)
+    if sizes is None and kind == "capacitor":
+        sizes = case_letter(item)
     refused = None if sizes is None or fab else False
-    lands = lands_along(pads)
+    lands = lands_along(pads, uneven=kind == "capacitor" and bool(_MOULDED.intersection(sizes or ())))
     if not lands:
         return refused
     axis, middle, gap, reach, breadth = lands
@@ -235,6 +258,4 @@ def sized_chip(part, pads, fab, silk, envelope):
         return drawn_chip(kind, held, envelope, axis, middle)
     if len(held) != 1 or (sizes and contradicted(held[0], silk, axis, middle, gap, reach)):
         return refused
-    half = held[0][::-1] if axis else held[0]
-    box = [middle[i] + sign * half[i] / 2 for sign in (-1, 1) for i in (0, 1)]
-    return fit(kind, evidence, box, axis=axis)
+    return chip_on(kind, evidence, held[0], axis, middle)

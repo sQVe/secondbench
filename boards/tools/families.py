@@ -63,7 +63,7 @@ _FAMILIES = [
         ("mems", "leadless", r"(?:MK|MIC)\d", r"mems"),
         ("dpak", "chip", _CHIP, r"to-?(?:252|263|268)(?:aa|ab)?|d\d?-?pak"),
         ("sot", "chip", r"(?:U|IC|Q|D|CR|VR|T|TR|Y|X|XTAL|OSC)\d", r"t?sot-?\d+|sc-?(?:59|70|88|89)a?|to-?(?:236|243|253|261)(?:a[a-d])?"),
-        ("diode", "chip", r"(?:D|CR)\d", r"sod-?(?:80|\d{3})|do-?21[4-9][a-z]{0,2}|sm[abc]f?"),
+        ("diode", "chip", r"(?:D|CR)\d", r"sod-?(?:80|\d{3}[a-z]{0,2})|do-?21[4-9][a-z]{0,2}|sm[abc]f?"),
         ("sop", "chip", _CHIP, r"soic|so-?\d+|[a-z]{0,2}sop|lfpak"),
         ("qfp", "chip", _CHIP, r"[a-z]{0,2}qfp"),
         ("dip", "through", r"(?:U|IC|RN)\d", r"[pc]?di[pl]"),

@@ -8,9 +8,13 @@ from statistics import median
 from placement import local
 
 
+# Millimetres. The smallest chip with a stock footprint, 01005, is 0.4 by 0.2 mm.
+_NARROWEST = 0.2
+
+
 def fit(kind, evidence, box, **extra):
     x, y, right, bottom = box
-    if min(right - x, bottom - y) < 0.1:
+    if min(right - x, bottom - y) < _NARROWEST - 1e-6:
         return None
     return dict(
         kind=kind,

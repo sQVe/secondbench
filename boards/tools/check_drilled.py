@@ -1,7 +1,7 @@
 """Cases of drilled parts, from invented drawings that do and do not support a body."""
 
 import json
-from math import cos, hypot, pi, sin
+from math import cos, hypot, pi, radians, sin
 from pathlib import Path
 import re
 import subprocess
@@ -18,6 +18,7 @@ from cases import steps
 from check_packages import circle, component, points
 from check_population import rotated
 from check_trial import frame, land
+from land_patterns import fit
 from reconstruct import case_drawing, crowded, pad_geometry, reconstruct
 
 
@@ -46,6 +47,16 @@ def drawn(name, ref, pads, fab, silk=()):
             for key in ("width", "height", "offsetX", "offset") if fit else ():
                 case.assertAlmostEqual(other[key], expected[key], delta=1e-3, msg=(name, turn, key))
     return fit
+
+
+def arc(x, y, radius, start, end):
+    """Draw an arc in steps of 5 degrees."""
+    return points(*[(x + radius * cos(radians(a)), y + radius * sin(radians(a))) for a in range(start, end + 1, 5)])
+
+
+def turned(line, turn):
+    a = radians(turn)
+    return [dict(x=p["x"] * cos(a) - p["y"] * sin(a), y=p["x"] * sin(a) + p["y"] * cos(a)) for p in line]
 
 
 def size(fit):
@@ -155,8 +166,51 @@ class DrilledTest(unittest.TestCase):
         lying = [*frame(-2, 0.3, 7, 4), points((0, 0), (0, 0.3)), points((5, 0), (5, 0.3))]
         self.assertIsNone(drawn("Lab:LED_Rectangular", "D1", PAIR, lying))
         self.assertIsNotNone(drawn("Lab:LED_Rectangular_Horizontal_O1.27mm", "D1", PAIR, lying))
-        for name, ref in (("Lab:R_Axial_Vertical", "R1"), ("Lab:D_DO-41_Vertical", "D1"), ("Lab:C_Axial_Vertical", "C1")):
-            self.assertIsNone(drawn(name, ref, PAIR, [circle(0, 0, 1.3), points((0, 0), (5, 0))]), name)
+        self.assertIsNone(drawn("Lab:C_Axial_Vertical", "C1", PAIR, [circle(0, 0, 1.3), points((0, 0), (5, 0))]))
+
+    def test_an_axial_part_on_end_stands_on_the_lead_that_its_circle_surrounds(self):
+        lead = points((0, 0), (5, 0))
+        for name, ref, x, depth, rise in (
+            ("Lab:R_Axial_L6.3mm_D2.6mm_Vertical", "R1", 0, 6.3, 1.3),
+            ("Lab:L_Axial_L7mm_Vertical", "FB1", 5, 7, 0.3),
+            ("Lab:L_Axial_L12.0mm_Vertical", "L1", 5, 12, 0.3),
+            ("Lab:D_DO-41_Vertical_KathodeUp", "D_@1", 5, 5.2, 0.5),
+            ("Lab:DO-41_Vertical", "D1", 5, 5.2, 0.5), ("Lab:Vendor_SOD81_Vertical", "D1", 5, 5.2, 0.5),
+            ("Lab:Bead_Axial_Vertical", "L1", 5, 5.2, 0.3), ("Lab:R_Vertical", "R1", 5, 5.2, 1.3),
+        ):  # fmt: skip
+            for pads, turn in ((PAIR, 1), ([dict(p, x=-p["y"], y=p["x"], outline=quarter(p["outline"])) for p in PAIR], 0)):
+                lines = [circle(x, 0, 1.3), lead]
+                fit = drawn(name, ref, pads, lines if turn else quarter(lines))
+                self.assertEqual((fit["evidence"], fit["width"], fit["depth"], fit["rise"]), ("drilled-fab-round", 2.6, depth, rise), name)
+                self.assertAlmostEqual(fit["offsetX"], x if turn else 0)
+                self.assertAlmostEqual(fit["offset"], 0 if turn else x)
+        thick = drawn("Lab:D_5KP_Vertical", "D1", holes((0, 0), (8, 0)), [circle(0, 0, 5), points((0, 0), (8, 0))])
+        self.assertEqual(thick["depth"], 9.5)
+
+    def test_an_upright_part_stays_bare_if_its_circle_can_mean_something_else(self):
+        lead, on_end = points((0, 0), (5, 0)), circle(0, 0, 1.3)
+        name = "Lab:R_Axial_Vertical"
+        for reason, ref, lines in (
+            ("a mark on pin one", "R1", [on_end]),
+            ("no axial part", "J1", [on_end, lead]),
+            ("a circle beside the hole", "R1", [circle(0.6, 0, 1.3), lead]),
+            ("a circle that cuts the other hole", "R1", [circle(0, 0, 4.7), lead]),
+            ("a circle on each hole", "R1", [on_end, circle(5, 0, 1.3), lead]),
+            ("a square", "R1", [*frame(-1.3, -1.3, 1.3, 1.3), lead]),
+        ):
+            self.assertIsNone(drawn(name, ref, PAIR, lines), reason)
+        self.assertIsNone(drawn(name, "R1", PAIR, [], [on_end, lead]))
+        for item, ref in (
+            ("FuseClip_Vertical", "D1"), ("D_FuseClip_Vertical", "D1"), ("Spring_Vertical", "L1"), ("L_Spring_Vertical", "L1"),
+            ("Potentiometer_Vertical", "R1"), ("R_Potentiometer_Vertical", "R1"), ("R_Trimmer_Vertical", "R1"),
+            ("Conn_Vertical", "D1"), ("D_Conn_Vertical", "D1"), ("D_Photodiode_Vertical", "D1"), ("Thing_Vertical", "R1"),
+            ("R_Axial_L99.9mm_Vertical", "R1"), ("R_Axial_L0.5mm_Vertical", "R1"),
+        ):  # fmt: skip
+            self.assertIsNone(drawn(f"Lab:{item}", ref, PAIR, [on_end, lead]), (item, ref))
+        three = holes((0, 0), (5, 0), (10, 0))
+        self.assertIsNone(drawn(name, "R1", three, [on_end, lead, points((5, 0), (10, 0))]))
+        part = component(name, PAIR, "R1")
+        self.assertIsNone(reconstruct(part, [on_end, lead], [], [], lambda case: True))
 
     def test_a_body_that_the_drawing_gives_stays_unless_the_name_rules_it_out(self):
         line = holes((0, 0), (2.54, 0), (5.08, 0))
@@ -397,6 +451,30 @@ class DrilledTest(unittest.TestCase):
         with mock.patch.dict(steps, left=1):
             self.assertEqual(case_drawing(part, stubs), stubs)
         self.assertEqual(case_drawing(dict(part, pads=[]), stubs), stubs)
+
+    def test_a_dot_beside_the_part_leaves_room_for_silkscreen(self):
+        lands = [land(-2, 0, 1.8, 1.6), land(2, 0, 1.8, 1.6)]
+        beside, on_land = circle(-2.6, 1.4, 0.06), circle(-2, 0, 0.3)
+        for pads, marks in ((lands, [beside]), (lands, [on_land]), (lands, [beside, on_land])):
+            part = component("Lab:Part", pads, "D1")
+            self.assertEqual(case_drawing(part, marks), [])
+            turned = dict(part, pads=[dict(p, x=-p["y"], y=p["x"], outline=quarter(p["outline"])) for p in pads])
+            self.assertEqual(case_drawing(turned, quarter(marks)), [])
+        part = component("Lab:Part", lands, "D1")
+        for reason, fab in (
+            ("a round case over the middle", [circle(0, 0, 0.8)]),
+            ("a circle larger than a land", [circle(-2.6, 1.4, 1)]),
+            ("a square", frame(-2.7, 1.3, -2.5, 1.5)),
+            ("a flat ring", [[dict(p, y=p["y"] * 0.8) for p in circle(-2.6, 1.4, 0.3)]]),
+            ("a case", [beside, *frame(-1.5, -1, 1.5, 1)]),
+            ("a small case on one land and a dot", [*frame(-2.8, -0.7, -1.2, 0.7), beside]),
+        ):
+            self.assertEqual(case_drawing(part, fab), fab, reason)
+
+    def test_no_body_is_narrower_than_the_smallest_chip(self):
+        self.assertIsNone(fit("chip", "fabrication", (0, 0, 1, 0.19)))
+        self.assertIsNone(fit("chip", "fabrication", (0, 0, 0.19, 1)))
+        self.assertIsNotNone(fit("chip", "fabrication", (0.1, 0.1, 0.5, 0.3)))
 
     def test_a_row_of_wire_terminals_keeps_its_case_at_header_pitch(self):
         row = holes(*[(2.54 * i, 0) for i in range(6)])
@@ -761,6 +839,46 @@ HEADER = """(kicad_pcb (version 20241229) (generator "check") (general (thicknes
 (gr_rect (start 0 0) (end 200 120) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))"""
 
 
+class OpenLedTest(unittest.TestCase):
+    def test_led_of_a_stated_size_needs_only_arcs_around_its_leads(self):
+        leads = holes((0, 0), (2.54, 0), size=1.8, drill=0.8)
+        rim = [arc(1.27, 0, 1.9, 200, 330), arc(1.27, 0, 1.9, 30, 150)]
+        for name, ref in (("LED-3MM", "D1"), ("Vendor_LED_3mm", "LED2"), ("LED_D3.0mm_Clear", "D1"), ("LED_3mm_Bright_1.90", "D1")):
+            for turn in (0, 90, 180, 270):
+                a, b = [(1.27, 0), (0, 1.27), (-1.27, 0), (0, -1.27)][turn // 90]
+                pads = holes((0, 0), (2 * a, 2 * b), size=1.8, drill=0.8)
+                fit = drawn(f"Lab:{name}", ref, pads, [], [turned(line, turn) for line in rim])
+                self.assertEqual(size(fit), ("drilled-silk-round", 3, 3, a, b), (name, turn))
+        self.assertEqual(drawn("Lab:LED_5mm", "D1", leads, [], [arc(1.27, 0, 2.9, 0, 200)])["width"], 5)
+        near = [arc(1.27, 0, 1.55, 190, 270), arc(1.27, 0, 1.9, 190, 290)]
+        for name, ref, pads, silk in (
+            ("LED-3MM", "D1", leads, []),
+            ("LED-3MM", "D1", leads, rim[:1]),
+            ("LED-3MM", "D1", leads, near),
+            ("LED-3MM", "D1", leads, [arc(1.27, 0, 2.4, 200, 330), arc(1.27, 0, 2.4, 30, 150)]),
+            ("LED-3MM", "D1", leads, [arc(1.27, 0, 1.1, 200, 330), arc(1.27, 0, 1.1, 30, 150)]),
+            ("LED-3MM", "D1", leads, [arc(0, 0, 1.9, 200, 330), arc(0, 0, 1.9, 30, 150)]),
+            ("LED-3MM", "D1", holes((-1, 0), (3.54, 0), size=1.8, drill=0.8), rim),
+            ("LED-3MM", "D1", holes((0, 0), (2.54, 0), (1.27, 0), size=1, drill=0.6), rim),
+            ("LED-3MM", "J1", leads, rim),
+            ("LED-3MM_Holder", "D1", leads, rim),
+            ("LED", "D1", leads, rim),
+            ("LED_3mm_RightAngle", "D1", leads, rim),
+            ("LED_3mm_Side", "D1", leads, rim),
+            ("LED-3MM_SideView", "D1", leads, rim),
+            ("LED-3MM-90", "D1", leads, rim),
+            ("LED_3mm_90deg", "D1", leads, rim),
+            ("LED_3mm_Spacer", "D1", leads, rim),
+            ("LED_3mm_Lightpipe", "D1", leads, rim),
+            ("LED_3mm_Light-Pipe", "D1", leads, rim),
+            ("LED_3mm_Adapter", "D1", leads, rim),
+            ("Lens_3mm_Vertical", "D1", leads, rim),
+        ):
+            self.assertIsNone(drawn(f"Lab:{name}", ref, pads, [], silk), (name, ref, silk))
+        for name in ("LED-3MM_Horizontal", "Lens_3mm"):
+            self.assertEqual(drawn(f"Lab:{name}", "D1", leads, [], rim)["evidence"], "drilled-pair", name)
+
+
 class DrilledImportTest(unittest.TestCase):
     def test_kicad_keeps_the_case_on_both_faces_and_beside_neighbours(self):
         spots = [(0, 0), (2, 6), (14, 6), (14, -5), (2, -6)]
@@ -780,6 +898,10 @@ class DrilledImportTest(unittest.TestCase):
             footprint("Lab:Thing", "X8", (148, 62, 0), single, back=True),
             footprint("Lab:Round", "C1", (20, 100, 90), [(0, 0), (5, 0)], disc=(2.5, 0, 4)),
         ]
+        for i, (angle, back) in enumerate((a, b) for a in (0, 37, 90) for b in (False, True)):
+            lead = segment((0, 0), (5, 0), "B.Fab" if back else "F.Fab")
+            stands = dict(spots=[(0, 0), (5, 0)], disc=(5, 0, 1.3), back=back, extra=lead)
+            parts.append(footprint("Lab:D_DO-41_Vertical", f"D{i}", (40 + 20 * i, 100, angle), **stands))
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "board.kicad_pcb").write_text(HEADER + "\n".join(parts) + ")")
             run = subprocess.run(["sh", tools / "import.sh", folder, "standalone"], check=True, capture_output=True)
@@ -797,10 +919,68 @@ class DrilledImportTest(unittest.TestCase):
             self.assertEqual([p["drill"] for p in face[ref]["pads"]], [0.8] * 5)
         for ref, covered in (("K5", False), ("K6", True), ("K7", False), ("K8", False)):
             self.assertEqual("fit" in front[ref], covered, ref)
+        for i in range(6):
+            part = (rear if i % 2 else front)[f"D{i}"]
+            fit, (stem, other) = part["fit"], [p[:2] for p in pad_geometry(part)][::-1]
+            self.assertEqual(fit["evidence"], "drilled-fab-round", i)
+            self.assertAlmostEqual(fit["width"], 2.6, delta=0.03)
+            self.assertLess(hypot(fit["offsetX"] - stem[0], fit["offset"] - stem[1]), 0.01, i)
+            self.assertGreater(hypot(fit["offsetX"] - other[0], fit["offset"] - other[1]), 4.9, i)
         fit = front["C1"]["fit"]
         self.assertEqual((fit["evidence"], fit["offset"]), ("drilled-fab-round", 0))
         self.assertAlmostEqual(fit["width"], 8, delta=0.03)
         self.assertAlmostEqual(fit["offsetX"], 2.5, places=3)
+
+    def test_kicad_never_takes_the_dot_beside_a_part_as_its_case(self):
+        def diode(ref, place, back):
+            side, m = ("B", -1) if back else ("F", 1)
+            pads = "".join(
+                f'(pad "{i}" smd rect (at {x} 0 {place[2]}) (size 1.8 1.6) (layers "{side}.Cu" "{side}.Mask"))'
+                for i, x in ((1, -2), (2, 2))
+            )
+            corners = [(-2.2, -1.3 * m), (2.2, -1.3 * m), (2.2, 1.3 * m), (-2.2, 1.3 * m)]
+            ink = "".join(segment(p, q, side + ".SilkS") for p, q in zip(corners, corners[1:] + corners[:1]))
+            shape = footprint("Lab:SMA_L4.4-W2.6", ref, place, [], disc=(-2.7, 1.6, 0.03), back=back)
+            return shape[:-1] + pads + ink + ")"
+
+        places = [(angle, back) for back in (False, True) for angle in (0, 90, 37)]
+        parts = [diode(f"D{i}", (20 + 20 * i, 20, angle), back) for i, (angle, back) in enumerate(places)]
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "board.kicad_pcb").write_text(HEADER + "\n".join(parts) + ")")
+            run = subprocess.run(["sh", tools / "import.sh", folder, "standalone"], check=True, capture_output=True)
+        board = json.loads(run.stdout)["board"]
+        for i, (angle, back) in enumerate(places):
+            face = board["back"] if back else board
+            fits = {p["reference"]: p.get("fit") for p in face["parts"]}
+            body = fits[f"D{i}"]
+            self.assertIsNotNone(body, (angle, back))
+            for key, value in dict(width=4.4, height=2.6, offsetX=0, offset=0).items():
+                self.assertAlmostEqual(body[key], value, delta=0.02, msg=(angle, back, key))
+
+    def test_kicad_keeps_an_led_that_is_drawn_open_on_both_faces(self):
+        parts, places = [], [(angle, back) for back in (False, True) for angle in (0, 90, 37)]
+        for i, (angle, back) in enumerate(places):
+            m, side = (-1, "B") if back else (1, "F")
+            ink = ""
+            for start in (20, 200):
+                ends = [(1.27 + 1.9 * cos(radians(start + a)), 1.9 * m * sin(radians(start + a))) for a in (0, 65, 130)]
+                spots = " ".join(f"({word} {x} {y})" for word, (x, y) in zip(("start", "mid", "end"), ends))
+                ink += f'(fp_arc {spots} (stroke (width 0.1) (type solid)) (layer "{side}.SilkS"))'
+            parts.append(footprint("Lab:LED-3MM", f"D{i}", (20 + 20 * i, 20, angle), [(0, 0), (2.54, 0)], back=back, extra=ink))
+        # The second lead of a neighbour under the flange shows that the LED does not lie there.
+        lone = footprint("Lab:LED-3MM", "D9", (20, 60, 0), [(0, 0), (2.54, 0)], extra=ink.replace("B.SilkS", "F.SilkS"))
+        parts += [lone, footprint("Lab:Thing", "X9", (21.27, 61.2, 0), [(0, 0)])]
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "board.kicad_pcb").write_text(HEADER + "\n".join(parts) + ")")
+            run = subprocess.run(["sh", tools / "import.sh", folder, "standalone"], check=True, capture_output=True)
+        board = json.loads(run.stdout)["board"]
+        for i, (angle, back) in enumerate(places):
+            fits = {p["reference"]: p.get("fit") for p in (board["back"] if back else board)["parts"]}
+            evidence, *actual = size(fits[f"D{i}"])
+            self.assertEqual(evidence, "drilled-silk-round")
+            for a, b in zip(actual, (3, 3, -1.27 if back else 1.27, 0)):
+                self.assertAlmostEqual(a, b, delta=0.01, msg=(angle, back))
+        self.assertIsNone({p["reference"]: p for p in board["parts"]}["D9"].get("fit"))
 
     def test_a_neighbour_never_removes_a_body_that_the_drawing_gives(self):
         def smd(number, x, y, size=1.0, back=False):

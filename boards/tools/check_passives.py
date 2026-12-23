@@ -74,6 +74,21 @@ class PassiveTest(unittest.TestCase):
             drawn = rectangle(-width / 2, -height / 2, width / 2, height / 2)
             self.assertBody(estimate("Lab:R0603", both, drawn, ref="FB1"), "inductor", width, height, "fabrication")
 
+    def test_code_goes_before_a_drawing_that_is_only_too_narrow(self):
+        narrow = rectangle(-1, -0.45, 1, 0.45)
+        for item, ref, kind in (("L_0805_2012Metric", "L2", "inductor"), ("R0805", "FB1", "inductor"), ("C0805", "C1", "capacitor")):
+            for angle in ANGLES:
+                self.assertBody(estimate(f"Lab:{item}", LANDS["2012"], narrow, ref=ref, angle=angle), kind, 2, 1.25)
+        turned = [[(y, x) for x, y in line] for line in narrow]
+        self.assertBody(estimate("Lab:L_0805_2012Metric", upright(LANDS["2012"]), turned, ref="L2"), "inductor", 1.25, 2)
+        for reason, drawn in (
+            ("too wide", rectangle(-1, -0.8, 1, 0.8)),
+            ("too short", rectangle(-0.8, -0.45, 0.8, 0.45)),
+            ("beside the lands", rectangle(-1, -0.25, 1, 0.65)),
+        ):
+            fit = estimate("Lab:L_0805_2012Metric", LANDS["2012"], drawn, ref="L2")
+            self.assertNotEqual((fit or {}).get("evidence"), "size-code", reason)
+
     def test_lands_that_do_not_hold_the_code_leave_no_body(self):
         for code, lands in (("0402", "3216"), ("1206", "1608"), ("0805", "0603"), ("2512", "2012")):
             for library in LIBRARIES:
@@ -200,6 +215,44 @@ class PassiveTest(unittest.TestCase):
                 self.assertIsNone(estimate(library + item, LANDS["1608"], ref=ref), library + item)
             self.assertEqual(estimate(f"Lab:{item}", upright(LANDS["1608"]), ref=ref)["evidence"], "size-code")
 
+    def test_tantalum_capacitor_takes_its_case_size_on_uneven_lands(self):
+        uneven = [land(1, 3, 0, 2.55, 2.7), land(2, -3, 0, 2.55, 3.8)]
+        frame = rectangle(-3.68, -2.16, 3.68, 2.16)
+        for item, pads, width, height in (
+            ("TantalC_SizeX_EIA-7343", uneven, 7.3, 4.3),
+            ("c_tant_D", uneven, 7.3, 4.3),
+            ("c_tant_C", pair(2.5, 2.55, 2.5), 6, 3.2),
+            ("Tantalum_Case-B", pair(1.5, 1.9, 2.4), 3.5, 2.8),
+            ("CP_Tantal_Size_A", pair(1.35, 1.55, 1.4), 3.2, 1.6),
+        ):
+            for angle in ANGLES:
+                self.assertBody(estimate(f"Lab:{item}", pads, ref="C1", angle=angle), "capacitor", width, height)
+            self.assertBody(estimate(f"Lab:{item}", upright(pads), ref="C1"), "capacitor", height, width)
+        self.assertBody(estimate("Lab:c_tant_D", uneven, silk=frame, ref="C1"), "capacitor", 7.3, 4.3)
+        for item, pads, ref in (
+            ("c_tant_E", uneven, "C1"),
+            ("c_tant_A", uneven, "C1"),
+            ("c_tant_D", uneven, "D1"),
+            ("C_important_D", uneven, "C1"),
+            ("C_Tantal_D4.5mm", uneven, "C1"),
+            ("c_tant_D", pair(3, 2.55, 3.8), "R1"),
+            ("c_0603", [land(1, -0.825, 0, 0.8, 0.95), land(2, 0.825, 0, 0.8, 0.7)], "C1"),
+            ("EIA-7343", [land(1, 3, 0, 2.55, 3.8), land(2, -2.6, 0, 1.75, 3.8)], "C1"),
+        ):
+            self.assertIsNone(estimate(f"Lab:{item}", pads, ref=ref), item)
+
+    def test_name_that_the_viewer_does_not_read_gets_its_size_here(self):
+        for item, ref, kind in (
+            ("r_0603", "R1", "resistor"),
+            ("c_0603", "C1", "capacitor"),
+            ("Led_0603", "D1", "led"),
+            ("r_0603_handsolder", "R1", "resistor"),
+        ):
+            for library in ("", "Lab:"):
+                for angle in ANGLES:
+                    self.assertBody(estimate(library + item, LANDS["1608"], ref=ref, angle=angle), kind, 1.6, 0.8)
+            self.assertIsNone(estimate(f"Lab:{item}", LANDS["3216"], ref=ref), item)
+
     def test_courtyard_still_bounds_the_chip(self):
         tight = rectangle(-0.7, -0.5, 0.7, 0.5)
         self.assertIsNone(estimate("Lab:R0603", LANDS["1608"], court=tight, ref="R1"))
@@ -264,11 +317,18 @@ class KicadTest(unittest.TestCase):
         footprints, expected = [], {}
         for column, (angle, back) in enumerate((a, b) for a in (*ANGLES, 37) for b in (False, True)):
             for row, (item, letter, kind) in enumerate(
-                (("R0603", "R", "resistor"), ("LED-0603", "D", "led"), ("L0603", "FB", "inductor"))
+                (
+                    ("R0603", "R", "resistor"),
+                    ("LED-0603", "D", "led"),
+                    ("L0603", "FB", "inductor"),
+                    ("r_0603", "F", "resistor"),
+                    ("L_0603_1608Metric", "L", "inductor"),
+                )
             ):
                 ref = f"{letter}{column + 1}"
                 at = (10.13 + 14 * column, 6.07 + 6.5 * row)
-                footprints.append(written(f"Lab:{item}", ref, moved, [], [], at, angle, back))
+                narrow = rectangle(-0.4, -0.55, 1.2, -0.05) if letter == "L" else []
+                footprints.append(written(f"Lab:{item}", ref, moved, narrow, [], at, angle, back))
                 expected[ref] = back, kind, angle
         parts = imported(footprints)
 

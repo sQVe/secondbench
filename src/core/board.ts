@@ -62,7 +62,7 @@ const part = Schema.Struct({
       pitch: Schema.optionalKey(Schema.Finite),
       opening: Schema.optionalKey(Schema.Int),
       depth: Schema.optionalKey(Schema.Finite),
-      /** How far the body stands above the board, for a module on pins. This is an estimate. */
+      /** How far the body stands above the board, for a module on pins or an axial part on end. This is an estimate. */
       rise: Schema.optionalKey(Schema.Finite),
       /** The header that shows the plugged-in board above this one too. */
       mate: Schema.optionalKey(Schema.NonEmptyString),

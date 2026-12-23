@@ -42,9 +42,26 @@ _SEATED = {"qfn", "bga", "mems", "crystal"}
 _EITHER_FACE = re.compile(r"(?<![a-z])reversible(?![a-z])")
 # A body size in a name, as KiCad and EasyEDA write it.
 _STATED = re.compile(r"(?<![a-z\d.])(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)mm|_l(\d{1,2}(?:\.\d+)?)-w(\d{1,2}(?:\.\d+)?)(?![\d.])")
-# The middle of the ranges in https://www.vishay.com/docs/95400/sma.pdf, along the leads first.
-_SMA = re.compile(r"(?<![a-z])do-?214ac(?![a-z])")
-_SMA_BODY = 4.25, 2.67
+# The case of each standard package: along its leads, across them and its top above the board, then its count of lands
+# if a name alone leaves two sizes open. These are the middles of the ranges in
+# https://www.vishay.com/docs/95400/sma.pdf, 95401/smb.pdf and 95402/smc.pdf, and for the others in files such as
+# https://www.diodes.com/assets/Package-Files/SOT23.pdf. Makers draw a SOD-123F from 2.6 x 1.6 to 2.7 x 1.8 mm, and
+# the smallest one, as in KiCad's 3D model, hides the least.
+_STANDARD = [
+    ({family}, re.compile(rf"(?<![a-z])(?:{words})(?![a-z\d])"), size, count)
+    for family, words, size, count in (
+        ("diode", r"sma|do-?214ac", (4.25, 2.67, 2.14), None),
+        ("diode", r"smb|do-?214aa", (4.32, 3.62, 2.29), None),
+        ("diode", r"smc|do-?214ab", (6.86, 5.91, 2.34), None),
+        ("diode", r"sod-?123fl?", (2.6, 1.6, 0.98), None),
+        ("diode", r"sod-?523f?", (1.2, 0.8, 0.6), None),
+        ("sot", r"sot-?23(?:[-_]?3)?(?![-_]?\d)", (1.3, 2.9, 1.02), 3),
+        ("sot", r"sot-?23[-_]?[56]", (1.6, 2.9, 1.15), None),
+        ("sot", r"tsot-?23(?:[-_]?[3568])?", (1.6, 2.9, 0.92), None),
+        ("sot", r"sc-?70(?:-?[3-6])?|sot-?3[256]3", (1.25, 2.0, 1.0), None),
+        ("sot", r"sot-?89(?:-?3)?", (2.5, 4.5, 1.5), None),
+    )
+]
 # IPC-7351 names a QFP by its pitch and lead span. JEDEC MS-026 gives the body of a 0.5 mm pitch LQFP 2 mm less, see
 # https://www.renesas.com/en-sg/package-image/pdf/outdrawing/q64.10x10a.pdf
 _QFP_SPAN = re.compile(r"(?<![a-z])[lt]?qfp50p(\d{3,4})x(\d{3,4})(?!\d)")
@@ -459,15 +476,28 @@ def touched(part, box, targets):
     return [m for m in land_boxes(dict(part, pads=lands)) if touches(m, box)]
 
 
-def stated_size(name, families):
-    """Return a body size and what states it: the name itself or the standard that the name cites."""
-    if match := _STATED.search(name):
-        return "stated-size", tuple(float(v) for v in match.groups() if v)
-    if families == {"diode"} and _SMA.search(name):
-        return "standard-size", _SMA_BODY
+def stated_size(name):
+    """Return the body size that a name states."""
+    match = _STATED.search(name)
+    return match and tuple(float(v) for v in match.groups() if v)
+
+
+def standard_size(name, families, contacts):
+    """Return the body size of the standard package that a name cites, unless it cites several."""
+    cited = [(size, count) for family, words, size, count in _STANDARD if families == family and words.search(name)]
+    sizes = [size for size, count in cited if count in (None, contacts)]
+    if sizes:
+        return sizes[0] if len(sizes) == 1 else None
     if families == {"qfp"} and (match := _QFP_SPAN.search(name)):
-        return "standard-size", tuple(int(v) / 100 - _QFP_LEADS for v in match.groups())
+        return tuple(int(v) / 100 - _QFP_LEADS for v in match.groups())
     return None
+
+
+def lead_axis(feet, thermal):
+    """Return the direction in which the leads of a chip run out, which is across its rows, or None if both can be."""
+    leads = [p for p, number in feet if len(feet) <= 3 or number != thermal]
+    places = [len({round(p[i], 1) for p in leads}) for i in (0, 1)]
+    return None if places[0] == places[1] else places.index(min(places))
 
 
 def small_case(part, families, fab, silk, user):
@@ -479,17 +509,19 @@ def small_case(part, families, fab, silk, user):
     # A drilled contact can only be a via in a thermal land.
     if any(d["drill"] and d["number"] not in surface for d in lands):
         return None
-    feet = [p for p, d in zip(pads, lands) if d["number"] and not d["drill"]]
-    if len(feet) < 2:
+    numbered = [(p, d["number"]) for p, d in zip(pads, lands) if d["number"] and not d["drill"]]
+    if len(numbered) < 2:
         return None
-    largest = max(feet, key=lambda p: p[2] * p[3])
+    feet = [p for p, _ in numbered]
+    # Several shapes with one number can form a thermal land.
+    _, thermal = max(numbered, key=lambda foot: foot[0][2] * foot[0][3])
 
     def fits(box, gap=0):
         if min(box[2] - box[0], box[3] - box[1]) < _THIN or not all(touches(p, box, gap) for p in feet):
             return False
         outs = [(p, past(p, box)) for p in feet]
         # Only a thermal land lies wholly under a case with bent leads, and each lead leaves over one wall.
-        toes = all(max(out) >= _AGREES or p is largest and len(feet) > 3 for p, out in outs)
+        toes = all(max(out) >= _AGREES or number == thermal and len(feet) > 3 for (_, out), (_, number) in zip(outs, numbered))
         across = all(min(max(out[0], out[2]) / p[2], max(out[1], out[3]) / p[3]) < 0.5 for p, out in outs)
         return families <= _SEATED or toes and across
 
@@ -512,23 +544,26 @@ def small_case(part, families, fab, silk, user):
                 return case if name != "user" else opened(case, openings([p for p in land_boxes(part) if touches(p, box)], box))
         return None
 
-    def sized_case():
-        found = stated_size(part["package"].lower().rpartition(":")[2], families)
-        if not found:
+    def sized_case(evidence, size):
+        if not size:
             return None
-        evidence, (long, short) = found
+        long, short, *top = size
         x, y, u, v = around([edges(p) for p in feet])
         sizes = {(long, short), (short, long)}
         if len(feet) == 2:
             # Two contacts lie at the ends of the longer side.
             sizes = {(max(sizes) if u - x > v - y else min(sizes))}
+        elif families == {"sot"} and evidence == "standard-size" and (axis := lead_axis(numbered, thermal)) is not None:
+            sizes = {(short, long) if axis else (long, short)}
         boxes = [((x + u - w) / 2, (y + v - h) / 2, (x + u + w) / 2, (y + v + h) / 2) for w, h in sizes]
         # A bent lead can span a short way to its contact.
         boxes = [box for box in boxes if fits(box, 0 if families <= _SEATED else _LEAD)]
-        return fit("neutral", evidence, boxes[0]) if len(boxes) == 1 else None
+        return fit("neutral", evidence, boxes[0], **{"depth": v for v in top}) if len(boxes) == 1 else None
 
+    name = part["package"].lower().rpartition(":")[2]
     # A drawing can show the leads as well, and silkscreen runs around a small body. A stated size is that of the body.
-    if case := sized_case() or drawn_case("fab", fab) or drawn_case("silk", silk):
+    case = sized_case("stated-size", stated_size(name)) or drawn_case("fab", fab)
+    if case := case or sized_case("standard-size", standard_size(name, families, len(feet))) or drawn_case("silk", silk):
         return case
     # The large rules read the silkscreen of a crystal once more, and that goes before its user layers.
     # As for a large part, another layer does not settle a doubt in a drawing of the case itself.
