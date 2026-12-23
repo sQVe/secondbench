@@ -36,7 +36,8 @@ also removes the body, but only as an estimate that names its source. Never reco
 flag. If markers disagree, or only hint at it, keep the body. Pads, nets and holes never change.
 
 Without a model, a drilled part keeps the closed outline in its own footprint as its case. Leave the
-pads bare only if the footprint's own name says the part is upright, open or a separate board. A
+pads bare only if the footprint's own name says the part is open, a separate board, or upright and
+of no family below. A lying part ends at its drawn case, because its leads and holes stay open. A
 neighbour never removes such a body, because parts do sit over headers, vias and small chips. A
 library nickname describes a collection, so it never decides. A courtyard only limits a size.
 
@@ -48,16 +49,23 @@ courtyard has room for the housing. Bare pins without a courtyard can be meant t
 header name that ends in bare holes or pads gets no body, even with a drawing. Neither does the name
 of a leaded chip package that also says adapter, clip or socket.
 
-A case may newly cover the part's own holes only if its reference and its footprint name both state
-a family that KiCad's 3D models show resting on the board. For members of that family without a
-model of their own this is an inference, so the case stays labelled as estimated and can be wrong. A
-broad family name can also mislead, as for a relay shield or a transformer for a chassis. Drop such
-a case if it would hide a contact of another fitted part on the same face. A via that shares its
-number with a surface pad of that part is no such contact, inside the pad or beside it. A leg beside
-the pad is one, as of a USB shell. Its hole is larger than that of a via. The same goes for a drawn
-circle around the middle of both leads of a capacitor, which is its can. A circle much wider than
-any stock can for that lead spacing is not one. A full row of pins at header pitch can carry another
-board, so it gets no such case unless the name says that it holds wires.
+A case may newly cover the part's own contacts only if its reference and a whole word of its
+footprint name both state a family that KiCad's 3D models show resting on the board. Here an upright
+LED, transistor or header stands over its holes. A transistor whose case is deeper across its row of
+leads than along it lies down, so it gets no case. The drawn case must hold every hole, or stand on
+its mounting tabs with every contact in front of one wall. A surface switch must show a toe of each
+contact. A closed outline goes before a frame of broken lines, because two drawings can share such a
+frame. If outlines disagree about the metal they hide, draw no case. For members of a family without
+a model of their own this is an inference, so the case stays labelled as estimated and can be wrong.
+A broad family name can also mislead, as for a relay shield or a transformer for a chassis.
+
+Drop such a case if it passes the courtyard or would hide a contact of another fitted part on the
+same face. A via that shares its number with a surface pad of that part is no such contact, inside
+the pad or beside it. A leg beside the pad is one, as of a USB shell. Its hole is larger than that
+of a via. The same goes for a drawn circle around the middle of both leads of a capacitor, which is
+its can. A circle much wider than any stock can for that lead spacing is not one. A full row of pins
+at header pitch can carry another board, so it gets no such case unless the name says that it holds
+wires or names a part that has its own pins in a row.
 
 A wire housing comes last: the other rules go first, and only a part they leave without a body can
 get one. The whole words of its own footprint name, its pads and its drawing must agree. If two
@@ -65,6 +73,13 @@ outlines disagree about which metal they hide, draw no case. For a wire housing 
 means that it stands on the board, so its pins are covered. A side-entry housing stops at the notch
 behind it, because its pins stay open there. The same limits apply as for the families above: the
 case is an inference for members without a model, and a contact of another fitted part prevents it.
+
+The shell of a port needs a drawing. Its mounting tabs show where it is fixed and not where it ends.
+Leads drawn in front of a shell are not part of it.
+
+Give an outlined case a type only if the renderer then draws it more truly. A push button gets its
+cap. A slide switch, a round LED and a terminal block keep a plain case, because their type would
+add a round cap, a surface chip or a port that they do not have.
 
 Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
 recognition rules are shared across packs. For unfamiliar models, the importer can match isolated

@@ -368,7 +368,6 @@ const lowProfileDepth = 0.8;
 
 const shieldEvidence = new Set([
   'shield-fab',
-  'shield-tabs',
   'card-frame',
   'type-a-shell',
   'type-c-shell',

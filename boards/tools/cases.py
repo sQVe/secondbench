@@ -332,6 +332,7 @@ def drawing_pieces(lines):
         if loop := boundary(piece):
             x, y, u, v = case["box"]
             area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1]))) / 2
+            case["ring"] = loop
             # The view draws a box, so a loop with large recesses would cover free pads.
             if area >= 0.85 * (u - x) * (v - y):
                 case["loop"] = loop
@@ -458,7 +459,7 @@ def carrying_case(pads, holes, lines):
         return None
     # Pins that leave both ends evenly show that the case lies between them, even if a hole meets its wall.
     room = 0 if support == "straddled" else 0.5
-    clear = all(inset(case, hole[:2]) <= -max(hole[2:]) * room for hole in holes)
+    clear = all(inset(case, hole[:2]) <= 1e-6 - max(hole[2:]) * room for hole in holes)
     return case["box"], "disc" in case, support, clear
 
 

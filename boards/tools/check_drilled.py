@@ -3,6 +3,7 @@
 import json
 from math import cos, hypot, pi, sin
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,8 +25,27 @@ def holes(*spots, size=1.8, drill=1.0):
     return [land(x, y, size, size, drill, str(i)) for i, (x, y) in enumerate(spots, 1)]
 
 
+def quarter(lines):
+    return [[dict(x=-p["y"], y=p["x"]) for p in line] for line in lines]
+
+
 def drawn(name, ref, pads, fab, silk=()):
-    return reconstruct(component(name, pads, ref), fab, [], silk)
+    """Read a part. A transistor must also give the same body in every other quarter turn."""
+    fit = expected = reconstruct(component(name, pads, ref), fab, [], silk)
+    if re.search(r"TO-?\d", name):
+        for turn in (90, 180, 270):
+            pads = [dict(p, x=-p["y"], y=p["x"], outline=quarter(p["outline"])) for p in pads]
+            fab, silk = quarter(fab), quarter(silk)
+            if expected:
+                across, along = expected["height"], expected["width"]
+                offsets = dict(offsetX=-expected["offset"], offset=expected["offsetX"])
+                expected = dict(expected, width=across, height=along, **offsets)
+            other = reconstruct(component(name, pads, ref), fab, [], silk)
+            case = unittest.TestCase()
+            case.assertEqual(other and (other["kind"], other["evidence"]), fit and (fit["kind"], fit["evidence"]), (name, turn))
+            for key in ("width", "height", "offsetX", "offset") if fit else ():
+                case.assertAlmostEqual(other[key], expected[key], delta=1e-3, msg=(name, turn, key))
+    return fit
 
 
 def size(fit):
@@ -41,6 +61,8 @@ BLOCK_CASE = [
     points((-2.5, 4), (12.5, 4)),
     *[circle(x, 0, 1.4) for x in (0, 5, 10)],
 ]
+GRID = holes((0, 0), (2.54, 0), (0, 2.54), (2.54, 2.54), size=1.7)
+GRID_CASE = (-3.2, -5.1, 5.7, 7.6)
 PAIR = holes((0, 0), (5, 0), size=1.6, drill=0.8)
 AXIAL = holes((0, 0), (12, 0), size=1.6, drill=0.8)
 AXIAL_CASE = frame(3, -1.2, 9, 1.2)
@@ -101,7 +123,8 @@ class DrilledTest(unittest.TestCase):
             ("Lab:Terminal_Block_Breakaway_Base", "J1", BLOCK, BLOCK_CASE),
             ("Lab:L_Wurth_WE-HCFT-2504", "FL1", RELAY, RELAY_CASE),
             ("Lab:Filter_Schaffner", "FL1", RELAY, RELAY_CASE),
-            ("Lab:Varistor_Disc", "RV1", PAIR, frame(-2, -2, 7, 2)),
+            ("Lab:Varistor_Disc", "J1", PAIR, frame(-2, -2, 7, 2)),
+            ("Lab:Thing", "RV1", PAIR, frame(-2, -2, 7, 2)),
             ("Lab:Fuse_PTC", "F1", PAIR, frame(-2, -2, 7, 2)),
             ("Lab:Crystal_Can", "Y1", PAIR, frame(-2, -2, 7, 2)),
         ):
@@ -109,17 +132,14 @@ class DrilledTest(unittest.TestCase):
             self.assertIsNone(drawn(name, ref, pads, [], fab), (name, ref))
         self.assertIsNone(reconstruct(dict(component("Lab:Relay_SPDT", RELAY, "K1"), mounted=False), RELAY_CASE, []))
 
-    def test_upright_parts_stay_bare_in_every_family(self):
+    def test_upright_parts_without_a_family_stay_bare(self):
         upright = [*frame(-2.46, -3.15, 7.54, 1.25), points((-2.46, -1.88), (7.54, -1.88))]
         row = holes((0, 0), (2.54, 0), (5.08, 0), size=1.9, drill=1.1)
         for name, refs in (
-            ("Lab:TO-220-3_Vertical", ("Q1", "U1", "D1")),
-            ("Lab:TO-220AB", ("Q1", "U1", "D1")),
+            ("Lab:TO-220-3_Vertical", ("J1", "S1")),
+            ("Lab:Thing_Vertical", ("Q1", "U1", "D1")),
             ("Lab:Thermal_Switch_KSD-01F", ("S1",)),
             ("Lab:SW_Regulator_TO-220", ("S2",)),
-            ("Lab:SW_Push_TO-220", ("S2",)),
-            ("Lab:Relay_SPDT_Vertical", ("K1",)),
-            ("Lab:TerminalBlock_X_1x03_P2.54mm_Vertical", ("J1",)),
         ):
             for ref in refs:
                 self.assertIsNone(drawn(name, ref, row, upright), (name, ref))
@@ -132,7 +152,6 @@ class DrilledTest(unittest.TestCase):
         stubs = [points((x, 0), (x, 0.7)) for x in (0, 2.54, 5.08)]
         self.assertIsNone(drawn("Lab:TO-220_Flat", "Q1", row, [*frame(-2.5, 0.3, 7.5, 13), *stubs]))
         self.assertIsNotNone(drawn("Lab:TO-220_Flat", "Q1", row, [*frame(-2.5, 0.7, 7.5, 13), *stubs]))
-        self.assertIsNone(drawn("Lab:LED_D5.0mm", "D1", PAIR, [circle(2.5, 0, 4)]))
         lying = [*frame(-2, 0.3, 7, 4), points((0, 0), (0, 0.3)), points((5, 0), (5, 0.3))]
         self.assertIsNone(drawn("Lab:LED_Rectangular", "D1", PAIR, lying))
         self.assertIsNotNone(drawn("Lab:LED_Rectangular_Horizontal_O1.27mm", "D1", PAIR, lying))
@@ -156,7 +175,7 @@ class DrilledTest(unittest.TestCase):
             ("Lab:L_Radial", "L1", PAIR, frame(-2, -4, 7, 4)),
         ):
             self.assertEqual(drawn(name, ref, pads, fab)["evidence"], "drilled-fab", name)
-            for word in ("Module Breakout Socket Holder Clip Board PCB Carrier OpenFrame Open_Frame Vertical TO-220").split():
+            for word in ("Module Breakout Socket Holder Clip Board PCB Carrier OpenFrame Open_Frame Vertical").split():
                 self.assertIsNone(drawn(f"{name}_{word}", ref, pads, fab), (name, word))
         # Two outlines leave the size open, so the outer one stays.
         self.assertEqual(drawn("Lab:Part", "U1", RELAY, [*RELAY_CASE, *frame(-1, -7, 17, 7)])["width"], 19)
@@ -231,26 +250,35 @@ class DrilledTest(unittest.TestCase):
         self.assertLess(process_time() - begun, 4)
 
     def test_open_or_competing_outlines_are_refused(self):
-        inner = frame(-1.2, -7.2, 17.2, 7.2)
         for reason, fab in (
-            ("open", RELAY_CASE[1:]),
-            ("two sizes", [*RELAY_CASE, *inner]),
-            ("neighbour", [*RELAY_CASE, *frame(20, -5, 28, 5)]),
-            ("open frame around it", [*RELAY_CASE, *frame(-4, -10, 20, 10)[1:]]),
-            ("long stray line", [*RELAY_CASE, points((20, -9), (20, 9))]),
+            ("open", [*RELAY_CASE[1:3], points((-1.5, 7.5), (-1.5, 0.5))]),
+            ("one of two sizes ends on a contact", [*RELAY_CASE, *frame(-1.5, -7.5, 14.52, 7.5)]),
             ("only a dot", [circle(0, -3, 0.3)]),
-            ("deep recess", [points((-1.5, -7.5), (17.5, -7.5), (17.5, 7.5), (12.5, 7.5), (12.5, 0), (6, 0), (6, 7.5),
-                                    (-1.5, 7.5), (-1.5, -7.5))]),
             ("crossed", [points((-1.5, -7.5), (17.5, 7.5), (17.5, -7.5), (-1.5, 7.5), (-1.5, -7.5))]),
             ("nothing", []),
         ):  # fmt: skip
             self.assertIsNone(drawn("Lab:Relay_SPDT_X", "K1", RELAY, fab), reason)
 
+    def test_contacts_in_a_recess_of_the_case_stay_open(self):
+        fab = [points((-1.5, -7.5), (17.5, -7.5), (17.5, 7.5), (12.5, 7.5), (12.5, 0), (6, 0), (6, 7.5), (-1.5, 7.5), (-1.5, -7.5))]
+        self.assertEqual(size(drawn("Lab:Relay_SPDT_X", "K1", RELAY, fab)), ("drilled-fab", 19, 15, 8, 0))
+        open_pin = holes((0, 0), (2, 6), (14, 6), (14, -6), (2, -6), (9, 5))
+        self.assertIsNone(drawn("Lab:Relay_SPDT_X", "K1", open_pin, fab))
+
+    def test_other_lines_do_not_change_a_case_that_hides_the_same_contacts(self):
+        for reason, extra in (
+            ("a second size", frame(-1.2, -7.2, 17.2, 7.2)),
+            ("a second part", frame(20, -5, 28, 5)),
+            ("an open frame around it", frame(-4, -10, 20, 10)[1:3]),
+            ("a long stray line", [points((20, -9), (20, 9))]),
+            ("many dots", [circle(-3, y, 0.3) for y in range(-7, 0)]),
+        ):
+            fit = drawn("Lab:Relay_SPDT_X", "K1", RELAY, [*RELAY_CASE, *extra])
+            self.assertEqual(size(fit), ("drilled-fab", 19, 15, 8, 0), reason)
+
     def test_small_marks_do_not_change_the_case(self):
         dots = [circle(-3, y, 0.3) for y in (-7, -5)]
         self.assertEqual(drawn("Lab:Relay_SPDT_X", "K1", RELAY, [*RELAY_CASE, *dots])["width"], 19)
-        many = [circle(-3, y, 0.3) for y in range(-7, 0)]
-        self.assertIsNone(drawn("Lab:Relay_SPDT_X", "K1", RELAY, [*RELAY_CASE, *many]))
 
     def test_every_hole_needs_support_from_the_case(self):
         for reason, extra in (("outside", (20, 0)), ("across the wall", (17.5, 0)), ("touching", (17.1, 0))):
@@ -290,7 +318,7 @@ class DrilledTest(unittest.TestCase):
             ("marks only", POLARITY),
             ("too small", [circle(2.5, 0, 2)]),
             ("one pin", [circle(0, 0, 2)]),
-            ("two sizes", [circle(2.5, 0, 4), circle(2.5, 0, 5)]),
+            ("two sizes", [circle(2.5, 0, 4), circle(2.5, 0, 2.95)]),
         ):
             self.assertIsNone(drawn("Lab:Buzzer_D8", "BZ1", PAIR, fab), reason)
 
@@ -320,9 +348,9 @@ class DrilledTest(unittest.TestCase):
         gapped = [*AXIAL_CASE, points((1.1, 0), (3, 0)), points((10.9, 0), (9, 0))]
         self.assertEqual(drawn("Lab:R_0207", "R1", AXIAL, [], gapped)["width"], 6)
         for reason, name, ref, pads, silk in (
-            ("open", "Lab:Relay_SPDT_X", "K1", RELAY, RELAY_CASE[1:]),
+            ("open", "Lab:Relay_SPDT_X", "K1", RELAY, RELAY_CASE[1:3]),
             ("unknown chip", "Lab:Thing", "U1", RELAY, RELAY_CASE),
-            ("upright pair", "Lab:LED_D8", "D1", PAIR, [circle(2.5, 0, 4)]),
+            ("upright pair", "Lab:D_DO-41_Vertical", "D1", PAIR, [circle(2.5, 0, 4)]),
             ("leads drawn", "Lab:Relay_SPDT_X", "K1", AXIAL, [*frame(1, -2, 11, 2), points((-1, 0), (1, 0)), points((13, 0), (11, 0))]),
         ):
             self.assertIsNone(drawn(name, ref, pads, [], silk), reason)
@@ -424,6 +452,281 @@ class DrilledTest(unittest.TestCase):
             alone = reconstruct(part, fab, [])
             self.assertIsNotNone(alone, name)
             self.assertEqual(reconstruct(part, fab, [], (), lambda case: True), alone if kept else None, name)
+
+
+class FamilyTest(unittest.TestCase):
+    """Parts whose family stands over its own contacts, and the lookalikes that leave them open."""
+
+    def setUp(self):
+        fresh = mock.patch.dict(steps)
+        fresh.start()
+        self.addCleanup(fresh.stop)
+
+    def test_a_family_hides_its_own_contacts(self):
+        row = holes((0, 0), (2.54, 0), (5.08, 0))
+        strip = holes(*[(2.54 * i, 0) for i in range(4)])
+        for names, refs, pads, case in (
+            ("Phoenix_Contact_X_5-2 Vendor_Phoenix-Contact_X", "J1 X2", BLOCK, (-3, -5, 13, 6)),
+            ("IDC-Header_2x02 Box_Header_2x02_Straight Shrouded-Header_X IDC-Header_2x02_Vertical", "J1 CN2", GRID, GRID_CASE),
+            ("SPDT_8.5x3.7mm SW_CK_OS_DPDT SW_Slide_X SW_Push_X SW_TH_Tactile_X SW_3PDT", "SW1 S2", row, (-2, -2, 7, 2)),
+            ("Potentiometer_X_Vertical Trimmer_X Vendor_Trimpot_3296W", "RV1 R2 VR3", row, (-2, -3, 7, 2)),
+            ("Varistor_X RV_Disc_D12mm RV_Rect_L7mm", "RV1 VDR2", PAIR, (-2, -2, 7, 2)),
+            ("R_Array_SIP3 Resistor_Array_SIP3", "RN1 R2", row, (-1.5, -1.3, 6.5, 1.3)),
+            ("LED_Rectangular LED_D5.0mm_Clear Vendor_LED_5mm", "D1 LED2", PAIR, (-2, -2, 7, 2)),
+            ("TO-220-3_Vertical TO-220 TO-92_Inline Vendor_TO247", "Q1 U2 T3", row, (-2.5, -3, 7.5, 1.5)),
+            ("TO-220-4 TO-247-4_Vertical", "Q1 U2", strip, (-2.5, -3, 10, 1.5)),
+            ("Varistor_X", "RV1", strip, (-2.5, -3, 10, 1.5)),
+            ("LED_RGB", "D1", strip, (-2.5, -3, 10, 1.5)),
+            ("IDC-Header_1x04", "J1", strip, (-2.5, -3, 10, 1.5)),
+        ):
+            size_of = ("drilled-fab", case[2] - case[0], case[3] - case[1])
+            for name in names.split():
+                for ref in refs.split():
+                    fit = drawn(f"Lab:{name}", ref, pads, frame(*case))
+                    self.assertEqual(fit and size(fit)[:3], size_of, (name, ref))
+                    self.assertEqual(drawn(f"Lab:{name}", ref, pads, [], frame(*case))["evidence"], "drilled-silk", name)
+                for library in ("Connector_Lab", "Socket_Lab"):
+                    self.assertIsNotNone(drawn(f"{library}:{name}", ref, pads, frame(*case)), (library, name))
+                # The body needs a designator of the family, and it must be a fitted part.
+                self.assertIsNone(drawn(f"Lab:{name}", "TP1", pads, frame(*case)), name)
+                part = dict(component(f"Lab:{name}", pads, ref), mounted=False)
+                self.assertIsNone(reconstruct(part, frame(*case), []), name)
+                for word in ("Holder", "Module", "Board"):
+                    self.assertIsNone(drawn(f"Lab:{name}_{word}", ref, pads, frame(*case)), (name, word))
+
+    def test_only_a_whole_word_of_the_footprint_name_states_a_family(self):
+        case = frame(-2, -2, 7, 2)
+        for name, ref in (
+            ("Potentiometer_THT:Part", "RV1"), ("Phoenix_Contact_Lab:Part", "J1"), ("Button_Switch_THT:Part", "SW1"),
+            ("Lab:DINKLE_5", "J1"), ("Lab:DIN41612_X", "J1"), ("Lab:DIN-5", "J1"), ("Lab:MiniDIN-6_Vertical", "J1"),
+            ("Lab:tactile_switch_6mm", "SW1"), ("Lab:Push_X", "SW1"), ("Lab:SW_CK_Push_X", "SW1"),
+            ("Lab:Varistors_Tray", "RV1"), ("Lab:TOOL-5", "T1"),
+            ("Lab:Pushrod", "SW1"), ("Lab:IDC_Headers_Tray", "J1"), ("Lab:R_Array", "RN1"), ("Lab:TO-92_Socket", "Q1"),
+            ("Lab:LED_Connector", "D1"),
+        ):  # fmt: skip
+            self.assertIsNone(drawn(name, ref, PAIR, case), (name, ref))
+
+    def test_a_connector_library_opens_the_way_only_for_a_family(self):
+        for ref in ("U1", "C1", "J1"):
+            fit = drawn("Connector_DIN:DIN41612_R_1x02_Female_Horizontal_THT", ref, PAIR, frame(-2, -2, 7, 2))
+            self.assertIsNone(fit, ref)
+
+    def test_contacts_outside_the_drawn_case_stay_open(self):
+        row = holes((0, 0), (2.54, 0), (5.08, 0))
+        for name, ref in (
+            ("Lab:Potentiometer_X_Vertical", "RV1"), ("Lab:TO-220_Vertical", "Q1"), ("Lab:SW_Push_X", "SW1"),
+            ("Lab:IDC-Header_1x03", "J1"), ("Lab:R_Array_SIP3", "RN1"),
+        ):  # fmt: skip
+            for reason, fab in (
+                ("behind the wall", frame(-2, 1.2, 7, 6)),
+                ("across the wall", frame(-2, -0.2, 7, 6)),
+                ("one outside", frame(-2, -2, 4, 2)),
+                ("flat", frame(-2, 0, 7, 0)),
+                ("empty", []),
+                ("one point", [points((0, 0))]),
+                ("no length", [points((0, 0), (0, 0))]),
+                ("no size", frame(1, 1, 1, 1)),
+            ):
+                self.assertIsNone(drawn(name, ref, row, fab), (name, reason))
+                self.assertIsNone(drawn(name, ref, row, [], fab), (name, reason))
+
+    def test_lying_versions_keep_their_holes_open(self):
+        row = holes((0, 0), (2.54, 0), (5.08, 0))
+        over = frame(-2.5, -3, 7.5, 6)
+        for word in ("Horizontal", "Angled", "Right_Angle", "Lying", "Flat", "Side"):
+            for name, ref in (("TO-220", "Q1"), ("IDC-Header_1x03", "J1")):
+                self.assertIsNone(drawn(f"Lab:{name}_{word}", ref, row, [*over[:3], *frame(-1, -1, 6, 1)[:2]]), (name, word))
+                self.assertIsNone(drawn(f"Lab:{name}_{word}", ref, row, over), (name, word))
+
+    def test_a_transistor_that_is_deeper_across_its_leads_lies_down(self):
+        row = holes((0, 0), (2.5, 0), (5, 0))
+        tab = land(2.5, 17, 6.4, 6.4, 3.6, "2")
+        for pads in (row, [*row, tab], [*row[:2], land(1.25, 17, 6.4, 6.4, 3.6, "2")]):
+            case = frame(-1.2, -1.1, 6.2, 20.5)
+            for art in ((case, ()), ([], case)):
+                self.assertIsNone(drawn("Lab:TO-220_HRZ", "Q1", pads, *art), len(pads))
+        self.assertIsNotNone(drawn("Lab:TO-92", "Q1", row, frame(-1.2, -3.7, 6.2, 3.7)), "as deep as wide")
+
+    def test_a_transistor_with_staggered_leads_lies_down_by_the_same_rule(self):
+        for count, pitch, tabbed in ((3, 2.54, True), (5, 1.7, False), (5, 1.7, True), (7, 1.27, True)):
+            middle = (count - 1) * pitch / 2
+            leads = holes(*[(i * pitch, -3.7 * (i % 2)) for i in range(count)], size=1.5, drill=0.9)
+            pads = [*leads, land(middle, 17, 6.4, 6.4, 3.6, "2")] if tabbed else leads
+            case = frame(middle - 5.2, -4.9, middle + 5.2, 20.5)
+            for art in ((case, ()), ([], case)):
+                self.assertIsNone(drawn(f"Lab:TO-220-{count}_HRZ", "Q1", pads, *art), (count, tabbed))
+        for count, pitch in ((3, 3.4), (5, 1.7)):
+            leads = holes(*[(i * pitch, -1.8 * (i % 2)) for i in range(count)], size=1.5, drill=0.9)
+            fit = drawn(f"Lab:TO-220-{count}", "Q1", leads, frame(-1.8, -3, 8.6, 1.6))
+            self.assertEqual(size(fit), ("drilled-fab", 10.4, 4.6, 3.4, -0.7), count)
+        # The leads of a round can tie in both directions.
+        can = holes((0, 0), (2.54, -2.54), (5.08, 0), (2.54, 2.54), size=1.2, drill=0.7)
+        fit = drawn("Lab:TO-39-4", "Q1", can, [circle(2.54, 0, 4.6)])
+        self.assertEqual(size(fit), ("drilled-fab-round", 9.2, 9.2, 2.54, 0))
+
+    def test_only_a_transistor_lies_down_by_its_depth(self):
+        pins = holes((0, 0), (2.5, 0), (5, 0))
+        fit = drawn("Lab:Potentiometer_X", "RV1", pins, frame(-2, -2, 7, 10))
+        self.assertEqual(size(fit), ("drilled-fab", 9, 12, 2.5, 4))
+
+    def test_a_neighbour_that_rules_out_a_family_leaves_the_body_that_the_drawing_gives(self):
+        part = component("Lab:Potentiometer_X", PAIR, "R1")
+        fit = reconstruct(part, frame(-2, -2, 7, 2), [], (), lambda fit: True)
+        self.assertEqual(size(fit), ("drilled-fab", 9, 4, 2.5, 0))
+
+    def test_a_designator_of_another_family_keeps_the_body_that_the_drawing_gives(self):
+        pins = holes((0, 0), (2.5, 0), (5, 0))
+        tabs = [land(x, 7, 2.5, 2.5, 1.5, str(i)) for i, x in ((4, -2), (5, 7))]
+        case = frame(-4, 1.2, 9, 12)
+        self.assertEqual(size(drawn("Lab:Potentiometer_X", "R1", [*pins, *tabs], case)), ("drilled-fab", 13, 10.8, 2.5, 6.6))
+        self.assertIsNone(drawn("Lab:Potentiometer_X", "RV1", [*pins, *tabs], case))
+
+    def test_a_number_before_to_is_no_package(self):
+        row = holes((0, 0), (2.54, 0), (5.08, 0))
+        for name in ("Lab:Level_3to5", "Lab:HX711_24to5"):
+            self.assertIsNone(drawn(name, "U1", row, frame(-2.5, -3, 7.5, 1.5)), name)
+
+    def test_a_lying_part_is_as_wide_as_its_case_and_not_its_leads(self):
+        leads = [frame(-0.25, 0, 0.25, 3), frame(4.75, 0, 5.25, 3)]
+        case = frame(0.5, 3, 4.5, 8)
+        fit = drawn("Lab:LED_D4.0mm_Horizontal_O3.0mm", "D1", PAIR, [*case, *sum(leads, [])])
+        self.assertEqual(size(fit), ("drilled-fab", 4, 5, 2.5, 5.5))
+        # A thin mark that touches no hole belongs to the part.
+        fit = drawn("Lab:LED_D4.0mm_Horizontal_O3.0mm", "D1", PAIR, [*case, *sum(leads, []), points((0.5, 9), (4.5, 9))])
+        self.assertEqual(size(fit), ("drilled-fab", 4, 6, 2.5, 6))
+        # A case that starts at the holes covers them, so it is not the part beside them.
+        close = [*frame(0.5, 0.2, 4.5, 8), *sum(leads, [])]
+        pair = [*close, *frame(0.5, 9, 4.5, 12)]
+        self.assertGreater(drawn("Lab:LED_D4.0mm_Horizontal_O3.0mm", "D1", PAIR, pair)["height"], 11)
+        self.assertIsNone(drawn("Lab:TO-220_Flat", "Q1", PAIR, [*frame(-2, 0.5, 7, 8), points((0, 0), (0, 0.5))]))
+        self.assertNotEqual(drawn("Lab:LED_D4.0mm_Horizontal_O3.0mm", "D1", PAIR, close)["height"], 7.8)
+        strokes = [points((0, 0), (0, 3)), points((5, 0), (5, 3))]
+        fit = drawn("Lab:LED_D4.0mm_Horizontal_O3.0mm", "D1", PAIR, [*case, *strokes])
+        self.assertEqual(size(fit), ("drilled-fab", 4, 5, 2.5, 5.5))
+
+    def test_a_curved_case_with_a_flat_side_has_the_size_of_its_drawing(self):
+        def stroke(radius, pen, half):
+            angles = [half + i * (2 * pi - 2 * half) / 40 for i in range(41)]
+            rim = [[(r * sin(a), -r * cos(a)) for a in angles] for r in (radius + pen, radius - pen)]
+            return points(*rim[0], *rim[1][::-1], rim[0][0])
+
+        row = holes((-1.27, 0), (0, 0), (1.27, 0), size=1.1, drill=0.75)
+        fit = drawn("Lab:TO-92_Inline", "Q1", row, [stroke(2.4, 0.05, 0.7)])
+        self.assertEqual(fit["evidence"], "drilled-fab")
+        self.assertAlmostEqual(fit["width"], 4.8, delta=0.06)
+        self.assertIsNone(drawn("Lab:TO-92_Inline", "Q1", row, [stroke(2.4, 0.05, 1.2)]), "half a ring")
+        beyond = [stroke(2.4, 0.05, 0.7), points((-4, 3), (4, 3))]
+        self.assertIsNone(drawn("Lab:TO-92_Inline", "Q1", row, beyond), "part of the drawing")
+        wide = holes((-2.5, 0), (0, 0), (2.5, 0), size=1.1, drill=0.75)
+        self.assertIsNone(drawn("Lab:TO-92_Wide", "Q1", wide, [stroke(2.4, 0.05, 0.7)]), "holes outside")
+
+    def test_a_case_can_stand_on_its_tabs_in_front_of_its_pins(self):
+        pins = holes((0, 0), (2.5, 0), (5, 0))
+        tabs = [land(x, 7, 2.5, 2.5, 1.5, number) for x, number in ((-2, "MP"), (7, "MP"))]
+        case = frame(-4, 1.2, 9, 12)
+        fit = drawn("Lab:Potentiometer_X_Vertical", "RV1", [*pins, *tabs], case)
+        self.assertEqual(size(fit), ("drilled-fab", 13, 10.8, 2.5, 6.6))
+        unnumbered = [dict(t, number="") for t in tabs]
+        self.assertIsNotNone(drawn("Lab:Potentiometer_X_Vertical", "RV1", [*pins, *unnumbered], case))
+        for reason, pads in (
+            ("one tab", [*pins, tabs[0]]),
+            ("tabs that are pins", [*pins, *(dict(t, number=str(i)) for i, t in enumerate(tabs, 4))]),
+            ("a pin across the wall", [*pins, *tabs, land(2.5, 1.2, 1.8, 1.8, 1, "4")]),
+            ("a tab outside", [*pins, tabs[0], dict(land(12, 7, 2.5, 2.5, 1.5, "MP"))]),
+        ):
+            self.assertIsNone(drawn("Lab:Potentiometer_X_Vertical", "RV1", pads, case), reason)
+
+    def test_a_surface_switch_shows_the_toe_of_every_contact(self):
+        feet = [land(x, y, 1.5, 1, 0, str(i)) for i, (x, y) in enumerate(((-3, -2), (3, -2), (-3, 2), (3, 2)), 1)]
+        case = frame(-3, -3, 3, 3)
+        expected = ("case-frame", 6, 6, 0, 0)
+        for name, ref, kind in (
+            ("Lab:SWITCH_6X6", "S1", "neutral"), ("Lab:KSR_TACTILE_SWITCH", "SW1", "switch"),
+            ("Lab:DIP_Slide_Switch", "SW1", "neutral"), ("Lab:Push-Button_X", "SW1", "switch"),
+        ):  # fmt: skip
+            fit = drawn(name, ref, feet, case)
+            self.assertEqual((size(fit), fit["kind"]), (expected, kind), name)
+        for name, ref in (("Lab:SWITCH_6X6", "U1"), ("Lab:SWITCHER_6X6", "S1"), ("Lab:Relay_Switch", "S1"), ("Lab:Thing", "S1")):
+            self.assertNotEqual((drawn(name, ref, feet, case) or {}).get("evidence"), "case-frame", (name, ref))
+        for reason, fab in (("hides a contact", frame(-4, -3, 4, 3)), ("misses a contact", frame(-2, -3, 2, 3))):
+            self.assertNotEqual((drawn("Lab:SWITCH_6X6", "S1", feet, fab) or {}).get("evidence"), "case-frame", reason)
+        near = [land(x, 0, 1.5, 0.6, 0, str(i)) for i, x in ((1, -1), (2, 1))]
+        self.assertNotEqual((drawn("Lab:SWITCH_X", "S1", near, frame(-0.6, -0.4, 0.6, 0.4)) or {}).get("evidence"), "case-frame")
+        self.assertNotEqual((drawn("Lab:SWITCH_6X6", "S1", feet[:1], case) or {}).get("evidence"), "case-frame")
+        part = component("Lab:SWITCH_6X6", feet, "S1")
+        self.assertEqual(reconstruct(part, case, frame(-4, -3.2, 4, 3.2))["evidence"], "case-frame")
+        self.assertNotEqual((reconstruct(part, case, frame(-2.5, -2.5, 2.5, 2.5)) or {}).get("evidence"), "case-frame")
+        self.assertNotEqual((reconstruct(part, case, [], (), lambda fit: True) or {}).get("evidence"), "case-frame")
+
+    def test_the_courtyard_and_a_neighbour_limit_every_family(self):
+        for name, ref in (("Lab:LED_D5.0mm", "D1"), ("Lab:Varistor_X", "RV1"), ("Lab:TO-92", "Q1"), ("Lab:SW_Push_X", "SW1")):
+            part = component(name, PAIR, ref)
+            case = frame(-2, -2, 7, 2)
+            # The first outline is open, so the case comes from the frame of its broken lines.
+            broken = [*case[:3], points((-2, 2), (-2, -0.5))]
+            self.assertIsNotNone(reconstruct(part, broken, frame(-2.2, -2.2, 7.2, 2.2)), name)
+            self.assertIsNone(reconstruct(part, broken, frame(-1.5, -1.5, 6.5, 1.5)), name)
+            for fab in (case, broken):
+                self.assertIsNone(reconstruct(part, fab, [], (), lambda fit: True), name)
+
+    def test_only_a_push_button_states_its_type(self):
+        case = frame(-2, -2, 7, 2)
+        for name, ref, kind in (
+            ("SW_PUSH_6mm_H5mm", "SW1", "switch"), ("SW_Tactile_Straight_X", "S2", "switch"),
+            ("SW_Tactile_Angled_X", "SW1", "through"), ("SW_Slide_X", "SW1", "through"), ("SW_DIP_x01", "SW1", "through"),
+            ("SW_SPDT_X", "SW1", "through"), ("Relay_SPST_Push", "K1", "through"), ("LED_Push", "D1", "through"),
+        ):  # fmt: skip
+            fit, silk = drawn(f"Lab:{name}", ref, PAIR, case), drawn(f"Lab:{name}", ref, PAIR, [], case)
+            self.assertEqual((fit["kind"], silk["kind"], size(fit)[1:]), (kind, kind, (9, 4, 2.5, 0)), name)
+        self.assertEqual(drawn("Lab:SW_PUSH_X", "SW1", PAIR, [circle(2.5, 0, 4)])["kind"], "through")
+        # The pins of this button stay clear of its case.
+        beside = holes((0, 0), (9, 0), (0, 5), (9, 5), size=1.6, drill=0.8)
+        self.assertEqual(drawn("Lab:SW_PUSH_12mm", "SW1", beside, frame(1.5, -2, 7.5, 7))["kind"], "switch")
+
+    def test_pins_centred_on_the_walls_give_the_same_result_on_both_faces(self):
+        for sign in (1, -1):
+            pads = holes((0, 0), (sign * 10, -2.5), (0, -5), size=2.3, drill=1.3)
+            for slip in (0, 1e-9, -1e-9):
+                left, right = sorted((0, sign * 10))
+                case = frame(left + slip, -7.4, right - slip, 2.4)
+                self.assertIsNone(drawn("Lab:Potentiometer_X_Vertical", "RV1", pads, case), (sign, slip))
+
+    def test_two_drawings_never_join_into_one_case(self):
+        fit = drawn("Lab:IDC-Header_2x02", "J1", GRID, [*frame(*GRID_CASE), *frame(8, -3, 13, 5)])
+        self.assertEqual(size(fit)[1:3], (GRID_CASE[2] - GRID_CASE[0], GRID_CASE[3] - GRID_CASE[1]))
+
+    def test_a_turned_family_part_keeps_its_case(self):
+        for angle in (37, 90, 180, 217.5):
+            for name, ref in (("Lab:LED_Rectangular", "D1"), ("Lab:Varistor_X", "RV1")):
+                part = rotated(component(name, PAIR, ref), angle)
+                self.assertEqual(size(reconstruct(part, frame(-2, -2, 7, 2), [])), ("drilled-fab", 9, 4, 2.5, 0), angle)
+
+    def test_a_heavy_drawing_of_any_family_is_refused(self):
+        dense = [points(*[(-2 + 9 * i / 20000, y) for i in range(20001)]) for y in (-2, 2)]
+        for name, ref in (("Lab:LED_D5.0mm", "D1"), ("Lab:Varistor_X", "RV1"), ("Lab:IDC-Header_1x02", "J1")):
+            with mock.patch.dict(steps, left=30_000):
+                self.assertIsNone(drawn(name, ref, PAIR, [*dense, *frame(-2, -2, 7, 2)]), name)
+                self.assertLess(steps["left"], 0, name)
+            self.assertIsNotNone(drawn(name, ref, PAIR, frame(-2, -2, 7, 2)), name)
+
+
+class ShieldTest(unittest.TestCase):
+    """Shells of ports: only a drawing gives their size, and leads in front of them are no part of it."""
+
+    TABS = [land(x, y, 1.6, 2.4, 0.8, "SH") for x in (-4.3, 4.3) for y in (1, 5)]
+    ROW = [land(-3 + i, 0, 0.6, 1.4, 0, str(i + 1)) for i in range(7)]
+
+    def test_shield_tabs_alone_give_no_size(self):
+        self.assertIsNone(drawn("Lab:HDMI_X", "J1", [*self.ROW, *self.TABS], []))
+        self.assertIsNone(drawn("Lab:Micro-USB_X", "J1", [*self.ROW, *self.TABS], []))
+        fit = drawn("Lab:HDMI_X", "J1", [*self.ROW, *self.TABS], frame(-4.6, 0.2, 4.6, 8))
+        self.assertEqual((fit["evidence"], fit["width"], fit["height"]), ("shield-fab", 9.2, 7.8))
+
+    def test_leads_in_front_of_a_shell_stay_open(self):
+        row = [dict(p, outline=land(p["x"], -1, 0.6, 1.8)["outline"], y=-1) for p in self.ROW]
+        leads = [line for p in row for line in frame(p["x"] - 0.2, -1.8, p["x"] + 0.2, 0.2)]
+        fit = drawn("Lab:USB_A_X", "J1", [*row, *self.TABS], [*frame(-4.6, 0.2, 4.6, 8), *leads])
+        self.assertEqual((fit["evidence"], fit["width"], fit["height"]), ("shield-fab", 9.2, 7.8))
 
 
 def segment(a, b, layer):

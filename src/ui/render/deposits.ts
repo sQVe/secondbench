@@ -76,6 +76,10 @@ const drilledPackage = (part: Part) => {
     return false;
   }
 
+  if (body.kind === 'switch' && (body.evidence ?? '').startsWith('drilled-')) {
+    return true;
+  }
+
   return (
     ['through', 'header'].includes(body.kind) ||
     ['top-entry', 'side-entry', 'bent-rows', 'vertical-grid'].includes(body.evidence ?? '') ||

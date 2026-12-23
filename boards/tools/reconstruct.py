@@ -37,6 +37,7 @@ from headers import (
     vertical_header,
     wire_housing,
 )
+from housings import beside, footed, past, seated
 from land_patterns import (
     angled_connector,
     exposed_land,
@@ -252,20 +253,36 @@ CASED_REFERENCE = re.compile(r"(?:U|IC|R|RN|C|D|LED|Q|L|K|RL|SW|F|T|Y|BZ|LS)\d",
 # An LED stands on its leads unless its name says that it lies down.
 UPRIGHT_NAME = re.compile(r"(?<![a-z])(?:to-?\d|vertical(?![a-z])|led(?![a-z])(?!.*horizontal))")
 OPEN_NAME = re.compile(r"(?<![a-z])(?:holder|clip|module|breakout|board|pcb|carrier|open[-_ ]?frame)(?![a-z])")
+# The leads of these come out beside the case when they lie down. For other parts the word can mean the
+# way that wires enter.
+LYING = r"(?<![a-z])(?:horizontal|angled|right[-_ ]?angled?|lying|flat|side)(?![a-z])"
+STANDING = rf"^(?!.*{LYING}).*"
+TRANSISTOR = r"(?<![a-z0-9])to-?\d"
+SWITCH_NAME = re.compile(r"^(?!.*relay)(?:.*[-_])?(?:sw|switch|button|push[-_ ]?button)(?![a-z])")
+# Only these show a round cap on top. A slide or a lever looks different, so its type stays open.
+PUSHED_NAME = re.compile(STANDING + r"(?<![a-z])(?:push|tactile)(?![a-z])")
 # These hold wires at any pitch, so a single full row of them carries no other board.
-WIRED_NAME = re.compile(r"terminal[-_ ]?block|screw")
+WIRED_NAME = re.compile(r"terminal[-_ ]?block|screw|phoenix")
 # KiCad's models of these families show a housing on the board above its own pads. Members without a model
-# get the same case by inference.
+# get the same case by inference. The last value tells whether a strip of pins can still be a separate board.
 RESTING = [
-    (re.compile(reference + r"\d", re.I), re.compile(name))
-    for reference, name in (
-        ("(?:K|RLY?|RY)", r"^relay[-_](?:\d-form|[sd\d]p[sd\d]t)(?![a-z])"),
-        ("(?:J|P|X|TB|CN|CON)", r"^(?:terminal[-_ ]?block|altech)[-_].*\d+x\d+.*[-_]p\d"),
-        ("(?:J|P|X|TB|CN|CON)", r"^\d+x\d+[-_](?!.*hole).*(?<![a-z])screw(?:[-_ ]?term(?:inal)?s?)?(?![a-z])"),
-        ("(?:SW|S)", r"^sw[-_](?:th[-_])?(?:push|tactile|dip|slide|[sd]p[sd]t)(?![a-z])"),
-        ("TR?", r"^transformer[-_].*(?<![a-z])(?:ei|ui|ef)\d"),
-        ("(?:BZ|LS)", r"^(?:magnetic)?buzzer[-_]"),
-        ("(?:U|IC|PS)", r"^converter[-_]dcdc[-_]bothhand[-_]"),
+    (re.compile(reference + r"\d", re.I), re.compile(name), strip)
+    for reference, name, strip in (
+        ("(?:K|RLY?|RY)", r"^relay[-_](?:\d-form|[sd\d]p[sd\d]t)(?![a-z])", False),
+        ("(?:J|P|X|TB|CN|CON)", r"^(?:terminal[-_ ]?block|altech)[-_].*\d+x\d+.*[-_]p\d", False),
+        ("(?:J|P|X|TB|CN|CON)", r"(?<![a-z])phoenix[-_ ]?contact[-_]", False),
+        ("(?:J|P|X|TB|CN|CON)", r"^\d+x\d+[-_](?!.*hole).*(?<![a-z])screw(?:[-_ ]?term(?:inal)?s?)?(?![a-z])", False),
+        ("(?:J|P|X|CN|CON)", STANDING + r"(?<![a-z])(?:idc|box|shrouded)[-_ ]?header(?![a-z])", True),
+        ("(?:SW|S)", r"^sw[-_](?:th[-_])?(?:push|tactile)(?![a-z])", True),
+        ("(?:SW|S)", r"^(?:sw[-_](?:.*[-_])?)?(?:dip|slide|[sd\d]p[sd\d]t)(?![a-z])", True),
+        ("(?:RV|VR|R|POT)", r"(?<![a-z])(?:potentiometer|trimmer|trimpot)(?![a-z])", True),
+        ("(?:RV|VR|R|VDR)", r"(?<![a-z])(?:varistor|rv[-_](?:disc|rect))(?![a-z])", True),
+        ("(?:RN|R)", r"(?<![a-z])r(?:esistor)?[-_]array[-_]sip(?![a-z])", True),
+        ("(?:D|LED)", STANDING + r"(?<![a-z])led(?![a-z])", True),
+        ("(?:Q|T|U|IC|D)", STANDING + TRANSISTOR, True),
+        ("TR?", r"^transformer[-_].*(?<![a-z])(?:ei|ui|ef)\d", False),
+        ("(?:BZ|LS)", r"^(?:magnetic)?buzzer[-_]", False),
+        ("(?:U|IC|PS)", r"^converter[-_]dcdc[-_]bothhand[-_]", False),
     )
 ]
 
@@ -326,13 +343,27 @@ def pin_strips(pads):
 
 def rests_on_board(ref, item, pads):
     """Name a family whose case may hide its own pads. A pin strip may carry a separate board instead."""
-    family = any(reference.match(ref) and name.search(item) for reference, name in RESTING)
     wired = WIRED_NAME.search(item) and any(len({round(p[i], 1) for p in pads}) == 1 for i in (0, 1))
-    return family and (item.startswith("sw") or wired or not pin_strips(pads))
+    return any(
+        reference.match(ref) and name.search(item) and (strip or wired or not pin_strips(pads))
+        for reference, name, strip in RESTING
+    )
 
 
 # KiCad's radial cans are at most 5.2 times as wide as their lead spacing. Silkscreen runs just outside them.
 WIDEST_CAN = 5.5
+
+
+def laid_down(item, pads, box):
+    """An upright transistor is flat, so a case that is deeper across its row of leads shows it lying down."""
+    if not re.search(TRANSISTOR, item):
+        return False
+    rows = [(sum(abs(p[i] - q[i]) < 0.05 for q in pads), i) for i in (0, 1) for p in pads]
+    most = max(rows)[0]
+    # The tab hole and the middle lead can tie with the row, so either direction counts.
+    return most > 1 and any(
+        box[i + 2] - box[i] > box[3 - i] - box[1 - i] + 0.05 for count, i in rows if count == most
+    )
 
 
 def drawn_can(ref, box, pads):
@@ -354,25 +385,36 @@ def through_body(part, pads, fab, silk, envelope, blocked):
     upright = UPRIGHT_NAME.search(item)
     known = re.match(r"(?:U|IC|R|C|D|Q|L)\d", ref)
     framed = known and envelope and closed(fab)
-    if found := drilled_case(pads, drilled_holes(part), fab or silk):
+    holes = drilled_holes(part)
+    evidence = "drilled-fab" if fab else "drilled-silk"
+    kind = "switch" if re.match(r"SW?\d", ref) and PUSHED_NAME.search(item) else "through"
+    found = drilled_case(pads, holes, fab or silk)
+    if rests_on_board(ref, item, pads) and not (found and found[3]):
+        # A neighbour can only rule out a guess by family.
+        over = found[:2] if found and found[2] != "led" else seated(pads, part["pads"], holes, fab or silk)
+        if over and not laid_down(item, pads, over[0]):
+            case = fit("through" if over[1] else kind, evidence + "-round" * over[1], over[0])
+            if not blocked(case):
+                return case
+    if found:
         box, disc, support, clear = found
-        case = fit("through", ("drilled-fab" if fab else "drilled-silk") + "-round" * disc, box)
+        case = fit("through" if disc else kind, evidence + "-round" * disc, box)
         if clear:
             # Silkscreen can also frame a clearance, so it needs a package type that explains it.
             cased = CASED_REFERENCE.match(ref) and (fab or len(pads) == 2 and re.match(r"[RLDF]\d", ref))
         elif framed:
             cased = not upright
         else:
-            # A neighbour says nothing about a body that the drawing gives. It can only rule out a guess by family.
-            family = not upright and support == "seated" and rests_on_board(ref, item, pads)
             can = disc and support == "seated" and drawn_can(ref, box, pads)
             if can and not upright and not blocked(case):
                 return can
-            cased = family and not blocked(case)
+            cased = False
         if cased:
             return case
     if upright:
         return None
+    if known and re.search(LYING, item) and (box := beside(pads, holes, fab)):
+        return fit("through", "drilled-fab", box)
     if framed:
         return fit("through", "drilled-fab", envelope)
     if len(pads) == 2 and known and ref[0] in "RCLD" and abs(pads[0][1] - pads[1][1]) < 0.05:
@@ -467,12 +509,17 @@ LEADED_NAME = re.compile(r"(?:^|:)(?:sot|to|so|soic|[tvm]?ss?op|msop)-?\d")
 CHIPLESS_NAME = re.compile(r"(?<![a-z])(?:adapt[eo]r|clip|socket)s?(?![a-z])")
 
 
-def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
+def surface_body(part, pads, fab, silk, *, connector, envelope, clearance, blocked):
     name = part["package"].lower()
     ref = part["reference"]
     result = framed_device(name, pads, fab)
     if result:
         return result
+    if re.match(r"(?:SW|S)\d", ref) and SWITCH_NAME.search(name.rpartition(":")[2]):
+        kind = "switch" if PUSHED_NAME.search(name.rpartition(":")[2]) else "neutral"
+        case = footed(pads, part["pads"], fab or silk)
+        if case and not blocked(case := fit(kind, "case-frame", case)):
+            return case
     if slot := card_socket(name, pads, part["pads"], fab):
         return slot
     if port := surface_shield(name, pads, part["pads"], fab):
@@ -602,10 +649,18 @@ def estimate(part, fab, silk, court, clearance, blocked):
         if connector or re.search(r"usb|hdmi|jack", name):
             if not envelope and (hdmi := type_a(name, pads, part["pads"])):
                 return hdmi
-            result = shield(pads, part["pads"], envelope)
+            frame = frame_bounds(strokes(fab))
+            feet = [p for p, land in zip(pads, part["pads"]) if land["number"] and not land["drill"]]
+            # The drawing can add the leads of surface contacts that lie in front of the case.
+            leads = frame and any(o >= p[2 + i % 2] for p in feet for i, o in enumerate(past(p, frame)))
+            result = leads and shield(pads, part["pads"], frame, envelope) or shield(pads, part["pads"], envelope)
             if "usb" in name:
                 return usb_opening(part, result, pads)
-            return modular_jack(name, result, pads, part["pads"], fab)
+            jack = modular_jack(name, result, pads, part["pads"], fab)
+            # A library can hold connectors of every kind, so its nickname does not rule out a family.
+            item = name.rpartition(":")[2]
+            if jack or re.search(r"connector|socket|jst|fpc|ffc|hdmi|jack", item) or not rests_on_board(ref, item, pads):
+                return jack
         if all(drilled):
             return through_body(part, pads, fab, silk, envelope, blocked)
         case = envelope
@@ -620,7 +675,9 @@ def estimate(part, fab, silk, court, clearance, blocked):
         if not pads or len(pads) < 4:
             return None
 
-    return surface_body(part, pads, fab, silk, connector=connector, envelope=envelope, clearance=clearance)
+    return surface_body(
+        part, pads, fab, silk, connector=connector, envelope=envelope, clearance=clearance, blocked=blocked
+    )
 
 
 def neutral_body(ref, pads, fab, envelope, *, connector=False):

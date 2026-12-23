@@ -186,7 +186,11 @@ def angled_connector(name, pads, fab):
         return result
 
 
-def shield(pads, lands, fab):
+def shield(pads, lands, fab, drawing=None):
+    """Return a shell that ends at `fab`. A drawing that adds its leads can reach further to the contacts."""
+    drawing = drawing or fab
+    if not fab:
+        return None
     tabs, signals = [], []
     for p, land in zip(pads, lands):
         if land.get("slot") or re.fullmatch(r"0|sh(?:ield)?\d*|mp\d*|s\d+|tab\d*", land["number"], re.I):
@@ -207,29 +211,16 @@ def shield(pads, lands, fab):
         if any(abs(a - b) > 0.05 for a, b in zip(left, right)):
             continue
         back = median(p[axis] for p in signals)
-        if fab:
-            if not all(fab[i] <= p[i] <= fab[i + 2] for p in tabs for i in (0, 1)):
-                continue
-            if not all(
-                fab[i] - p[i + 2] / 2 < p[i] < fab[i + 2] + p[i + 2] / 2 for p in signals for i in (0, 1)
-            ):
-                continue
-            center = (fab[axis] + fab[axis + 2]) / 2
-            if abs(center - back) < (fab[axis + 2] - fab[axis]) / 4:
-                continue
-            return fit("socket", "shield-fab", fab, axis=axis, opening=1 if center > back else -1)
-        if len(left) != 2 or left[1] - left[0] < 1 or left[0] <= back <= left[1]:
+        if not all(fab[i] <= p[i] <= fab[i + 2] for p in tabs for i in (0, 1)):
             continue
-        if any(abs(p[axis] - back) > 0.05 for p in signals):
+        if not all(
+            drawing[i] - p[i + 2] / 2 < p[i] < drawing[i + 2] + p[i + 2] / 2 for p in signals for i in (0, 1)
+        ):
             continue
-        lo, hi = min(t[along] for t in tabs), max(t[along] for t in tabs)
-        start, end = left
-        margin = median(t[axis + 2] for t in tabs) / 2
-        sign = 1 if start > back else -1
-        start -= margin if sign < 0 else 0
-        end += margin if sign > 0 else 0
-        box = (lo, start, hi, end) if axis else (start, lo, end, hi)
-        return fit("socket", "shield-tabs", box, axis=axis, opening=sign)
+        center = (fab[axis] + fab[axis + 2]) / 2
+        if abs(center - back) < (fab[axis + 2] - fab[axis]) / 4:
+            continue
+        return fit("socket", "shield-fab", fab, axis=axis, opening=1 if center > back else -1)
 
 
 def thermal_via(land, hole):

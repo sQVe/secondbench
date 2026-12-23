@@ -223,6 +223,33 @@ it('withholds a barrel if the mask opening does not surround the whole drill', (
   expect(count({ ...land, slot: rectangle(1, 0.5), exposed: [at(0, 0.7)] })).toBe(0);
 });
 
+it('keeps the solder barrels of a drilled push button', () => {
+  const component = {
+    x: 0,
+    y: 0,
+    angle: 0,
+    reference: 'SW8',
+    value: '',
+    package: 'Lab',
+    mounted: true,
+    models: [],
+    pads: [{ ...land, exposed: [at(0, 0.65)] }],
+  };
+
+  const planned = (kind: string, evidence: string) => {
+    const fit = { kind, evidence, width: 6, height: 6, offsetX: 0, offset: 0 };
+
+    return deposits({ ...gas, parts: [{ ...component, fit }] }, []).map((d) => d.profile);
+  };
+
+  for (const evidence of ['drilled-fab', 'drilled-silk']) {
+    expect(planned('switch', evidence)).toEqual(['barrel']);
+    expect(planned('switch', evidence)).toEqual(planned('through', evidence));
+  }
+
+  expect(planned('switch', 'case-frame')).toEqual([]);
+});
+
 it('preserves independent solder estimates when only two feet of a package match', () => {
   const chip = meter.parts.find((p) => p.reference === 'U1');
 

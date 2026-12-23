@@ -214,11 +214,12 @@ class TrialTest(unittest.TestCase):
     def test_anchored_shields_need_paired_tabs_and_a_separate_signal_bank(self):
         signals = [land(x, -3, 0.4, 1, pin=str(x + 3)) for x in range(-2, 3)]
         tabs = [land(x, y, 1, 1.5, 0.6, "SH") for x in (-4, 4) for y in (-2, 2)]
-        for fab in ([], frame(-4.2, -3.2, 4.2, 4)):
-            fit = estimate("USB:Receptacle", [*signals, *tabs], fab, "J2")
-            self.assertEqual((fit["kind"], fit["axis"], fit["opening"]), ("socket", 1, 1))
-            self.assertIsNone(estimate("USB:Receptacle", [*signals, *tabs[:2]], fab, "J2"))
-            self.assertIsNone(estimate("USB:Receptacle", [*signals, *tabs[:-1]], fab, "J2"))
+        fab = frame(-4.2, -3.2, 4.2, 4)
+        fit = estimate("USB:Receptacle", [*signals, *tabs], fab, "J2")
+        self.assertEqual((fit["kind"], fit["axis"], fit["opening"]), ("socket", 1, 1))
+        self.assertIsNone(estimate("USB:Receptacle", [*signals, *tabs[:2]], fab, "J2"))
+        self.assertIsNone(estimate("USB:Receptacle", [*signals, *tabs[:-1]], fab, "J2"))
+        self.assertIsNone(estimate("USB:Receptacle", [*signals, *tabs], [], "J2"))
         self.assertIsNone(estimate("Custom:Component", [*signals, *tabs], [], "J2"))
 
     def test_programming_lands_have_no_installed_socket(self):
