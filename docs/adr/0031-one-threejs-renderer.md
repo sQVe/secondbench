@@ -50,6 +50,14 @@ courtyard has room for the housing. Bare pins without a courtyard can be meant t
 header name that ends in bare holes or pads gets no body, even with a drawing. Neither does the name
 of a leaded chip package that also says adapter, clip or socket.
 
+The file name of a footprint's only visible 3D model can say that a drilled, upright pin header is a
+socket, or the reverse. It counts only if it is a plain header or socket name with the same rows,
+pins, pitch and direction as the footprint name, and if the pins confirm that grid. Otherwise the
+footprint name wins. The model name changes only the type and height of a case that is already
+there. It never adds, moves or resizes one. A surface header keeps its type, because its outline
+differs from that of a socket. The name is only a hint, so the case stays an estimate. If the author
+of a layout left the wrong model in place, the type is wrong too.
+
 An outline can also frame a part together with its lands. It is no case if the lands lie beside
 another outline inside it, as bent leads do. A name alone never proves such a frame, because flat TO
 packages and many with SOT or SO names cover their lands.

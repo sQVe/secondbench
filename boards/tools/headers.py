@@ -109,8 +109,29 @@ def vertical_header(name, pads, lands, fab, court=()):
             or not (count - 0.1) * pitch <= width <= (count + 0.8) * pitch
         ):
             continue
-        depth = pitch if kind == "header" else pitch * 3.25
+        depth = housing_depth(kind, pitch)
         return fit(kind, "vertical-grid", box, axis=axis, pitch=pitch, depth=depth, rows=count)
+
+
+def housing_depth(kind, pitch):
+    return pitch if kind == "header" else pitch * 3.25
+
+
+def shown_by_model(case, part, models):
+    """Let the file name of the one 3D model tell a socket from a header, on the pin grid that both names state."""
+    ours = promised(part["package"].lower())
+    # The outlines of surface headers and sockets differ, so one drawing cannot stand for the other.
+    if not case or case["evidence"] != "vertical-grid" or not ours or not all(p["drill"] for p in part["pads"]):
+        return case
+    if len(models) != 1:
+        return case
+    # A model basename is only a package hint. This code never opens the path.
+    model = models[0].replace(chr(92), "/").rpartition("/")[2].lower()
+    file = re.fullmatch(r"(.+?)\.(?:step|stp|wrl)(?:\.gz)?", model) if len(model) <= 128 else None
+    theirs = promised(file[1]) if file and PIN_HEADER.fullmatch(file[1]) else None
+    if not theirs or theirs[1:] != ours[1:]:
+        return case
+    return dict(case, kind=theirs[0], depth=housing_depth(theirs[0], case["pitch"]))
 
 
 def wire_housing(name, pads, lands, fab):

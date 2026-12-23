@@ -36,6 +36,7 @@ import pcbnew as k
 
 from cases import described_size
 from connectors import straddle_plug
+from headers import shown_by_model
 from housings import housing
 from stackup import appearance, face_finish
 from placement import local, placement_angle
@@ -417,6 +418,7 @@ def projected_footprint(i, copper, legend, pads, copper_only):
 
             estimate = reconstruct(part, drawing, court, ink, blocked)
             estimate = estimate or housing(part, pad_geometry(part), drawing, court, ink, blocked)
+            estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
             if estimate:
                 part["fit"] = estimate
                 if fab and not models and "depth" not in estimate:

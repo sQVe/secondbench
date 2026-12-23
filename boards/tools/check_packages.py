@@ -478,6 +478,57 @@ class PackageTest(unittest.TestCase):
         for bad in (strokes, [*strokes[1:], actuator], [*strokes, circle(1, 1, 0.6)]):
             self.assertNotEqual((reconstruct(part, bad, []) or {}).get("kind"), "switch")
 
+    def test_one_model_name_tells_a_socket_from_a_header_on_the_same_drilled_grid(self):
+        from headers import shown_by_model
+
+        def drawn(kind, count=1):
+            pads = [land(2.54 * i, 2.54 * j, 1.7, 1.7, 1, f"{i}{j}") for i in range(count) for j in range(3)]
+            part = component(f"Lab:Pin{kind}_{count}x03_P2.54mm_Vertical", pads, "J1")
+            return part, reconstruct(part, frame(-1.27, -1.27, 2.54 * count - 1.27, 6.35), [])
+
+        for count in (1, 2):
+            header, socket = drawn("Header", count), drawn("Socket", count)
+            self.assertEqual((header[1]["kind"], socket[1]["kind"]), ("header", "socket"))
+            for folder in ("", "${KICAD_3DMODEL_DIR}/Any.3dshapes/", "C:\\models\\", "/pinheader_9x99/../"):
+                for tail in (".step", ".wrl", ".STP", ".step.gz"):
+                    for (part, case), other, kind in ((header, socket, "Socket"), (socket, header, "Header")):
+                        name = f"{folder}Pin{kind}_{count}x03_P2.54mm_Vertical{tail}"
+                        self.assertEqual(shown_by_model(case, part, [name]), other[1], name)
+        part, case = drawn("Header")
+        old = ["Socket_Strip_Straight_1x03_Pitch2.54mm.wrl"]
+        self.assertEqual(shown_by_model(case, part, old)["kind"], "socket")
+        good = "PinSocket_1x03_P2.54mm_Vertical.step"
+        for models in (
+            [],
+            [good, good],
+            [good, "Jumper.step"],
+            ["PinSocket_1x03_P2.00mm_Vertical.step"],
+            ["PinSocket_1x04_P2.54mm_Vertical.step"],
+            ["PinSocket_2x03_P2.54mm_Vertical.step"],
+            ["PinSocket_1x03_P2.54mm_Horizontal.step"],
+            ["PinSocket_1x03_P2.54mm_Vertical_SMD.step"],
+            ["PinSocket_1x03_P2.54mm_Vertical_no_header.step"],
+            ["My_PinSocket_1x03_P2.54mm_Vertical.step"],
+            [good + ".exe"],
+            [good + "\n"],
+            [good + "/"],
+            [good + "/other.step"],
+            ["PinSocket_1x03_P2.54mm_Vertical"],
+            ["$(PinSocket_1x03_P2.54mm_Vertical).step"],
+            ["PinSocket_1x03_P" + "2" * 100000 + "mm_Vertical.step"],
+            ["PinSocket_1x03_P2.54" + "0" * 100 + "mm_Vertical.step"],
+            ["PinSocket_1x03_P2.54mm_Vertical" + ".step" * 100000],
+            ["/" * 100000],
+            [""],
+        ):
+            self.assertEqual(shown_by_model(case, part, models), case, [m[:60] for m in models])
+        self.assertIsNone(shown_by_model(None, part, [good]), "a model name never adds a case")
+        plain = dict(kind="through", evidence="drilled-fab", width=2.54, height=7.62)
+        self.assertEqual(shown_by_model(plain, part, [good]), plain, "the pins did not confirm a grid")
+        self.assertEqual(shown_by_model(case, dict(part, package="Lab:Strip"), [good]), case)
+        surface = dict(part, pads=[dict(p, drill=0) for p in part["pads"]])
+        self.assertEqual(shown_by_model(case, surface, [good]), case)
+
     def test_alternate_terminals_require_one_paste_pair_and_one_consistent_hint(self):
         from reconstruct import opposite_pair
 

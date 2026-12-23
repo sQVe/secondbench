@@ -186,6 +186,32 @@ class PreviewTest(unittest.TestCase):
                 self.assertEqual(json.loads(job.stdout), expected)
                 self.assertNotIn(path, job.stdout)
 
+    def test_a_model_name_can_make_a_header_a_socket_without_leaving_the_sandbox(self):
+        def header(i, name, hide=""):
+            pads = "".join(
+                f'(pad "{n + 1}" thru_hole circle (at 0 {2.54 * n}) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask"))'
+                for n in range(2)
+            )
+            return f"""(footprint "Lab:PinHeader_1x02_P2.54mm_Vertical" (layer "F.Cu") (at {22 + 4 * i} 11.5)
+              (fp_text reference "J{i + 20}" (at 0 0) (layer "F.Fab"))
+              (fp_rect (start -1.27 -1.27) (end 1.27 3.81) (stroke (width 0.05) (type solid)) (fill none)
+                (layer "F.Fab")) {pads}
+              (model "/home/someone/{name}" {hide} (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))"""
+
+        parts = (
+            header(0, "PinSocket_1x02_P2.54mm_Vertical.step"),
+            header(1, "PinSocket_1x03_P2.54mm_Vertical.step"),
+            header(2, "PinSocket_1x02_P2.54mm_Vertical.step", "(hide yes)"),
+        )
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_text()
+        source = source[: source.index(' (footprint "Test:OffsetDiode"')]
+        job = preview((source + "".join(parts) + lines(rectangle(18, 8, 18, 10)) + ")").encode())
+        self.assertEqual(job.returncode, 0, job.stderr)
+        kinds = {p["reference"]: p["fit"]["kind"] for p in json.loads(job.stdout)["parts"]}
+        self.assertEqual(kinds, dict(J20="socket", J21="header", J22="header"))
+        for text in (b"someone", b"PinSocket"):
+            self.assertNotIn(text, job.stdout + job.stderr)
+
     def test_undisplayed_drawings_go_only_when_the_layout_is_too_large(self):
         from preview import LAYOUT_LIMIT, read_layout
 
