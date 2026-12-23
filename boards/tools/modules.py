@@ -20,8 +20,8 @@ _CONTACTS = 12
 _ROW = 3
 # Millimetres. Chosen, not measured: how far a wall may stray from straight, the least metal that
 # counts as past or under a wall, how far two drawn walls may differ and still agree, the smallest
-# board and the finest pitch of its contacts, how far silkscreen stops short of a land, and how far
-# a connector may overhang the board.
+# board and the finest pitch of its contacts, how far silkscreen stops short of a land, how far a
+# connector may overhang the board, and how far one wall may stray past the courtyard that cuts it off.
 _CROOKED = 0.02
 _TOE = 0.1
 _AGREES = 0.1
@@ -29,6 +29,7 @@ _SMALLEST = 9
 _PITCH = 0.6
 _CLEARANCE = 0.6
 _OVERHANG = 3
+_SLACK = 0.15
 # The square post of a header is a quarter of its pitch wide, so its hole is over 0.35 of the pitch.
 _POST = 0.35
 # A board without a drawn can shows only its laminate, because its parts are unknown.
@@ -186,10 +187,13 @@ def dividers(walls, pads, box, found):
 def board(walls, pads, covers, clearance):
     """Return the drawn board and the wall of each land, or None when frames disagree about any land."""
     fitting = []
-    for box in frames(walls, covers):
-        cleared = clearance and any(
-            box[i] < clearance[i] - 0.01 or box[i + 2] > clearance[i + 2] + 0.01 for i in (0, 1)
-        )
+    for frame in frames(walls, covers):
+        box = frame
+        if clearance:
+            box = (*map(max, frame[:2], clearance[:2]), *map(min, frame[2:], clearance[2:]))
+        cut = [abs(a - b) for a, b in zip(box, frame) if abs(a - b) > 0.01]
+        # One wall drawn a little off is a slip. More of them mean that the frame is another part.
+        cleared = len(cut) > 1 or any(depth > _SLACK for depth in cut)
         found = None if cleared else [crossed(p, box) for p in pads]
         if found and None not in found:
             fitting.append((box, found))

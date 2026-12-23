@@ -441,6 +441,30 @@ def power_tab(pads, body):
             return fit("chip", "power-tab", body, axis=axis)
 
 
+def heat_tab(pads, body):
+    """Fit a case that stands on one large land, with its leads in a row past the opposite wall."""
+    if not 3 <= len(pads) <= 12:
+        return None
+    for axis in (0, 1):
+        along = 1 - axis
+        tab, *pins = sorted(pads, key=lambda p: -p[2] * p[3])
+        sign = 1 if tab[axis] > pins[0][axis] else -1
+        near, far = (axis, axis + 2) if sign > 0 else (axis + 2, axis)
+        start, end = (sign * tab[axis] + i * tab[axis + 2] / 2 for i in (-1, 1))
+        # The land starts under the front half of the case and ends past its far wall, along with the tab.
+        if not sign * body[near] < start < sign * (body[near] + body[far]) / 2 or end <= sign * body[far] + 0.1:
+            continue
+        middle = (body[along] + body[along + 2]) / 2
+        if abs(tab[along] - middle) > 0.1 or tab[along + 2] < 0.7 * (body[along + 2] - body[along]):
+            continue
+        level = all(abs(p[axis] - pins[0][axis]) < 0.05 and p[2:] == pins[0][2:] for p in pins)
+        clear = all(sign * p[axis] + p[axis + 2] / 2 < sign * body[near] for p in pins)
+        if level and clear and all(body[along] < p[along] < body[along + 2] for p in pins):
+            # Such cases are about this much lower than they are wide.
+            depth = 0.37 * min(body[2] - body[0], body[3] - body[1])
+            return fit("chip", "power-tab", body, axis=axis, depth=round(depth, 4))
+
+
 def triple(pads, body):
     for axis in (0, 1):
         pair = group_rows(pads, axis)

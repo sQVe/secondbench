@@ -3,7 +3,7 @@
 import re
 from statistics import median
 
-from cases import bounds, moulded_body, strokes
+from cases import bounds, contours, limits, moulded_body, rectangle, strokes
 from connectors import aligned, box_at, walls
 from housings import open_rear
 from land_patterns import fit, rows, transpose
@@ -30,16 +30,31 @@ def pin_grid(pads, axis, count, spacing, pitch):
 
 
 PIN_HEADER = re.compile(
-    r"(?:^|:)pin(header|socket)_([12])x(\d{1,3})_p(\d{1,2}(?:\.\d+)?)mm_(vertical|horizontal)(?:_|$)"
+    r"(?:^|:)pin(?P<kind>header|socket)_(?P<count>[12])x(?P<row>\d{1,3})"
+    r"_p(?P<pitch>\d{1,2}(?:\.\d+)?)mm_(?P<way>vertical|horizontal)(?![a-z0-9])"
+    # KiCad 4 names. Its first pin header library held one pitch and left it out.
+    r"|(?:^|:)(?:pin_(?P<kind4>header)|(?P<strip>socket)_strip)_(?P<way4>straight)"
+    r"_(?P<count4>[12])x(?P<row4>\d{1,3})(?:_pitch(?P<pitch4>\d{1,2}(?:\.\d+)?)mm)?(?![a-z0-9])"
 )
+
+
+def promised(name):
+    """Return the kind, rows, pins per row, pitch and direction that a header name states."""
+    match = PIN_HEADER.search(name)
+    if not match:
+        return None
+    if match["kind"]:
+        return match["kind"], int(match["count"]), int(match["row"]), float(match["pitch"]), match["way"]
+    kind = match["kind4"] or match["strip"]
+    return kind, int(match["count4"]), int(match["row4"]), float(match["pitch4"] or 2.54), "vertical"
 
 
 def header_grids(name, pads, lands):
     """Place the pin grid the name promises on each axis that the numbered lands confirm."""
-    match = PIN_HEADER.search(name)
-    if not match or len({d["number"] for d in lands if d["number"]}) != len(pads):
+    stated = promised(name)
+    if not stated or len({d["number"] for d in lands if d["number"]}) != len(pads):
         return []
-    count, per_row, pitch = int(match[2]), int(match[3]), float(match[4])
+    _, count, per_row, pitch, _ = stated
     if len(pads) != count * per_row or per_row < 2 or not 0.5 <= pitch <= 5.08:
         return []
     drilled = all(d["drill"] and not d.get("slot") for d in lands)
@@ -50,16 +65,24 @@ def header_grids(name, pads, lands):
     return [(axis, grid) for axis, grid in grids if grid]
 
 
-def vertical_header(name, pads, lands, fab):
-    match = PIN_HEADER.search(name)
-    if not match or match[5] != "vertical" or not fab:
-        return None
-    kind, count, pitch = match[1], int(match[2]), float(match[4])
+def vertical_header(name, pads, lands, fab, court=()):
+    stated = promised(name)
     drilled = all(d["drill"] for d in lands)
+    if not stated or stated[4] != "vertical" or not (fab or drilled):
+        return None
+    kind, count, _, pitch, _ = stated
+    room = bounds([p for line in court for p in line]) if any(court) else None
     for axis, (mid, lo, hi) in header_grids(name, pads, lands):
-        if drilled:
-            box = moulded_body(fab)
-            if not box or abs(lo - box[1 - axis]) > 0.14 or abs(hi - box[3 - axis]) > 0.14:
+        if not fab:
+            # The housing of a header is as wide as its rows of pins.
+            box = box_at(axis, mid - count * pitch / 2, mid + count * pitch / 2, lo, hi)
+            # Bare pins without a courtyard can be meant to stay open.
+            if not room or any(s * (room[i] - box[i]) > 0.01 for i, s in enumerate((1, 1, -1, -1))):
+                continue
+        elif drilled:
+            # A drawing may leave a side open, because its extent must match the pins anyway.
+            box = moulded_body(fab) or bounds([p for line in fab for p in line])
+            if abs(lo - box[1 - axis]) > 0.14 or abs(hi - box[3 - axis]) > 0.14:
                 continue
         else:
             sides = walls(fab, axis, hi - lo - pitch * 0.6)
@@ -155,10 +178,7 @@ def dual_inline(name, pads, lands, fab):
                     return fit("through", "inline-rows", box, axis=axis, pitch=pitch, rows=2, spacing=spacing)
             continue
 
-        for line in fab:
-            if len(line) != 5 or line[0] != line[-1]:
-                continue
-            box = moulded_body([line])
+        for box in map(limits, filter(rectangle, contours(fab))):
             if not aligned_case(box):
                 continue
             # Extended solder lands spread outward while the socket seats stay put.

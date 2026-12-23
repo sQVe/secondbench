@@ -14,6 +14,8 @@ from cases import (
     drilled_case,
     inset_coil,
     leadless_seat,
+    limits,
+    linked,
     moulded_body,
     paired_device,
     radial_can,
@@ -38,6 +40,7 @@ from land_patterns import (
     angled_connector,
     exposed_land,
     fit,
+    heat_tab,
     lead_rows,
     module_envelope,
     perimeter,
@@ -60,7 +63,7 @@ from leadless import (
     spans,
 )
 from modules import castellated_module
-from passives import sized_chip
+from passives import sized_chip, surface_can
 from placement import local
 
 
@@ -248,6 +251,8 @@ CASED_REFERENCE = re.compile(r"(?:U|IC|R|RN|C|D|LED|Q|L|K|RL|SW|F|T|Y|BZ|LS)\d",
 # An LED stands on its leads unless its name says that it lies down.
 UPRIGHT_NAME = re.compile(r"(?<![a-z])(?:to-?\d|vertical(?![a-z])|led(?![a-z])(?!.*horizontal))")
 OPEN_NAME = re.compile(r"(?<![a-z])(?:holder|clip|module|breakout|board|pcb|carrier|open[-_ ]?frame)(?![a-z])")
+# These hold wires at any pitch, so a single full row of them carries no other board.
+WIRED_NAME = re.compile(r"terminal[-_ ]?block|screw")
 # KiCad's models of these families show a housing on the board above its own pads. Members without a model
 # get the same case by inference.
 RESTING = [
@@ -255,12 +260,41 @@ RESTING = [
     for reference, name in (
         ("(?:K|RLY?|RY)", r"^relay[-_](?:\d-form|[sd\d]p[sd\d]t)(?![a-z])"),
         ("(?:J|P|X|TB|CN|CON)", r"^(?:terminal[-_ ]?block|altech)[-_].*\d+x\d+.*[-_]p\d"),
+        ("(?:J|P|X|TB|CN|CON)", r"^\d+x\d+[-_](?!.*hole).*(?<![a-z])screw(?:[-_ ]?term(?:inal)?s?)?(?![a-z])"),
         ("(?:SW|S)", r"^sw[-_](?:th[-_])?(?:push|tactile|dip|slide|[sd]p[sd]t)(?![a-z])"),
         ("TR?", r"^transformer[-_].*(?<![a-z])(?:ei|ui|ef)\d"),
         ("(?:BZ|LS)", r"^(?:magnetic)?buzzer[-_]"),
         ("(?:U|IC|PS)", r"^converter[-_]dcdc[-_]bothhand[-_]"),
     )
 ]
+
+
+def case_drawing(part, fab):
+    """Drop a fabrication drawing that only shows leads, so that the silkscreen can give the case."""
+    pads = pad_geometry(part) or []
+    longest = median(max(p[2:]) for p in pads) if pads else 0
+    margin = 0.15
+
+    def leads(box, p):
+        """Tell whether a drawing no longer than a common land lies on or against this one."""
+        return max(box[2] - box[0], box[3] - box[1]) <= longest and all(
+            box[i] - margin <= p[i] + p[i + 2] / 2 and p[i] - p[i + 2] / 2 <= box[i + 2] + margin
+            for i in (0, 1)
+        )
+
+    held = set()
+    try:
+        for piece in linked(fab):
+            spend(len(pads))
+            box = limits(piece)
+            owners = [i for i, p in enumerate(pads) if leads(box, p)]
+            if len(owners) != 1:
+                return fab
+            held.update(owners)
+    except Overworked:
+        return fab
+    # A single drawing on one land can still be a small case over a wide land for heat.
+    return fab if len(held) < 2 else []
 
 
 def drilled_holes(part):
@@ -292,7 +326,17 @@ def pin_strips(pads):
 def rests_on_board(ref, item, pads):
     """Name a family whose case may hide its own pads. A pin strip may carry a separate board instead."""
     family = any(reference.match(ref) and name.search(item) for reference, name in RESTING)
-    return family and (item.startswith("sw") or not pin_strips(pads))
+    wired = WIRED_NAME.search(item) and any(len({round(p[i], 1) for p in pads}) == 1 for i in (0, 1))
+    return family and (item.startswith("sw") or wired or not pin_strips(pads))
+
+
+def drawn_can(ref, box, pads):
+    """A circle around the middle of both leads of a capacitor is its can."""
+    if not re.match(r"C\d", ref) or len(pads) != 2:
+        return None
+    if any(abs(sum(p[i] for p in pads) - box[i] - box[i + 2]) > 0.2 for i in (0, 1)):
+        return None
+    return fit("through", "radial-can", box, depth=round(max(5, box[2] - box[0]), 4))
 
 
 def through_body(part, pads, fab, silk, envelope, blocked):
@@ -314,6 +358,9 @@ def through_body(part, pads, fab, silk, envelope, blocked):
         else:
             # A neighbour says nothing about a body that the drawing gives. It can only rule out a guess by family.
             family = not upright and support == "seated" and rests_on_board(ref, item, pads)
+            can = disc and support == "seated" and drawn_can(ref, box, pads)
+            if can and not upright and not blocked(case):
+                return can
             cased = family and not blocked(case)
         if cased:
             return case
@@ -407,6 +454,10 @@ def leaded_body(part, pads, fab, envelope, connector, silk):
     return result
 
 
+# Families with bent leads, whatever the designator says that the part does.
+LEADED_NAME = re.compile(r"(?:^|:)(?:sot|to|so|soic|[tvm]?ss?op|msop)-?\d")
+
+
 def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
     name = part["package"].lower()
     ref = part["reference"]
@@ -469,7 +520,11 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
         result = two_terminal(name, ref, pads, envelope)
         if result:
             return result
-    if connector or re.match(r"^(U|IC|Q)\d", ref) or re.search(r"(^|:)sot-?\d", name):
+    if connector or re.match(r"^(U|IC|Q)\d", ref) or LEADED_NAME.search(name):
+        # The outline of a metal tab can start at the corners of the case, unless the case is one closed line.
+        case = moulded_body(fab) or moulded_body([line for line in fab if len(line) > 2 and line[0] == line[-1]])
+        if case and not connector and (tab := heat_tab(pads, case)):
+            return tab
         result = leaded_body(part, pads, fab, envelope, connector, silk)
         # Rows without a closed drawing only guess the walls, so a drawn case that the lands prove wins.
         guessed = not result or not fab or not closed(fab)
@@ -508,9 +563,14 @@ def estimate(part, fab, silk, court, clearance, blocked):
     if "module" in name and not envelope:
         return module_envelope(pads)
 
+    if not fab and (can := surface_can(part, pads)):
+        return can
+
     connector = bool(re.search(r"connector|socket|jst|fpc|ffc", name))
     drilled = [p["drill"] > 0 for p in part["pads"]]
-    for match in (vertical_header, wire_housing, dual_inline):
+    if grid := vertical_header(name, pads, part["pads"], fab, court):
+        return grid
+    for match in (wire_housing, dual_inline):
         if grid := match(name, pads, part["pads"], fab):
             return grid
     if any(drilled):

@@ -135,6 +135,9 @@ class ModuleTest(unittest.TestCase):
     def test_body_stays_within_the_courtyard(self):
         self.assertBoard(module(contacts(), outline(), court=outline(1)))
         self.assertIsNone(module(contacts(), outline(), court=outline(-0.1)))
+        short = module(contacts(), outline(), court=rectangle(-9, -13, 9, 11.87))
+        self.assertBoard(short, 0, -0.065, height=23.87)
+        self.assertIsNone(module(contacts(), outline(), court=rectangle(-9, -13, 9, 11.8)))
         keepout = rectangle(-8, -17, 8, -12)
         court = [*rectangle(-9, -12.5, 9, 13)]
         self.assertBoard(module(contacts(), [*outline(), *keepout], court=court))

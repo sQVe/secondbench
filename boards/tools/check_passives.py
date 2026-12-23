@@ -205,8 +205,22 @@ class PassiveTest(unittest.TestCase):
             self.assertIsNone(estimate(f"Lab:{item}", inner, ref="L1"), item)
             wrong = rectangle(-2.6, -2.6, 2.6, 2.6)
             self.assertIsNone(estimate(f"Lab:{item}", inner, silk=wrong, ref="L1"), item)
-        # A can states its diameter and height, so its lands must not turn that into a case.
-        self.assertIsNone(estimate("Lab:C_Elec_6.3x5.4", pair(2.7, 3.5, 1.6), ref="C1"))
+
+    def test_can_stands_on_a_base_a_little_wider_than_its_stated_diameter(self):
+        lands = pair(2.7, 3.5, 1.6)
+        holes = [land(1, -0.75, 1, 1.6, 1.6, 0.8), land(2, 0.75, -1, 1.6, 1.6, 0.8)]
+        for item in ("C_Elec_6.3x5.4", "CP_Elec_6.3x7.7", "c_elec_6.3x7.7_HandSoldering"):
+            for angle in ANGLES:
+                for pads in (lands, [*lands, *holes]):
+                    self.assertBody(estimate(f"Lab:{item}", pads, ref="C1", angle=angle), "capacitor", 6.6, 6.6, "stated-size")
+        for item, pads, ref in (
+            ("C_Elec_6.3x5.4", lands, "J1"),
+            ("C_Elec_6.3x5.4", [*lands, land(3, 0, 3, 1, 1, 0.5)], "C1"),
+            ("C_Elec_6.3x5.4", pair(6, 3.5, 1.6), "C1"),
+            ("C_Elec_6.3x40", lands, "C1"),
+            ("C_Elec_6.3", lands, "C1"),
+        ):
+            self.assertIsNone(estimate(f"Lab:{item}", pads, ref=ref), (item, ref))
 
     def test_outline_settles_which_way_round_a_stated_size_lies(self):
         lands = pair(1.55, 1.3, 2.4)

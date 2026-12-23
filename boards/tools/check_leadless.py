@@ -287,6 +287,15 @@ class LeadlessTest(unittest.TestCase):
                         self.assertEqual((fit["kind"], *box(fit)), ("neutral", 0, 0, 4, 4))
                         self.assertEqual(fit["evidence"], "fabrication" if fab else "silkscreen")
 
+    def test_unnamed_chip_can_have_several_lands_for_heat(self):
+        heat = [land("A", -0.75, 0.8, 1.2, 1.2), land("B", 0.75, 0.8, 1.2, 1.2), land("C", 0, -0.8, 2.6, 1.2)]
+        leads = quad(thermal=0)
+        for angle in ANGLES:
+            fit = estimate("Lab:XR7731", [*leads, *heat], rectangle(-2, -2, 2, 2), angle=angle)
+            self.assertEqual((fit["kind"], *box(fit)), ("neutral", 0, 0, 4, 4))
+        stray = [*leads, *heat, land("D", 1.2, -0.8, 0.3, 0.3)]
+        self.assertNotEqual(kind("Lab:XR7731", stray, silk=rectangle(-2, -2, 2, 2)), "neutral")
+
     def test_unnamed_chip_with_unclear_marks_gets_no_case_from_them(self):
         def body(*arguments, **options):
             fit = estimate(*arguments, **options) or {}
@@ -738,6 +747,19 @@ class KicadTest(unittest.TestCase):
                 self.assertEqual((rear, fit["kind"], fit["evidence"]), (back, "leadless", "silkscreen"))
                 for actual, wanted in zip(box(fit), (0, 0, 4.2, 4.2)):
                     self.assertAlmostEqual(actual, wanted, delta=0.02)
+
+    def test_silkscreen_gives_the_case_when_the_drawing_only_shows_leads(self):
+        pads = [land(1, -2.54, 0, 2.5, 2.5, 1), land(2, 2.54, 0, 2.5, 2.5, 1)]
+        stubs = [[(-1.65, 0), (-1.14, 0)], [(1.14, 0), (1.65, 0)]]
+        can = dict(center=(0, 0), radius=5.08)
+        places = [(20 + 25 * i, 20, angle, back) for i, (angle, back) in enumerate(((0, False), (90, True), (37, False), (270, True)))]
+        parts = imported(
+            [written("Lab:E5-10", f"C{i}", pads, stubs, [can], (x, y), a, b) for i, (x, y, a, b) in enumerate(places)]
+        )
+        for i, (*_, back) in enumerate(places):
+            part, rear = parts[f"C{i}"]
+            self.assertEqual((rear, part["fit"]["evidence"]), (back, "radial-can"))
+            self.assertAlmostEqual(part["fit"]["width"], 10.16, delta=0.1)
 
     def test_unnamed_cases_survive_the_import_on_both_faces(self):
         case, small = rectangle(-2.4, -2.4, 2.4, 2.4), rectangle(-0.4, -0.4, 0.4, 0.4)

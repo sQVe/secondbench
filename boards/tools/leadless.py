@@ -1,6 +1,7 @@
 """Size leadless packages from an outline that their lands agree with (millimetres, Y down)."""
 
 import re
+from statistics import median
 
 from cases import bounds, contours, leadless_seat, limits, strokes
 from land_patterns import rows
@@ -344,11 +345,16 @@ def rooted(pads, box, toe):
     if not seats(pads, box, False):
         return False
     crossed = [0, 0, 0, 0]
+    middle = median(min(p[2:]) for p in pads)
     for p in rim(pads):
-        axis = points(p)
         reach = past(p, box)
         wall = max(range(4), key=lambda i: reach[i])
-        if axis is None or not toe - 1e-6 < reach[wall] <= p[axis + 2] / 2:
+        # A chip can have more than one broad land for heat, and none of them says anything about a wall.
+        if reach[wall] < -_INSET and min(p[2:]) > 2 * middle:
+            continue
+        if not toe - 1e-6 < reach[wall] <= p[wall // 2 + 2] / 2:
+            return False
+        if points(p) is None and min(p[2:]) <= 2 * middle:
             return False
         crossed[wall] += 1
     return min(crossed[:2]) >= 2 or min(crossed[2:]) >= 2

@@ -106,6 +106,14 @@ class PackageTest(unittest.TestCase):
         ):
             self.assertNotEqual((reconstruct(bad, case, []) or {}).get("evidence"), "vertical-grid")
 
+    def test_socket_frame_can_be_drawn_as_separate_lines(self):
+        pads = [land(x, 2.54 * y, 2.4, 1.6, 0.8, str(3 * i + y + 1)) for i, x in enumerate((0, 7.62)) for y in range(3)]
+        part = component("Lab:DIP-6_W7.62mm_Socket_LongPads", pads, "J1")
+        chip = frame(0.64, -1.27, 6.98, 6.35)
+        fit = reconstruct(part, [*frame(-1.27, -1.33, 8.89, 6.41), *chip], [])
+        self.assertEqual((fit["kind"], fit["width"], fit["height"]), ("socket", 10.16, 7.74))
+        self.assertNotEqual((reconstruct(part, chip, []) or {}).get("evidence"), "vertical-grid")
+
     def test_silk_can_confirm_but_cannot_replace_a_leaded_package(self):
         pads = [land(x, y) for x in (-2.4, 2.4) for y in range(-1, 2)]
         part = component("Lab:MSOP-6_3x4x1mm", pads)
@@ -211,7 +219,7 @@ class PackageTest(unittest.TestCase):
         self.assertIsNone(reconstruct(part, [*blades, circle(20, 1.55, 0.4)], []))
         self.assertIsNone(reconstruct(dict(part, package="Artwork"), [*blades, tip], []))
 
-    def test_vertical_header_needs_a_drawn_moulding_and_regular_grid(self):
+    def test_vertical_header_needs_a_regular_grid_that_no_drawing_contradicts(self):
         for count in (1, 2):
             pads = [
                 land(x, y, 1, 1, 0.6, str(i + 1))
@@ -221,7 +229,11 @@ class PackageTest(unittest.TestCase):
             fab = frame(-1, 0, 2 * count - 1, 6)
             fit = reconstruct(part, fab, [])
             self.assertEqual((fit["kind"], fit["pitch"], fit["axis"]), ("header", 2, 0))
-            for bad in ([], fab[:-1], frame(-2, -2, 6, 9)):
+            self.assertEqual(reconstruct(part, fab[:-1], []), fit)
+            self.assertEqual(reconstruct(part, [], frame(-1.5, -0.5, 2 * count - 0.5, 6.5)), fit)
+            for court in ([], frame(-0.5, -0.5, 2 * count - 1.5, 6.5), frame(-1.5, 0.5, 2 * count - 0.5, 5.5)):
+                self.assertIsNone(reconstruct(part, [], court), "no room is reserved for a housing")
+            for bad in ([], fab[:1], frame(-2, -2, 6, 9), frame(-1, 0, 2 * count - 1, 8)):
                 self.assertIsNone(reconstruct(part, bad, []))
             self.assertIsNone(reconstruct(dict(part, pads=part["pads"][:-1]), fab, []))
             self.assertIsNone(reconstruct(dict(part, mounted=False), fab, []))
@@ -232,6 +244,27 @@ class PackageTest(unittest.TestCase):
         part = component("Connector:PinHeader_2x03_P2.00mm_Vertical_SMD", smd, "X6")
         self.assertEqual(reconstruct(part, frame(-2, -3, 2, 3), [])["kind"], "header")
         self.assertNotEqual((reconstruct(part, frame(-2, -2, 2, 2), []) or {}).get("kind"), "header")
+
+    def test_older_header_names_state_the_same_grid(self):
+        row = [land(0, 2.54 * i, 1.7, 1.7, 1, str(i + 1)) for i in range(3)]
+        court = frame(-1.8, -1.8, 1.8, 6.9)
+        for name, kind in (
+            ("Pin_Headers:Pin_Header_Straight_1x03", "header"),
+            ("Lab:Pin_Header_Straight_1x03_Pitch2.54mm", "header"),
+            ("Lab:PinHeader_1x03_P2.54mm_Vertical-NoSilk", "header"),
+            ("Socket_Strips:Socket_Strip_Straight_1x03_Pitch2.54mm", "socket"),
+        ):
+            for ref in ("J1", "JP1"):
+                fit = reconstruct(component(name, row, ref), [], court)
+                self.assertIsNotNone(fit, (name, ref))
+                self.assertEqual((fit["kind"], fit["width"], fit["height"], fit["offset"]), (kind, 2.54, 7.62, 2.54))
+        for name in (
+            "Lab:Pin_Header_Angled_1x03", "Lab:Pin_Header_Straight_1x04", "Lab:Pin_Header_Straight_1x03_Pitch2.00mm",
+            "Lab:Pin_Header_1x03", "Lab:Pin_Header_Straight_1x03_SolderJumper",
+        ):  # fmt: skip
+            self.assertIsNone(reconstruct(component(name, row, "JP1"), [], court), name)
+        flat = [dict(p, drill=0) for p in row]
+        self.assertIsNone(reconstruct(component("Lab:Pin_Header_Straight_1x03", flat, "JP1"), [], court))
 
     def test_shrouded_header_has_a_second_wall_outside_the_pin_grid(self):
         pads = [
@@ -599,6 +632,35 @@ class PackageTest(unittest.TestCase):
         self.assertEqual((fit["kind"], fit["evidence"]), ("chip", "power-tab"))
         small = component("Lab:SOT-89", pads + [land(-1.8, 0, 1, 0.5, pin="3")], "Q7")
         self.assertNotEqual((reconstruct(small, case, []) or {}).get("kind"), "chip")
+
+    def test_heat_tab_shows_past_the_far_wall_of_its_case(self):
+        pins = [land(-5.04, y, 2.2, 1.2, pin=str(i)) for i, y in ((1, -2.28), (3, 2.28))]
+        tab = land(1.26, 0, 6.4, 5.8, pin="2")
+        leads = [points((-3.11, y - 0.4), (-5.8, y - 0.4), (-5.8, y + 0.4), (-3.11, y + 0.4)) for y in (-2.28, 2.28)]
+        bevel = [points((-3.11, -2.25), (-2.11, -3.25), (3.11, -3.25), (3.11, 3.25), (-3.11, 3.25), (-3.11, -2.25))]
+        # One tab starts inside the wall of the case, the other at its corners.
+        for low in (2.7, 3.25):
+            fab = [*bevel, *leads, points((3.11, -low), (4.11, -low), (4.11, low), (3.11, low))]
+            for name, ref in (("Lab:TO-252-2", "U5"), ("Lab:TO-252-2", "VR1"), ("Lab:XR7731", "Q5")):
+                part = component(name, [*pins, tab], ref)
+                for case, axis in ((part, 0), (turned(part), 1)):
+                    fit = reconstruct(case, sideways(fab) if axis else fab, [])
+                    self.assertEqual((fit["evidence"], fit["axis"]), ("power-tab", axis), (name, ref, low))
+                    self.assertEqual({fit["width"], fit["height"]}, {6.22, 6.5})
+        for reason, lands in (
+            ("land under the whole case", [*pins, land(0, 0, 6, 5.8, pin="2")]),
+            ("leads under the case", [*[dict(p, x=-3.4, outline=land(-3.4, p["y"], 2.2, 1.2)["outline"]) for p in pins], tab]),
+            ("narrow tab", [*pins, land(1.26, 0, 6.4, 3, pin="2")]),
+            ("tab to one side", [*pins, land(1.26, 1, 6.4, 5.8, pin="2")]),
+        ):
+            fit = reconstruct(component("Lab:TO-252-2", lands, "U5"), fab, []) or {}
+            self.assertNotEqual(fit.get("evidence"), "power-tab", reason)
+
+    def test_leaded_family_name_counts_under_any_designator(self):
+        pads = [land(x, y, 1.2, 0.6, pin=str(i)) for i, (x, y) in enumerate([(x, y * 1.27) for x in (-2.8, 2.8) for y in range(4)])]
+        for ref in ("U1", "RTC1"):
+            self.assertEqual(reconstruct(component("Lab:SO08", pads, ref), [], [])["evidence"], "opposing-rows", ref)
+        self.assertIsNone(reconstruct(component("Lab:SOLDER08", pads, "RTC1"), [], []))
 
     def test_snap_in_capacitor_uses_a_centered_pair_and_keeps_alternate_drills_distinct(self):
         pads = [land(x, 0, 1, 1, 0.6, pin=str(i + 1)) for i, x in enumerate((-4, 4))]

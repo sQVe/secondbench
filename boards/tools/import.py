@@ -36,7 +36,15 @@ from connectors import straddle_plug
 from housings import housing
 from stackup import appearance, face_finish
 from placement import local, placement_angle
-from reconstruct import crowded, opposite_pair, pad_geometry, part_role, reconstruct, unpopulated
+from reconstruct import (
+    case_drawing,
+    crowded,
+    opposite_pair,
+    pad_geometry,
+    part_role,
+    reconstruct,
+    unpopulated,
+)
 
 
 def digest(data):
@@ -385,13 +393,14 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             excludedFromBom=bool(footprint.GetAttributes() & k.FP_EXCLUDE_FROM_BOM),
         )
         if mounted:
-            ink = drawings(footprint, legend, angle) if not fab and pads else []
+            drawing = case_drawing(part, fab)
+            ink = drawings(footprint, legend, angle) if not drawing and pads else []
 
             def blocked(case):
                 return crowded(part, case, contacts[copper], i)
 
-            estimate = reconstruct(part, fab, court, ink, blocked)
-            estimate = estimate or housing(part, pad_geometry(part), fab, court, ink, blocked)
+            estimate = reconstruct(part, drawing, court, ink, blocked)
+            estimate = estimate or housing(part, pad_geometry(part), drawing, court, ink, blocked)
             if estimate:
                 part["fit"] = estimate
                 if fab and not models and "depth" not in estimate:

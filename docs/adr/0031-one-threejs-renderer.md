@@ -40,11 +40,20 @@ pads bare only if the footprint's own name says the part is upright, open or a s
 neighbour never removes such a body, because parts do sit over headers, vias and small chips. A
 library nickname describes a collection, so it never decides. A courtyard only limits a size.
 
+If a fabrication drawing only marks single leads, the silkscreen stands in for it. The lands decide
+what counts as a lead: each stroke lies on one land and is no longer than a common land. An open
+side is no objection when a header name states a grid that the pins confirm, because the housing is
+then as wide as its rows of pins. Without any drawing, such a header gets its case only if its
+courtyard has room for the housing. Bare pins without a courtyard can be meant to stay open.
+
 A case may newly cover the part's own holes only if its reference and its footprint name both state
 a family that KiCad's 3D models show resting on the board. For members of that family without a
 model of their own this is an inference, so the case stays labelled as estimated and can be wrong. A
 broad family name can also mislead, as for a relay shield or a transformer for a chassis. Drop such
-a case if it would hide a contact of another fitted part on the same face.
+a case if it would hide a contact of another fitted part on the same face. The same goes for a drawn
+circle around the middle of both leads of a capacitor, which is its can. A full row of pins at
+header pitch can carry another board, so it gets no such case unless the name says that it holds
+wires.
 
 A wire housing comes last: the other rules go first, and only a part they leave without a body can
 get one. The whole words of its own footprint name, its pads and its drawing must agree. If two
@@ -61,9 +70,10 @@ checks the hit triangle and pad identity. A finish estimate alone never grants p
 A module gets a flat board from its drawing only when its own name says it is a module and its lands
 run out past the drawn edge on two sides, as castellated contacts do. It gets none if its frames
 disagree about a land, or if a hole could take a header pin, because a module on pins stands above
-the board. It also gets none if the board would cover a second row of its contacts, because a
-shorter module may be fitted there. Only a value that names the longer module settles that. The
-drawn size, the height and the shield can are estimates.
+the board. If one drawn wall crosses its courtyard slightly, the courtyard cuts it off. It also gets
+none if the board would cover a second row of its contacts, because a shorter module may be fitted
+there. Only a value that names the longer module settles that. The drawn size, the height and the
+shield can are estimates.
 
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces, unless other pads overlap it. Where pads of one part overlap, they are one terminal if they

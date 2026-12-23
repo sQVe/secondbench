@@ -35,6 +35,7 @@ _REFERENCES = {"R": "resistor", "F": "resistor", "C": "capacitor", "L": "inducto
 _CODE = re.compile(r"(res|cap|ind|led|cp|fb|[rclf])?(\d{4,5})(metric)?")
 _IPC = re.compile(r"(res|cap|ind|led|fus|bead)c?(\d{4})x\d{2,3}[lmn]?")
 _SQUARE = re.compile(r"(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?:mm)?")
+_CAN = re.compile(r"(?:^|_)(?:c|cp)_elec_(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?=$|_)")
 _OTHER = {
     *("array", "network", "trimmer", "trim", "melf", "minimelf", "sod", "sot", "elec", "radial", "axial"),
     *("sw", "switch", "button", "socket", "holder", "header", "conn", "connector", "jumper"),
@@ -54,6 +55,26 @@ _HEEL = 0.12
 _TOE = 0.1
 _MATCH = 0.15
 _NEAR = 0.25
+
+
+def surface_can(part, pads):
+    """Fit an electrolytic can to the diameter and height in its name. Its square base is a little wider."""
+    stated = _CAN.search(split(part["package"])[1])
+    if not stated or not re.match(r"C\d", part["reference"], re.I):
+        return None
+    lands = [p for p, d in zip(pads, part["pads"]) if not d["drill"]]
+    numbers = {d["number"] for d in part["pads"] if not d["drill"]}
+    # Holes for a leaded part can share the footprint, as long as they repeat its two contacts.
+    if len(lands) != 2 or len(numbers) != 2 or not {d["number"] for d in part["pads"]} <= numbers:
+        return None
+    found = lands_along(lands)
+    diameter, depth = map(float, stated.groups())
+    if not found or not 1 <= depth <= 2 * diameter:
+        return None
+    axis, (x, y), gap, reach, breadth = found
+    side = diameter + 0.3
+    if rests((side, side), gap, reach) and breadth <= side:
+        return fit("capacitor", "stated-size", (x - side / 2, y - side / 2, x + side / 2, y + side / 2), axis=axis)
 
 
 def words(item):

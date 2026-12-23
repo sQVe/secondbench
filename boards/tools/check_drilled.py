@@ -17,7 +17,7 @@ from cases import steps
 from check_packages import circle, component, points
 from check_population import rotated
 from check_trial import frame, land
-from reconstruct import crowded, pad_geometry, reconstruct
+from reconstruct import case_drawing, crowded, pad_geometry, reconstruct
 
 
 def holes(*spots, size=1.8, drill=1.0):
@@ -326,6 +326,53 @@ class DrilledTest(unittest.TestCase):
             ("leads drawn", "Lab:Relay_SPDT_X", "K1", AXIAL, [*frame(1, -2, 11, 2), points((-1, 0), (1, 0)), points((13, 0), (11, 0))]),
         ):
             self.assertIsNone(drawn(name, ref, pads, [], silk), reason)
+
+    def test_circle_on_silkscreen_is_the_can_of_a_capacitor(self):
+        can = circle(2.5, 0, 4)
+        fit = drawn("Lab:E5-8", "C1", PAIR, [], [can, *POLARITY])
+        self.assertEqual((fit["evidence"], fit["offsetX"], fit["depth"]), ("radial-can", 2.5, 8))
+        for reason, name, ref, pads, silk in (
+            ("another part", "Lab:E5-8", "J1", PAIR, [can]),
+            ("off the middle", "Lab:E5-8", "C1", PAIR, [circle(2, 0, 4)]),
+            ("three pins", "Lab:E5-8", "C1", BLOCK, [circle(5, 0, 9)]),
+            ("upright", "Lab:E5-8_Vertical", "C1", PAIR, [can]),
+        ):
+            self.assertNotEqual((drawn(name, ref, pads, [], silk) or {}).get("evidence"), "radial-can", reason)
+        part = component("Lab:E5-8", PAIR, "C1")
+        near = reconstruct(part, [], [], [can], lambda case: True)
+        self.assertNotEqual((near or {}).get("evidence"), "radial-can")
+
+    def test_a_drawing_of_leads_leaves_room_for_silkscreen(self):
+        part = component("Lab:E5-8", PAIR, "C1")
+        stubs = [points((0.6, 0), (1.2, 0)), points((3.8, 0), (4.4, 0))]
+        self.assertEqual(case_drawing(part, stubs), [])
+        self.assertEqual(case_drawing(part, []), [])
+        for reason, fab in (
+            ("one lead", stubs[:1]),
+            ("a case", [*stubs, *frame(1.2, -1, 3.8, 1)]),
+            ("a line between the lands", [*stubs, points((0, 0), (5, 0))]),
+            ("a mark off the lands", [*stubs, points((2.4, 3), (2.6, 3))]),
+        ):
+            self.assertEqual(case_drawing(part, fab), fab, reason)
+        # The body of a power part can be smaller than the land under its tab.
+        tab = component("Lab:TO-252-2", [land(-5, -2.3, 2.2, 1.2), land(-5, 2.3, 2.2, 1.2), land(1.3, 0, 7, 7)], "U1")
+        fab = [*frame(-3, -3.3, 3, 3.3), points((-3.1, -2.3), (-5.8, -2.3))]
+        self.assertEqual(case_drawing(tab, fab), fab)
+        # Every line is one lead, but only the first check of this board may take its time.
+        with mock.patch.dict(steps, left=1):
+            self.assertEqual(case_drawing(part, stubs), stubs)
+        self.assertEqual(case_drawing(dict(part, pads=[]), stubs), stubs)
+
+    def test_a_row_of_wire_terminals_keeps_its_case_at_header_pitch(self):
+        row = holes(*[(2.54 * i, 0) for i in range(6)])
+        case = frame(-1.5, -3, 14.2, 3.2)
+        for name in ("Lab:TerminalBlock_X_1x06_P2.54mm", "Lab:1X06_SCREW", "Lab:1x06_2.54_ScrewTerm", "Lab:1X06-SCREW-TERMINAL"):
+            self.assertEqual(size(drawn(name, "J2", row, [], case)), ("drilled-silk", 15.7, 6.2, 6.35, 0.1), name)
+        for name, ref in (
+            ("Lab:1X06", "J2"), ("Lab:1X06_SCREW", "U2"), ("Lab:1X06_SCREW_HOLES", "J2"), ("Lab:1X06_SCREWLESS", "J2"),
+            ("Lab:1X06_SCREW_BOARD", "J2"), ("Lab:SCREW", "J2"),
+        ):  # fmt: skip
+            self.assertIsNone(drawn(name, ref, row, [], case), (name, ref))
 
     def test_courtyard_limits_a_case_and_never_supplies_one(self):
         part = component("Lab:Relay_SPDT_X", RELAY, "K1")
