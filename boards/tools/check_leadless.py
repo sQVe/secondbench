@@ -135,6 +135,26 @@ def toes(pads, fit):
     ]
 
 
+SYMBOL = [(-0.3, -0.3), (0.3, 0.3)]
+SOT23 = [land(1, 1.1, 0.95, 1.4, 1), land(2, 1.1, -0.95, 1.4, 1), land(3, -1.1, 0, 1.4, 1)]
+# The drawing shows the case and its leads inside a wider frame, with loose strokes for the text.
+FRAMED_SOT23 = [
+    *rectangle(-1.98, -1.97, 1.98, 1.97),
+    *rectangle(-0.66, -1.42, 0.66, 1.42),
+    *rectangle(0.77, 0.65, 1.23, 1.23),
+    *rectangle(0.77, -1.23, 1.23, -0.65),
+    *rectangle(-1.23, -0.29, -0.77, 0.29),
+    [(-0.76, 0.05), (-1.12, 0.05)],
+]
+SOT563 = [land(3 * i + j, x, 0.5 * (j - 1), 0.7, 0.25) for i, x in enumerate((-0.75, 0.75)) for j in range(3)]
+OPEN_SOT563 = [
+    [(-0.85, 0.85), (0.85, -0.85)],
+    [(-0.85, -0.85), (0.85, 0.85)],
+    *rectangle(-0.65, -0.85, 0.65, 0.85),
+    [(0.85, 0.85), (-0.85, 0.85), (-0.85, -0.85), (0.85, -0.85), (0.85, 0.85)],
+]
+
+
 class LeadlessTest(unittest.TestCase):
     def assertBody(self, fit, x, y, width, height, evidence="fabrication"):
         self.assertIsNotNone(fit)
@@ -413,6 +433,62 @@ class LeadlessTest(unittest.TestCase):
             self.assertIsNone(estimate("Lab:XR7731", quad(2.4, length=0.5), fab))
         self.assertIsNone(estimate("Lab:XR7731", quad(2.4, length=0.5), [*case, bevel], ref="J1"))
         self.assertIsNone(estimate("Lab:Socket_XR", quad(2.4, length=0.5), [*case, bevel], ref="CN1"))
+
+    def test_frame_around_bent_leads_is_not_their_case(self):
+        for angle in ANGLES:
+            for name in ("Lab:SOT23-3", "Lab:BAT54C", "BAT54C"):
+                for ref in ("D2", "U9"):
+                    self.assertIsNone(estimate(name, SOT23, FRAMED_SOT23, ref=ref, angle=angle), (name, ref))
+            fit = estimate("Lab:D_SOT-23_ANK", SOT23, [*rectangle(-0.7, -1.52, 0.7, 1.52), SYMBOL], ref="D1", angle=angle)
+            self.assertEqual((fit["kind"], *box(fit)), ("neutral", 0, 0, 1.4, 3.04))
+            six = [land(i, x, y, 2, 1.1) for i, (x, y) in enumerate((x, y) for x in (-2.4, 2.4) for y in (-1.7, 0, 1.7))]
+            fit = estimate("Lab:RGB_5050-6", six, [*rectangle(-2.5, -2.5, 2.5, 2.5), SYMBOL], ref="D2", angle=angle)
+            self.assertEqual((fit["kind"], *box(fit)), ("neutral", 0, 0, 5, 5))
+
+    def test_leadless_part_with_a_leaded_name_keeps_its_case(self):
+        flat = [land(i + 1, -2.76, 1.27 * i - 1.905, 1, 0.75) for i in range(4)]
+        flat += [land(5, -0.42, y, 0.905, 0.595) for y in (-2.53, 2.53)]
+        flat += [land(5, 0.73, 0, 4.055, 4.56), *(land(5, 2.995, y, 0.675, 0.75) for y in (-1.905, 1.905))]
+        wide = [land(i, x, y, 0.25, 0.825) for i, (x, y) in enumerate((x, y) for x in (-0.25, 0.25) for y in (-1.6875, 1.6875))]
+        wide += [land(4 + i, x, 0.5 * i - 1.25, 0.825, 0.25) for x in (-1.1875, 1.1875) for i in range(6)]
+        wide += [land("EP", 0, 0, 1, 2)]
+        corners = [(-1.25, -1.125), (-0.625, -1.75), (1.25, -1.75), (1.25, 1.75), (-1.25, 1.75), (-1.25, -1.125)]
+        bevelled = [list(edge) for edge in zip(corners, corners[1:])]
+        for name, pads, fab, wanted in (
+            ("SO-8FL", flat, rectangle(-2.833, -2.45, 3.067, 2.45), (0.117, 0, 5.9, 4.9)),
+            ("SOT763-1", wide, bevelled, (0, 0, 2.5, 3.5)),
+        ):
+            for ref in ("U1", "Q1", "D1"):
+                for angle in ANGLES:
+                    with self.subTest(name=name, ref=ref, angle=angle):
+                        fit = estimate(f"Lab:{name}", pads, fab, ref=ref, angle=angle)
+                        self.assertEqual((fit["kind"], fit["evidence"]), ("neutral", "fabrication"))
+                        for actual, expected in zip(box(fit), wanted):
+                            self.assertAlmostEqual(actual, expected, places=3)
+
+    def test_small_outline_inside_a_case_does_not_make_it_a_frame(self):
+        corners = [(x, y) for x in (-0.45, 0.45) for y in (-0.35, 0.35)]
+        lands = [land(i, x, y, 0.3, 0.3) for i, (x, y) in enumerate(corners)]
+        case, wide = rectangle(-0.6, -0.5, 0.6, 0.5), rectangle(-1.6, -1.25, 1.6, 1.25)
+        fit = estimate("Lab:XTAL", lands, [*case, *rectangle(-0.22, -0.22, 0.22, 0.22)], ref="Y1")
+        self.assertEqual((fit["kind"], *box(fit)), ("neutral", 0, 0, 1.2, 1))
+        rows = [land(i, x, 0, 1.2, 1.8) for i, x in enumerate((-1.1, 1.1))]
+        fit = estimate("Lab:XTAL", rows, [*wide, *rectangle(-0.9, -0.95, 0.9, 0.95)], ref="Y1")
+        self.assertEqual((fit["kind"], *box(fit)), ("neutral", 0, 0, 3.2, 2.5))
+
+    def test_flat_power_package_keeps_the_case_over_its_lands(self):
+        pads = [land(1, -0.95, 2.35, 1.1, 2), land(2, 0.95, 2.35, 1.1, 2), land(3, 0, -1.2, 3.4, 4)]
+        fit = estimate("Lab:TO-277A", pads, rectangle(-2.15, -3.05, 2.15, 3.05), ref="D1")
+        self.assertEqual((fit["kind"], *box(fit)), ("neutral", 0, 0, 4.3, 6.1))
+
+    def test_leaded_name_keeps_its_leads_beside_an_open_drawing(self):
+        for angle in ANGLES:
+            for name in ("Lab:SOT-563-6", "SOT563"):
+                fit = estimate(name, SOT563, OPEN_SOT563, angle=angle)
+                self.assertEqual((fit["kind"], fit["evidence"], fit["width"]), ("chip", "opposing-rows", 1.3))
+            for name in ("Lab:XR7731", "Lab:SOT763-1", "Lab:SOT886", "Lab:SOT902-1", "Lab:SOT-1334-1"):
+                fit = estimate(name, SOT563, OPEN_SOT563, angle=angle)
+                self.assertEqual((fit["kind"], fit["evidence"], *box(fit)), ("neutral", "fabrication", 0, 0, 1.7, 1.7))
 
     def test_square_lands_too_close_for_a_leaded_case_lie_under_the_outline(self):
         balls, case = grid(2, 0.4, 0.23), rectangle(-0.4, -0.4, 0.4, 0.4)
@@ -790,6 +866,29 @@ class KicadTest(unittest.TestCase):
                 self.assertEqual((rear, fit["kind"], fit["evidence"]), (back, "neutral", evidence))
                 for actual, wanted in zip(box(fit), (0, 0, size, size)):
                     self.assertAlmostEqual(actual, wanted, delta=0.02)
+
+    def test_leads_beside_a_case_stay_open_after_the_import(self):
+        long = [land(1, -3.15, 0, 1.2, 3.4), land(2, 3.15, 0, 1.2, 3.4)]
+        variants = [
+            ("Lab:SOT23-3", "D", SOT23, FRAMED_SOT23, None),
+            ("Lab:SOT-563-6", "U", SOT563, OPEN_SOT563, ("chip", 1.3, 1.7)),
+            ("Lab:R_2512_MM", "R", long, [], ("resistor", 6.3, 3.2)),
+        ]
+        footprints, expected = [], {}
+        for column, (angle, back) in enumerate((a, b) for a in (*ANGLES, 37) for b in (False, True)):
+            for row, (name, letter, pads, fab, wanted) in enumerate(variants):
+                ref = f"{letter}{column + 1}"
+                at = (10.13 + 14 * column, 6.07 + 9 * row)
+                footprints.append(written(name, ref, pads, fab, [], at, angle, back))
+                expected[ref] = back, wanted
+        parts = imported(footprints)
+
+        for ref, (back, wanted) in expected.items():
+            with self.subTest(ref=ref, back=back):
+                part, rear = parts[ref]
+                fit = part.get("fit")
+                self.assertEqual(rear, back)
+                self.assertEqual(fit and (fit["kind"], round(fit["width"], 2), round(fit["height"], 2)), wanted)
 
 
 if __name__ == "__main__":

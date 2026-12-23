@@ -505,6 +505,9 @@ def leaded_body(part, pads, fab, envelope, connector, silk):
 
 # Families with bent leads, whatever the designator says that the part does.
 LEADED_NAME = re.compile(r"(?:^|:)(?:sot|to|so|soic|[tvm]?ss?op|msop)-?\d")
+# The leads of these mostly come out beside the case. SOT-6xx to SOT-9xx and SOT numbers of four digits hold
+# many leadless packages, and the lands of a flat TO package can lie under it.
+BESIDE_NAME = re.compile(r"(?:^|:)(?:sot-?(?![6-9]\d\d|\d{4})|(?:so|soic|[tvm]?ss?op|msop)-?)\d")
 # These take the place of the chip that their name describes.
 CHIPLESS_NAME = re.compile(r"(?<![a-z])(?:adapt[eo]r|clip|socket)s?(?![a-z])")
 
@@ -532,16 +535,16 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance, block
             return anchored
     if names_leadless(name) and not connector:
         if is_radio(name):
-            return neutral_body(ref, pads, fab, envelope)
+            return neutral_body(part, pads, fab, envelope)
         if found := leadless_case(name, pads, fab, silk, envelope):
             return fit("leadless", *found)
         if not envelope or not bent_leads(pads, envelope):
-            return neutral_body(ref, pads, fab, envelope) if envelope and spans(pads, envelope) else None
+            return neutral_body(part, pads, fab, envelope) if envelope and spans(pads, envelope) else None
     if seat := seated_variant(name, pads, fab, envelope):
         return seat
     if re.search(r"^package_(?:son|csp):|(?:^|[-_:])(?:t[di]son|vsonp|(?:lf|wl)?csp)(?:[-_\d]|$)", name):
         case = drawn_case(name, pads, fab, envelope) or envelope
-        return leadless_seat(pads, fab, case) or neutral_body(ref, pads, fab, envelope)
+        return leadless_seat(pads, fab, case) or neutral_body(part, pads, fab, envelope)
     result = paired_device(name, pads, envelope, clearance)
     if result:
         return result
@@ -586,7 +589,7 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance, block
         result = leaded_body(part, pads, fab, envelope, connector, silk)
         # Rows without a closed drawing only guess the walls, so a drawn case that the lands prove wins.
         guessed = not result or not fab or not closed(fab)
-        if guessed and not connector and re.match(r"^(U|IC)\d", ref):
+        if guessed and not connector and re.match(r"^(U|IC)\d", ref) and not BESIDE_NAME.search(name):
             found = evident_case(name, pads, fab, silk)
             if found:
                 return fit("neutral", *found)
@@ -595,7 +598,7 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance, block
                 result = None
         if result:
             return result
-    return neutral_body(ref, pads, fab, envelope, connector=connector)
+    return neutral_body(part, pads, fab, envelope, connector=connector)
 
 
 def estimate(part, fab, silk, court, clearance, blocked):
@@ -680,10 +683,25 @@ def estimate(part, fab, silk, court, clearance, blocked):
     )
 
 
-def neutral_body(ref, pads, fab, envelope, *, connector=False):
+def surrounds(pads, fab, envelope):
+    """Tell whether a drawing also frames the lands of a part whose leads come out beside its case."""
+
+    def inside(p, box):
+        return [box[i] < p[i] < box[i + 2] for i in (0, 1)]
+
+    if 2 * sum(all(inside(p, envelope)) for p in pads) <= len(pads):
+        return False
+    return any(
+        bent_leads(pads, box) and all(sum(inside(p, box)) == 1 for p in pads) for box in outlines(fab)
+    )
+
+
+def neutral_body(part, pads, fab, envelope, *, connector=False):
     # A pin-one bevel leaves loose ends in a whole outline. In a connector they can show its open side.
     drawn = closed(fab) or (not connector and whole(fab, envelope))
-    if not envelope or not drawn or re.match(r"^(J|TP|JP|FID)\d", ref):
+    if not envelope or not drawn or re.match(r"^(J|TP|JP|FID)\d", part["reference"]):
+        return None
+    if surrounds(pads, fab, envelope):
         return None
     for axis in (0, 1):
         center = (envelope[axis] + envelope[axis + 2]) / 2

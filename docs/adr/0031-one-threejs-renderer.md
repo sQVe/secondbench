@@ -49,6 +49,10 @@ courtyard has room for the housing. Bare pins without a courtyard can be meant t
 header name that ends in bare holes or pads gets no body, even with a drawing. Neither does the name
 of a leaded chip package that also says adapter, clip or socket.
 
+An outline can also frame a part together with its lands. It is no case if the lands lie beside
+another outline inside it, as bent leads do. A name alone never proves such a frame, because flat TO
+packages and many with SOT or SO names cover their lands.
+
 A case may newly cover the part's own contacts only if its reference and a whole word of its
 footprint name both state a family that KiCad's 3D models show resting on the board. Here an upright
 LED, transistor or header stands over its holes. A transistor whose case is deeper across its row of

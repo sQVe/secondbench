@@ -53,6 +53,8 @@ _MOULDED = {(3.2, 1.6), (3.5, 2.8), (6.0, 3.2), (7.3, 4.3)}
 # it confirms, and from one it only orients.
 _HEEL = 0.12
 _TOE = 0.1
+# This much land under an end carries a chip of any length.
+_AMPLE = 0.5
 _MATCH = 0.15
 _NEAR = 0.25
 
@@ -130,13 +132,18 @@ def lands_along(pads):
     return axis, middle, near - end, far - start, max(a[along + 2], b[along + 2])
 
 
+def seated(length, gap):
+    end = (length - gap) / 2
+    return min(_SEAT[0] * length, _AMPLE) - 1e-6 <= end <= _SEAT[1] * length
+
+
 def rests(size, gap, reach):
     """Tell whether both ends of a chip lie on metal that is neither too short nor made for another length."""
     length = size[0]
     return (
         length >= gap + 2 * _HEEL
         and reach >= length + 2 * _TOE
-        and _SEAT[0] <= (length - gap) / 2 / length <= _SEAT[1]
+        and seated(length, gap)
         and _REACH[0] <= reach / length <= _REACH[1]
     )
 
@@ -178,7 +185,7 @@ def stated_way(item, tokens, drawn, lands):
         for way in (size, size[::-1])
         if any(differs(way, box) <= tolerance for box in drawn)
         # The lands may end under a moulded part, but it must rest on both.
-        and _SEAT[0] <= (way[0] - gap) / 2 / way[0] <= _SEAT[1]
+        and seated(way[0], gap)
         and breadth <= way[1] + _NEAR
         and reach <= way[0] * _REACH[1]
     }

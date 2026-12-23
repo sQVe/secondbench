@@ -102,6 +102,15 @@ class PassiveTest(unittest.TestCase):
             self.assertBody(fit, "capacitor", 0.8, 1.6)
             self.assertEqual(fit["axis"], 1)
 
+    def test_half_a_millimetre_of_land_holds_a_long_chip(self):
+        for angle in ANGLES:
+            fit = estimate("Lab:R_2512_MM", pair(3.15, 1.2, 3.4), ref="R42", angle=angle)
+            self.assertBody(fit, "resistor", 6.3, 3.2)
+        # Exactly 0.5 mm here, which floating point turns into a little less.
+        self.assertBody(estimate("Lab:R2512", pair(3.2, 1.1, 3.4), ref="R42"), "resistor", 6.3, 3.2)
+        self.assertIsNone(estimate("Lab:R2512", pair(3.3, 1.2, 3.4), ref="R42"))
+        self.assertIsNone(estimate("Lab:R1206", pair(1.95, 1.2, 1.75), ref="R1"))
+
     def test_moulded_capacitor_may_have_narrow_lands(self):
         lands = pair(3.1, 2.4, 2.4)
         self.assertBody(estimate("Lab:C2917", lands, ref="C1"), "capacitor", 7.3, 4.3)
