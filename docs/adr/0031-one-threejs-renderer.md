@@ -90,9 +90,17 @@ case is an inference for members without a model, and a contact of another fitte
 The shell of a port needs a drawing. Its mounting tabs show where it is fixed and not where it ends.
 Leads drawn in front of a shell are not part of it.
 
-Give an outlined case a type only if the renderer then draws it more truly. A push button gets its
-cap. A slide switch, a round LED and a terminal block keep a plain case, because their type would
-add a round cap, a surface chip or a port that they do not have.
+A type says what an outlined case is. It comes from whole words in the part's own name, value,
+description, tags and stated fields, and from the name of its only model. The designator must allow
+that type. Words that name two types give none, and a maker's part number is no such word. The words
+never change the size or the outline of a case. The import does not keep the description, tags or
+fields that it reads for this. The type is an estimate.
+
+Draw a case in the shape of its type only if that is truer. A push button gets its cap. A flat chip,
+a crystal or an inductor gets its shape only if its lands lie where that shape has its contacts. A
+slide switch, a round LED, a terminal block and every other drilled part keep a plain case, because
+the shape of their type would add a round cap, a surface chip or a port that they do not have. Such
+a case hides the same metal with its type as without it.
 
 Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
 recognition rules are shared across packs. For unfamiliar models, the importer can match isolated

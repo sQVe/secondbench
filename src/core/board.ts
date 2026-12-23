@@ -47,7 +47,10 @@ const part = Schema.Struct({
   ),
   fit: Schema.optionalKey(
     Schema.Struct({
+      /** The shape that the renderer draws. */
       kind: Schema.NonEmptyString,
+      /** What the footprint names the part, if a plain shape shows that better than the shape of its type. */
+      type: Schema.optionalKey(Schema.NonEmptyString),
       evidence: Schema.NonEmptyString,
       width: Schema.Finite,
       height: Schema.Finite,

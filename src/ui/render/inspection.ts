@@ -51,6 +51,15 @@ const bodyNotes = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
   return notes;
 };
 
+// The shape does not show this type, so say it in words.
+const typeNote = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
+  const type = part.fit?.type;
+
+  return type !== undefined && info.shape === 'estimated' && info.body?.kind === type
+    ? 'Estimated type ' + finishName(part, type)
+    : undefined;
+};
+
 const populationNotes = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
   const notes: string[] = [];
 
@@ -120,6 +129,12 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
 
   if (mounting) {
     notes.push(mounting);
+  }
+
+  const type = typeNote(part, info);
+
+  if (type !== undefined) {
+    notes.push(type);
   }
 
   notes.push(...populationNotes(part, info));

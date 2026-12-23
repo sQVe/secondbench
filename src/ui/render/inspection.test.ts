@@ -71,6 +71,22 @@ it('calls the finish of a fuse by its own name', () => {
   expect(describeChip('FB7', 'inductor')).toContain('Estimated inductor finish');
 });
 
+const describeTyped = (kind: string, type: string) => {
+  const size = { width: 1.6, height: 2.8, offset: 0, offsetX: 0 };
+  const fit = { kind, type, evidence: 'case-frame', ...size };
+  const [first] = data.parts;
+  const part = { ...first, reference: 'J7', package: 'Lab', mounted: true, models: [], fit };
+  const board = decode({ ...data, parts: [part] });
+  const [found] = board.parts;
+
+  return found ? evidence(board, found, false) : '';
+};
+
+it('names the estimated type of a part that keeps a plain shape', () => {
+  expect(describeTyped('through', 'socket')).toContain('Estimated type socket');
+  expect(describeTyped('neutral', 'led')).toContain('Estimated type LED');
+});
+
 const socket = {
   x: 5,
   y: 5,

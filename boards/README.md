@@ -112,11 +112,11 @@ The worker combines dense or overlapping bores into a milling plan. It allows up
 that every drill center stays open and that probes make no contact there on either face.
 
 Read each pack's reports/trial.json alongside its trial.json. A body match requires the annotated
-family and both dimensions within 20% of their estimates. Neutral envelopes earn no credit. Area
-weights matches by the annotated footprint of the body. Visible lead rows are scored separately. The
-command fails on new gaps or incorrect contacts. These boards informed the rules and are retired
-from blind evaluation. Passing the trial establishes neither visual accuracy nor electrical
-behavior.
+family and both dimensions within 20% of their estimates. Neutral envelopes earn no credit, unless
+the importer states their type. The view then draws a plain box with that label. Area weights
+matches by the annotated footprint of the body. Visible lead rows are scored separately. The command
+fails on new gaps or incorrect contacts. These boards informed the rules and are retired from blind
+evaluation. Passing the trial establishes neither visual accuracy nor electrical behavior.
 
 ## Blind evaluation
 

@@ -36,6 +36,7 @@ exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-p
   --ro-bind "$tools/modules.py" /modules.py \
   --ro-bind "$tools/cases.py" /cases.py \
   --ro-bind "$tools/connectors.py" /connectors.py \
+  --ro-bind "$tools/families.py" /families.py \
   --ro-bind "$tools/headers.py" /headers.py \
   --ro-bind "$tools/housings.py" /housings.py \
   --ro-bind "$tools/land_patterns.py" /land_patterns.py \

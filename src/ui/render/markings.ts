@@ -198,6 +198,13 @@ const terminalEvidence = (
   return body && body.kind !== 'neutral' && body.kind !== 'flex' ? 'package' : 'unknown';
 };
 
+/** Report what a part is. Its plain shape can stand for a type that the renderer cannot draw truly. */
+const named = (part: Part, body: Placement['body']): Placement['body'] => {
+  const { kind, type } = part.fit ?? {};
+
+  return body && type !== undefined && body.kind === kind ? { ...body, kind: type } : body;
+};
+
 const resolve = (board: Board, part: Part, back: boolean): Placement => {
   const body = packageBody(part);
   const observed = board.markings.find((m) => m.reference === part.reference);
@@ -206,7 +213,7 @@ const resolve = (board: Board, part: Part, back: boolean): Placement => {
   const fallback = body ? 'estimated' : 'unknown';
 
   return {
-    body,
+    body: named(part, body),
     shape: part.models.length > 0 ? 'step' : fallback,
     terminals: terminalEvidence(board, part, body),
     marking,

@@ -9,6 +9,7 @@ import type { Board, Pad } from '../../core/board.ts';
 import { deposits, depositMeshes } from './deposits.ts';
 import { metalDetail } from './detail.ts';
 import { pick, estimatedJoints } from './geometry.ts';
+import { resolvePlacement } from './markings.ts';
 import { stepMeshes, stepContact } from './step.ts';
 import { populate } from './surface.ts';
 
@@ -248,6 +249,58 @@ it('keeps the solder barrels of a drilled push button', () => {
   }
 
   expect(planned('switch', 'case-frame')).toEqual([]);
+});
+
+const padAt = (x: number) => {
+  const exposed = [at(6 + x, 1)];
+  const outline = [rectangle(1.5, 1).map((p) => ({ x: p.x + 6 + x, y: p.y + 6 }))];
+
+  return { ...land, id: `pad ${x}`, x: 6 + x, y: 6, exposed, outline };
+};
+
+it('draws and probes a plain case with a type exactly as one without it', () => {
+  const pads = [padAt(-2), padAt(2)];
+
+  const component = {
+    x: 6,
+    y: 6,
+    angle: 0,
+    reference: 'J8',
+    value: '',
+    package: 'Lab',
+    mounted: true,
+    models: [],
+    pads,
+  };
+
+  const drawn = (fit: Record<string, unknown>) => {
+    const size = { evidence: 'drilled-fab', width: 5, height: 1.5, offsetX: 0, offset: 0 };
+    const part = { ...component, fit: { kind: 'through', ...size, ...fit } };
+    const board: Board = { ...gas, meshes: {}, parts: [part] };
+    const scene = populate(board, false);
+    const shape = scene.parts.map((mesh) => mesh.geometry.getAttribute('position').array);
+    const picks = [-3, -2, 0, 2, 3].map((x) => pick(board, { x: 6 + x, y: 6.9 })?.pad?.id);
+
+    scene.dispose();
+
+    return {
+      seen: { shape, picks, joints: scene.joints.length, solder: scene.inferred.length },
+      kind: resolvePlacement(board, part, false).body?.kind,
+    };
+  };
+
+  for (const kind of ['through', 'neutral']) {
+    const plain = drawn({ kind });
+
+    expect(plain.kind).toBe(kind);
+
+    for (const type of ['socket', 'switch', 'led', 'header', 'module', 'chip']) {
+      const typed = drawn({ kind, type });
+
+      expect(typed.seen).toEqual(plain.seen);
+      expect(typed.kind).toBe(type);
+    }
+  }
 });
 
 it('preserves independent solder estimates when only two feet of a package match', () => {

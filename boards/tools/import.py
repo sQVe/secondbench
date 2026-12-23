@@ -36,6 +36,7 @@ import pcbnew as k
 
 from cases import described_size
 from connectors import straddle_plug
+from families import family, texts, typed
 from headers import shown_by_model
 from housings import housing
 from stackup import appearance, face_finish
@@ -372,6 +373,16 @@ def fitted_contacts(copper, mask):
 contacts = {k.F_Cu: fitted_contacts(k.F_Cu, k.F_Mask), k.B_Cu: fitted_contacts(k.B_Cu, k.B_Mask)}
 
 
+def stated(footprint):
+    """Read what a footprint says about itself. This text comes from an untrusted file and only selects a type."""
+    models = [m.m_Filename for m in footprint.Models() if m.m_Show]
+    fields = [(field.GetName(), field.GetText()) for field in footprint.GetFields()]
+    return texts(
+        footprint.GetReference(), footprint.GetFPIDAsString(), footprint.GetValue(),
+        footprint.GetLibDescription(), footprint.GetKeywords(), models, fields,
+    )  # fmt: skip
+
+
 def projected_footprint(i, copper, legend, pads, copper_only):
     footprint = footprints[i]
     on_face = footprint.GetLayer() == copper
@@ -419,6 +430,8 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             estimate = reconstruct(part, drawing, court, ink, blocked)
             estimate = estimate or housing(part, pad_geometry(part), drawing, court, ink, blocked)
             estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
+            if estimate and not models:
+                estimate = typed(part, estimate, family(stated(footprint)), pad_geometry(part))
             if estimate:
                 part["fit"] = estimate
                 if fab and not models and "depth" not in estimate:
