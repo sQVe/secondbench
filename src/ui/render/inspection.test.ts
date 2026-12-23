@@ -47,6 +47,21 @@ it('accepts no free text as the source of an estimate', () => {
   }
 });
 
+it('says that the mounting side comes from a 3D model', () => {
+  const [part] = data.parts;
+  const moved = { ...part, mounted: true, models: [], estimatedSide: 'model' };
+  const board = decode({ ...data, parts: [moved] });
+  const [seen] = board.parts;
+
+  expect(seen && evidence(board, seen, false)).toContain(
+    'Estimated mounting side from its 3D model',
+  );
+
+  expect(() => decode({ ...data, parts: [{ ...moved, estimatedSide: 'guess' }] })).toThrow(
+    /estimatedSide/u,
+  );
+});
+
 const describeChip = (reference: string, kind: string) => {
   const layout = {
     role: 'unknown',

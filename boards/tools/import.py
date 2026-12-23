@@ -41,6 +41,7 @@ from headers import shown_by_model
 from housings import housing
 from named_cases import named_case, redrawn
 from stackup import appearance, face_finish
+from other_side import Model, body_middles, case_below, move, piece_below
 from placement import local, placement_angle
 from reconstruct import (
     case_drawing,
@@ -503,6 +504,43 @@ front = face(k.F_Cu, k.F_Mask, k.F_SilkS)
 rear = face(k.B_Cu, k.B_Mask, k.B_SilkS)
 
 
+def on_board(part, x, y):
+    relative = local(x, y, -part["angle"])
+    center = k.VECTOR2I(
+        round((part["x"] + relative["x"]) * 1e6) + origin.x,
+        round((part["y"] + relative["y"]) * 1e6) + origin.y,
+    )
+    return outline.Contains(center)
+
+
+def fitted_below(i, pair):
+    """Move a part to its other face if its 3D model lies there."""
+    footprint = footprints[i]
+    part, other = sorted(pair, key=lambda p: not p["mounted"])
+    models = [
+        Model(m.m_Filename, m.m_Offset.z, (m.m_Rotation.x, m.m_Rotation.y), m.m_Scale.z)
+        for m in footprint.Models() if m.m_Show
+    ]  # fmt: skip
+    piece = piece_below(part, other, models, thickness)
+    if not piece:
+        return False
+    far = k.B_Cu if footprint.GetLayer() == k.F_Cu else k.F_Cu
+    # Paste on one face only shows the face that is soldered.
+    pasted = {layer for pad in footprint.Pads() for layer in (k.F_Paste, k.B_Paste) if pad.IsOnLayer(layer)}
+    if pasted == {k.F_Paste if far == k.B_Cu else k.B_Paste}:
+        return False
+    layers = (k.B_Fab, k.B_SilkS, k.B_CrtYd) if far == k.B_Cu else (k.F_Fab, k.F_SilkS, k.F_CrtYd)
+    drawn = [drawings(footprint, layer, other["angle"]) for layer in layers]
+    fields = [(field.GetName(), field.GetText()) for field in footprint.GetFields()]
+    words = footprint.GetLibDescription(), footprint.GetKeywords(), fields
+    seated = dict(other, mounted=True, layout=dict(role="unknown", fabrication=drawn[0], courtyard=drawn[2]))
+    case = case_below(seated, piece, len(models) == 1, words, drawn, lambda case: crowded(other, case, contacts[far], i))
+    if not all(on_board(face, *place) for face, place in body_middles(part, other, case, drawn[0] or drawn[2])):
+        return False
+    move(part, other, "model", case)
+    return True
+
+
 def join_faces(footprint, pair):
     part, other = sorted(pair, key=lambda p: not p["mounted"])
     if not part["mounted"] or part["layout"]["role"] != "unknown":
@@ -521,15 +559,7 @@ def join_faces(footprint, pair):
     if part.get("fit"):
         return
 
-    def inside(x, y):
-        relative = local(x, y, -part["angle"])
-        center = k.VECTOR2I(
-            round((part["x"] + relative["x"]) * 1e6) + origin.x,
-            round((part["y"] + relative["y"]) * 1e6) + origin.y,
-        )
-        return outline.Contains(center)
-
-    plug = straddle_plug(part, other, thickness, inside)
+    plug = straddle_plug(part, other, thickness, lambda x, y: on_board(part, x, y))
     if plug:
         part["fit"] = plug
         axis = plug["axis"]
@@ -540,7 +570,7 @@ def join_faces(footprint, pair):
 
 
 for i, pair in placements.items():
-    if len(pair) == 2:
+    if len(pair) == 2 and not fitted_below(i, pair):
         join_faces(footprints[i], pair)
 
 result = dict(

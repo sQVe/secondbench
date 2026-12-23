@@ -1,0 +1,226 @@
+"""Tell that a part is fitted on the face opposite to that of its own footprint (millimetres, Y down)."""
+
+from math import ceil, cos, hypot, isfinite, radians
+import re
+from typing import NamedTuple
+
+from cases import Overworked, bounds, limits, spend
+from families import family, texts, typed
+from housings import around, housing
+from land_patterns import fit
+from named_cases import edges, named_case, redrawn, within
+from reconstruct import SOD_BODIES, case_drawing, pad_geometry, reconstruct
+
+# Chosen, not measured: how far from the other face a model may start, as a share of the board. Feet and solder add
+# to the depth, and a footprint drawn for a 1.6 mm board can be used on one of 2 mm.
+_REACH = 0.25
+# A model on its side has no upper end that this file could tell.
+_UPRIGHT = 0.1
+# Millimetres. Chosen, not measured: the gap that ink leaves around a land, and the gap between two joined strokes.
+_CLEAR = 1
+_JOINED = 0.1
+# The smallest recess of an outline, and how much its depth may change before it is split.
+_STEP = 0.1
+_SOCKET = re.compile(r"(?<![a-z])socket(?![a-z])")
+_REVERSIBLE = re.compile(r"(?<![a-z])reversible(?![a-z])", re.I)
+_SOD = re.compile(r"(?<![a-z])sod-?(123|323)(?!\d)")
+
+
+class Model(NamedTuple):
+    """How a footprint places one visible 3D model. The importer reads its name and never opens the file."""
+
+    file: str
+    z: float
+    turn: tuple
+    scale: float
+
+    @property
+    def name(self):
+        return self.file[-200:].replace("\\", "/").rpartition("/")[2].lower()
+
+
+def upward(model):
+    """Return how far the top of a model still points away from the face of its footprint, from 1 to -1."""
+    x, y = model.turn
+    return cos(radians(x)) * cos(radians(y)) * (1 if model.scale > 0 else -1)
+
+
+def fits_both(part, other):
+    """Tell whether every contact of a part has a surface land on both faces."""
+    near, far = ({(p["number"], p["net"]) for p in q["pads"] if p["number"] and not p["drill"]} for q in (part, other))
+    every = {p["number"] for q in (part, other) for key in ("pads", "copperOnly") for p in q.get(key, ()) if p["number"]}
+    return near == far and len(every) > 1 and {number for number, _ in near} == every
+
+
+def piece_below(part, other, models, thickness):
+    """Return the one 3D model that shows a part on its other face, or None."""
+    # A model that the view draws already lies where it belongs.
+    if not part["mounted"] or part["models"] or part["layout"]["role"] != "unknown" or not fits_both(part, other):
+        return None
+    if not all(isfinite(v) for m in models for v in (m.z, *m.turn, m.scale)) or not all(m.scale for m in models):
+        return None
+    low = [m for m in models if m.z <= -(1 - _REACH) * thickness]
+    if len(low) != 1 or low[0].z < -(1 + _REACH) * thickness or upward(low[0]) > _UPRIGHT:
+        return None
+    # Whatever plugs into a socket is not soldered, so of several models only a single socket tells the face.
+    if len(models) > 1 and [m for m in models if _SOCKET.search(m.name)] != low:
+        return None
+    return low[0]
+
+
+def body_middles(part, other, case, drawn):
+    """Return where the body of a part can have its middle. A body in a cutout does not lie on the other face."""
+    boxes = [(other, around([edges(p) for p in pad_geometry(other)]))]
+    if case:
+        x, y = case["offsetX"], case["offset"]
+        boxes.append((other, (x, y, x, y)))
+    own = part["layout"]["fabrication"] or part["layout"]["courtyard"]
+    boxes += [(face, bounds([p for line in lines for p in line])) for face, lines in ((other, drawn), (part, own)) if any(lines)]
+    return [(face, ((a + c) / 2, (b + d) / 2)) for face, (a, b, c, d) in boxes]
+
+
+def sod_case(part, piece, said):
+    """Fit a SOD package between its two lands, if the footprint and its model name one size."""
+    sizes = {size for name in (part["package"].lower(), piece.name) for size in _SOD.findall(name)}
+    pads = pad_geometry(part)
+    if len(sizes) != 1 or not said or said.name != "diode" or len(pads) != 2:
+        return None
+    length, width = SOD_BODIES[sizes.pop()]
+    axis = int(abs(pads[0][0] - pads[1][0]) < abs(pads[0][1] - pads[1][1]))
+    a, b = sorted(pads, key=lambda p: p[axis])
+    x, y = (a[axis] + b[axis]) / 2, (a[1 - axis] + b[1 - axis]) / 2
+    # The leads end on the lands, and the case stays off their far ends.
+    ends = b[axis] - b[axis + 2] / 2 <= x + length / 2 < b[axis] + b[axis + 2] / 2
+    if not ends or abs(a[1 - axis] - b[1 - axis]) > 0.05:
+        return None
+    half = (width / 2, length / 2) if axis else (length / 2, width / 2)
+    x, y = (y, x) if axis else (x, y)
+    return fit("chip", "standard-size", (x - half[0], y - half[1], x + half[0], y + half[1]), axis=axis)
+
+
+def reached(point, pad):
+    """Tell whether a point of a drawing lies at a land."""
+    return all(abs(point[i] - pad[i]) <= pad[i + 2] / 2 + _CLEAR for i in (0, 1))
+
+
+def joined(lines):
+    """Join the strokes that touch into pieces of strokes."""
+    pieces = []
+    for line in lines:
+        piece = [[(p["x"], p["y"]) for p in line]]
+        apart = []
+        for other in pieces:
+            spend(len(line) * sum(map(len, other)))
+            if any(hypot(a - c, b - d) <= _JOINED for a, b in piece[0] for stroke in other for c, d in stroke):
+                piece += other
+            else:
+                apart.append(other)
+        pieces = [*apart, piece]
+    return pieces
+
+
+def sections(stroke):
+    """Split the slanted lines of a stroke, so an area can follow them in steps."""
+    for (a, b), (c, d) in zip(stroke, stroke[1:]):
+        count = min(10, ceil(min(abs(a - c), abs(b - d)) / _STEP)) or 1
+        points = [(a + (c - a) * i / count, b + (d - b) * i / count) for i in range(count + 1)]
+        yield from zip(points, points[1:])
+
+
+def recesses(box, strokes):
+    """Return the areas at the corners of a box that lie outside the strokes, as strips along x."""
+    found = []
+    segments = [pair for stroke in strokes for pair in sections(stroke)]
+    for i, j in ((0, 1), (2, 1), (2, 3), (0, 3)):
+        # Measured inwards from the corner.
+        near = [sorted((abs(x - box[i]), abs(y - box[j])) for x, y in pair) for pair in segments]
+        spend(len(near) ** 2)
+
+        start = 0
+        strips = []
+        for reach in sorted({a for pair in near for a, _ in pair if a > 0}):
+            free = min(min(b, d) if c <= start else max(b, d) for (a, b), (c, d) in near if a < reach)
+            # Half a step, so that rounding does not drop the last step of a line.
+            if free < _STEP / 2:
+                break
+            # Strips of about one depth share the first and deepest, which keeps the case inside its ink.
+            if strips and strips[-1][2] - free < _STEP:
+                strips[-1][1] = reach
+            else:
+                strips.append([start, reach, free])
+            start = reach
+        for left, right, free in strips:
+            # Neighbours share a rounded edge, so no sliver of the case stands between them.
+            low, high = sorted(round(box[i] + (v if i == 0 else -v), 5) for v in (left, right))
+            y = box[j] if j == 1 else box[j] - free
+            found.append(dict(x=low, y=round(y, 5), width=round(high - low, 5), height=round(free, 5)))
+    return found
+
+
+def between_lands(pads, lines):
+    """Return the outline that two strokes draw from one land to the other, because ink stops at a land."""
+    if len(pads) != 2:
+        return None
+    a, b = pads
+
+    def reaches(piece, pad):
+        return any(reached(point, pad) for stroke in piece for point in stroke)
+
+    try:
+        pieces = [piece for piece in joined(lines) if all(reaches(piece, pad) for pad in pads)]
+        if len(pieces) != 2:
+            return None
+        boxes = [limits([point for stroke in piece for point in stroke]) for piece in pieces]
+        sides = [(b[0] - a[0]) * (y + v - 2 * a[1]) - (b[1] - a[1]) * (x + u - 2 * a[0]) for x, y, u, v in boxes]
+        box = around(boxes)
+        # Each land comes out from under the case.
+        if sides[0] * sides[1] >= 0 or any(within(p, box) for p in pads):
+            return None
+        return box, recesses(box, [stroke for piece in pieces for stroke in piece])
+    except Overworked:
+        return None
+
+
+def socket_case(part, drawings):
+    """Fit the case of a surface socket that holds the pins of another part."""
+    for name, lines in zip(("fab", "silk"), drawings):
+        if found := between_lands(pad_geometry(part), lines):
+            box, open_corners = found
+            case = dict(fit("neutral", f"case-{name}", box), type="socket")
+            return dict(case, openings=open_corners) if open_corners else case
+    return None
+
+
+def case_below(part, piece, alone, words, drawings, blocked):
+    """Fit a case on the face that a part is fitted on, if it hides no contact of another part there."""
+    case = socket_case(part, drawings) if _SOCKET.search(piece.name) else None
+    # The words of the footprint describe the whole assembly.
+    if not case and alone:
+        case = usual_case(part, piece, words, drawings, blocked)
+    return None if not case or blocked(case) else case
+
+
+def usual_case(part, piece, words, drawings, blocked):
+    """Fit a case by the rules for a part on its own face."""
+    fab, silk, court = drawings
+    # The model settles which face holds the part, so this word leaves nothing open.
+    part = dict(part, package=_REVERSIBLE.sub("", part["package"]))
+    drawing = case_drawing(part, fab)
+    ink = [] if drawing else silk
+    pads = pad_geometry(part)
+    said = family(texts(part["reference"], part["package"], part["value"], *words[:2], [piece.file], words[2]))
+    case = reconstruct(part, drawing, court, ink, blocked) or housing(part, pads, drawing, court, ink, blocked)
+    if case:
+        case = redrawn(part, case, said, drawing, court, blocked)
+    else:
+        case = named_case(part, said, drawing, silk, court, blocked) or sod_case(part, piece, said)
+    return typed(part, case, said, pads)
+
+
+def move(part, other, evidence, case):
+    """Fit a part on its other face, with a case or with bare pads."""
+    part["mounted"] = False
+    part.pop("fit", None)
+    other.update(mounted=True, estimatedSide=evidence)
+    if case:
+        other["fit"] = case

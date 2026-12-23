@@ -81,6 +81,8 @@ const part = Schema.Struct({
       spacing: Schema.optionalKey(Schema.Finite),
     }),
   ),
+  /** What shows that the part sits on this face and not on that of its footprint. This is an estimate. */
+  estimatedSide: Schema.optionalKey(Schema.Literals(['model'])),
   estimatedTail: Schema.optionalKey(Schema.Struct({ axis: Schema.Int, start: Schema.Finite })),
   modelFallback: Schema.optionalKey(Schema.Boolean),
   models: Schema.Array(Schema.NonEmptyString),

@@ -742,6 +742,10 @@ def ribbon(fab):
     return None
 
 
+# The body of each SOD package, along its leads first.
+SOD_BODIES = {"123": (2.675, 1.6), "323": (1.7, 1.25)}
+
+
 def opposite_pair(owner, mate, models, paste):
     if not owner["mounted"] or owner.get("models") or len(models) != 1 or len(paste) != 2:
         return None
@@ -763,7 +767,7 @@ def opposite_pair(owner, mate, models, paste):
     wet = [(p, d) for p, d in contacts if not d["drill"]]
     if set(paste) != {"1", "2"} or set(holes) != set(paste) or {d["number"] for _, d in wet} != set(paste):
         return None
-    length, width = (2.675, 1.6) if hint[1] == "123" else (1.7, 1.25)
+    length, width = SOD_BODIES[hint[1]]
     for axis in (0, 1):
         start, end = sorted(p[axis] for p, _ in wet)
         if not length <= end - start <= length * 1.5:

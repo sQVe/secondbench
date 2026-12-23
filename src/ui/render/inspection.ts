@@ -6,6 +6,10 @@ const uncertain = (part: Part) =>
   /^(?:DNP|DNI|DNL|NA|NS|NOT FITTED|NO LOAD)(?:$|[ (/])/iu.test(part.value.trim());
 
 const placementNote = (part: Part) => {
+  if (part.estimatedSide === 'model') {
+    return 'Estimated mounting side from its 3D model';
+  }
+
   switch (part.fit?.evidence ?? '') {
     case 'opposite-paste':
       return 'Estimated mounting side from paste';

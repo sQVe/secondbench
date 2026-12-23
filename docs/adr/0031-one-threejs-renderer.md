@@ -120,6 +120,26 @@ slide switch, a round LED, a terminal block and every other drilled part keep a 
 the shape of their type would add a round cap, a surface chip or a port that they do not have. Such
 a case hides the same metal with its type as without it.
 
+A footprint can have lands for its part on both faces. Then the place of its 3D model can show that
+the part sits on the other face. This counts only if every contact has a surface land with the same
+number and net on both faces, and if the footprint has no solder paste on its own face alone. The
+model must start within a quarter of the board thickness from the other face and lie turned over or
+on its side. A model that stands upright there rises back through the board, as an LED in a cutout
+does. The middle of the lands, of the case and of the drawing must all lie on the board, because a
+body in a cutout is on neither face. Exactly one visible model may lie that low. If a footprint
+shows several, the low one must be the only one that its file name calls a socket, because the
+others plug into it. The same model on both faces shows two ways to fit the part, so it settles
+nothing.
+
+Such a part gets a case on its new face by the usual rules, and its old face shows bare lands. A
+socket for a plug-in part can also get its case from two strokes that run from one of its two lands
+to the other, one on each side, because ink stops at a land. A recess at a corner of that outline
+stays open. A diode can get the size of the SOD package that its names state. If the case would hide
+a contact of another part, draw none. The side is an estimate and labelled as one. A model on its
+side does not prove which way it faces, and a model turned the wrong way in the layout puts the part
+on the wrong face. None of KiCad's own footprints has a model this low. The rule rests on three
+public keyboard libraries: zzeneg/zzkeeb, ufan/mylib-footprints and diegolhambi/urxin.
+
 Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
 recognition rules are shared across packs. For unfamiliar models, the importer can match isolated
 feet to surface pads by geometry. Every foot and pad must have a unique counterpart. The renderer
