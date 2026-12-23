@@ -1,6 +1,7 @@
 """Cross-check KiCad, model matching and physical raycasts on the same rear placement."""
 
 import json
+import math
 from pathlib import Path
 import shutil
 import subprocess
@@ -107,3 +108,32 @@ class SceneTest(unittest.TestCase):
         twin["y"] = part["y"] + 0.4
         _, audit = measure(board, [])
         self.assertEqual(audit["back"]["overhangs"], ["D2 / " + part["pads"][0]["id"]])
+
+    def test_only_pins_inside_a_socket_that_opens_upward_are_left_out_of_the_count(self):
+        board = load("standalone")
+
+        def bends(kind, evidence, back=False, angle=0, xs=(0, 2.54), **changes):
+            pads = [dict(id=f"{x}/{i}", number="", net="", x=0, y=0, width=1.6, height=1.6, drill=1, outline=[]) for x in xs for i in range(3)]
+            for pad, (x, y) in zip(pads, ((x, 2.54 * i) for x in xs for i in range(3))):
+                lean = math.radians(-angle)
+                u, v = (math.cos(lean) * x - math.sin(lean) * y, math.sin(lean) * x + math.cos(lean) * y)
+                pad.update(x=20 + u, y=20 + v)
+            case = dict(kind=kind, evidence=evidence, width=5.08, height=7.62, offsetX=1.27, offset=2.54, axis=0, pitch=2.54, rows=2)
+            part = dict(footprintId="J1", reference="J1", package="Lab:Zed", value="", x=20, y=20, angle=angle, mounted=True, models=[], pads=pads, fit=case | changes)
+            faces = dict(parts=[] if back else [part], back=dict(board["back"], parts=[part] if back else []))
+            measured, _ = measure(dict(board, **faces), [])
+            return len(measured["J1"][1]["bends"])
+
+        for back in (False, True):
+            for angle in (0, 90, 37):
+                for evidence in ("vertical-grid", "top-entry"):
+                    self.assertEqual(bends("socket", evidence, back, angle), 0, (evidence, back, angle))
+        for kind, evidence in (
+            ("socket", "bent-rows"), ("header", "vertical-grid"), ("header", "shrouded-grid"), ("header", "bent-rows"),
+            ("module", "raised-board"), ("through", "inline-rows"), ("plug", "vertical-grid"),
+        ):  # fmt: skip
+            self.assertEqual(bends(kind, evidence), 6, (kind, evidence))
+        # One row of pins stands outside the first case, and the walls of the others run through pins.
+        self.assertEqual(bends("socket", "vertical-grid", xs=(0, 2.54, 7.62)), 3)
+        self.assertEqual(bends("socket", "vertical-grid", width=2.6), 6)
+        self.assertEqual(bends("socket", "vertical-grid", height=5.4), 4)

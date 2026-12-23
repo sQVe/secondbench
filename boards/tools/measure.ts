@@ -2,14 +2,35 @@ import { stdin, stdout } from 'node:process';
 import { json } from 'node:stream/consumers';
 
 import { Schema } from 'effect';
+import { Vector3 } from 'three';
 
 import { boardFace, boardSchema } from '../../src/core/board.ts';
 import type { Board, Part } from '../../src/core/board.ts';
 import { headerPins } from '../../src/ui/render/headers.ts';
 import { resolvePlacement } from '../../src/ui/render/markings.ts';
-import { radians } from '../../src/ui/render/placement.ts';
+import { packageBody } from '../../src/ui/render/packages.ts';
+import { local, radians } from '../../src/ui/render/placement.ts';
 import { populate } from '../../src/ui/render/surface.ts';
 import { overlaps, probeSchema, sample } from './audit.ts';
+
+type Pin = ReturnType<typeof headerPins>[number];
+
+/** Tell whether a pin stands between the walls of a socket that opens upward. */
+const insideSocket = ({ part, pose, width }: Pin) => {
+  const body = packageBody(part);
+  const opensUpward = ['vertical-grid', 'top-entry'].includes(body?.evidence ?? '');
+
+  if (body?.kind !== 'socket' || !opensUpward) {
+    return false;
+  }
+
+  const { x, y } = new Vector3().setFromMatrixPosition(pose);
+  const place = local({ x, y: -y }, part, radians(part.angle));
+  const across = Math.abs(place.x - (body.offsetX ?? 0)) + width / 2;
+  const along = Math.abs(place.y - body.offset) + width / 2;
+
+  return across < body.width / 2 && along < body.height / 2;
+};
 
 const resolve = (board: Board, back: boolean) => {
   const face = boardFace(board, back);
@@ -45,7 +66,9 @@ const resolve = (board: Board, back: boolean) => {
       family: body?.kind ?? null,
       size: body ? [body.width, body.height] : null,
       directions,
-      bends: headerPins(part).map((pin) => pin.row),
+      bends: headerPins(part)
+        .filter((pin) => !insideSocket(pin))
+        .map((pin) => pin.row),
       finish: info.finish,
       terminals: info.terminals,
       conflict: info.conflict,
