@@ -1,0 +1,234 @@
+"""Check two-terminal bodies on invented chips: which sizes their lands accept, and which stay without a body."""
+
+from pathlib import Path
+import sys
+import unittest
+
+tools = Path(__file__).resolve().parent
+sys.path.insert(0, str(tools))
+sys.dont_write_bytecode = True
+from check_leadless import ANGLES, box, estimate, imported, land, rectangle, turn, written
+
+LIBRARIES = ("", "Lab:", "Resistor_SMD:", "Package_DFN_QFN:")
+
+
+def pair(center, length, width):
+    return [land(1, -center, 0, length, width), land(2, center, 0, length, width)]
+
+
+def upright(pads):
+    return [dict(p, at=p["at"][::-1], size=p["size"][::-1]) for p in pads]
+
+
+# Lands from KiCad's own footprints, keyed by the metric code of the chip they hold.
+LANDS = {
+    "0402": pair(0.25, 0.4, 0.3),
+    "0603": pair(0.32, 0.46, 0.4),
+    "1005": pair(0.51, 0.54, 0.64),
+    "1608": pair(0.825, 0.8, 0.95),
+    "2012": pair(0.9125, 1.025, 1.4),
+    "3216": pair(1.4625, 1.125, 1.75),
+}
+
+
+class PassiveTest(unittest.TestCase):
+    def assertBody(self, fit, kind, width, height, evidence="size-code"):
+        self.assertIsNotNone(fit)
+        self.assertEqual((fit["kind"], fit["evidence"]), (kind, evidence))
+        for actual, expected in zip(box(fit), (0, 0, width, height)):
+            self.assertAlmostEqual(actual, expected, delta=0.011)
+
+    def test_code_sizes_a_chip_on_lands_that_hold_it(self):
+        for item, ref, kind in (
+            ("R0603", "R7", "resistor"),
+            ("C0603", "C7", "capacitor"),
+            ("L0603", "L7", "inductor"),
+            ("CAP_0603_HandSoldering", "C7", "capacitor"),
+            ("FB_0603_1608Metric", "FB7", "inductor"),
+            ("LED-0603", "D7", "led"),
+            ("LED0603-RD", "BUSY1", "led"),
+            ("0603", "F7", "resistor"),
+            ("R_1608Metric", "R7", "resistor"),
+            ("RESC1608X55N", "R7", "resistor"),
+        ):
+            for library in LIBRARIES:
+                for angle in ANGLES:
+                    with self.subTest(item=item, library=library, angle=angle):
+                        fit = estimate(library + item, LANDS["1608"], ref=ref, angle=angle)
+                        self.assertBody(fit, kind, 1.6, 0.8)
+
+    def test_lands_choose_between_inch_and_metric(self):
+        for code, inch, metric in (("0402", "1005", "0402"), ("0603", "1608", "0603")):
+            for lands, size in ((inch, inch), (metric, metric)):
+                width, height = (int(size[:2]) / 10, int(size[2:]) / 10)
+                self.assertBody(estimate(f"Lab:C{code}", LANDS[lands], ref="C1"), "capacitor", width, height)
+        self.assertIsNone(estimate("Lab:C0402_1005Metric", LANDS["0402"], ref="C1"))
+        self.assertIsNone(estimate("Lab:C0201_0603Metric", LANDS["1608"], ref="C1"))
+
+    def test_code_that_fits_both_ways_is_refused_until_a_drawing_decides(self):
+        both = pair(0.56, 0.78, 0.685)
+        self.assertIsNone(estimate("Lab:R0603", both, ref="R1"))
+        self.assertBody(estimate("Lab:R_0201_0603Metric", both, ref="R1"), "resistor", 0.6, 0.3)
+        self.assertBody(estimate("Lab:R_1608Metric", both, ref="R1"), "resistor", 1.6, 0.8)
+        for width, height in ((1.6, 0.8), (0.6, 0.3)):
+            drawn = rectangle(-width / 2, -height / 2, width / 2, height / 2)
+            self.assertBody(estimate("Lab:R0603", both, drawn, ref="FB1"), "inductor", width, height, "fabrication")
+
+    def test_lands_that_do_not_hold_the_code_leave_no_body(self):
+        for code, lands in (("0402", "3216"), ("1206", "1608"), ("0805", "0603"), ("2512", "2012")):
+            for library in LIBRARIES:
+                for item in (f"R{code}", f"RES_{code}"):
+                    for pads in (LANDS[lands], upright(LANDS[lands])):
+                        self.assertIsNone(estimate(library + item, pads, ref="R1"), (library, item, lands))
+        uneven = [land(1, -0.825, 0, 0.8, 0.95), land(2, 1.2, 0, 1.55, 0.95)]
+        self.assertIsNone(estimate("Lab:R0603", uneven, ref="R1"))
+        shifted = [land(1, -0.825, -0.2, 0.8, 0.95), land(2, 0.825, 0.2, 0.8, 0.95)]
+        self.assertIsNone(estimate("Lab:R0603", shifted, ref="R1"))
+
+    def test_code_of_the_next_size_does_not_hide_a_land(self):
+        for code, lands in (("0805", "1608"), ("0603", "1005"), ("1005", "0603")):
+            self.assertIsNone(estimate(f"Lab:C{code}", LANDS[lands], ref="C1"), (code, lands))
+        level = pair(0.5, 0.6, 0.8)
+        self.assertIsNone(estimate("Lab:R0603", level, ref="R1"))
+
+    def test_lands_out_of_proportion_leave_no_body(self):
+        touching, long, broad = pair(1.0, 1.9, 1.7), pair(2, 3.2, 0.95), pair(0.825, 0.8, 2.5)
+        for item, lands in (("R1206", touching), ("R0603", long), ("R0603", broad)):
+            self.assertIsNone(estimate(f"Lab:{item}", lands, ref="R1"), item)
+
+    def test_chip_lies_along_its_lands(self):
+        for angle in ANGLES:
+            fit = estimate("Lab:C0603", upright(LANDS["1608"]), ref="C1", angle=angle)
+            self.assertBody(fit, "capacitor", 0.8, 1.6)
+            self.assertEqual(fit["axis"], 1)
+
+    def test_moulded_capacitor_may_have_narrow_lands(self):
+        lands = pair(3.1, 2.4, 2.4)
+        self.assertBody(estimate("Lab:C2917", lands, ref="C1"), "capacitor", 7.3, 4.3)
+        self.assertBody(estimate("Lab:CP_EIA-7343-31", lands, ref="C1"), "capacitor", 7.3, 4.3)
+        self.assertIsNone(estimate("Lab:R2917", lands, ref="R1"))
+        self.assertIsNone(estimate("Lab:C0805", pair(0.95, 1, 0.8), ref="C1"))
+
+    def test_drawing_of_another_size_keeps_its_own_body(self):
+        far = rectangle(-1.25, -1, 1.25, 1)
+        fit = estimate("Lab:R0603", LANDS["1608"], far, ref="R1")
+        self.assertBody(fit, "resistor", 2.5, 2, "fabrication")
+
+    def test_two_codes_that_disagree_leave_no_body(self):
+        for item in ("R0402_0603", "R0603_2012Metric", "C0603_0805"):
+            self.assertIsNone(estimate(f"Lab:{item}", LANDS["1608"], ref=item[0] + "1"), item)
+
+    def test_digits_inside_another_word_are_not_a_code(self):
+        names = "SRN0603 Vendor_XC0603 ACL0603A R_Vendor_0603 C10603 SMR06030 PAD0603 XRESC1608X55N"
+        for item in names.split():
+            for ref in ("R1", "C1", "L1", "FB1"):
+                self.assertIsNone(estimate(f"Lab:{item}", LANDS["1608"], ref=ref), (item, ref))
+        self.assertIsNone(estimate("R0603:Custom", LANDS["1608"], ref="R1"))
+
+    def test_other_part_types_are_not_chips(self):
+        for item in ("R0603_Array", "C0603_Trimmer", "R0603_MELF", "R0603_Socket"):
+            self.assertIsNone(estimate(f"Lab:{item}", LANDS["1608"], ref="R1"), item)
+        for ref in ("J1", "SW1", "Q1", "U1", "TP1", "JP1", "D1"):
+            self.assertIsNone(estimate("Lab:C0603", LANDS["1608"], ref=ref), ref)
+        drilled = [dict(p, drill=0.4) for p in LANDS["1608"]]
+        self.assertNotEqual((estimate("Lab:R0603", drilled, ref="R1") or {}).get("evidence"), "size-code")
+
+    def test_silkscreen_case_can_only_contradict_a_code(self):
+        around = rectangle(-1.5, -0.7, 1.5, 0.7)
+        self.assertBody(estimate("Lab:R0603", LANDS["1608"], silk=around, ref="R1"), "resistor", 1.6, 0.8)
+        near = rectangle(-0.85, -0.45, 0.85, 0.45)
+        self.assertBody(estimate("Lab:R0603", LANDS["1608"], silk=near, ref="R1"), "resistor", 1.6, 0.8)
+        smaller = rectangle(-0.5, -0.25, 0.5, 0.25)
+        self.assertIsNone(estimate("Lab:R0603", LANDS["1608"], silk=smaller, ref="R1"))
+
+    def test_drawing_that_agrees_with_the_code_names_the_part(self):
+        case = rectangle(-0.8, -0.4, 0.8, 0.4)
+        for item, ref, kind in (
+            ("L_0603_1608Metric", "FB1", "inductor"),
+            ("L_1.6x0.8mm", "L1", "inductor"),
+            ("R_0603_1608Metric", "L1", "inductor"),
+            ("Fuse_0603_1608Metric", "F1", "resistor"),
+            ("LED_0603_1608Metric", "D1", "led"),
+        ):
+            for angle in ANGLES:
+                fit = estimate(f"Lab:{item}", LANDS["1608"], case, ref=ref, angle=angle)
+                self.assertBody(fit, kind, 1.6, 0.8, "fabrication")
+        near = rectangle(-0.85, -0.45, 0.85, 0.45)
+        self.assertBody(estimate("Lab:L_0603", LANDS["1608"], near, ref="FB1"), "inductor", 1.7, 0.9, "fabrication")
+        for other in (rectangle(-1.25, -1, 1.25, 1), rectangle(-0.5, -0.4, 1.1, 0.4)):
+            self.assertEqual(estimate("Lab:L_0603", LANDS["1608"], other, ref="FB1")["kind"], "neutral")
+        self.assertEqual(estimate("Lab:LED-0603", LANDS["1608"], ref="R1")["kind"], "resistor")
+
+    def test_name_that_the_viewer_sizes_gets_no_second_estimate(self):
+        for item, ref in (("R_0603_1608Metric", "R1"), ("C_0603", "C1"), ("LED_0603", "D1")):
+            for library in LIBRARIES:
+                self.assertIsNone(estimate(library + item, LANDS["1608"], ref=ref), library + item)
+            self.assertEqual(estimate(f"Lab:{item}", upright(LANDS["1608"]), ref=ref)["evidence"], "size-code")
+
+    def test_courtyard_still_bounds_the_chip(self):
+        tight = rectangle(-0.7, -0.5, 0.7, 0.5)
+        self.assertIsNone(estimate("Lab:R0603", LANDS["1608"], court=tight, ref="R1"))
+
+    def test_stated_size_needs_an_outline_of_that_size(self):
+        inner = pair(1.185, 0.98, 3.7)
+        case = rectangle(-2.05, -2.05, 2.05, 2.05)
+        for item in ("WE-MAIA(4.1X4.1)", "IND_4.1x4.1mm", "IND-SMD_L4.1-W4.1"):
+            for angle in ANGLES:
+                fit = estimate(f"Lab:{item}", inner, silk=case, ref="L1", angle=angle)
+                self.assertBody(fit, "inductor", 4.1, 4.1, "stated-size")
+            self.assertIsNone(estimate(f"Lab:{item}", inner, ref="L1"), item)
+            wrong = rectangle(-2.6, -2.6, 2.6, 2.6)
+            self.assertIsNone(estimate(f"Lab:{item}", inner, silk=wrong, ref="L1"), item)
+        # A can states its diameter and height, so its lands must not turn that into a case.
+        self.assertIsNone(estimate("Lab:C_Elec_6.3x5.4", pair(2.7, 3.5, 1.6), ref="C1"))
+
+    def test_outline_settles_which_way_round_a_stated_size_lies(self):
+        lands = pair(1.55, 1.3, 2.4)
+        for size, half in (("L3.5-W2.8", (1.75, 1.4)), ("L2.8-W3.5", (1.75, 1.4)), ("L3.5-W2.8", (1.4, 1.75))):
+            for grow in (0, 0.08):
+                u, v = half[0] + grow, half[1] + grow
+                for silk in (rectangle(-u, -v, u, v), [[(-u, -v), (-u, v)], *corner_marks_of(u, v)]):
+                    fit = estimate(f"Lab:CAP-SMD_{size}", lands, silk=silk, ref="C1")
+                    self.assertBody(fit, "capacitor", 2 * half[0], 2 * half[1], "stated-size")
+        self.assertIsNone(estimate("Lab:CAP-SMD_L3.5-W2.8", lands, ref="C1"))
+        square = rectangle(-1.6, -1.6, 1.6, 1.6)
+        self.assertIsNone(estimate("Lab:CAP-SMD_L3.3-W3.1", lands, silk=square, ref="C1"))
+
+
+def corner_marks_of(u, v):
+    lines = []
+    for i, j in ((1, -1), (1, 1), (-1, 1)):
+        lines.append([(i * u, j * v), (i * (u - 0.4), j * v)])
+        lines.append([(i * u, j * v), (i * u, j * (v - 0.4))])
+    return lines
+
+
+class KicadTest(unittest.TestCase):
+    def test_each_side_and_angle_keeps_the_chip_on_its_lands(self):
+        moved = [dict(p, at=(p["at"][0] + 0.4, p["at"][1] - 0.3)) for p in LANDS["1608"]]
+        footprints, expected = [], {}
+        for column, (angle, back) in enumerate((a, b) for a in (*ANGLES, 37) for b in (False, True)):
+            for row, (item, letter, kind) in enumerate(
+                (("R0603", "R", "resistor"), ("LED-0603", "D", "led"), ("L0603", "FB", "inductor"))
+            ):
+                ref = f"{letter}{column + 1}"
+                at = (10.13 + 14 * column, 6.07 + 6.5 * row)
+                footprints.append(written(f"Lab:{item}", ref, moved, [], [], at, angle, back))
+                expected[ref] = back, kind, angle
+        parts = imported(footprints)
+
+        for ref, (back, kind, angle) in expected.items():
+            with self.subTest(ref=ref, angle=angle, back=back):
+                part, rear = parts[ref]
+                fit = part["fit"]
+                self.assertEqual((rear, fit["kind"], fit["evidence"]), (back, kind, "size-code"))
+                self.assertAlmostEqual(fit["width"], 1.6, delta=0.011)
+                self.assertAlmostEqual(fit["height"], 0.8, delta=0.011)
+                x, y = turn(fit["offsetX"], fit["offset"], part["angle"])
+                middle = [sum(p[key] for p in part["pads"]) / 2 for key in ("x", "y")]
+                self.assertAlmostEqual(part["x"] + x, middle[0], delta=0.02)
+                self.assertAlmostEqual(part["y"] + y, middle[1], delta=0.02)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -47,12 +47,14 @@ from land_patterns import (
 from leadless import (
     bent_leads,
     drawn_case,
+    evident_case,
     is_radio,
     leadless_case,
     names_leadless,
     seated_variant,
     spans,
 )
+from passives import sized_chip
 from placement import local
 
 
@@ -213,6 +215,12 @@ def reconstruct(part, fab, court, silk=()):
     return result
 
 
+def sized_by_viewer(name, pads, envelope):
+    """Tell whether the viewer already knows this chip by its name and checks its lands itself."""
+    level = abs(pads[0][0] - pads[1][0]) >= 0.05
+    return level and not envelope and re.search(r"(^|:)(r|c|led)_(0402|0603|0805|1206)", name)
+
+
 def pad_geometry(part):
     pads = []
 
@@ -244,7 +252,7 @@ def through_body(ref, pads, fab, envelope):
 def two_terminal(name, ref, pads, envelope):
     a, b = pads
     axis = int(abs(a[0] - b[0]) < 0.05)
-    if not axis and not envelope and re.search(r"(^|:)(r|c|led)_(0402|0603|0805|1206)", name):
+    if sized_by_viewer(name, pads, envelope):
         return None
     if abs(a[1 - axis] - b[1 - axis]) >= 0.05:
         return None
@@ -334,6 +342,10 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
         result = array_body(name, pads, part["pads"], envelope)
         if result:
             return result
+    if len(pads) == 2 and not sized_by_viewer(name, pads, envelope):
+        chip = sized_chip(part, pads, fab, silk, envelope)
+        if chip is not None:
+            return chip or None
     if len(pads) == 2 and re.match(r"^[RCLD]\d", ref):
         if ref[0] == "L" and not re.search(r"[0-9]\s*[munµ]?H($|/)|^FB\d", part["value"], re.I):
             return None
@@ -359,6 +371,11 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
             return result
     if connector or re.match(r"^(U|IC|Q)\d", ref) or re.search(r"(^|:)sot-?\d", name):
         result = leaded_body(part, pads, fab, envelope, connector, silk)
+        # Rows without a closed drawing only guess the walls, so a drawn case that the lands prove wins.
+        guessed = not result or not fab or not closed(fab)
+        if guessed and not connector and re.match(r"^(U|IC)\d", ref):
+            if found := evident_case(name, pads, fab, silk):
+                return fit("neutral", *found)
         if result:
             return result
     return neutral_body(ref, pads, fab, envelope)

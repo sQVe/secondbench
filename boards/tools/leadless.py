@@ -6,7 +6,7 @@ from cases import bounds, contours, leadless_seat, limits, strokes
 from land_patterns import rows
 
 _FAMILY = re.compile(
-    r"(?:^|[_-])(?:[a-z0-9]{0,4}(?:[qd]fp?n|lga|bga)|(?:h?[uvwx]|x[12])?son|mlf|mlp[dq]?)(?:[-_\d]|$)"
+    r"(?:^|[_-])(?:[a-z0-9]{0,4}(?:[qd]fp?n|lga|bga)|p?(?:h?[uvwx]|x[12])?son|mlf|mlp[dq]?)(?:[-_\d]|$)"
 )
 _LIBRARY = re.compile(r"(?:^|_)(?:qfn|dfn|lga|bga)(?:_|$)")
 _OTHER = re.compile(
@@ -22,7 +22,13 @@ _TOE = 0.05
 _INSET = 0.15
 _TOLERANCE = 0.25
 _SLIP = 0.08
-_SIZE = re.compile(r"(?:^|_)(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?:x\d{1,2}(?:\.\d+)?)?mm(?=_|$)")
+_NUMBER = r"(\d{1,2}(?:\.\d+)?)"
+_START, _END = r"(?:^|[_-])", r"(?=[_-]|$)"
+_SIZE = re.compile(rf"{_START}{_NUMBER}x{_NUMBER}(?:x\d{{1,2}}(?:\.\d+)?)?mm{_END}")
+_LENGTH_WIDTH = re.compile(rf"{_START}l{_NUMBER}(?:mm)?[_-]w{_NUMBER}(?:mm)?{_END}")
+_IPC_SIZE = re.compile(r"(?:^|_)p?[a-z]{2,3}\d{2,3}p(\d{3,4})x(\d{3,4})x\d{2,3}(?=-)")
+# The same digits can count balls or name a series, so they need a drawing of that size.
+_BARE_SIZE = re.compile(rf"{_START}{_NUMBER}x{_NUMBER}{_END}")
 
 
 def split(name):
@@ -54,10 +60,18 @@ def framed(loop):
     return True
 
 
+def curved(line):
+    """Tell a drawn curve from a case outline, which slants only at its bevels.
+
+    KiCad joins both rims of an open circle with a level bridge, which looks like a square corner.
+    """
+    return sum(a[0] != b[0] and a[1] != b[1] for a, b in strokes([line])) > 4
+
+
 def corner_frame(lines):
     # Three square corners locate a case whose pin-one corner is cut, open or unmarked.
     ends = [set(), set()]
-    for a, b in strokes(lines):
+    for a, b in strokes(line for line in lines if not curved(line)):
         for axis in (0, 1):
             if a[axis] == b[axis]:
                 ends[axis].update((a, b))
@@ -178,9 +192,23 @@ def drawn_cases(lines, pads):
     return [box] if box and covers(pads, box) else cases
 
 
+def length_width(item):
+    return [tuple(map(float, size)) for size in _LENGTH_WIDTH.findall(item)]
+
+
 def stated_size(name):
-    sizes = _SIZE.findall(split(name)[1])
-    return tuple(map(float, sizes[0])) if len(sizes) == 1 else None
+    item = split(name)[1]
+    sizes = [tuple(map(float, size)) for size in _SIZE.findall(item)] + length_width(item)
+    sizes += [tuple(int(side) / 100 for side in size) for size in _IPC_SIZE.findall(item)]
+    return sizes[0] if len(sizes) == 1 else None
+
+
+def confirmed_size(name, lines):
+    """Return a size without a unit, once a drawn outline has that size too."""
+    item = split(name)[1]
+    sizes = [tuple(map(float, size)) for size in _BARE_SIZE.findall(item)]
+    if len(sizes) == 1 and any(error(box, sizes[0]) <= _TOE for box in outlines(lines)):
+        return sizes[0]
 
 
 def stated_cases(size, pads, grid):
@@ -246,11 +274,12 @@ def drawn_case(name, pads, fab, envelope):
 def leadless_case(name, pads, fab, silk, envelope):
     """Return the evidence and the box of a package whose name says it is leadless."""
     grid = is_grid(name, pads)
-    stated = stated_cases(stated_size(name), pads, grid)
+    claim = stated_size(name) or (None if grid else confirmed_size(name, silk))
+    stated = stated_cases(claim, pads, grid)
     size = stated[0] if len(stated) == 1 else None
     if case := drawn_case(name, pads, fab, envelope):
         # Lands that stop well inside the drawing show that it is a clearance.
-        matches = size and error(case, stated_size(name)) <= _TOLERANCE
+        matches = size and error(case, claim) <= _TOLERANCE
         if size and not matches and not seats(pads, case, grid) and frees(pads, size, case):
             return "stated-size", size
         return "fabrication", case
@@ -295,3 +324,30 @@ def seated_variant(name, pads, fab, envelope):
     library, item = split(name)
     if envelope and _LIBRARY.search(library) and not _OTHER.search(item) and not is_radio(name):
         return leadless_seat(pads, fab, drawn_case(name, pads, fab, envelope) or envelope)
+
+
+def rooted(pads, box):
+    """Tell whether rows on opposite walls each cross their wall with at least half of every land inside."""
+    if not seats(pads, box, False):
+        return False
+    crossed = [0, 0, 0, 0]
+    for p in rim(pads):
+        axis = points(p)
+        reach = past(p, box)
+        wall = max(range(4), key=lambda i: reach[i])
+        if axis is None or not _TOE < reach[wall] <= p[axis + 2] / 2:
+            return False
+        crossed[wall] += 1
+    return min(crossed[:2]) >= 2 or min(crossed[2:]) >= 2
+
+
+def evident_case(name, pads, fab, silk):
+    """Find the drawn case of a chip whose name gives no package type."""
+    item = split(name)[1]
+    if len(pads) < 4 or names_leadless(name) or _OTHER.search(item) or is_radio(name) or "module" in name:
+        return None
+    for evidence, lines in (("fabrication", fab), ("silkscreen", silk)):
+        cases = [box for box in {*outlines(lines), corner_frame(lines)} if box and rooted(pads, box)]
+        if cases:
+            # Two outlines that both suit the lands leave the case unknown.
+            return (evidence, cases[0]) if len(cases) == 1 else None

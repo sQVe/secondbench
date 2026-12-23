@@ -38,6 +38,7 @@ exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-p
   --ro-bind "$tools/headers.py" /headers.py \
   --ro-bind "$tools/land_patterns.py" /land_patterns.py \
   --ro-bind "$tools/leadless.py" /leadless.py \
+  --ro-bind "$tools/passives.py" /passives.py \
   --ro-bind "$tools/reconstruct.py" /reconstruct.py \
   --ro-bind "$tools/import.py" /import.py \
   "$@" --remount-ro / /usr/bin/python3 -I /import.py "$mode" "$request"

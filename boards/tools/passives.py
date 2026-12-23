@@ -1,0 +1,204 @@
+"""Size two-terminal chips from the code or size in their name, once their lands agree (millimetres, Y down)."""
+
+import re
+
+from land_patterns import fit
+from leadless import corner_frame, length_width, outlines, split
+
+# Each inch code with the metric code and the size of the same chip.
+_CHIPS = {
+    "01005": ("0402", (0.4, 0.2)),
+    "0201": ("0603", (0.6, 0.3)),
+    "0402": ("1005", (1.0, 0.5)),
+    "0603": ("1608", (1.6, 0.8)),
+    "0805": ("2012", (2.0, 1.25)),
+    "0806": ("2016", (2.0, 1.6)),
+    "1008": ("2520", (2.5, 2.0)),
+    "1206": ("3216", (3.2, 1.6)),
+    "1210": ("3225", (3.2, 2.5)),
+    "1411": ("3528", (3.5, 2.8)),
+    "1806": ("4516", (4.5, 1.6)),
+    "1812": ("4532", (4.5, 3.2)),
+    "2312": ("6032", (6.0, 3.2)),
+    "2010": ("5025", (5.0, 2.5)),
+    "2220": ("5750", (5.7, 5.0)),
+    "2512": ("6332", (6.3, 3.2)),
+    "2917": ("7343", (7.3, 4.3)),
+}
+_METRIC = dict(_CHIPS.values())
+# Words that name a chip, so the digits after them are its size.
+_WORDS = {
+    *("r", "res", "resistor", "c", "cp", "eia", "cap", "capacitor", "l", "ind", "inductor"),
+    *("f", "fuse", "fb", "bead", "ferrite", "led", "smd", "chip"),
+}
+_REFERENCES = {"R": "resistor", "F": "resistor", "C": "capacitor", "L": "inductor", "FB": "inductor"}
+_CODE = re.compile(r"(res|cap|ind|led|cp|fb|[rclf])?(\d{4,5})(metric)?")
+_IPC = re.compile(r"(res|cap|ind|led|fus|bead)c?(\d{4})x\d{2,3}[lmn]?")
+_SQUARE = re.compile(r"(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?:mm)?")
+_OTHER = {
+    *("array", "network", "trimmer", "trim", "melf", "minimelf", "sod", "sot", "elec", "radial", "axial"),
+    *("sw", "switch", "button", "socket", "holder", "header", "conn", "connector", "jumper"),
+    *("crystal", "antenna", "heatsink"),
+}
+# Shares of the length, from KiCad's footprints with room for hand soldering: how much of each end lies
+# on its land, and how far the lands reach. The last is the breadth of the lands against the chip.
+_SEAT = (0.1, 0.4)
+_REACH = (1, 3.3)
+_BREADTH = (0.85, 2.3)
+# Moulded tantalum parts stand on folded leads that are narrower than the case.
+_NARROW = (0.5, 1.3)
+_MOULDED = {(3.2, 1.6), (3.5, 2.8), (6.0, 3.2), (7.3, 4.3)}
+# Millimetres. The least land under each end and past it, then how far a drawing may stray from the size
+# it confirms, and from one it only orients.
+_HEEL = 0.12
+_TOE = 0.1
+_MATCH = 0.15
+_NEAR = 0.25
+
+
+def words(item):
+    return [word for word in re.split(r"[^a-z0-9.]+", item) if word]
+
+
+def coded_sizes(tokens):
+    """List the sizes that every code in the name allows, or None without a code.
+
+    An inch code can also be the metric code of a much smaller chip, so both stay possible here.
+    """
+    readings = []
+    for i, token in enumerate(tokens):
+        if ipc := _IPC.fullmatch(token):
+            readings.append({_METRIC.get(ipc[2])})
+            continue
+        code = _CODE.fullmatch(token)
+        if not code:
+            continue
+        # Digits after an unknown word can belong to the name of a series.
+        follows = i == 0 or tokens[i - 1] in _WORDS or bool(readings)
+        if not code[1] and not follows:
+            continue
+        sizes = {_METRIC.get(code[2])}
+        if not code[3]:
+            sizes.add(_CHIPS.get(code[2], (None, None))[1])
+        if sizes != {None}:
+            readings.append(sizes)
+    return set.intersection(*readings) - {None} if readings else None
+
+
+def family(tokens, reference):
+    """Name the part from its designator. A footprint for an LED proves itself under any designator."""
+    letters = re.match(r"(?:R|F|C|L|FB)(?=\d)", reference.upper())
+    named = any(re.match(r"led(?:$|c?\d)", token) for token in tokens)
+    if named and not (letters and letters[0] in "RC"):
+        return "led"
+    return _REFERENCES[letters[0]] if letters else None
+
+
+def lands_along(pads):
+    """Return the axis, the middle, the gap, the reach and the breadth of two matching lands."""
+    axis = int(abs(pads[0][0] - pads[1][0]) < 0.05)
+    a, b = sorted(pads, key=lambda p: p[axis])
+    along = 1 - axis
+    level = abs(a[along] - b[along]) < 0.05
+    alike = all(abs(a[i] - b[i]) <= 0.05 + 0.1 * min(a[i], b[i]) for i in (2, 3))
+    near, far = b[axis] - b[axis + 2] / 2, b[axis] + b[axis + 2] / 2
+    start, end = a[axis] - a[axis + 2] / 2, a[axis] + a[axis + 2] / 2
+    if not level or not alike or near <= end:
+        return None
+    middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    return axis, middle, near - end, far - start, max(a[along + 2], b[along + 2])
+
+
+def holds(size, gap, reach, breadth, moulded):
+    """Tell whether both ends of a chip land on metal that is neither too short nor made for another size."""
+    length, width = size
+    narrow = moulded and size in _MOULDED and _NARROW[0] <= breadth / width <= _NARROW[1]
+    rests = length >= gap + 2 * _HEEL and reach >= length + 2 * _TOE
+    return rests and all(
+        low <= share <= high
+        for share, (low, high) in (
+            ((length - gap) / 2 / length, _SEAT),
+            (reach / length, _REACH),
+            (1 if narrow else breadth / width, _BREADTH),
+        )
+    )
+
+
+def drawn_spans(lines, axis, middle):
+    """List the length and breadth of outlines and corner marks around the middle of the lands."""
+    boxes = {*outlines(lines), corner_frame(lines)} - {None}
+    return [span(box, axis) for box in boxes if centered(box, middle)]
+
+
+def centered(box, middle):
+    return all(abs((box[i] + box[i + 2]) / 2 - middle[i]) <= 0.1 for i in (0, 1))
+
+
+def span(box, axis):
+    return box[axis + 2] - box[axis], box[3 - axis] - box[1 - axis]
+
+
+def differs(size, drawn):
+    return max(abs(a - b) for a, b in zip(size, drawn))
+
+
+def stated_way(item, tokens, drawn, lands):
+    """Turn a stated size the way its outline lies. A bare pair of numbers needs exactly that outline."""
+    sizes = length_width(item)
+    tolerance = _NEAR if sizes else _MATCH / 3
+    sizes += [tuple(map(float, size.groups())) for size in map(_SQUARE.fullmatch, tokens) if size]
+    if len(sizes) != 1:
+        return None
+    _, _, gap, reach, breadth = lands
+    ways = {
+        way
+        for way in (sizes[0], sizes[0][::-1])
+        if any(differs(way, box) <= tolerance for box in drawn)
+        # The lands may end under a moulded part, but it must rest on both.
+        and _SEAT[0] <= (way[0] - gap) / 2 / way[0] <= _SEAT[1]
+        and breadth <= way[1] + _NEAR
+        and reach <= way[0] * _REACH[1]
+    }
+    return ways.pop() if len(ways) == 1 else None
+
+
+def drawn_chip(kind, sizes, envelope, axis, middle):
+    """Keep the drawing as the body when one of the sizes confirms it."""
+    if envelope and centered(envelope, middle):
+        if any(differs(size, span(envelope, axis)) <= _MATCH for size in sizes):
+            return fit(kind, "fabrication", envelope, axis=axis)
+
+
+def contradicted(size, silk, axis, middle, gap, reach):
+    """Tell whether an outline that both lands stick out of, and so is a case, has another size."""
+    spans = drawn_spans(silk, axis, middle)
+    return any(gap < drawn[0] < reach - 0.1 and differs(size, drawn) > _NEAR for drawn in spans)
+
+
+def sized_chip(part, pads, fab, silk, envelope):
+    """Fit a chip to its size code. Return False when a code contradicts the lands, None without an opinion."""
+    item = split(part["package"])[1]
+    tokens = words(item)
+    kind = family(tokens, part["reference"])
+    if not kind or _OTHER.intersection(tokens):
+        return None
+    sizes = coded_sizes(tokens)
+    refused = None if sizes is None or fab else False
+    lands = lands_along(pads)
+    if not lands:
+        return refused
+    axis, middle, gap, reach, breadth = lands
+
+    if sizes is None:
+        way = stated_way(item, tokens, drawn_spans(fab or silk, axis, middle), lands)
+        held, evidence = [way] if way else [], "stated-size"
+    else:
+        held = [size for size in sizes if holds(size, gap, reach, breadth, kind == "capacitor")]
+        evidence = "size-code"
+    if fab:
+        return drawn_chip(kind, held, envelope, axis, middle)
+    if len(held) != 1 or (sizes and contradicted(held[0], silk, axis, middle, gap, reach)):
+        return refused
+    half = held[0][::-1] if axis else held[0]
+    box = [middle[i] + sign * half[i] / 2 for sign in (-1, 1) for i in (0, 1)]
+    return fit(kind, evidence, box, axis=axis)
