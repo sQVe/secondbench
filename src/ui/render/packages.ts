@@ -18,6 +18,7 @@ interface Body {
   readonly depth?: number;
   readonly rise?: number;
   readonly statedHeight?: number;
+  readonly openings?: NonNullable<Part['fit']>['openings'];
   readonly actuator?: number;
   readonly solderIds?: readonly string[];
   readonly antenna?: number;

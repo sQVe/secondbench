@@ -39,6 +39,7 @@ from connectors import straddle_plug
 from families import family, texts, typed
 from headers import shown_by_model
 from housings import housing
+from named_cases import named_case, redrawn
 from stackup import appearance, face_finish
 from placement import local, placement_angle
 from reconstruct import (
@@ -430,8 +431,14 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             estimate = reconstruct(part, drawing, court, ink, blocked)
             estimate = estimate or housing(part, pad_geometry(part), drawing, court, ink, blocked)
             estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
-            if estimate and not models:
-                estimate = typed(part, estimate, family(stated(footprint)), pad_geometry(part))
+            if not models:
+                said = family(stated(footprint))
+                if estimate:
+                    estimate = redrawn(part, estimate, said, drawing, court, blocked)
+                else:
+                    silk = ink or drawings(footprint, legend, angle)
+                    estimate = named_case(part, said, drawing, silk, court, blocked)
+                estimate = typed(part, estimate, said, pad_geometry(part))
             if estimate:
                 part["fit"] = estimate
                 if fab and not models and "depth" not in estimate:

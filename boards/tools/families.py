@@ -71,6 +71,7 @@ _MODULE = _words(r"modules?|(?:ac|dc)[-_/ ]?dc[-_ ]?converter|converter[-_ ]?(?:
 _MODULAR = re.compile(r"(?:U|IC|PS|M|MOD|A)\d", re.I)
 _PORT = re.compile(_CONNECTOR, re.I)
 _FEMALE = _words(r"(?:pin[-_ ]?)?socket|receptacle|female")
+_PIN_HEADER = _words(r"pin[-_ ]?header")
 _MALE = _words(r"pin[-_ ]?header|male|plug")
 _D_SUB = _words(r"d-?sub(?:miniature)?|d[abce]-?(?:9|15|25|37)")
 # These take the place of the part that the other words describe.
@@ -98,6 +99,7 @@ class Family(NamedTuple):
     name: str
     kind: str
     pushed: bool = False
+    families: tuple = ()
 
 
 def texts(reference, package, value, description, tags, models, fields):
@@ -143,7 +145,8 @@ def family(texts):
             found["d-sub"] = "socket" if female else "header"
         if _SCREW.search(names) or _PHOENIX.search(everything) and not _CONNECTS.search(everything):
             found["terminal"] = "socket"
-        if "usb" in found and male:
+        # A pin header can carry the signals of such a port.
+        if "usb" in found and male and not _PIN_HEADER.search(everything):
             found["usb"] = "plug"
         elif male:
             kinds.add("header")
@@ -156,7 +159,7 @@ def family(texts):
     if len(kinds) != 1 or kinds == {"leadless"} and _MODULE.search(everything):
         return None
     pushed = bool(_PUSHED.search(everything)) and not _UNPUSHED.search(everything)
-    return Family(next(iter(found)) if len(found) == 1 else "", kinds.pop(), pushed)
+    return Family(next(iter(found)) if len(found) == 1 else "", kinds.pop(), pushed, tuple(found))
 
 
 def lead_axis(pads, box):

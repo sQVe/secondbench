@@ -19,6 +19,7 @@ import { formedCase } from './formed.ts';
 import { headerMetal } from './headers.ts';
 import { printKey, resolvePlacement } from './markings.ts';
 import { componentMaterial, verticalLed } from './materials.ts';
+import { openCase } from './openings.ts';
 import { packageBody, bodyDepth, buttonRadius, coreSize, gap } from './packages.ts';
 import { placement, local, radians } from './placement.ts';
 import { buttonTravel as travel } from './thickness.ts';
@@ -190,14 +191,20 @@ const caseShape = (body: Body, width: number, depth: number) => {
   return new RoundedBoxGeometry(width, body.height, depth, segments, bevel);
 };
 
+const plainCase = (part: Part, body: Body, depth: number) => {
+  const { width, height } = coreSize(body);
+
+  return outlineShape(part, body, depth) ?? caseShape({ ...body, height }, width, depth);
+};
+
 const build = ({ body, first, mark, parts }: Batch, back: boolean, thickness: number) => {
   const { width, height } = coreSize(body);
   const depth = bodyDepth(body);
 
-  const formed = formedCase(first, body, depth);
+  const opened = openCase(body, depth);
+  const formed = opened ? undefined : formedCase(first, body, depth);
 
-  const geometry =
-    formed ?? outlineShape(first, body, depth) ?? caseShape({ ...body, height }, width, depth);
+  const geometry = opened ?? formed ?? plainCase(first, body, depth);
 
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');

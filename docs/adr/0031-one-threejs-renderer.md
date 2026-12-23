@@ -87,6 +87,24 @@ means that it stands on the board, so its pins are covered. A side-entry housing
 behind it, because its pins stay open there. The same limits apply as for the families above: the
 case is an inference for members without a model, and a contact of another fitted part prevents it.
 
+A part that no other rule fits can still get a case if its words name a family that rests on the
+board and a drawn outline explains its contacts. The outline goes around the part, and every contact
+lies on it or right beside it. The fabrication layer goes before the silkscreen. A generic pin
+header or pin socket is no such family. Neither is a lying switch or crystal, a full row of pins
+under a module, or a footprint that takes the part on either face. The case may hide a contact only
+if KiCad's 3D models of that family hide it in the same place. Every other contact, such as one in a
+card holder or at the wall of a jack, stays free through an opening in the case. A name does not
+always say that a part lies down. So a D-sub hides its pins only if its name says that it stands
+upright, and a box header or an LED also if its case stands over the middle of them. An empty
+battery holder shows its middle contact. If the openings would take most of the case, draw none.
+KiCad has no model of a round DIN socket or an encoder, so their hidden pins are a guess from other
+jacks and switches. The case is an estimate, and so are its openings.
+
+A small chip or crystal ends where its leads come out. A body size in its name goes before a
+drawing. For an SMA diode or an IPC-7351 name of a QFP the size is that of the public standard. The
+contacts must agree with that size. For a flat cable connector whose size is only a guess from its
+row of contacts, a drawn outline replaces the guess.
+
 The shell of a port needs a drawing. Its mounting tabs show where it is fixed and not where it ends.
 Leads drawn in front of a shell are not part of it.
 

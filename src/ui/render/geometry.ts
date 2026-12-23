@@ -8,6 +8,7 @@ import {
   sharesTerminal,
   solidLand,
 } from './lands.ts';
+import { underCase } from './openings.ts';
 import { capOverlap, packageBody, bodyDepth, raised } from './packages.ts';
 import { local, radians, rotate } from './placement.ts';
 import { exposedToe, hasToes, insetLand } from './toes.ts';
@@ -264,12 +265,7 @@ const underBody = (part: Part, point: Point) => {
     return false;
   }
 
-  const { x, y } = local(point, part, radians(part.angle));
-
-  return (
-    Math.abs(x - (body.offsetX ?? 0)) <= body.width / 2 + seamTolerance &&
-    Math.abs(y - body.offset) <= body.height / 2 + seamTolerance
-  );
+  return underCase(body, local(point, part, radians(part.angle)));
 };
 
 const overhead = (part: Part) => {

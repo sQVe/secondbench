@@ -41,6 +41,7 @@ exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-p
   --ro-bind "$tools/housings.py" /housings.py \
   --ro-bind "$tools/land_patterns.py" /land_patterns.py \
   --ro-bind "$tools/leadless.py" /leadless.py \
+  --ro-bind "$tools/named_cases.py" /named_cases.py \
   --ro-bind "$tools/passives.py" /passives.py \
   --ro-bind "$tools/reconstruct.py" /reconstruct.py \
   --ro-bind "$tools/import.py" /import.py \

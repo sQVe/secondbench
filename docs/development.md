@@ -35,8 +35,8 @@ so. Text in custom fonts may look different. If the board edge or a cutout has o
 0.05 mm, the page offers to close it for that preview only. Close the preview or reload to discard
 it. It expires after 30 minutes. The development server accepts only localhost. Run `check.py`,
 `check_population.py`, `check_leadless.py`, `check_passives.py`, `check_drilled.py`,
-`check_modules.py`, `check_housings.py` and `check_families.py` in `boards/tools` with `python3 -I`
-for the offline importer tests.
+`check_modules.py`, `check_housings.py`, `check_families.py` and `check_named_cases.py` in
+`boards/tools` with `python3 -I` for the offline importer tests.
 
 ## Update a branch
 

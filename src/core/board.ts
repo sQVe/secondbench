@@ -62,6 +62,17 @@ const part = Schema.Struct({
       depth: Schema.optionalKey(Schema.Finite),
       /** How far the body stands above the board, for a module on pins. This is an estimate. */
       rise: Schema.optionalKey(Schema.Finite),
+      /** Where the case leaves contacts free, in the coordinates of the part. These are estimates. */
+      openings: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            x: Schema.Finite,
+            y: Schema.Finite,
+            width: Schema.Finite,
+            height: Schema.Finite,
+          }),
+        ),
+      ),
       actuator: Schema.optionalKey(Schema.Finite),
       solderIds: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
       thermalId: Schema.optionalKey(Schema.NonEmptyString),
