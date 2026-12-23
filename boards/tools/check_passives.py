@@ -217,10 +217,16 @@ class PassiveTest(unittest.TestCase):
             ("C_Elec_6.3x5.4", lands, "J1"),
             ("C_Elec_6.3x5.4", [*lands, land(3, 0, 3, 1, 1, 0.5)], "C1"),
             ("C_Elec_6.3x5.4", pair(6, 3.5, 1.6), "C1"),
+            ("C_Elec_6.3x5.4", pair(2.7, 3.5, 7), "C1"),
             ("C_Elec_6.3x40", lands, "C1"),
             ("C_Elec_6.3", lands, "C1"),
         ):
             self.assertIsNone(estimate(f"Lab:{item}", pads, ref=ref), (item, ref))
+
+    def test_a_drawing_gives_the_can_instead_of_its_name(self):
+        drawn = rectangle(-3.5, -3.4, 3.5, 3.4)
+        fit = estimate("Lab:C_Elec_6.3x5.4", pair(2.7, 3.5, 1.6), drawn, ref="C1")
+        self.assertBody(fit, "capacitor", 7, 6.8, "fabrication")
 
     def test_outline_settles_which_way_round_a_stated_size_lies(self):
         lands = pair(1.55, 1.3, 2.4)

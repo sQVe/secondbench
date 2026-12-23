@@ -331,13 +331,20 @@ class DrilledTest(unittest.TestCase):
         can = circle(2.5, 0, 4)
         fit = drawn("Lab:E5-8", "C1", PAIR, [], [can, *POLARITY])
         self.assertEqual((fit["evidence"], fit["offsetX"], fit["depth"]), ("radial-can", 2.5, 8))
+        stubs = [points((-0.5, 0), (0.1, 0)), points((5.5, 0), (4.9, 0))]
         for reason, name, ref, pads, silk in (
             ("another part", "Lab:E5-8", "J1", PAIR, [can]),
             ("off the middle", "Lab:E5-8", "C1", PAIR, [circle(2, 0, 4)]),
-            ("three pins", "Lab:E5-8", "C1", BLOCK, [circle(5, 0, 9)]),
+            ("three pins", "Lab:E5-8", "C1", holes((-5, 0), (0, 0), (5, 0)), [circle(0, 0, 9)]),
+            ("holes across the wall", "Lab:E5-8", "C1", PAIR, [circle(2.5, 0, 2.4), *stubs]),
+            ("a square", "Lab:E5-8", "C1", PAIR, frame(-1.5, -4, 6.5, 4)),
+            ("a circle on the board", "Lab:E5-8", "C1", PAIR, [circle(2.5, 0, 14)]),
             ("upright", "Lab:E5-8_Vertical", "C1", PAIR, [can]),
         ):
             self.assertNotEqual((drawn(name, ref, pads, [], silk) or {}).get("evidence"), "radial-can", reason)
+        # KiCad draws its widest can for this lead spacing 13 mm wide.
+        close = holes((0, 0), (0, 2.5), size=1.6, drill=0.8)
+        self.assertEqual(drawn("Lab:E2-13", "C1", close, [], [circle(0, 1.25, 6.62)])["evidence"], "radial-can")
         part = component("Lab:E5-8", PAIR, "C1")
         near = reconstruct(part, [], [], [can], lambda case: True)
         self.assertNotEqual((near or {}).get("evidence"), "radial-can")
@@ -373,6 +380,13 @@ class DrilledTest(unittest.TestCase):
             ("Lab:1X06_SCREW_BOARD", "J2"), ("Lab:SCREW", "J2"),
         ):  # fmt: skip
             self.assertIsNone(drawn(name, ref, row, [], case), (name, ref))
+
+    def test_only_even_rows_at_header_pitch_can_carry_another_board(self):
+        for pitch, middle, kept in ((2.54, 2.54, False), (2, 2, False), (3.5, 3.5, True), (2.54, 2, True)):
+            along = (0, pitch, pitch + middle, 2 * pitch + middle)
+            pads = holes(*[(x, y) for x in (0, 10) for y in along], size=1.5, drill=0.8)
+            fit = drawn("Lab:Relay_DPDT", "K1", pads, frame(-2, -2, 12, along[-1] + 2))
+            self.assertEqual(fit is not None, kept, (pitch, middle))
 
     def test_courtyard_limits_a_case_and_never_supplies_one(self):
         part = component("Lab:Relay_SPDT_X", RELAY, "K1")
@@ -490,12 +504,21 @@ class DrilledImportTest(unittest.TestCase):
             layers = '"B.Cu" "B.Mask"' if back else '"F.Cu" "F.Mask"'
             return f'(pad "{number}" smd rect (at {x} {y}) (size {size} {size}) (layers {layers}))'
 
-        def drilled(number, x, y, kind="thru_hole"):
-            return f'(pad "{number}" {kind} circle (at {x} {y}) (size 0.6 0.6) (drill 0.6) (layers "*.Cu" "*.Mask"))'
+        def drilled(number, x, y, kind="thru_hole", drill=0.6):
+            return f'(pad "{number}" {kind} circle (at {x} {y}) (size 0.6 0.6) (drill {drill}) (layers "*.Cu" "*.Mask"))'
+
+        def slotted(number, x, y, width, height, angle=0):
+            size = f"(size {width + 0.4} {height + 0.4}) (drill oval {width} {height})"
+            return f'(pad "{number}" thru_hole oval (at {x} {y} {angle}) {size} (layers "*.Cu" "*.Mask"))'
 
         thermal = smd(9, 0, 0, 3, back=True) + drilled(9, -0.5, 0) + drilled(9, 0.5, 0) + smd(1, 2.5, 0, back=True)
         peg = drilled("", 0, 0, "np_thru_hole") + smd(1, 1.5, 0, back=True)
         chip = smd(1, -0.9, 0) + smd(2, 0.9, 0)
+        shell = smd("SH", 0, 2, back=True) + drilled("SH", 0, 0) + smd(1, 1.5, 0, back=True)
+        # An ESP32 module has its thermal land in nine parts, with a small via between each two of them.
+        parted = "".join(smd(39, 1.4 * i, 1.4 * j, 0.9, back=True) for i in (-1, 0, 1) for j in (-1, 0, 1))
+        parted += "".join(drilled(39, 1.4 * i, 0.7 * j, drill=0.2) for i in (-1, 0, 1) for j in (-1, 1))
+        beside = smd(1, 0, 2, back=True)
         display = dict(spots=[(x, y) for y in (0, 15) for x in (0, 2.5, 5, 7.5)], box=(-3, -5, 11, 20))
         dip = dict(spots=[(x, y) for x in (0, 15) for y in (0, 2.5, 5, 7.5)], box=(0.3, -2, 14.7, 9.5))
         relay = dict(spots=[(0, 0), (2, 6), (14, 6), (14, -5), (2, -6)], box=(-1.5, -7.5, 17.5, 8.5))
@@ -509,16 +532,23 @@ class DrilledImportTest(unittest.TestCase):
             ("Lab:R_Axial", "R", dict(spots=[(0, 0), (12, 0)]), (6, 0), dict(spots=[], extra=chip)),
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=thermal)),
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=peg)),
+            ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=parted)),
+            ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=beside + slotted(1, 0, 0, 1.3, 0.3, 37))),
         ]
         bare = [
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], extra=chip)),
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=header, back=True)),
+            ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=shell)),
+            ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=beside + drilled(1, 0, 0, drill=0.4))),
+            ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=beside + slotted(1, 0, 0, 0.45, 1.3, 37))),
+            ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=beside + drilled(2, 0, 0, drill=0.3))),
+            ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=smd(1, 0, 0, 3, back=True) + drilled(2, 0, 0))),
         ]
         parts, expected = [], {}
         for i, (name, letter, shape, (dx, dy), other) in enumerate(kept + bare):
             for back in (False, True):
                 ref = f"{letter}{100 + 2 * i + back}"
-                x, y = 20 + 45 * (i % 4), 20 + 45 * (i // 4) + 140 * back
+                x, y = 20 + 45 * (i % 4), 20 + 45 * (i // 4) + 190 * back
                 other_back = other.get("back", False) != back
                 extra = other.get("extra", "")
                 if back:
@@ -529,7 +559,7 @@ class DrilledImportTest(unittest.TestCase):
                 expected[ref] = i < len(kept)
         for order in (parts, parts[::-1]):
             with tempfile.TemporaryDirectory() as folder:
-                header_text = HEADER.replace("(end 200 120)", "(end 220 300)")
+                header_text = HEADER.replace("(end 200 120)", "(end 220 400)")
                 Path(folder, "board.kicad_pcb").write_text(header_text + "\n".join(order) + ")")
                 run = subprocess.run(["sh", tools / "import.sh", folder, "standalone"], check=True, capture_output=True)
             board = json.loads(run.stdout)["board"]

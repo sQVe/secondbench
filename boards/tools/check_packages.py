@@ -263,8 +263,33 @@ class PackageTest(unittest.TestCase):
             "Lab:Pin_Header_1x03", "Lab:Pin_Header_Straight_1x03_SolderJumper",
         ):  # fmt: skip
             self.assertIsNone(reconstruct(component(name, row, "JP1"), [], court), name)
+        for name in ("Lab:PinHeader_1x03_P2.54mm_VerticalX", "Lab:Pin_Header_Straight_1x03X"):
+            self.assertIsNone(reconstruct(component(name, row, "J1"), [], court), name)
         flat = [dict(p, drill=0) for p in row]
         self.assertIsNone(reconstruct(component("Lab:Pin_Header_Straight_1x03", flat, "JP1"), [], court))
+
+    def test_header_name_that_ends_in_bare_holes_gets_no_body(self):
+        row = [land(0, 2.54 * i, 1.7, 1.7, 1, str(i + 1)) for i in range(3)]
+        flat = [land(1.65 * (-1) ** i, 2.54 * i, 2.5, 1, pin=str(i + 1)) for i in range(3)]
+        fab, court = frame(-1.27, -1.27, 1.27, 6.35), frame(-2.5, -1.8, 2.5, 6.9)
+        away = [*frame(1.5, -1.27, 4.04, 6.35), *[points((0, 2.54 * i), (1.5, 2.54 * i)) for i in range(3)]]
+        straight, bent = "PinHeader_1x03_P2.54mm_Vertical", "PinHeader_1x03_P2.54mm_Horizontal"
+        older, sockets = "Pin_Header_Straight_1x03_Pitch2.54mm", "PinSocket_1x03_P2.54mm_Vertical"
+        cases = [(straight, row, fab), (straight, row, []), (older, row, fab), (older, row, []), (sockets, row, fab)]
+        cases += [(straight, flat, fab), (bent, row, away)]
+        measured = ("_Holes1.0mm", "_Holes_1.2mm", "_Pads_2.0mm", "_Pads_Oval", "-Pads-1.7x2mm")
+        for name, pads, drawing in cases:
+            for ref in ("J1", "U1", "JP1"):
+                for end in ("", "_LongPads", "_Long_Pads", "-NoSilk", "_Barefoot", *measured):
+                    part = component(f"Lab:{name}{end}", pads, ref)
+                    self.assertIsNotNone(reconstruct(part, drawing, court if not drawing else []), (name, end))
+                for end in (
+                    "_HolesOnly", "_Holes", "_Holes_Only", "_Bare", "_NoHeader", "_No_Header", "_Pads", "_PadsOnly",
+                    "-holes", "_SMD_BarePads", "_D1.0mm_HolesOnly_v2",
+                ):  # fmt: skip
+                    part = component(f"Lab:{name}{end}", pads, ref)
+                    self.assertIsNone(reconstruct(part, drawing, court if not drawing else []), (name, end, ref))
+        self.assertIsNotNone(reconstruct(component(f"Bare_Holes:{straight}", row, "J1"), fab, []))
 
     def test_shrouded_header_has_a_second_wall_outside_the_pin_grid(self):
         pads = [
@@ -647,11 +672,24 @@ class PackageTest(unittest.TestCase):
                     fit = reconstruct(case, sideways(fab) if axis else fab, [])
                     self.assertEqual((fit["evidence"], fit["axis"]), ("power-tab", axis), (name, ref, low))
                     self.assertEqual({fit["width"], fit["height"]}, {6.22, 6.5})
+
+        def fine(count):
+            return [land(-5.04, (i - (count - 1) / 2) * 0.5, 2.2, 0.3, pin=f"P{i}") for i in range(count)]
+
+        many = reconstruct(component("Lab:TO-252-2", [*fine(11), tab], "U5"), fab, [])
+        self.assertEqual(many["evidence"], "power-tab")
         for reason, lands in (
             ("land under the whole case", [*pins, land(0, 0, 6, 5.8, pin="2")]),
             ("leads under the case", [*[dict(p, x=-3.4, outline=land(-3.4, p["y"], 2.2, 1.2)["outline"]) for p in pins], tab]),
             ("narrow tab", [*pins, land(1.26, 0, 6.4, 3, pin="2")]),
             ("tab to one side", [*pins, land(1.26, 1, 6.4, 5.8, pin="2")]),
+            ("land from before the case", [*pins, land(0.5, 0, 7.8, 5.8, pin="2")]),
+            ("land under the far half only", [*pins, land(2.5, 0, 4, 5.8, pin="2")]),
+            ("one lead", [pins[0], tab]),
+            ("uneven leads", [pins[0], land(-5.04, 2.28, 2.2, 1, pin="3"), tab]),
+            ("staggered leads", [pins[0], land(-5.2, 2.28, 2.2, 1.2, pin="3"), tab]),
+            ("leads wider apart than the case", [*[land(-5.04, y, 2.2, 1.2, pin=str(y)) for y in (-3.4, 3.4)], tab]),
+            ("too many leads", [*fine(12), tab]),
         ):
             fit = reconstruct(component("Lab:TO-252-2", lands, "U5"), fab, []) or {}
             self.assertNotEqual(fit.get("evidence"), "power-tab", reason)
@@ -661,6 +699,12 @@ class PackageTest(unittest.TestCase):
         for ref in ("U1", "RTC1"):
             self.assertEqual(reconstruct(component("Lab:SO08", pads, ref), [], [])["evidence"], "opposing-rows", ref)
         self.assertIsNone(reconstruct(component("Lab:SOLDER08", pads, "RTC1"), [], []))
+        for item in ("SOIC-8_Adapter", "SO08-Clip", "SOP-8_Test_Socket", "SSOP-8_Adaptor_Pads", "SOIC-8_Clips"):
+            for ref in ("U1", "J1", "RTC1"):
+                for fab in ([], frame(-1.95, -1, 1.95, 4.8)):
+                    self.assertIsNone(reconstruct(component(f"Lab:{item}", pads, ref), fab, []), (item, ref))
+        for name in ("Lab:SOIC-8_Clipped", "SOIC-8_Adapters:SOIC-8"):
+            self.assertEqual(reconstruct(component(name, pads, "U1"), [], [])["evidence"], "opposing-rows", name)
 
     def test_snap_in_capacitor_uses_a_centered_pair_and_keeps_alternate_drills_distinct(self):
         pads = [land(x, 0, 1, 1, 0.6, pin=str(i + 1)) for i, x in enumerate((-4, 4))]

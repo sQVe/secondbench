@@ -65,9 +65,9 @@ def ink(gap=0.3):
     return [level(-12), *left, *right, *lower]
 
 
-def shared(names="WROOM_WROVER", value="", rows=5, **options):
+def shared(names="WROOM_WROVER", value="", rows=5, first=17, **options):
     """Estimate a footprint that holds the lower row of a shorter module under the drawn board."""
-    second = [land(17 + i, (i - 2) * 1.5, 6, 0.9, 1.5) for i in range(rows)]
+    second = [land(first + i, (i - 2) * 1.5, 6, 0.9, 1.5) for i in range(rows)]
     part = placed(f"Lab:{names}", [*contacts(), *second], **options)
     return reconstruct(dict(part, value=value), points(outline()), [], [])
 
@@ -209,7 +209,10 @@ class ModuleTest(unittest.TestCase):
 
     def test_second_row_of_edge_contacts_keeps_the_body_of_the_older_rules(self):
         older = shared("AB12")
-        for value in ("", "ESP-WROOM-32", " \\t\\nESP32-WROOM-32E-N4", "ESP32", "WROVER_and_WROOM", "WROVERS", "1k"):
+        for value in (
+            "", "ESP-WROOM-32", " \\t\\nESP32-WROOM-32E-N4", "ESP32", "WROVER_and_WROOM", "WROVERS", "1k",
+            "ESP32-WROVER/WROOM32", "WROOMS WROVER", "ESP32WROOM/WROVER",
+        ):  # fmt: skip
             for angle in ANGLES:
                 self.assertEqual(shared(value=value, angle=angle), shared("AB12", angle=angle), value)
         self.assertNotEqual((older or {}).get("kind"), "module")
@@ -226,6 +229,28 @@ class ModuleTest(unittest.TestCase):
         blank = [land("", x, 5, 1, 1) for x in (-2, 0, 2)]
         drilled = [land(i, i - 4, 7, 0.6, 0.6, 0.3) for i in range(2, 6)]
         self.assertBoard(module([*contacts(), *ground, *blank, *drilled], outline()))
+
+    def test_second_row_with_its_own_numbers_keeps_the_body_of_the_older_rules(self):
+        for angle in (*ANGLES, 37):
+            self.assertEqual(shared(first=115, angle=angle), shared("AB12", first=115, angle=angle))
+        self.assertBoard(shared(first=115, value="ESP32-WROVER-E"))
+        self.assertBoard(shared(first=115, rows=2))
+
+    def test_lands_that_do_not_copy_the_edge_contacts_are_no_second_row(self):
+        def under(y=6, size=(0.9, 1.5), pitch=1.5, drill=0, number="B{}"):
+            return [land(number.format(i), (i - 2) * pitch, y, *size, drill) for i in range(5)]
+
+        self.assertIsNone(module([*contacts(below=0), *under()], outline()))
+        for reason, second in (
+            ("contacts level with the edge", under(y=11.25)),
+            ("test points", under(size=(1.2, 1.2))),
+            ("lands across the row", under(size=(1.5, 0.9), pitch=1.7)),
+            ("another pitch", under(pitch=2)),
+            ("holes", under(drill=0.3)),
+            ("one ground land in parts", under(number="GND")),
+        ):
+            with self.subTest(reason):
+                self.assertBoard(module([*contacts(below=0), *second], outline()))
 
     def test_fine_pitch_chip_with_the_name_of_a_module_family_is_no_module(self):
         chip = quad(reach=5.3, count=26, pitch=0.35, thermal=6)

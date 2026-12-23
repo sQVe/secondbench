@@ -436,12 +436,13 @@ it('takes a capacitor that says it has no polarity for a chip', () => {
 });
 
 it('knows a tantalum capacitor from the series in its part number', () => {
-  const tantalum = ['TAJA106K016RNJ', 'TCJA106M010R0300', 'T491A106K016AT'];
+  const tantalum = ['TAJA106K016RNJ', 'TCJA106M010R0300', 'T491A106K016AT', 'TPSA106K010R1800'];
 
   for (const value of [
     ...tantalum,
     'T520A107M006ATE070',
     '293D106X9016A2TE3',
+    '10uF tpsd107m010r0050',
     '10uF TAJ',
     '594D',
   ]) {
@@ -456,6 +457,8 @@ it('knows a tantalum capacitor from the series in its part number', () => {
     '12061C104KAT2A',
     'C3216X5R1E106K',
     'TPS 10uF',
+    'TPS54331',
+    'TPSM53602',
   ]) {
     expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['capped']);
   }

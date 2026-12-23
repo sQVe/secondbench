@@ -37,6 +37,18 @@ PIN_HEADER = re.compile(
     r"_(?P<count4>[12])x(?P<row4>\d{1,3})(?:_pitch(?P<pitch4>\d{1,2}(?:\.\d+)?)mm)?(?![a-z0-9])"
 )
 
+# The end of a header name can say that no header is fitted. A plain word for the metal counts only when it
+# is all that follows the direction, because `_Long_Pads` and `_Holes_1.2mm` just describe the metal.
+BARE = re.compile(
+    r"^[-_](?:holes|pads)$"
+    r"|(?<![a-z])(?:bare(?:[-_]?(?:holes|pads))?|(?:holes|pads)[-_]?only|no[-_]?header)(?![a-z])"
+)
+
+
+def left_bare(name):
+    match = PIN_HEADER.search(name)
+    return bool(match and BARE.search(name[match.end() :]))
+
 
 def promised(name):
     """Return the kind, rows, pins per row, pitch and direction that a header name states."""
@@ -105,7 +117,7 @@ def wire_housing(name, pads, lands, fab):
     match = re.search(
         r"(?:^|:)jst_[^:]*?_([12])x(\d{1,3})_p(\d{1,2}(?:\.\d+)?)mm_(vertical|horizontal)", name
     )
-    if not match or not fab or not all(p["drill"] for p in lands):
+    if not match or not any(fab) or not all(p["drill"] for p in lands):
         return None
     count, per_row, pitch = int(match[1]), int(match[2]), float(match[3])
     if (

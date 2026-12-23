@@ -199,6 +199,9 @@ class HousingTest(unittest.TestCase):
         self.assertIsNone(housed(TWO_WIRE, two_wires(), [*lines[1:], [(-0.5, -2), (0.5, -2)]]))
         third = [(-2.2, -2.5), (2, -2.5)]
         self.assertIsNone(housed(UPRIGHT, pins(), [*rectangle(*CASE)[1:], third]))
+        top, right, bottom, left = rectangle(*CASE)
+        for sides, x in (((top, right, bottom), -2.2), ((top, bottom, left), 9.7)):
+            self.assertIsNone(housed(UPRIGHT, pins(), [*sides, [(x, -2.5), (x, -0.6)]]), x)
 
     def test_pin_marks_beside_the_case_do_not_widen_it(self):
         mark = dot(CASE[0] - 1, CASE[1] - 1)
@@ -328,8 +331,7 @@ class HousingTest(unittest.TestCase):
         for lines in flat:
             for name, pads, fab, *_ in FAMILIES:
                 housed(name, pads, fab, court=lines)
-            if any(lines):
-                wired(pins(), lines)
+            wired(pins(), lines)
 
     def test_case_is_at_least_one_millimetre_deep(self):
         for half, fitted in ((0.45, False), (0.55, True)):

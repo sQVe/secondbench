@@ -151,6 +151,23 @@ def flat(lands, found, pitch):
     )
 
 
+def second_row(part, pads, box, found, pitch):
+    """Tell whether a row well inside the board has the pitch and the land size of its edge contacts."""
+    sizes = {(p[2 + wall // 2], p[3 - wall // 2]) for p, wall in zip(pads, found) if wall != "covered"}
+    for axis in (0, 1):
+        ranks = {}
+        for p, land, wall in zip(pads, part["pads"], found):
+            # Contacts can also end level with the edge.
+            depth = min(p[axis] - box[axis], box[axis + 2] - p[axis]) - p[axis + 2] / 2
+            alike = any(abs(p[axis + 2] - a) + abs(p[3 - axis] - b) < _TOE for a, b in sizes)
+            if wall == "covered" and depth > pitch and alike and not land["drill"]:
+                ranks.setdefault(round(p[axis], 1), {})[land["number"]] = p[1 - axis]
+        for rank in map(sorted, map(dict.values, ranks.values())):
+            if sum(abs(b - a - pitch) < _TOE for a, b in zip(rank, rank[1:])) >= _ROW - 1:
+                return True
+    return False
+
+
 def shared(part, found):
     """Tell whether lands under the board repeat edge contacts, as the row of a shorter module does."""
     contacts = {land["number"] for land, wall in zip(part["pads"], found) if wall != "covered"}
@@ -164,8 +181,8 @@ def shared(part, found):
 
 def names_longer(part):
     """Tell whether the value settles a footprint for both ESP32 bodies. The WROVER is the longer one."""
-    fitted = words_of(part["value"]) & {"wroom", "wrover"}
-    return fitted == {"wrover"} and "wrover" in words_of(part["package"].rpartition(":")[2])
+    value, item = part["value"].lower(), part["package"].rpartition(":")[2]
+    return "wroom" not in value and "wrover" in words_of(value) & words_of(item)
 
 
 def dividers(walls, pads, box, found):
@@ -225,7 +242,8 @@ def castellated_module(part, pads, fab, silk, clearance):
     along, pitch = contact_pitch(pads, found)
     if pitch < _PITCH or not flat(part["pads"], found, pitch):
         return None
-    if shared(part, found) and not names_longer(part):
+    doubled = shared(part, found) or second_row(part, pads, box, found, pitch)
+    if doubled and not names_longer(part):
         return None
 
     parted = dividers(walls, pads, box, found)

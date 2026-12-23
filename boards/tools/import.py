@@ -334,18 +334,31 @@ detections = {}
 placements = {}
 
 
+# Vias between the lands of KiCad's thermal pads have holes up to 0.3 mm, and the legs of parts start at 0.4 mm.
+SMALLEST_LEG = k.FromMM(0.35)
+
+
+def is_via(pad, lands):
+    """Tell a via from a leg beside surface pads of the same number, as of a USB shell."""
+    drill = pad.GetDrillSize()
+    small = min(drill.x, drill.y) < SMALLEST_LEG
+    return drill.x and lands and (small or any(land.HitTest(pad.GetPosition()) for land in lands))
+
+
 def fitted_contacts(copper, mask):
     """Place every contact of the fitted footprints that shows on this face, from left to right with its owner."""
     contacts = []
     for i, fp in enumerate(footprints):
         if fp.IsDNP() or i in dnp_evidence:
             continue
-        # A hole that shares the number of a surface pad is a via in that pad.
-        surface = {pad.GetNumber() for pad in fp.Pads() if pad.GetAttribute() == k.PAD_ATTRIB_SMD}
+        surface = {}
+        for pad in fp.Pads():
+            if pad.GetAttribute() == k.PAD_ATTRIB_SMD:
+                surface.setdefault(pad.GetNumber(), []).append(pad)
         for pad in fp.Pads():
             if pad.GetAttribute() == k.PAD_ATTRIB_NPTH or not (pad.IsOnLayer(copper) and pad.IsOnLayer(mask)):
                 continue
-            if pad.GetDrillSize().x and pad.GetNumber() in surface:
+            if is_via(pad, surface.get(pad.GetNumber())):
                 continue
             p = point(pad.GetPosition())
             contacts.append((p["x"], p["y"], i))

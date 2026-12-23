@@ -31,6 +31,7 @@ from headers import (
     boxed_header,
     dual_inline,
     header_grids,
+    left_bare,
     socket_lip,
     top_entry,
     vertical_header,
@@ -330,11 +331,17 @@ def rests_on_board(ref, item, pads):
     return family and (item.startswith("sw") or wired or not pin_strips(pads))
 
 
+# KiCad's radial cans are at most 5.2 times as wide as their lead spacing. Silkscreen runs just outside them.
+WIDEST_CAN = 5.5
+
+
 def drawn_can(ref, box, pads):
     """A circle around the middle of both leads of a capacitor is its can."""
     if not re.match(r"C\d", ref) or len(pads) != 2:
         return None
     if any(abs(sum(p[i] for p in pads) - box[i] - box[i + 2]) > 0.2 for i in (0, 1)):
+        return None
+    if box[2] - box[0] > WIDEST_CAN * hypot(pads[0][0] - pads[1][0], pads[0][1] - pads[1][1]):
         return None
     return fit("through", "radial-can", box, depth=round(max(5, box[2] - box[0]), 4))
 
@@ -456,6 +463,8 @@ def leaded_body(part, pads, fab, envelope, connector, silk):
 
 # Families with bent leads, whatever the designator says that the part does.
 LEADED_NAME = re.compile(r"(?:^|:)(?:sot|to|so|soic|[tvm]?ss?op|msop)-?\d")
+# These take the place of the chip that their name describes.
+CHIPLESS_NAME = re.compile(r"(?<![a-z])(?:adapt[eo]r|clip|socket)s?(?![a-z])")
 
 
 def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
@@ -520,6 +529,8 @@ def surface_body(part, pads, fab, silk, *, connector, envelope, clearance):
         result = two_terminal(name, ref, pads, envelope)
         if result:
             return result
+    if LEADED_NAME.search(name) and CHIPLESS_NAME.search(name.rpartition(":")[2]):
+        return None
     if connector or re.match(r"^(U|IC|Q)\d", ref) or LEADED_NAME.search(name):
         # The outline of a metal tab can start at the corners of the case, unless the case is one closed line.
         case = moulded_body(fab) or moulded_body([line for line in fab if len(line) > 2 and line[0] == line[-1]])
@@ -568,6 +579,8 @@ def estimate(part, fab, silk, court, clearance, blocked):
 
     connector = bool(re.search(r"connector|socket|jst|fpc|ffc", name))
     drilled = [p["drill"] > 0 for p in part["pads"]]
+    if left_bare(name):
+        return None
     if grid := vertical_header(name, pads, part["pads"], fab, court):
         return grid
     for match in (wire_housing, dual_inline):

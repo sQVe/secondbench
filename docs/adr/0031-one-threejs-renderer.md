@@ -44,16 +44,20 @@ If a fabrication drawing only marks single leads, the silkscreen stands in for i
 what counts as a lead: each stroke lies on one land and is no longer than a common land. An open
 side is no objection when a header name states a grid that the pins confirm, because the housing is
 then as wide as its rows of pins. Without any drawing, such a header gets its case only if its
-courtyard has room for the housing. Bare pins without a courtyard can be meant to stay open.
+courtyard has room for the housing. Bare pins without a courtyard can be meant to stay open. A
+header name that ends in bare holes or pads gets no body, even with a drawing. Neither does the name
+of a leaded chip package that also says adapter, clip or socket.
 
 A case may newly cover the part's own holes only if its reference and its footprint name both state
 a family that KiCad's 3D models show resting on the board. For members of that family without a
 model of their own this is an inference, so the case stays labelled as estimated and can be wrong. A
 broad family name can also mislead, as for a relay shield or a transformer for a chassis. Drop such
-a case if it would hide a contact of another fitted part on the same face. The same goes for a drawn
-circle around the middle of both leads of a capacitor, which is its can. A full row of pins at
-header pitch can carry another board, so it gets no such case unless the name says that it holds
-wires.
+a case if it would hide a contact of another fitted part on the same face. A via that shares its
+number with a surface pad of that part is no such contact, inside the pad or beside it. A leg beside
+the pad is one, as of a USB shell. Its hole is larger than that of a via. The same goes for a drawn
+circle around the middle of both leads of a capacitor, which is its can. A circle much wider than
+any stock can for that lead spacing is not one. A full row of pins at header pitch can carry another
+board, so it gets no such case unless the name says that it holds wires.
 
 A wire housing comes last: the other rules go first, and only a part they leave without a body can
 get one. The whole words of its own footprint name, its pads and its drawing must agree. If two
@@ -72,8 +76,8 @@ run out past the drawn edge on two sides, as castellated contacts do. It gets no
 disagree about a land, or if a hole could take a header pin, because a module on pins stands above
 the board. If one drawn wall crosses its courtyard slightly, the courtyard cuts it off. It also gets
 none if the board would cover a second row of its contacts, because a shorter module may be fitted
-there. Only a value that names the longer module settles that. The drawn size, the height and the
-shield can are estimates.
+there. Such a row repeats their numbers, or their pitch and land size. Only a value that names the
+longer module settles that. The drawn size, the height and the shield can are estimates.
 
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces, unless other pads overlap it. Where pads of one part overlap, they are one terminal if they

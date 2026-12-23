@@ -296,6 +296,13 @@ class LeadlessTest(unittest.TestCase):
         stray = [*leads, *heat, land("D", 1.2, -0.8, 0.3, 0.3)]
         self.assertNotEqual(kind("Lab:XR7731", stray, silk=rectangle(-2, -2, 2, 2)), "neutral")
 
+    def test_square_lands_across_a_wall_show_no_case_unless_they_are_for_heat(self):
+        ink = rectangle(-1.6, -1.5, 1.6, 1.5)
+        rows = [land(3 * i + j, s * 1.6, j * 0.5 - 1.2, 0.8, 0.25) for i, s in enumerate((-1, 1)) for j in range(3)]
+        for side, shown in ((1, True), (0.4, False)):
+            fit = estimate("Lab:XR7731", [*rows, land("EP", 0, 1.6 - side * 0.4, side, side)], silk=ink) or {}
+            self.assertEqual(fit.get("evidence") == "silkscreen", shown, side)
+
     def test_unnamed_chip_with_unclear_marks_gets_no_case_from_them(self):
         def body(*arguments, **options):
             fit = estimate(*arguments, **options) or {}
