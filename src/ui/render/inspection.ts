@@ -1,6 +1,7 @@
 import { boardFace, boardviewPads, footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { resolvePlacement } from './markings.ts';
+import { estimatedWires } from './wires.ts';
 
 const uncertain = (part: Part) =>
   /^(?:DNP|DNI|DNL|NA|NS|NOT FITTED|NO LOAD)(?:$|[ (/])/iu.test(part.value.trim());
@@ -55,9 +56,9 @@ const finishName = (part: Part, finish: string) => {
   return finish === 'led' ? 'LED' : finish;
 };
 
-const bodyNotes = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
+const bodyNotes = (part: Part, info: ReturnType<typeof resolvePlacement>, leads: boolean) => {
   if (info.shape === 'estimated' && info.terminals === 'unknown') {
-    return ['Estimated envelope only'];
+    return [leads ? 'Estimated envelope' : 'Estimated envelope only'];
   }
 
   const notes: string[] = [];
@@ -142,6 +143,12 @@ const assembled = (board: Board, part: Part, back: boolean) => {
   return owners.length === 1 ? owners[0] : undefined;
 };
 
+const addsLeads = (board: Board, part: Part, back: boolean) =>
+  estimatedWires(part, boardFace(board, back).parts).length > 0;
+
+const leadNotes = (info: ReturnType<typeof resolvePlacement>, leads: boolean) =>
+  info.terminals === 'geometry' || leads ? ['Estimated leads'] : [];
+
 /** Describe a part on one face. Pass the whole board, not one of its faces. */
 export const evidence = (board: Board, part: Part, back: boolean): string => {
   const assembly = assembled(board, part, back);
@@ -152,7 +159,8 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
   }
 
   const info = resolvePlacement(board, part, back);
-  const notes = bodyNotes(part, info);
+  const leads = addsLeads(board, part, back);
+  const notes = bodyNotes(part, info, leads);
   // Paste can place a body on the face that lacks the footprint's own facts.
   const owner = (part.mounted ? assembly : undefined) ?? part;
 
@@ -178,9 +186,7 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
     notes.push('Footprint conflicts with value');
   }
 
-  if (info.terminals === 'geometry') {
-    notes.push('Estimated leads');
-  }
+  notes.push(...leadNotes(info, leads));
 
   if (info.marking) {
     const source = info.ink === 'observed' ? 'Observed' : 'Estimated';

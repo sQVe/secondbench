@@ -118,7 +118,7 @@ export const deposits = (board: Board, joints: readonly Joint[]): Deposit[] => {
   for (const part of board.parts.map(grounded)) {
     const partial = part.estimatedTerminals ? estimatedJoints(part) : [];
     const remaining = new Set(partial.map((joint) => joint.pad.id));
-    const posts = part.pads.some((p) => p.drill > 0) ? pinSections(part) : undefined;
+    const posts = part.pads.some((p) => p.drill > 0) ? pinSections(part, board.parts) : undefined;
 
     for (const pad of part.pads) {
       if (used.has(pad.id)) {

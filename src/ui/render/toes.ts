@@ -1,5 +1,6 @@
 import type { Pad, Part } from '../../core/board.ts';
 import type { Point } from './geometry.ts';
+import { holdsPart } from './lands.ts';
 import { packageBody } from './packages.ts';
 import { local, radians } from './placement.ts';
 
@@ -57,7 +58,7 @@ const direction = (evidence: string, opening: number, delta: number, pad: Pad) =
     return Math.sign(delta);
   }
 
-  if (/^(?:0|CH\d*|SH(?:IELD)?\d*|MP\d*|S\d+|TAB\d*)$/iu.test(pad.number)) {
+  if (holdsPart(pad)) {
     return 0;
   }
 

@@ -1,8 +1,18 @@
 import { Path, Shape, ShapePath, ShapeUtils, Vector2 } from 'three';
 
 import { exposedRings } from '../../core/board.ts';
-import type { Board, Pad } from '../../core/board.ts';
+import type { Board, Pad, Part } from '../../core/board.ts';
 import type { Point } from './geometry.ts';
+
+/** Tell whether the number of a pad names a shield or a mounting tab instead of a contact. */
+export const holdsPart = (pad: Pad, part?: Part): boolean => {
+  // An encoder numbers the contacts of its push switch S1 and S2.
+  const isSwitch = (part?.fit?.type ?? part?.fit?.kind) === 'switch';
+
+  return isSwitch
+    ? /^(?:0|CH\d*|SH(?:IELD)?\d*|MP\d*|TAB\d*)$/iu.test(pad.number)
+    : /^(?:0|CH\d*|SH(?:IELD)?\d*|MP\d*|S\d+|TAB\d*)$/iu.test(pad.number);
+};
 
 export const contains = (rings: Board['outline'], point: Point): boolean => {
   let inside = false;

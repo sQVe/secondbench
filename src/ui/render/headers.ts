@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Pad, Part } from '../../core/board.ts';
 import { bodyDepth, chipSocket, elevation, packageBody, shielded } from './packages.ts';
 import { placement, local, radians } from './placement.ts';
+import { estimatedWires } from './wires.ts';
 
 interface Pin {
   part: Part;
@@ -16,7 +17,7 @@ interface Pin {
   rise: number;
   reach: number;
   row: number;
-  tab?: boolean;
+  tinned?: boolean;
 }
 
 const rowOffset = 0.5;
@@ -143,7 +144,7 @@ const stampedPins = (part: Part, body: NonNullable<ReturnType<typeof packageBody
 
     const row = inline ? Math.sign(along - center) : 0;
 
-    return { part, pad, pose, width, breadth, rise, reach, row, tab: true };
+    return { part, pad, pose, width, breadth, rise, reach, row, tinned: true };
   });
 };
 
@@ -176,15 +177,35 @@ const socketedPins = (
     const rise = elevation(body) + bodyDepth(body) / 2 - floor;
     const reach = mouth - limit + width / 2;
 
-    return { part, pad, pose, width, breadth: pitch * pinFraction, rise, reach, row, tab: true };
+    return { part, pad, pose, width, breadth: pitch * pinFraction, rise, reach, row, tinned: true };
   });
 };
 
-export const headerPins = (part: Part): Pin[] => {
+const wirePins = (
+  part: Part,
+  body: NonNullable<ReturnType<typeof packageBody>>,
+  neighbours: readonly Part[],
+): Pin[] =>
+  estimatedWires(part, neighbours).map(({ pad, hole, wall, toward, reach, width }) => {
+    const pose = placement(part)
+      .multiply(new Matrix4().makeTranslation(hole.x, -hole.y, 0))
+      .multiply(new Matrix4().makeRotationZ(Math.atan2(-toward.y, toward.x)));
+
+    const rise = Math.max(width, bodyDepth(body) / 2);
+
+    return { part, pad, pose, width, rise, reach, row: wall, tinned: true };
+  });
+
+/** Name the neighbours that a lead must not cross. Without them, a crossing lead counts as drawn. */
+export const headerPins = (part: Part, neighbours: readonly Part[] = []): Pin[] => {
   const body = packageBody(part);
 
-  if (body?.pitch === undefined || part.models.length > 0) {
+  if (!body || part.models.length > 0) {
     return [];
+  }
+
+  if (body.pitch === undefined) {
+    return wirePins(part, body, neighbours);
   }
 
   if (
@@ -212,20 +233,20 @@ export const headerPins = (part: Part): Pin[] => {
   return bentPins(part, body, body.pitch);
 };
 
-const metalFor = (part: Part) => {
+const metalFor = (part: Part, neighbours: readonly Part[]) => {
   const body = packageBody(part);
 
   return body && shielded(body) && part.models.length === 0
     ? stampedPins(part, body)
-    : headerPins(part);
+    : headerPins(part, neighbours);
 };
 
-export const pinSections = (part: Part): Map<Pad, Vector2[]> => {
+export const pinSections = (part: Part, neighbours: readonly Part[]): Map<Pad, Vector2[]> => {
   const sections = new Map<Pad, Vector2[]>();
   const overlap = 0.03;
   const origin = new Vector2();
 
-  for (const { pad, width, breadth = width, pose } of metalFor(part)) {
+  for (const { pad, width, breadth = width, pose } of metalFor(part, neighbours)) {
     const simple = !pad.exposed && pad.outline.length === 1;
 
     if (pad.drill <= 0 || width <= 0 || !simple) {
@@ -266,13 +287,13 @@ export const headerMetal = (
 }[] => {
   const metal = parts.flatMap((part) => {
     const socket = chipSocket(part);
-    const pins = socket ? metalFor(socket).map((pin) => Object.assign(pin, { part })) : [];
+    const pins = socket ? metalFor(socket, parts).map((pin) => Object.assign(pin, { part })) : [];
 
-    return [...metalFor(part), ...pins];
+    return [...metalFor(part, parts), ...pins];
   });
 
-  const groups = Map.groupBy(metal, ({ width, breadth, rise, reach, tab }) =>
-    JSON.stringify([width, breadth, rise, reach, tab]),
+  const groups = Map.groupBy(metal, ({ width, breadth, rise, reach, tinned }) =>
+    JSON.stringify([width, breadth, rise, reach, tinned]),
   );
 
   const batches = [];
@@ -301,7 +322,7 @@ export const headerMetal = (
 
     const geometry = reach === 0 ? upright : mergeGeometries([upright, arm]);
 
-    const color = first.tab === true ? '#b8b9b8' : '#c6b789';
+    const color = first.tinned === true ? '#b8b9b8' : '#c6b789';
 
     const material = new MeshStandardMaterial({
       color,

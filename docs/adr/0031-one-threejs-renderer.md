@@ -38,9 +38,9 @@ flag. If markers disagree, or only hint at it, keep the body. Pads, nets and hol
 Without a model, a drilled part keeps the closed outline in its own footprint as its case. Leave the
 pads bare only if the footprint's own name says the part is open, a separate board that gets no
 raised board below, or upright and of no family below. A lying part ends at its drawn case, because
-its leads and holes stay open. A neighbour never removes such a body, because parts do sit over
-headers, vias and small chips. A library nickname describes a collection, so it never decides. A
-courtyard only limits a size, except for the named parts below.
+its leads run beside it. A neighbour never removes such a body, because parts do sit over headers,
+vias and small chips. A library nickname describes a collection, so it never decides. A courtyard
+only limits a size, except for the named parts below.
 
 If a fabrication drawing only marks single leads, the silkscreen stands in for it. The lands decide
 what counts as a lead: each stroke lies on one land and is no longer than a common land. An open
@@ -141,6 +141,21 @@ A lone bare land without a number or a net is a target for a camera and belongs 
 part can stand over it, but only the fabrication layer shows that. Such a case leaves the target
 free through an opening. A small chip or crystal over a target gets no case, and neither does a part
 that any other layer outlines there.
+
+If the case of a drilled part comes from its fabrication layer or its silkscreen, a hole beside it
+can only be reached by a lead. So an estimated wire runs from the wall in front of the hole down
+into it. A case from a user layer or a courtyard is too rough for that. A wire gives no contact, but
+it hides what lies under it, as a real lead does. That includes a part of its own contact, even
+where the rules above keep every contact open.
+
+Draw none if the hole lies off a corner, if no case stands at that wall, or if the pad has no number
+or names a shield or a tab. S1 names a shield, but on a switch it is a contact. A contact with a
+second hole that the part may use instead gets none. Neither does a part that stands on one of its
+contacts, because the lead to another can come from its top, nor a surface package on lands with
+holes. A real lead can pass over other metal, but an estimate must not hide it. So a wire that would
+cross another pad, its hole or the body of another part is left out. A via is no contact that a
+probe can name, so a wire may cover one. The path of a wire is a guess, because real leads are bent
+by hand.
 
 A small chip or crystal ends where its leads come out. A body size in its name goes before a
 drawing. For an SMA diode or an IPC-7351 name of a QFP the size is that of the public standard. The

@@ -206,7 +206,7 @@ it('solders the pins of the socket and not the legs of the chip', () => {
   const [empty, full] = [placed(socket), placed(plugged)];
   const solder = (part: typeof empty) => deposits(scene(part), []).map((d) => d.post);
   expect(solder(full)).toEqual(solder(empty));
-  const legs = [...pinSections(full).values()];
+  const legs = [...pinSections(full, []).values()];
   expect(solder(full)).not.toEqual(legs);
 });
 
@@ -219,6 +219,7 @@ it('stands the chip on its socket with each leg in a mouth and gives them no con
     const board = scene(part);
     const pins = headerPins(part);
     expect(pins.map((pin) => pin.row)).toEqual([-1, -1, -1, -1, 1, 1, 1, 1]);
+    expect(pins.every((pin) => pin.tinned === true)).toBe(true);
 
     for (const pin of pins) {
       const foot = new Vector3().applyMatrix4(pin.pose);
