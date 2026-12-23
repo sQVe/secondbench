@@ -140,6 +140,26 @@ side does not prove which way it faces, and a model turned the wrong way in the 
 on the wrong face. None of KiCad's own footprints has a model this low. The rule rests on three
 public keyboard libraries: zzeneg/zzkeeb, ufan/mylib-footprints and diegolhambi/urxin.
 
+A Raspberry Pi HAT plugs onto the header of the Pi from above, so its own socket sits on the back.
+The importer puts that socket there if the footprint is on the front, names HAT as a whole word and
+shows no 3D model. Its 40 drilled pins must form the 2x20 grid with the numbers of a HAT that lies
+above its Pi, and its own two mounting holes on the line of the pins must lie 29 mm from their
+middle. The board itself must have the size of a HAT: 65 mm wide, with the pins 3.5 mm from one long
+edge and centred on it, and at most 56 mm deep. The name, description and tags of the footprint and
+the names of its hidden 3D models must have no word for pins, for a board that carries a HAT, or for
+the top.
+
+The sizes and the holes follow the "Raspberry Pi HAT Board Mechanical Specification", which gives 56
+mm for drilled pins, and the "Raspberry Pi Micro-HAT (uHAT) Board Mechanical Specification". The pin
+numbers follow the pin layout under "40-pin GPIO header" in the Raspberry Pi hardware documentation.
+The way a HAT plugs in follows the "Raspberry Pi HAT+ Specification". The height is the usual
+estimate for a socket, and the side is labelled as an estimate.
+
+A Raspberry Pi of full size and larger carriers have another size than a HAT. A Raspberry Pi Zero
+has the same size, holes and pins as a micro-HAT, so only words and a 3D model tell them apart. A
+name such as Zero HAT means a HAT for a Zero. If a board of that size carries a HAT on its top, and
+its footprint has no 3D model and says only HAT, its socket is drawn on the wrong face.
+
 Reviewed terminal and optical properties follow the SHA-256 of the original STEP bytes. Only
 recognition rules are shared across packs. For unfamiliar models, the importer can match isolated
 feet to surface pads by geometry. Every foot and pad must have a unique counterpart. The renderer

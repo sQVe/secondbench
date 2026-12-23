@@ -47,15 +47,16 @@ it('accepts no free text as the source of an estimate', () => {
   }
 });
 
-it('says that the mounting side comes from a 3D model', () => {
+it.each([
+  ['model', 'Estimated mounting side from its 3D model'],
+  ['hat', 'Estimated mounting side from the Raspberry Pi HAT layout'],
+])('says that the mounting side comes from a %s', (estimatedSide, note) => {
   const [part] = data.parts;
-  const moved = { ...part, mounted: true, models: [], estimatedSide: 'model' };
+  const moved = { ...part, mounted: true, models: [], estimatedSide };
   const board = decode({ ...data, parts: [moved] });
   const [seen] = board.parts;
 
-  expect(seen && evidence(board, seen, false)).toContain(
-    'Estimated mounting side from its 3D model',
-  );
+  expect(seen && evidence(board, seen, false)).toContain(note);
 
   expect(() => decode({ ...data, parts: [{ ...moved, estimatedSide: 'guess' }] })).toThrow(
     /estimatedSide/u,

@@ -41,7 +41,7 @@ from headers import shown_by_model
 from housings import housing
 from named_cases import named_case, redrawn
 from stackup import appearance, face_finish
-from other_side import Model, body_middles, case_below, move, piece_below
+from other_side import Model, body_middles, case_below, hat_socket, move, piece_below
 from placement import local, placement_angle
 from reconstruct import (
     case_drawing,
@@ -514,17 +514,29 @@ def on_board(part, x, y):
 
 
 def fitted_below(i, pair):
-    """Move a part to its other face if its 3D model lies there."""
+    """Move a part to its other face if its 3D model or the layout of a HAT shows that it lies there."""
     footprint = footprints[i]
     part, other = sorted(pair, key=lambda p: not p["mounted"])
     models = [
         Model(m.m_Filename, m.m_Offset.z, (m.m_Rotation.x, m.m_Rotation.y), m.m_Scale.z)
         for m in footprint.Models() if m.m_Show
     ]  # fmt: skip
+    far = k.B_Cu if footprint.GetLayer() == k.F_Cu else k.F_Cu
+
+    def places():
+        lines = [outline.Outline(n) for n in range(outline.OutlineCount())]
+        rim = [point(line.CPoint(n)) for line in lines for n in range(line.PointCount())]
+        return [tuple(point(p.GetPosition()).values()) for p in footprint.Pads() if p.HasHole()], rim
+
+    hidden = [Path(m.m_Filename.replace("\\", "/")).name for m in footprint.Models() if not m.m_Show]
+    texts = footprint.GetLibDescription(), footprint.GetKeywords(), *hidden
+    socket = hat_socket(part, other, models, texts, places) if far == k.B_Cu else None
+    if socket and not crowded(other, socket, contacts[far], i):
+        move(part, other, "hat", socket)
+        return True
     piece = piece_below(part, other, models, thickness)
     if not piece:
         return False
-    far = k.B_Cu if footprint.GetLayer() == k.F_Cu else k.F_Cu
     # Paste on one face only shows the face that is soldered.
     pasted = {layer for pad in footprint.Pads() for layer in (k.F_Paste, k.B_Paste) if pad.IsOnLayer(layer)}
     if pasted == {k.F_Paste if far == k.B_Cu else k.B_Paste}:

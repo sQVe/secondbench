@@ -10,6 +10,10 @@ const placementNote = (part: Part) => {
     return 'Estimated mounting side from its 3D model';
   }
 
+  if (part.estimatedSide === 'hat') {
+    return 'Estimated mounting side from the Raspberry Pi HAT layout';
+  }
+
   switch (part.fit?.evidence ?? '') {
     case 'opposite-paste':
       return 'Estimated mounting side from paste';

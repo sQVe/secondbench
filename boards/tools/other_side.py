@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 from cases import Overworked, bounds, limits, spend
 from families import family, texts, typed
+from headers import housing_depth
 from housings import around, housing
 from land_patterns import fit
 from named_cases import edges, named_case, redrawn, within
@@ -24,6 +25,20 @@ _STEP = 0.1
 _SOCKET = re.compile(r"(?<![a-z])socket(?![a-z])")
 _REVERSIBLE = re.compile(r"(?<![a-z])reversible(?![a-z])", re.I)
 _SOD = re.compile(r"(?<![a-z])sod-?(123|323)(?!\d)")
+
+# Words for pins, or for a board that carries a HAT on its top. HAT itself stands for Hardware Attached on Top, and a
+# Zero HAT is a HAT for a Raspberry Pi Zero.
+_ON_TOP = re.compile(
+    r"\b(?:pins|pinstrips?|pin strips?|[a-z]*(?:header|hdr)s?|males?|plugs?|pogo|hosts?|carriers?|motherboards?"
+    r"|(?<!hardware attached on )top|(?:pi)?zero(?!(?: w)? hat\b))\b"
+)
+# Millimetres, from the Raspberry Pi HAT board mechanical specification for drilled pins.
+_PITCH, _TO_HOLE = 2.54, 29
+_WIDTH, _DEPTH, _TO_EDGE = 65, 56, 3.5
+# Millimetres. Chosen, not measured: how far a pin or a hole, and an edge of the board, may
+# lie from its place on the public drawing.
+_OFF = 0.1
+_TRIM = 0.25
 
 
 class Model(NamedTuple):
@@ -215,6 +230,65 @@ def usual_case(part, piece, words, drawings, blocked):
     else:
         case = named_case(part, said, drawing, silk, court, blocked) or sod_case(part, piece, said)
     return typed(part, case, said, pads)
+
+
+def plain_words(text):
+    """Return the words of a text in small letters. A capital starts a word in camel case, as in `MyBoardHAT`."""
+    return " ".join(re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", text)).lower()
+
+
+def hat_board(rim, middle, along, across):
+    """Tell whether the edge of a board lies around its pins as on a HAT. A carrier of a HAT is another board."""
+    # Measured from the middle of the pins, along the rows and from the near edge inwards.
+    x, y = ([sum((p[k] - middle[i]) * way[i] for i, k in enumerate("xy")) / _PITCH for p in rim] for way in (along, across))
+    ends = min(x) + _WIDTH / 2, max(x) - _WIDTH / 2, max(y) - _TO_EDGE
+    return all(abs(end) <= _TRIM for end in ends) and min(y) >= _TO_EDGE - _DEPTH - _TRIM
+
+
+def hat_layout(pins, places):
+    """Tell whether pins and holes lie as on a HAT seen from above, with its Raspberry Pi below. Y points down."""
+    x, y = pins[1]
+    across = pins[2][0] - x, pins[2][1] - y
+    # The even pins lie to the left of the way from pin 1 to pin 39. A Pi that is plugged in face down on the front
+    # would mirror this. Pins on the front that carry a HAT have the same numbers, so this cannot tell them apart.
+    along = -across[1], across[0]
+    if abs(hypot(*across) - _PITCH) > _OFF:
+        return False
+
+    def near(point, steps, rows):
+        return hypot(*(point[i] - (x, y)[i] - steps * along[i] - rows * across[i] for i in (0, 1))) <= _OFF
+
+    if not all(near(point, (n - 1) // 2, (n - 1) % 2) for n, point in pins.items()):
+        return False
+    holes, rim = places()
+    if not all(any(near(h, 9.5 + side * _TO_HOLE / _PITCH, 0.5) for h in holes) for side in (-1, 1)):
+        return False
+    centre = [(x, y)[i] + 9.5 * along[i] + 0.5 * across[i] for i in (0, 1)]
+    return hat_board(rim, centre, along, across)
+
+
+def hat_socket(part, other, models, texts, places):
+    """Return the socket below a Raspberry Pi HAT, or None. The part is on the front of the board.
+
+    The texts are the footprint's own words and the names of its hidden models. The places are a function that collects
+    the holes of the part and the points of the board edge, because an edge can have many points.
+    """
+    name = part["package"].rpartition(":")[2]
+    if not part["mounted"] or models or part["layout"]["role"] != "unknown" or part.get("fit"):
+        return None
+    if "hat" not in plain_words(name).split() or any(_ON_TOP.search(plain_words(text)) for text in (name, *texts)):
+        return None
+    pins = {p["number"]: (p["x"], p["y"]) for p in part["pads"] if p["number"] and p["drill"]}
+    lands = [p for p in other["pads"] if p["number"]]
+    if len(lands) != 40 or set(pins) != {str(n) for n in range(1, 41)}:
+        return None
+    if not hat_layout({int(n): point for n, point in pins.items()}, places):
+        return None
+    # The housing reaches half a pitch past the outer pins.
+    x, y, u, v = limits([(p[0], p[1]) for p in pad_geometry(dict(other, pads=lands))])
+    box = x - _PITCH / 2, y - _PITCH / 2, u + _PITCH / 2, v + _PITCH / 2
+    depth = housing_depth("socket", _PITCH)
+    return fit("socket", "vertical-grid", box, axis=int(u - x > v - y), pitch=_PITCH, depth=depth, rows=2)
 
 
 def move(part, other, evidence, case):
