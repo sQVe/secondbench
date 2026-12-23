@@ -157,6 +157,21 @@ cross another pad, its hole or the body of another part is left out. A via is no
 probe can name, so a wire may cover one. The path of a wire is a guess, because real leads are bent
 by hand.
 
+A land that runs out at least 0.2 mm past the case of a surface part gets an estimated foot from the
+wall to the end of the land. A probe on it reaches that land and no other pad. This holds for
+switches, connectors, capacitors and LEDs, where the 3D models that KiCad has show metal in that
+place. KiCad has no such models for many flat cable sockets, upright wire housings, D-subs at the
+board edge and some LEDs, so their feet are a guess from similar parts. A real lead often ends well
+before the end of its land and can be lower or higher than drawn. The models agree on neither, so
+the foot only shows that a lead is there.
+
+Coils get no feet, because the small ones are bare blocks whose lands run out just as far. For the
+same reason nothing of 2 mm or less gets feet, and an LED needs four alike lands. The name or value
+of a capacitor must state a type that has leads, and no word there may speak against it. A mounting
+tab has a land of its own size, so a land that no other contact shares gets no foot. Neither does a
+land at an opening in the case, because the models disagree there. The limits are guesses that fit
+those models.
+
 A small chip or crystal ends where its leads come out. A body size in its name goes before a
 drawing. For an SMA diode or an IPC-7351 name of a QFP the size is that of the public standard. The
 contacts must agree with that size. For a flat cable connector whose size is only a guess from its

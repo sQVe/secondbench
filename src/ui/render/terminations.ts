@@ -146,6 +146,31 @@ const ceramicName =
 
 const ceramicIpcName = /^(?:CAP|RES)(?<unit>C)(?<code>\d{4})X\d{2,3}[LMN]?(?<notes>(?:[_-].*)?)$/iu;
 
+const leadedTechnology = /tantal|polym|electrolyt|(?<![a-z])(?:tant?|cp)(?![a-z])/iu;
+
+// In a value, this word can be a part of the name of a maker.
+const leadedName = /(?<![a-z])elec(?![a-z])/iu;
+
+// A dielectric of a ceramic block, another bare type, or a word that denies the type beside it.
+const bareTechnology =
+  /ceram|mlcc|film|[xyz][4-9][glpr-v]|c[0o]g|np[0o]|u2j|(?<![a-z])(?:not|non(?![\s_-]*polar)|no(?![a-z]))/iu;
+
+/**
+ * Tell whether the name or the value of a capacitor states a case with leads. If another word there
+ * speaks for a bare block, the two disagree and neither counts.
+ */
+export const statesLeads = (part: Part): boolean => {
+  const name = part.package.slice(part.package.lastIndexOf(':') + 1);
+
+  const texts = [part.package, part.value];
+
+  const stated =
+    leadedName.test(name) ||
+    [name, part.value].some((text) => leadedTechnology.test(text) || tantalumSeries.test(text));
+
+  return stated && !texts.some((text) => bareTechnology.test(text));
+};
+
 // Pad sizes, assembly notes, density levels and short process tags do not change the part.
 const chipNote =
   /^(?:Pad\d+(?:\.\d+)?x\d+(?:\.\d+)?mm|HandSolder(?:ing)?|[LMN]|\d+MIL|[a-z]{2,3})$/iu;

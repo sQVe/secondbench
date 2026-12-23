@@ -1,4 +1,5 @@
 import type { Pad, Part } from '../../core/board.ts';
+import { footWall, hasFeet } from './feet.ts';
 import type { Point } from './geometry.ts';
 import { holdsPart } from './lands.ts';
 import { packageBody } from './packages.ts';
@@ -47,11 +48,13 @@ export const insetLand = (part: Part, pad: Pad): boolean => {
   return Math.abs(along - center) <= half + seamTolerance;
 };
 
-export const hasToes = (part: Part): boolean => {
+const drawnToes = (part: Part) => {
   const evidence = packageBody(part)?.evidence ?? '';
 
   return part.estimatedTail !== undefined || twoSided.has(evidence) || oneSided.has(evidence);
 };
+
+export const hasToes = (part: Part): boolean => drawnToes(part) || hasFeet(part);
 
 const direction = (evidence: string, opening: number, delta: number, pad: Pad) => {
   if (!oneSided.has(evidence)) {
@@ -85,13 +88,17 @@ const caseEdge = (body: Body, center: Point, pad: Pad) => {
   return { vertical, sign, start };
 };
 
-const origin = (part: Part, center: Point, pad: Pad) => {
+const origin = (part: Part, center: Point, pad: Pad, outline: Point[]) => {
   if (part.estimatedTail) {
     const { axis, start } = part.estimatedTail;
     const vertical = axis === 1;
     const position = vertical ? center.y : center.x;
 
     return { vertical, start, sign: Math.sign(position - start) };
+  }
+
+  if (!drawnToes(part) && hasFeet(part)) {
+    return footWall(part, pad, center, outline);
   }
 
   const body = packageBody(part);
@@ -105,7 +112,7 @@ export const exposedToe = (
   center: Point,
   outline: Point[],
 ): { root: Point; angle: number; length: number; width: number } | undefined => {
-  const edge = origin(part, center, pad);
+  const edge = origin(part, center, pad, outline);
 
   if (!edge) {
     return undefined;

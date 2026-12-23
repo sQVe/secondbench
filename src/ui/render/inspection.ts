@@ -1,5 +1,7 @@
 import { boardFace, boardviewPads, footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
+import { hasFeet } from './feet.ts';
+import { estimatedJoints } from './geometry.ts';
 import { resolvePlacement } from './markings.ts';
 import { estimatedWires } from './wires.ts';
 
@@ -143,8 +145,12 @@ const assembled = (board: Board, part: Part, back: boolean) => {
   return owners.length === 1 ? owners[0] : undefined;
 };
 
-const addsLeads = (board: Board, part: Part, back: boolean) =>
-  estimatedWires(part, boardFace(board, back).parts).length > 0;
+const addsLeads = (board: Board, part: Part, back: boolean) => {
+  const wired = estimatedWires(part, boardFace(board, back).parts).length > 0;
+  const footed = hasFeet(part) && estimatedJoints(part).length > 0;
+
+  return wired || footed;
+};
 
 const leadNotes = (info: ReturnType<typeof resolvePlacement>, leads: boolean) =>
   info.terminals === 'geometry' || leads ? ['Estimated leads'] : [];

@@ -132,6 +132,7 @@ const verdict = ({ part, scene, contacts }: ReturnType<typeof passive>) => {
   for (const [name, joints, solder, top] of [
     ['capped', 2, 0, ends],
     ['withheld', 0, 2, covered],
+    ['footed', 2, 2, covered],
   ] as const) {
     if (actual === JSON.stringify({ joints, solder, ...reachable, top })) {
       return name;
@@ -230,17 +231,11 @@ it('takes drawn blocks for terminals only when each covers a short end of the ca
 
 it('withholds end caps from cans, moulded tantalum, trimmers and unidentified capacitors', () => {
   const samples: Sample[] = [
-    ['Capacitor_SMD:CP_Elec_10x10.5', 10.5, 10.5],
-    ['Capacitor_SMD:C_Elec_4x5.4', 4.3, 4.3],
     ['Capacitor_SMD:C_Trimmer_Murata_TZY2', 3.2, 2.5],
-    ['Capacitor_Tantalum_SMD:CP_EIA-3216-18_Kemet-A', 3.2, 1.6],
     ['Capacitor_Tantalum_SMD:Case_1206', 3.2, 1.6],
-    ['Lab:TANT_1206', 3.2, 1.6],
     ['Lab:CASE-A_3216-18', 3.2, 1.6],
-    ['Lab:CP_1206_3216Metric', 3.2, 1.6],
     ['Lab:cap_pol_1206', 3.2, 1.6],
     ['Lab:CPOL-1206', 3.2, 1.6],
-    ['Lab:C_ELECTROLYTIC_1206', 3.2, 1.6],
     ['Lab:C_Moulded_1206', 3.2, 1.6],
     ['Lab:CAPMP3216X18N', 3.2, 1.6],
     ['Lab:CAP_SMD_10x10.5', 10.5, 10.5],
@@ -249,7 +244,17 @@ it('withholds end caps from cans, moulded tantalum, trimmers and unidentified ca
     ['Lab', 3.2, 1.6],
   ];
 
+  const leaded: Sample[] = [
+    ['Capacitor_SMD:CP_Elec_10x10.5', 10.5, 10.5],
+    ['Capacitor_SMD:C_Elec_4x5.4', 4.3, 4.3],
+    ['Capacitor_Tantalum_SMD:CP_EIA-3216-18_Kemet-A', 3.2, 1.6],
+    ['Lab:TANT_1206', 3.2, 1.6],
+    ['Lab:CP_1206_3216Metric', 3.2, 1.6],
+    ['Lab:C_ELECTROLYTIC_1206', 3.2, 1.6],
+  ];
+
   expect(verdicts(samples)).toEqual(['withheld']);
+  expect(verdicts(leaded)).toEqual(['footed']);
 });
 
 it('withholds end caps from a capacitor size that no ceramic chip has', () => {
@@ -283,27 +288,26 @@ it('withholds end caps from a capacitor whose size codes disagree', () => {
     ['Lab:C_1206_3216Metric_7343', 3.2, 1.6],
     ['Lab:C_1206_3216-18', 3.2, 1.6],
     ['Lab:C_3216Metric_2917', 3.2, 1.6],
-    ['Lab:C_1206_T491', 3.2, 1.6],
     ['Lab:CAPC3216X18N_7343', 3.2, 1.6],
   ];
 
+  const leaded: Sample[] = [['Lab:C_1206_T491', 3.2, 1.6]];
+
   expect(verdicts(samples)).toEqual(['withheld']);
+  expect(verdicts(leaded)).toEqual(['footed']);
 });
 
 it('withholds end caps when the name or library states anything but a plain chip', () => {
   const names = [
-    'Lab:C_Polymer_1206_3216Metric',
     'Lab:C_Film_1206',
     'Lab:C_Alum_1206',
     'Lab:C_Supercap_1206',
     'Lab:C_Unheard-of_1206_3216Metric',
-    'Lab:C_1206_3216Metric_Polymer',
     'Lab:C_1206_Unheard',
     'Lab:C_1206_3216Metric_A',
     'Lab:C1206TA',
     'Lab:C_1206_PET',
     'Lab:Niobium_C1206',
-    'Lab:T491_C1206',
     'Lab:C_1206_3216Metric_CAPMP3216X18N',
     'Lab:INDC3216X18N',
     'Capacitor_Tantalum_SMD:CAPC3216X18N',
@@ -319,9 +323,18 @@ it('withholds end caps when the name or library states anything but a plain chip
     'Lab:C_1206_PP',
   ];
 
+  const leaded = [
+    'Lab:C_Polymer_1206_3216Metric',
+    'Lab:C_1206_3216Metric_Polymer',
+    'Lab:T491_C1206',
+  ];
+
   const samples = names.map((name) => [name, 3.2, 1.6] as const);
 
+  const moulded = leaded.map((name) => [name, 3.2, 1.6] as const);
+
   expect(verdicts(samples)).toEqual(['withheld']);
+  expect(verdicts(moulded)).toEqual(['footed']);
 });
 
 it('does not take a chip size from the name of a polarised capacitor with no drawing', () => {
@@ -404,8 +417,8 @@ it('withholds end caps from a capacitor on resistor lands that is not shown to b
   expect(verdicts(samples)).toEqual(['withheld']);
 
   for (const value of ['10uF Tantalum', '10uF/16V TAN', 'CP 22u', '47uF polymer']) {
-    expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['withheld']);
-    expect(verdicts([['Lab:C_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['withheld']);
+    expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['footed']);
+    expect(verdicts([['Lab:C_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['footed']);
   }
 });
 
@@ -446,7 +459,7 @@ it('knows a tantalum capacitor from the series in its part number', () => {
     '10uF TAJ',
     '594D',
   ]) {
-    expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['withheld']);
+    expect(verdicts([['Lab:R_1206_3216Metric', 3.2, 1.6]], { value })).toEqual(['footed']);
   }
 
   const ceramic = ['GRM31CR61E106KA12', 'CL31A106KAHNNNE', 'TMK316BJ106KL-T', 'C1206C106K4RAC'];
