@@ -1,4 +1,4 @@
-"""Run and score the 30-board blind evaluation. boards/README.md describes the inputs and rules."""
+"""Run and score the second blind evaluation. boards/README.md describes the inputs and rules."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ import sys
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import blind_run
-from blind_inputs import SLOTS, cause, check_slots, check_source, folder, inventory
+from blind_inputs import SLOTS, cause, check_slots, check_source, folder, inventory, read
 from blind_score import score_run
 
 READY, FAILED, UNVERIFIED, FAULT = range(4)
@@ -16,13 +16,19 @@ READY, FAILED, UNVERIFIED, FAULT = range(4)
 
 def parse():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=TOOLS.parent, help="folder holding the 30 slots")
+    parser.add_argument("--root", type=Path, default=TOOLS.parent, help="folder holding the slots")
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("inventory", help="list footprints and pads").add_argument("slots", nargs="+", choices=SLOTS)
     validate = commands.add_parser("validate", help="check inputs and list what needs review, without importing")
     validate.add_argument("slots", nargs="*", help="every slot when omitted")
     commands.add_parser("seal", help="print the record to approve and its digest")
     commands.add_parser("first", help="record or resume the one blind run").add_argument("--seal", required=True)
+    repair = commands.add_parser("repair", help="fill the checks and views that the first run lacks, once")
+    repair.add_argument("--seal", required=True)
+    repair.add_argument("--evidence", required=True, help="the digest published after the first run")
+    repair.add_argument("--published", action="store_true", help="measure, now that the start notice is published")
+    tools = commands.add_parser("tools", help="print the installed tools' versions and digests")
+    tools.add_argument("--compare", type=Path, metavar="FILE", help="an earlier output of this command")
     replay = commands.add_parser("replay", help="record a later run beside the first")
     replay.add_argument("label")
     replay.add_argument("slots", nargs="*", help="every slot when omitted")
@@ -30,8 +36,11 @@ def parse():
     score.add_argument("--seal", required=True)
     score.add_argument("--run", default="first")
     options = parser.parse_args()
-    if not set(getattr(options, "slots", None) or SLOTS) <= set(SLOTS):
+    slots = getattr(options, "slots", None) or SLOTS
+    if not set(slots) <= set(SLOTS):
         parser.error("Unknown slot")
+    if len(set(slots)) != len(slots):
+        parser.error("Name each slot once")
     if options.action == "replay" and (options.label == "first" or not options.label.isidentifier()):
         parser.error("Choose a new label")
     return options
@@ -49,14 +58,26 @@ def act(options):
         print(json.dumps(dict(review=reviews, problems=problems), indent=1))
         return FAILED if problems else READY
     if options.action == "seal":
-        record, unknown = blind_run.seal(root)
+        record, withheld = blind_run.seal(root)
         # Someone must accept these before the seal, because the reference can't change afterwards.
-        print(json.dumps(dict(unknownClaims=unknown, record=record), indent=1, sort_keys=True))
+        print(json.dumps(dict(withheld=withheld, record=record), indent=1, sort_keys=True))
+        print(blind_run.start_notice(record))
         print("Seal", blind_run.identify(record))
         return READY
-    if options.action in ("first", "replay"):
-        first = options.action == "first"
-        faults = blind_run.first(root, options.seal) if first else blind_run.replay(root, options.label, slots)
+    if options.action == "tools":
+        found, saved = blind_run.toolchain(), read(options.compare) if options.compare else {}
+        print(json.dumps(found, indent=1, sort_keys=True))
+        differ = sorted(key for key in saved.keys() | found.keys() if saved.get(key) != found.get(key))
+        if options.compare and differ:
+            print("Changed: " + ", ".join(differ), file=sys.stderr)
+        return FAILED if options.compare and differ else READY
+    if options.action in ("first", "repair", "replay"):
+        if options.action == "first":
+            faults = blind_run.first(root, options.seal)
+        elif options.action == "repair":
+            faults = blind_run.repair(root, options.seal, options.evidence, options.published)
+        else:
+            faults = blind_run.replay(root, options.label, slots)
         return FAULT if faults else READY
     results, summary = score_run(root, options.run, options.seal)
     print(json.dumps(dict(slots=results, summary=summary), indent=1, sort_keys=True))

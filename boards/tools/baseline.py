@@ -2,7 +2,6 @@
 
 import argparse
 from collections import Counter
-import hashlib
 import json
 from pathlib import Path
 import platform
@@ -11,12 +10,11 @@ import sys
 import time
 
 TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+from trial_rules import digest
+
 MODES = ("standalone", "enriched")
 VERSION = 2
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def rules_digest():
@@ -292,7 +290,14 @@ def main():
         baseline = pack / "baseline.json"
         if options.record:
             baseline.write_text(json.dumps(pair, indent=2, sort_keys=True) + "\n")
-        elif not baseline.exists() or json.loads(baseline.read_text()) != pair:
+            continue
+        try:
+            reviewed = json.loads(baseline.read_text()) if baseline.exists() else None
+        except (ValueError, OSError) as error:
+            print(pack.name, "Unreadable baseline:", error, file=sys.stderr)
+            errors += 1
+            continue
+        if reviewed != pair:
             print(pack.name, "Baseline changed or missing. Review both reports.", file=sys.stderr)
             errors += 1
     return int(errors > 0)

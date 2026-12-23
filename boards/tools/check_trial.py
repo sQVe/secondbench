@@ -1,7 +1,16 @@
 """Reproduce the observed layout patterns with unrelated names and dimensions."""
 
+from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+import baseline
 from reconstruct import reconstruct, role
 from trial import lead_rows, score
 
@@ -44,6 +53,39 @@ class TrialTest(unittest.TestCase):
         measured = dict(family="chip", size=[2, 1], back=True)
         self.assertEqual(score({"D1": target}, {"D1": measured})["bodies"], 1)
         self.assertEqual(score({"D1": target}, {"D1": dict(measured, back=False)})["bodies"], 0)
+
+    def test_leads_and_joints_on_the_wrong_face_earn_nothing(self):
+        target = dict(kind="chip", family="sop", estimatedSizeMm=[2, 1], joints=2, leadRows=[1, 1], back=True)
+        found = dict(family="chip", size=[2, 1], bends=[0, 1], feet=["a", "b"], back=True)
+        right, wrong = (score({"U1": target}, {"U1": dict(found, back=back)}) for back in (True, False))
+        self.assertEqual((right["leadGaps"], right["jointCountDifferences"]), ([], []))
+        self.assertEqual((wrong["leadGaps"], wrong["jointCountDifferences"]), (["U1"], ["U1"]))
+        self.assertEqual(wrong["visibleLeads"]["sop"], dict(correct=0, total=1))
+
+    def test_one_broken_baseline_does_not_stop_the_other_boards(self):
+        face = dict(collisions=[], overhangs=[])
+        audit = dict(falseContacts=0, missedContacts=0, rays=[], front=face, back=face)
+        summary = Counter(resolvedAreaMm2=0, areaMm2=0)
+        measured = dict(audit=audit, summary=summary, footprints=[], extractionMs=0, extractorMaxRssKiB=0)
+        printed = io.StringIO()
+        with TemporaryDirectory() as folder:
+            packs = [Path(folder) / name for name in "abcd"]
+            for pack in packs:
+                pack.mkdir()
+                (pack / "pack.json").write_text("{}")
+            (packs[0] / "baseline.json").write_text("{")
+            (packs[1] / "baseline.json").mkdir()
+            (packs[2] / "baseline.json").write_text(json.dumps(dict.fromkeys(baseline.MODES, dict(geometry=1))))
+            fakes = dict(
+                TOOLS=Path(folder) / "tools", report=lambda *_: dict(measured), rules_digest=str,
+                snapshot=lambda _: dict(geometry=1),
+            )
+            with patch.multiple(baseline, **fakes), patch.object(sys, "argv", ["baseline.py"]):
+                with redirect_stdout(printed), redirect_stderr(printed):
+                    self.assertEqual(baseline.main(), 1)
+        lines = printed.getvalue().splitlines()
+        self.assertEqual([line[0] for line in lines if "Unreadable baseline" in line], ["a", "b"])
+        self.assertEqual([line[0] for line in lines if "Baseline changed or missing" in line], ["d"])
 
     def test_repeated_designators_only_disambiguate_excluded_footprints(self):
         from trial import index_placements

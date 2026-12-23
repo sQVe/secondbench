@@ -281,5 +281,40 @@ class KicadTest(unittest.TestCase):
         self.assertEqual({result["family"] for _, result in before.values()}, {"socket"})
 
 
+class MeasureTest(unittest.TestCase):
+    """Check what the trial counts as a drawn lead."""
+
+    def measured(self, *parts):
+        bare = dict(vias=[], copper=[], silk=[], openings=[])
+        board = json.loads((tools.parent / "bme280/board.json").read_bytes()) | bare
+        board |= dict(meshes={}, mounts=[], parts=parts, back=board["back"] | bare | dict(parts=[]))
+        return measure(board, [])[0]["a"][1]
+
+    def part(self, key, pads, fit=None, x=0, **changes):
+        def pad(number, across, along, drill=0):
+            corners = [(-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3)]
+            place = dict(x=30 + across, y=30 + along)
+            outline = [[dict(x=place["x"] + dx, y=place["y"] + dy) for dx, dy in corners]]
+            size = dict(width=0.6, height=0.6, drill=drill, outline=outline)
+            return dict(place, id=f"{key}{number}", number=str(number), net="", **size)
+
+        fitted = dict(offsetX=0, offset=0, **fit) if fit else None
+        whole = dict(footprintId=key, reference=key, package="Lab:Any", value="", models=[], x=30 + x, y=30, angle=0)
+        whole |= dict(mounted=fit is not None, pads=[pad(*spot) for spot in pads]) | changes
+        return whole | (dict(fit=fitted) if fitted else {})
+
+    def test_a_wire_left_out_for_a_neighbour_is_not_counted(self):
+        body = dict(kind="through", evidence="drilled-fab", width=6, height=3)
+        axial = self.part("a", [(1, -5, 0, 0.8), (2, 5, 0, 0.8)], body)
+        self.assertEqual(self.measured(axial)["bends"], [1, 0])
+        self.assertEqual(self.measured(axial, self.part("b", [(1, -3.8, 0)], x=-3.8))["bends"], [0])
+
+    def test_pins_inside_an_upward_socket_are_counted_apart(self):
+        grid = dict(kind="socket", evidence="vertical-grid", axis=0, rows=1, pitch=2.54, spacing=0, depth=8)
+        pins = [(1, 0, -1.27, 1), (2, 0, 1.27, 1)]
+        found = self.measured(self.part("a", pins, grid | dict(width=2.54, height=5.08)))
+        self.assertEqual((found["bends"], found["bendsWithSocketPins"]), ([], [0, 0]))
+
+
 if __name__ == "__main__":
     unittest.main()

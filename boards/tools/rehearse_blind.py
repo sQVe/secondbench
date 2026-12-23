@@ -1,7 +1,8 @@
-"""Rehearse the blind evaluation on 30 invented layouts: rehearse_blind.py NEW_FOLDER [CASE].
+"""Rehearse the blind evaluation on invented layouts: rehearse_blind.py NEW_FOLDER [CASE].
 
 The layouts and their annotations come from one description, so each fact is known without an import.
-Nothing here reads a release slot. The cases are independent and can run side by side.
+Nothing here reads a release slot. The cases are independent and can run side by side, except `repair`.
+It changes a script in this checkout for a while, so it needs a checkout of its own.
 """
 
 import gzip
@@ -18,8 +19,8 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import blind_run
-from baseline import digest
-from blind_inputs import SLOTS, folder
+from blind_inputs import RETIRED, SLOTS, folder
+from trial_rules import digest
 
 CELL = 14
 EMPTY = "J8"
@@ -102,7 +103,7 @@ def describe(seed, extra=("N",)):
     parts = []
     for index, (kind, (column, row)) in enumerate(zip(types, cells, strict=True)):
         angle = 0 if kind == "J" else chance.choice([0, 90, 180, 270])
-        at = (110 + CELL * column + chance.randrange(5) / 4, 60 + CELL * row, angle)
+        at = (110 + CELL * column + chance.randrange(100) / 100, 60 + CELL * row + chance.randrange(100) / 100, angle)
         back = kind == "TP" and index == 9 or kind in "RCDQ" and index > 5 and chance.random() < 0.4
         parts.append(dict(type=kind, ref=f"{kind}{index + 1}", at=at, back=back))
     # A small pad inside TP9's land gives the board one center with two honest owners.
@@ -121,15 +122,15 @@ def write_layout(parts, outline=True):
     return "\n".join([head, *body, *([edge] if outline else []), ")\n"]).encode()
 
 
-def annotate(parts):
+def annotate(parts, sideless=()):
     """State the truth from the same description. J8 is the empty header, and TP10 is on the rear."""
     fitted = [p for p in parts if p["type"] not in ("TP", "NT") and p["ref"] != EMPTY]
-    basis = dict.fromkeys(("fit", "kind", "size", "leads"), "standard S1")
+    basis = dict.fromkeys(("fit", "kind", "side", "size", "leads"), "standard S1") | dict(size="standard S1, table 1")
     groups = [
         dict(
             references=[p["ref"]], family=spec["family"], kind=spec["kind"], back=p["back"], leadRows=spec["rows"],
             estimatedSizeMm=list(spec["body"]), joints=len(spec["pads"]), basis=basis,
-        )
+        ) | (dict(back=not p["back"], sideNotInFile="Drawn on the other face") if p["ref"] in sideless else {})
         for p in fitted
         for spec in [PACKAGES[p["type"]]]
     ]
@@ -137,7 +138,8 @@ def annotate(parts):
     (x, y, _), (u, v, _), (s, t, _) = places[EMPTY], places["TP9"], places["TP10"]
 
     def probe(point, x, y, back, ref=None, number="1"):
-        return dict(point=point, x=x, y=y, back=back, pad=dict(footprint=ref, number=number) if ref else None)
+        return dict(point=point, x=x, y=y, back=back, part=ref,
+                    pad=dict(footprint=ref, number=number) if ref else None)
 
     probes = [probe("ring", x + 0.65, y, back, EMPTY) for back in (False, True)]
     probes += [probe("empty hole", x, y + 2.54, back) for back in (False, True)]
@@ -150,6 +152,7 @@ def annotate(parts):
     population = dict(
         annotator="generator", references=[dict(id="S1", url="https://example.invalid/rules")], critical=["U6"],
         excluded=list(reasons), optional=[], reasons=reasons, noAccess={}, linked=[], uncertain=[], centers=[],
+        dropped=[],
     )
     x, y, _ = places["NT1"]
     owners = [dict(footprint=name, number="1") for name in ("TP9", "NT1")]
@@ -158,7 +161,7 @@ def annotate(parts):
     return {"population.json": population, "expectations.json": groups, "probes.json": probes}
 
 
-def write_slot(root, slot, parts, **options):
+def write_slot(root, slot, parts, sideless=(), **options):
     pack, raw = folder(root, slot), write_layout(parts, **options)
     pack.mkdir(parents=True)
     source = dict.fromkeys(("title", "project", "credit"), f"Synthetic {slot}") | dict(license="CC0-1.0")
@@ -166,14 +169,17 @@ def write_slot(root, slot, parts, **options):
     source["url"] = f"https://example.invalid/synthetic/{slot}/r1/board.kicad_pcb"
     (pack / "board.kicad_pcb.gz").write_bytes(gzip.compress(raw, mtime=0))
     (pack / "LICENSE").write_text("Synthetic layout\n")
-    for name, data in (annotate(parts) | {"source.json": source}).items():
+    for name, data in (annotate(parts, sideless) | {"source.json": source}).items():
         (pack / name).write_text(json.dumps(data))
     return pack
 
 
-def write_slots(root, rejected=(), extra=("N",)):
-    for seed, slot in enumerate(SLOTS):
-        write_slot(root, slot, describe(seed, extra), outline=slot not in rejected)
+def write_slots(root, rejected=(), extra=("N",), sideless=()):
+    """Fill every slot, and the first trial's, which the seal compares them with."""
+    for seed, slot in enumerate([*SLOTS, *RETIRED]):
+        parts = describe(seed, extra)
+        marked = [parts[0]["ref"]] if slot in sideless else []
+        write_slot(root, slot, parts, marked, outline=slot not in rejected)
 
 
 def cli(root, *args, wait=True, **environment):
@@ -231,9 +237,22 @@ def altered(path, change):
     return restore
 
 
+def without(*path):
+    """Remove one named field from a record."""
+    def change(raw):
+        record = json.loads(raw)
+        inner = record
+        for key in path[:-1]:
+            inner = inner[key]
+        del inner[path[-1]]
+        return json.dumps(record).encode()
+
+    return change
+
+
 def rehearse_pass(root):
-    """Thirty sound boards, with a stop while one is being drawn. Then alter the evidence and replay."""
-    write_slots(root)
+    """Sound boards, with a stop while one is being drawn. Then alter the evidence and replay."""
+    write_slots(root, sideless=SLOTS[:1])
     value = seal(root)
     expect("replay before first", cli(root, "replay", "early")[0], 3)
     third = folder(root, SLOTS[2]) / "runs/first"
@@ -244,7 +263,8 @@ def rehearse_pass(root):
     code, result = score(root, value)
     summary = result["summary"]
     print(json.dumps(summary, indent=1))
-    expect("thirty boards", (code, summary["slots"]), (0, dict(success=30)))
+    expect("every board", (code, summary["slots"]), (0, dict(success=len(SLOTS))))
+    expect("claims left out", [(c["slot"], c["claim"]) for c in summary["leftOutClaims"]], [(SLOTS[0], "side")])
 
     pack, output = folder(root, SLOTS[1]), folder(root, SLOTS[1]) / "runs/first"
     for path, change in (
@@ -256,7 +276,11 @@ def rehearse_pass(root):
         (output / "views.json", lambda raw: None),
         (output / "checks.json", lambda raw: None),
         (output / "import.json", lambda raw: b"{}"),
-        (output / "run.json", lambda raw: raw.replace(b"159", b"158", 1)),
+        (output / "import.json", without("projection")),
+        (output / "import.json", lambda raw: None),
+        (output / "checks.json", without("layout", "issues")),
+        (output / "views.json", without("images", "3D-back.png")),
+        (output / "run.json", without("toolchain", "chrome")),
         (pack / "board.kicad_pcb.gz", lambda raw: raw + b" "),
     ):
         restore = altered(path, change)
@@ -267,33 +291,34 @@ def rehearse_pass(root):
     first = score(root, value)[1]["summary"]["evidence"]
     expect("evidence after restoring", first, summary["evidence"])
     restore = altered(pack / "probes.json", lambda raw: raw + b" ")
+    expect("replay of a repeated slot", cli(root, "replay", "twice", SLOTS[0], SLOTS[0])[0], 3)
     expect("replay of two slots", cli(root, "replay", "later", SLOTS[0], SLOTS[1])[0], 0)
     restore()
     code, result = score(root, value, "--run", "later")
     expect("replayed slot", result["slots"][0]["standalone"], "success")
     expect("replayed slot with new probes", result["slots"][1]["reason"], "Changed: inputs since the first run")
-    expect("replay score", (code, result["summary"]["blind"]), (2, False))
+    expect("replay score", (code, result["summary"]["status"]), (2, "replay"))
     expect("first run after the replay", score(root, value)[1]["summary"]["evidence"], first)
 
 
 def rehearse_view(root):
-    """Twenty-nine sound boards and one whose browser has no WebGL. Its contacts still count."""
+    """Sound boards and one whose browser has no WebGL. Its contacts still count."""
     write_slots(root)
     value = seal(root)
     normal, last = blind_run.draw, []
 
     def draw(projection):
         last.append(projection)
-        # Preflight draws once before the thirty slots.
-        return normal(projection, ("--disable-3d-apis",)) if len(last) == 31 else normal(projection)
+        # Preflight draws once before the slots.
+        return normal(projection, ("--disable-3d-apis",)) if len(last) == len(SLOTS) + 1 else normal(projection)
 
     with patch.object(blind_run, "draw", draw):
         expect("first", blind_run.first(root, value), {})
     code, result = score(root, value)
     print(json.dumps(result["summary"], indent=1))
-    print(result["slots"][29]["reason"])
-    expect("failed slot still has contacts", result["slots"][29]["contacts"]["probes"], 12)
-    expect("one failed view", (code, result["summary"]["slots"]), (0, dict(success=29, failure=1)))
+    print(result["slots"][-1]["reason"])
+    expect("failed slot still has contacts", result["slots"][-1]["contacts"]["probes"], 12)
+    expect("one failed view", (code, result["summary"]["slots"]), (0, dict(success=len(SLOTS) - 1, failure=1)))
 
 
 def rehearse_failure(root):
@@ -302,13 +327,59 @@ def rehearse_failure(root):
     value = seal(root)
     third = folder(root, SLOTS[2]) / "runs/first"
     stop_when(cli(root, "first", "--seal", value, wait=False), (third / "started").exists)
-    expect("first resumed", cli(root, "first", "--seal", value)[0], 0)
+    expect("first resumed", cli(root, "first", "--seal", value)[0], 3)
     code, result = score(root, value)
     print(json.dumps(result["summary"], indent=1))
     print([slot["reason"] for slot in result["slots"][:3]])
     expect("stopped import isn't repeated", (third / "import.json").exists(), False)
     expect("score without a sandbox tool", cli(root, "score", "--seal", value, PATH="/nowhere")[0], 3)
-    expect("failed boards", (code, result["summary"]["slots"]), (1, dict(success=27, failure=2, unverified=1)))
+    counts = dict(success=len(SLOTS) - 3, failure=3)
+    expect("failed boards", (code, result["summary"]["slots"]), (1, counts))
+    expect("points not probed", result["summary"]["notProbed"], dict.fromkeys(SLOTS[:3], 12))
+    expect("no gate without a verdict", "unverified" in result["summary"]["gates"].values(), False)
+
+
+def rehearse_repair(root):
+    """One slot whose views come out blank and a script that then breaks. A repair fills in only the others."""
+    write_slots(root)
+    value = seal(root)
+    script = TOOLS / "views.ts"
+    normal, sound, drawings = blind_run.draw, digest(script.read_bytes()), []
+
+    def broken(projection):
+        drawings.append(projection)
+        if len(drawings) == 1:
+            # Preflight draws its retired board first.
+            return normal(projection)
+        if len(drawings) == 2:
+            return normal(projection, ("--disable-3d-apis",))
+        raise blind_run.Fault("The view script broke down")
+
+    with patch.object(blind_run, "draw", broken):
+        expect("faults", len(blind_run.first(root, value)), len(SLOTS) - 1)
+    published = blind_run.evidence(root, "first")
+    blank = (folder(root, SLOTS[0]) / "runs/first/views.json").read_bytes()
+    repair = ("repair", "--seal", value, "--evidence", published)
+    expect("repair without a changed tool", cli(root, *repair)[0], 3)
+    raw = script.read_bytes()
+    try:
+        script.write_bytes(raw + b"// repaired\n")
+        code, printed = cli(root, *repair)
+        expect("start notice", (code, digest(script.read_bytes()) in printed), (0, True))
+        expect("nothing measured yet", blind_run.evidence(root, "first"), published)
+        expect("repair", cli(root, *repair, "--published")[0], 0)
+        code, result = score(root, value)
+        expect("second repair", cli(root, *repair, "--published")[0], 3)
+    finally:
+        script.write_bytes(raw)
+    summary = result["summary"]
+    print(json.dumps(summary, indent=1))
+    expect("repaired score", (code, summary["status"]), (0, "repaired"))
+    expect("boards", summary["slots"], dict(success=len(SLOTS) - 1, failure=1))
+    expect("filled", summary["repair"]["filled"], dict.fromkeys(SLOTS[1:], ["views"]))
+    expect("first evidence", summary["repair"]["evidence"], published)
+    expect("old digest", summary["repair"]["tools"]["boards/tools/views.ts"][0], sound)
+    expect("blank views kept", (folder(root, SLOTS[0]) / "runs/first/views.json").read_bytes() == blank, True)
 
 
 def rehearse_threshold(root):
@@ -321,13 +392,19 @@ def rehearse_threshold(root):
     code, result = score(root, value)
     summary = result["summary"]
     print(json.dumps(summary, indent=1))
-    expect("thirty previews", (code, summary["slots"]), (1, dict(success=30)))
+    expect("every preview", (code, summary["slots"]), (1, dict(success=len(SLOTS))))
     failed = sorted(name for name, verdict in summary["gates"].items() if verdict != "pass")
-    missed = ["additionalLeadCounts", "area", "bodies", "leadArrangements", "visibleLeadArrangements"]
+    missed = ["area", "bodies", "individualLeads", "leadArrangements", "visibleLeadArrangements"]
     expect("failed gates", failed, missed)
 
 
-CASES = {"threshold": rehearse_threshold, "pass": rehearse_pass, "view": rehearse_view, "failure": rehearse_failure}
+CASES = {
+    "threshold": rehearse_threshold,
+    "pass": rehearse_pass,
+    "view": rehearse_view,
+    "failure": rehearse_failure,
+    "repair": rehearse_repair,
+}
 
 
 if __name__ == "__main__":

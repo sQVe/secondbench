@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { readFile, stat, unlink } from 'node:fs/promises';
 import { createServer, request as send } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { expect, it } from '@effect/vitest';
 
@@ -235,6 +236,38 @@ it('allows a complete upload during a partial read and returns 408 to the slow s
     expect(ready.status).toBe(422);
     await expect(result).resolves.toMatchObject([{ statusCode: 408 }]);
     expect(calls).toEqual(['second']);
+  } finally {
+    await server.close();
+  }
+});
+
+it('reads at most two uploads at once', async () => {
+  const server = await fixture(async () => 'No closed outline.', { uploadTimeout: 500 });
+
+  try {
+    const { cookie } = await server.login();
+    const headers = { origin: server.origin, cookie, 'content-type': 'application/octet-stream' };
+
+    const slow = [1, 2].map(async () => {
+      const received = once(server.listener, 'request');
+
+      const upload = send(server.url, {
+        method: 'POST',
+        headers: { ...headers, 'content-length': '7' },
+      });
+
+      const answer = once(upload, 'response');
+      upload.write('first');
+      await received;
+
+      return answer;
+    });
+
+    await delay(100);
+    const third = await fetch(server.url, { method: 'POST', headers, body: 'third' });
+    expect(third.status).toBe(429);
+    const answers = await Promise.all(slow);
+    expect(answers).toMatchObject([[{ statusCode: 408 }], [{ statusCode: 408 }]]);
   } finally {
     await server.close();
   }

@@ -11,6 +11,8 @@ import resource
 import sys
 
 LIMIT = 32 * 1024**2
+# The exit code for a layout that can't be read. Any other failure is a fault of the machine or this script.
+REFUSED = 3
 TECHNICAL = ("Mask", "Paste", "SilkS", "Adhes", "Fab", "CrtYd", "User")
 TOKEN = re.compile(r'"((?:[^"\\]|\\.)*+)"|([()])|([^\s()"]+)', re.S)
 
@@ -18,6 +20,8 @@ TOKEN = re.compile(r'"((?:[^"\\]|\\.)*+)"|([()])|([^\s()"]+)', re.S)
 def items(text):
     """Yield each direct child of the board as nested lists, so large zones never accumulate."""
     stack, names = [], {}
+    # KiCad skips a line whose first mark is a hash.
+    text = re.sub(r"^[ \t]*#.*$", "", text, flags=re.M)
     for match in TOKEN.finditer(text):
         quoted, bracket, word = match.groups()
         if bracket == "(":
@@ -68,7 +72,11 @@ def identifier(node):
 
 
 def position(node):
+    if not field(node, "at"):
+        return 0.0, 0.0, 0.0
     x, y, angle = ([float(v) for v in field(node, "at")[1:4] if v != "unlocked"] + [0.0])[:3]
+    if not all(map(math.isfinite, (x, y, angle))):
+        raise ValueError("A position isn't finite")
     return x, y, math.radians(angle)
 
 
@@ -86,7 +94,7 @@ def drawn(node):
     if node[0] == "gr_circle":
         center, end = (numbers(field(node, name)) for name in ("center", "end"))
         half += math.dist(center, end)
-    if node[0] == "gr_arc":
+    if node[0] in ("gr_arc", "arc"):
         # An arc can bulge past its points, but never by more than their spread.
         points = [numbers(child) for child in fields(node, "start", "mid", "end")]
         half += max(math.dist(a, b) for a in points for b in points)
@@ -94,12 +102,13 @@ def drawn(node):
         if isinstance(child, list) and child and child[0] in ("xy", "start", "mid", "end", "center"):
             yield numbers(child), half
         elif isinstance(child, list) and child and child[0] in ("pts", "arc"):
-            yield from ((point, half) for point, _ in drawn(child))
+            yield from ((point, half + reach) for point, reach in drawn(child))
 
 
 def extent(node):
     """Bound the copper around the pad's origin before rotation: left, top, right, bottom."""
-    width, height = numbers(field(node, "size"))[:2]
+    # KiCad gives a pad without a size this one.
+    width, height = numbers(field(node, "size"))[:2] if field(node, "size") else (1.524, 1.524)
     dx, dy = (numbers(field(field(node, "drill"), "offset")) + [0, 0])[:2]
     skew = (numbers(field(node, "rect_delta")) + [0, 0])[:2]
     right, down = (width + abs(skew[1])) / 2, (height + abs(skew[0])) / 2
@@ -147,7 +156,7 @@ def read_footprint(node):
         id=identifier(node),
         reference=reference(node),
         package=node[1],
-        back=field(node, "layer")[1] == "B.Cu",
+        back="B.Cu" in field(node, "layer")[1:2],
         dnp="dnp" in field(node, "attr"),
         x=origin[0],
         y=origin[1],
@@ -173,8 +182,17 @@ def name_footprints(footprints):
     return footprints
 
 
+def decode(raw):
+    """Old versions of KiCad wrote names in the machine's own encoding."""
+    raw = raw.removeprefix(b"\xef\xbb\xbf")
+    try:
+        return raw.decode()
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
+
+
 def inventory(text):
-    if not re.match(r"\s*\(\s*kicad_pcb\b", text):
+    if not re.match(r"(\s*#.*\n)*\s*\(\s*kicad_pcb\b", text):
         raise ValueError("Not a KiCad layout")
     footprints = [read_footprint(node) for node in items(text) if node and node[0] in ("footprint", "module")]
     return name_footprints(footprints)
@@ -188,6 +206,11 @@ if __name__ == "__main__":
     ):
         resource.setrlimit(kind, (maximum, maximum))
     raw = sys.stdin.buffer.read(LIMIT + 1)
-    if len(raw) > LIMIT:
-        sys.exit("Layout exceeds the inventory limit")
-    print(json.dumps(inventory(raw.removeprefix(b"\xef\xbb\xbf").decode())))
+    try:
+        if len(raw) > LIMIT:
+            raise ValueError("Layout exceeds the inventory limit")
+        found = json.dumps(inventory(decode(raw)), allow_nan=False)
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError) as error:
+        print(f"{type(error).__name__}: {error}", file=sys.stderr)
+        sys.exit(REFUSED)
+    print(found)

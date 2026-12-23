@@ -45,6 +45,7 @@ const resolve = (board: Board, back: boolean) => {
     const feet: string[] = [];
     const fallback: string[] = [];
     const directions: number[] = [];
+    const pins = headerPins(part, face.parts);
 
     for (const pad of part.pads) {
       const joint = joints.get(pad.id);
@@ -66,9 +67,8 @@ const resolve = (board: Board, back: boolean) => {
       family: body?.kind ?? null,
       size: body ? [body.width, body.height] : null,
       directions,
-      bends: headerPins(part)
-        .filter((pin) => !insideSocket(pin))
-        .map((pin) => pin.row),
+      bends: pins.filter((pin) => !insideSocket(pin)).map((pin) => pin.row),
+      bendsWithSocketPins: pins.map((pin) => pin.row),
       finish: info.finish,
       terminals: info.terminals,
       conflict: info.conflict,

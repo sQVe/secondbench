@@ -108,9 +108,9 @@ worker. Each pack has a pinned source, licence and gzipped layout. Only the deco
 reaches the worker. The trial checks repeatability, geometry, net and pad identities, probe hits and
 blocked points.
 
-The worker combines dense or overlapping bores into a milling plan. It allows up to 300 slots,
-64,000 drill contour points and 42,000 milled vertices. On the keyboard layout, `checkBores` checks
-that every drill center stays open and that probes make no contact there on either face.
+The worker combines dense or overlapping bores into a milling plan. It allows up to 300 slots and
+64,000 points around drilled holes. On the keyboard layout, `checkBores` checks that every drill
+center stays open and that probes make no contact there on either face.
 
 Read each pack's reports/trial.json alongside its trial.json. A body match requires the annotated
 family and both dimensions within 20% of their estimates. Neutral envelopes earn no credit, unless
@@ -121,8 +121,10 @@ evaluation. Passing the trial establishes neither visual accuracy nor electrical
 
 ## Blind evaluation
 
-`pnpm run bench:blind` measures the frozen importer on 30 layouts nobody has tuned it for. The slots
-are `blind-01` to `blind-30`. Everything for a slot stays in its ignored `reports/phase5b/` folder.
+`pnpm run bench:blind` measures the frozen importer on layouts nobody has tuned it for. This is the
+second trial. [`blind_inputs.py`](tools/blind_inputs.py) holds the names of its slots, `second-01`
+to `second-30`, and of the first trial's, which are spent. Everything for a slot stays in its
+ignored `reports/phase5b/` folder. The first trial can only be scored at its own Git tag.
 
 | File                 | Content                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -136,55 +138,109 @@ are `blind-01` to `blind-30`. Everything for a slot stays in its ignored `report
 Annotate before anyone sees an import. List every footprint once, as fitted, `excluded` or
 `optional`. `inventory` prints their names.
 
-- `kind`, `estimatedSizeMm` and `leadRows` accept null, with an entry in `uncertain`, when the
-  evidence gives no answer. `leadRows: []` claims that no leads show. The families are closed. Only
-  a module may show more leads than it has joints, on up to four edges and from a cited source.
+- Each `basis` names a source for `fit`, `kind`, `side`, `size` and `leads`. A size needs a
+  datasheet, standard, maker's 3D model or photo, with the page or figure and the exact part. A size
+  or lead count never comes from the layout, because the importer reads that too.
+- `estimatedSizeMm` and `leadRows` accept null when no source settles them. `unsettled` then gives
+  the reason and `atMost`, the largest value it could have. A board with more than 5% unsettled
+  parts is replaced.
+- `sideNotInFile` gives the reason when a source shows a part on the side that the layout doesn't
+  name.
+- `leadRows: []` claims that no leads show. The families are closed. Only a module may show more
+  leads than it has joints, on up to four edges.
 - `reasons` maps each excluded or optional name to a basis, a colon and a reason. `linked` ties an
   optional footprint to the fitted one that shares its body.
 - `probes.json` needs 8 different positions, with accessible and blocked points on both faces.
-  `noAccess` gives the reason when a face has no accessible point.
-- `centers` names the `owners` of each pad center that other copper may reach. `[]` means blocked,
-  and null, with a `probe` entry in `uncertain`, means unknown.
+  `part` names the part that decides the answer. Drop a point if the side of that part isn't in the
+  file. `noAccess` gives the reason when a face has no accessible point.
+- `centers` lists as `owners` every pad that may answer at a pad center that other copper may reach.
+  `[]` means blocked.
 
 1. `validate` checks the slots without importing. It also lists what only a person can judge.
-2. `seal` needs all 30 slots to be complete. It prints a record of the inputs, code and tools, and
-   one digest. Save both somewhere else before continuing.
+2. `seal` needs every slot to be complete, the first trial's layouts to compare with, and the tag
+   `second-trial-frozen` on the frozen commit. It prints a record of the inputs, code, tools and
+   installed packages, one digest and a start notice. It also lists what the reference withholds on
+   each board: optional parts, dropped points, and unsettled claims with their `atMost`. Publish the
+   notice before the first run. A later start under the same trial then can't pass for the first.
 3. `first --seal DIGEST` records each slot's import, geometry checks and six browser views. Run it
-   again after a stop. It continues under the same seal and never repeats an import.
+   again after a stop. It continues under the same seal and never repeats an import. An import that
+   stopped or gave no answer counts as a failed board, and the command exits with 3 each time. At
+   the end it prints a notice with the evidence digest. Publish that too.
 4. `score --seal DIGEST` checks the evidence against the seal. It exits with 0 for a pass, 1 for a
-   failure, 2 for unverified and 3 for a fault in the harness. Save the printed `evidence` digest
-   somewhere else after the first score, because nothing else reveals a later edit to `checks.json`.
-5. After a fix, `replay LABEL` and `score --seal DIGEST --run LABEL` measure the same slots again. A
+   failure, 2 for unverified and 3 for a fault in the harness. Compare its `evidence` with the
+   published digest, because nothing else reveals a later edit to `checks.json`.
+5. If a script that makes checks or views breaks during the first run, fix it and run
+   `repair --seal DIGEST --evidence DIGEST` with the evidence digest you published, then score
+   again. It fills in only the checks and views that the first run lacks. Everything recorded stays,
+   also a blank picture or a failed check, because those are results. There is one repair. It can be
+   finished after a stop, but not repeated. It first prints a start notice and stops. Publish that,
+   then add `--published` to measure. Publish the end notice too. It may change only `views.ts`,
+   `viewPage.ts`, `measure.ts`, `audit.ts`, `blind_checks.py` and `baseline.py`. The score then has
+   the status `repaired` and lists the first evidence digest, the faults, what was filled in and
+   each changed file. If any other tool is at fault, the seal can't verify a result.
+6. After a fix, `replay LABEL` and `score --seal DIGEST --run LABEL` measure the same slots again. A
    replay isn't blind and never changes the first run.
 
-Set `CHROME` to the Chrome executable, and `BLIND_PACKAGES` to a list of installed package hashes to
-seal that too.
+Set `CHROME` to the Chrome executable that lies beside its resource files. Set `BLIND_PACKAGES` to a
+`sha256sum` list of the Arch package archives that KiCad was installed from. `seal` checks every
+file they installed under `/usr`. Keep copies of those archives outside pacman's cache, which a
+cleanup can empty, and name the copies in the list.
+
+Never delete anything under `runs/`. `first` would measure results again that were deleted before
+its end notice was published, and nothing would show it.
+
+Seal and run in a separate checkout at the tag, without installs or system updates in between,
+because either one changes the seal. At the freeze, save the output of
+`python3 boards/tools/blind.py tools`. Before the seal, compare the machine with it by
+`tools --compare FILE`, which exits with 1 and names what changed.
+
+A pad without layers, or a Latin-1 character in a designator or pad number, makes a board fail as
+different from its layout.
 
 A slot succeeds when two imports match, every pad, net and drill agrees with the separate inventory
 and all six views draw. These gates must all pass:
 
 - **Previews:** 29 of 30 slots succeed.
 - **Parts:** 90% of bodies and 90% of body area match in kind, size and side.
-- **Lead arrangements:** in every family, 90% of parts match with exactly the expected visible rows.
-  `[]` is an expectation too, so leads drawn on a leadless part are wrong, and so is a missing body.
-- **Visible lead arrangements:** the same 90%, counting only parts that show leads, so that easy
+- **Lead arrangements:** 90% of parts match with exactly the expected visible rows. `[]` is an
+  expectation too, so leads drawn on a leadless part are wrong, and so is a missing body.
+- **Visible lead arrangements:** the same, counting only parts that show leads, so that easy
   leadless parts can't hide failures.
-- **Lead counts:** 90% of individual visible leads in every family. `resultWithoutLeadCounts` gives
-  the result without this stricter check.
-- **Contacts:** none wrong or missed and no drill blocked. A center with unknown owners withholds a
-  pass. Where known owners overlap and the product names none, `withheldCenters` reports it instead.
-- **Isolation:** neither tenant check shows another tenant's layout.
+- **Individual leads:** 90% of the single visible leads.
+- **Contacts:** none wrong or missed and no drill blocked. Where several pads may answer and the
+  product names none, `withheldCenters` reports it instead.
+- **Isolation:** both tenant checks pass.
 
-A failed import counts all its parts as missed. An unknown claim counts neither way, and a gate
-passes only if it would pass with every unknown wrong. Any unknown size withholds the area gate.
-`seal` lists the unknown claims, which can't change afterwards. Scoring rejects evidence once the
-harness or any file that decides a score has changed.
+Every family or group must reach the three lead gates. A family is judged alone if it has at least
+20 parts on 3 boards. Smaller ones share a fixed group, and groups under 20 parts form one last
+group. For the two gates on visible leads, only parts with visible leads count towards the 20. The
+score prints every family and names each pooled one below 90%.
+
+A failed import counts all its parts as missed. Its probe points were never measured, so they aren't
+contact errors. The score lists their number as `notProbed`. It also lists each import that stopped,
+gave no answer or gave two answers. If such a board still has a projection, check or picture, its
+evidence was altered and the contacts gate can't pass. An unsettled size leaves only the area count,
+and unsettled leads leave only the lead counts. A side that isn't in the file isn't compared, but
+the part's other claims still count. Limits apply in name order, and claims past them count as
+misses:
+
+| Claims                        | Limit                              |
+| ----------------------------- | ---------------------------------- |
+| Unsettled sizes and leads     | 2% of all parts, 10% of any family |
+| Sides that aren't in the file | 2% of all parts                    |
+
+A part with an unsettled size can't match as a body. The score lists every such claim. It also
+prints `withheld`, `besideTheGates`, `stricter`, the same numbers with all such claims counted as
+wrong, and `withSocketPins`, the lead counts if the pins inside upward sockets were visible. None of
+these decides a gate. Scoring rejects evidence once the harness or any file that decides a score has
+changed.
 
 If a layout has one tiny gap in its outline that a preview would offer to close, its slot fails. To
 measure it anyway, set `CLOSE_GAP_SHA256` to the SHA-256 of that unzipped layout for one replay. The
-recorded projection names the repair. Leave it unset for a first run.
+recorded projection names the repair. A first run ignores it.
 
-`seal` rejects a layout, arrangement, repository or project name that repeats or belongs to an
-earlier board. A person must still check for renamed or edited copies, the licence and every
-annotation. The sessions check uses a stand-in importer, and the worker check uses separate
-processes. The results don't establish visual accuracy or electrical behavior.
+`seal` rejects a layout, repository or project name that repeats or belongs to an earlier board. It
+also rejects a layout if at least 30% of its footprints lie in the same relative places as on
+another. A person must still check for renamed or edited copies, the licence and every annotation.
+The sessions check uses a stand-in importer, and the worker check uses separate processes. The
+results don't establish visual accuracy or electrical behavior.

@@ -5,9 +5,8 @@ import math
 from statistics import median
 
 from baseline import measure, source_geometry
-from blind_inputs import centers, in_bore, locate, owner
-
-POSITION = 0.002
+from blind_inputs import Fault, points
+from blind_limits import POSITION
 
 
 def compare(footprints, board):
@@ -66,21 +65,12 @@ def compare(footprints, board):
     return dict(issues=issues, pads=len(owners), drills=len(holes), shift=shift), owners
 
 
-def drills(footprints):
-    """List each drill center on both faces with every pad that shares the hole there."""
-    pads, reaching = locate(footprints)
-    found = []
-    for p in pads:
-        if p["drill"]:
-            owners = [owner(q) for q in reaching(p["x"], p["y"]) if in_bore(q, p["x"], p["y"])]
-            found += [dict(x=p["x"], y=p["y"], back=back, owners=owners) for back in (False, True)]
-    return found
-
-
-def points(footprints, probes):
-    """Every place to probe: the annotated points, both ends of each drill and each open surface pad."""
-    groups = dict(probe=probes, drill=drills(footprints), center=centers(footprints))
-    return [(kind, point) for kind, group in groups.items() for point in group]
+def gauge(board, rays):
+    """Measure the drawn board. A script that breaks down says nothing about the import."""
+    try:
+        return measure(board, rays)
+    except (ValueError, LookupError) as error:
+        raise Fault(f"The measurement broke down: {error}") from error
 
 
 def check(board, footprints, probes):
@@ -96,7 +86,7 @@ def check(board, footprints, probes):
             dict(x=p["x"] - left, y=p["y"] - top, back=p["back"], padId=None, bore=kind == "drill")
             for kind, p in planned
         ]
-        measured, audit = measure(board, rays)
+        measured, audit = gauge(board, rays)
         names = {(f["reference"], f["id"]): f["name"] for f in footprints}
         placements = {}
         for key, (part, found) in measured.items():

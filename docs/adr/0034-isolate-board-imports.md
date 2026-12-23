@@ -39,7 +39,8 @@ between two ends whose strokes overlap, offer to close it. Close it only for the
 asked about, with one straight line inside the container, and label the preview as an estimate.
 Never raise KiCad's own joining distance, because that moves other corners. Refuse the gap if
 another end or stroke is near it, or if any outline touches itself or another. A measured import
-closes a gap only if the owner names the exact bytes for that run. Published boards never close one.
+closes a gap only if the owner names the exact bytes for that run. The first run of a blind trial
+and published boards never close one.
 
 ## Consequences
 

@@ -3,11 +3,14 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { argv, exit, stderr, stdin, stdout } from 'node:process';
 import { Readable, Writable } from 'node:stream';
-import { text } from 'node:stream/consumers';
+import { json } from 'node:stream/consumers';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { Schema } from 'effect';
 import { createServer } from 'vite-plus';
+
+import { boardSchema } from '../../src/core/board.ts';
+import type { Board } from '../../src/core/board.ts';
 
 // Draws one projection's six views in a disposable Chrome: views.ts CHROME FOLDER [flag...] < projection.
 // A problem before drawing starts exits with an error. Anything later is recorded as evidence.
@@ -38,13 +41,15 @@ const decodeLog = Schema.decodeUnknownSync(
 
 const decodeEvaluation = Schema.decodeUnknownSync(
   Schema.Struct({
-    result: Schema.Struct({ value: Schema.optionalKey(Schema.Unknown) }),
+    result: Schema.Struct({
+      value: Schema.optionalKey(Schema.Unknown),
+      objectId: Schema.optionalKey(Schema.String),
+    }),
     exceptionDetails: Schema.optionalKey(Schema.Unknown),
   }),
 );
 
 const [chrome = '', scratch = '', ...flags] = argv.slice(2);
-const projection = await text(stdin);
 const problems: string[] = [];
 const lost = Promise.withResolvers<never>();
 const loaded = Promise.withResolvers<undefined>();
@@ -66,8 +71,10 @@ const within = async <Value>(work: Promise<Value>, ms: number, message: string) 
   }
 };
 
-const serve = async () => {
-  const server = await createServer({
+const prepare = async () =>
+  createServer({
+    // The default loader writes a temporary file into the project, which may be read-only.
+    configLoader: 'native',
     cacheDir: join(scratch, 'vite'),
     logLevel: 'silent',
     server: { host: 'localhost', port: 0, open: false, hmr: false, watch: null },
@@ -84,6 +91,9 @@ const serve = async () => {
     ],
   });
 
+type Server = Awaited<ReturnType<typeof prepare>>;
+
+const listen = async (server: Server) => {
   await server.listen();
   const address = server.httpServer?.address();
 
@@ -91,7 +101,7 @@ const serve = async () => {
     throw new TypeError('No local address');
   }
 
-  return { server, url: `http://localhost:${address.port}${page}` };
+  return `http://localhost:${address.port}${page}`;
 };
 
 const events: Partial<Record<string, (params: unknown) => void>> = {
@@ -138,13 +148,22 @@ const connect = (commands: Writable, replies: Readable) => {
 
   commands.on('error', lost.reject);
 
+  replies.on('error', lost.reject);
+
+  replies.on('close', () => {
+    lost.reject(new Error('Chrome closed its replies'));
+  });
+
   replies.setEncoding('utf8').on('data', (chunk: string) => {
     const messages = (buffered + chunk).split('\0');
 
     buffered = messages.pop() ?? '';
 
-    for (const message of messages) {
-      receive(message);
+    // A throw in a stream callback would end the process before the cleanup.
+    try {
+      messages.forEach(receive);
+    } catch (error) {
+      lost.reject(new Error('Unreadable reply from Chrome', { cause: error }));
     }
   });
 
@@ -159,7 +178,7 @@ const connect = (commands: Writable, replies: Readable) => {
   };
 };
 
-const launch = async () => {
+const launch = () => {
   const args = [
     '--headless=new',
     '--remote-debugging-pipe',
@@ -171,8 +190,10 @@ const launch = async () => {
     ...flags,
   ];
 
-  const browser = spawn(chrome, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  return spawn(chrome, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+};
 
+const attach = async (browser: ReturnType<typeof launch>) => {
   await once(browser, 'spawn');
   const [commands, replies] = browser.stdio.filter((pipe) => pipe !== null);
 
@@ -184,20 +205,36 @@ const launch = async () => {
     lost.reject(new Error('Chrome stopped'));
   });
 
-  return { browser, send: connect(commands, replies) };
+  return connect(commands, replies);
 };
 
-type Send = Awaited<ReturnType<typeof launch>>['send'];
+type Send = Awaited<ReturnType<typeof attach>>;
 
-const evaluate = async (send: Send, session: string, expression: string) => {
-  const options = { expression, awaitPromise: true, returnByValue: true };
-  const reply = decodeEvaluation(await send('Runtime.evaluate', options, session));
+const run = async (
+  send: Send,
+  session: string,
+  method: string,
+  options: Record<string, unknown>,
+) => {
+  const params = { ...options, awaitPromise: true };
+  const reply = decodeEvaluation(await send(method, params, session));
 
   if (reply.exceptionDetails !== undefined) {
     throw new Error(describe(reply.exceptionDetails));
   }
 
-  return reply.result.value;
+  return reply.result;
+};
+
+const drawBoard = async (send: Send, session: string, module: string, board: Board) => {
+  const { value } = await run(send, session, 'Runtime.callFunctionOn', {
+    functionDeclaration: 'function (board) { return this.draw(board); }',
+    objectId: module,
+    arguments: [{ value: board }],
+    returnByValue: true,
+  });
+
+  return value;
 };
 
 const open = async (send: Send, url: string) => {
@@ -210,42 +247,53 @@ const open = async (send: Send, url: string) => {
   await Promise.all(domains.map(async (domain) => send(domain + '.enable', {}, sessionId)));
   await send('Page.navigate', { url }, sessionId);
   await loaded.promise;
-  const module = "import('/boards/tools/viewPage.ts')";
+  const expression = "import('/boards/tools/viewPage.ts')";
+  const { objectId: module } = await run(send, sessionId, 'Runtime.evaluate', { expression });
 
-  await evaluate(send, sessionId, module + '.then((m) => { globalThis.draw = m.draw; })');
-
-  if (problems.length > 0) {
+  if (module === undefined || problems.length > 0) {
     throw new Error('The page failed before drawing: ' + problems.join('; '));
   }
 
-  return { product, sessionId };
+  return { product, sessionId, module };
 };
 
-const capture = async () => {
-  lost.promise.catch(() => undefined);
-  const { server, url } = await serve();
-  const { browser, send } = await launch();
+const record = async (send: Send, url: string, board: Board) => {
+  const opened = within(open(send, url), startLimit, 'Chrome did not open the page');
+  const { product, sessionId, module } = await opened;
+  const drawing = drawBoard(send, sessionId, module, board);
+  const drawn = within(drawing, drawingLimit, 'Drawing took over 60 s');
+
+  const views = await drawn.catch((error: unknown) => {
+    problems.push(String(error));
+
+    return [];
+  });
+
+  return { chrome: product, problems, views };
+};
+
+const browse = async (url: string, board: Board) => {
+  const browser = launch();
 
   try {
-    const opened = within(open(send, url), startLimit, 'Chrome did not open the page');
-    const { product, sessionId } = await opened;
-    const drawing = evaluate(send, sessionId, `draw(${projection})`);
-    const drawn = within(drawing, drawingLimit, 'Drawing took over 60 s');
-
-    const views = await drawn.catch((error: unknown) => {
-      problems.push(String(error));
-
-      return [];
-    });
-
-    return { chrome: product, problems, views };
+    return await record(await attach(browser), url, board);
   } finally {
     const gone = once(browser, 'exit');
 
     if (browser.exitCode === null && browser.kill('SIGKILL')) {
       await gone;
     }
+  }
+};
 
+const capture = async () => {
+  lost.promise.catch(() => undefined);
+  const board = Schema.decodeUnknownSync(boardSchema)(await json(stdin));
+  const server = await prepare();
+
+  try {
+    return await browse(await listen(server), board);
+  } finally {
     // A lingering Vite handle must not hold up a finished capture.
     await Promise.race([server.close(), delay(closingLimit)]);
   }

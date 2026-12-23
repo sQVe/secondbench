@@ -38,7 +38,7 @@ const encode = (pixels: Uint8Array, width: number, height: number) => {
   return canvas.toDataURL('image/png');
 };
 
-const inspect = (pixels: Uint8Array) => {
+export const inspect = (pixels: Uint8Array): Pick<View, 'inked' | 'colors' | 'errors'> => {
   const colors = new Set<string>();
   let inked = 0;
 
@@ -53,7 +53,11 @@ const inspect = (pixels: Uint8Array) => {
     }
   }
 
-  return { inked: inked / (pixels.length / channels), colors: colors.size };
+  return {
+    inked: inked / (pixels.length / channels),
+    colors: colors.size,
+    errors: inked === 0 ? ['Empty image'] : [],
+  };
 };
 
 /** Draw all six views of one board with the product renderer and read each result back. */
@@ -93,14 +97,16 @@ export const draw = async (board: Board): Promise<View[]> => {
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     const code = gl.getError();
     const ms = Math.round(performance.now() - start);
+    const seen = inspect(pixels);
 
     const errors = [
       ...(settled ? [] : ['Still drawing after 100 frames']),
       ...(code === gl.NO_ERROR ? [] : [`GL error ${code}`]),
       ...(gl.isContextLost() ? ['Context lost'] : []),
+      ...seen.errors,
     ];
 
-    return { mode, back, ...inspect(pixels), ms, errors, png: encode(pixels, width, height) };
+    return { mode, back, ...seen, ms, errors, png: encode(pixels, width, height) };
   };
 
   const captureAll = async ([next, ...rest]: typeof sides): Promise<View[]> => {

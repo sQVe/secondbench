@@ -10,9 +10,8 @@ import sys
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-from baseline import digest, expectations, measure, rules_digest, source_geometry
-
-SIZE_TOLERANCE = 0.20
+from baseline import expectations, measure, rules_digest, source_geometry
+from trial_rules import SIZE_TOLERANCE, digest, lead_rows
 
 
 def contacts(board, field="pads"):
@@ -40,14 +39,6 @@ def contacts(board, field="pads"):
     return digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode())
 
 
-def lead_rows(angles):
-    # Normalize rotation, but don't count two adjacent rows as opposite sides.
-    directions = Counter(round(angle / (math.pi / 2)) % 4 for angle in angles)
-    if len(directions) == 2 and max(directions) - min(directions) != 2:
-        return []
-    return sorted(directions.values())
-
-
 def score(expected, placements):
     missing, leads, joints = [], [], []
     families = {}
@@ -58,9 +49,10 @@ def score(expected, placements):
         area = math.prod(size)
         total_area += area
         body = result.get("family")
+        faced = "back" not in target or target["back"] == result.get("back")
         if (
             body == target["kind"]
-            and ("back" not in target or target["back"] == result.get("back"))
+            and faced
             and body not in ("neutral", "flex")
             and result.get("size")
             and all(abs(a - b) <= SIZE_TOLERANCE * b for a, b in zip(result["size"], size, strict=True))
@@ -73,11 +65,12 @@ def score(expected, placements):
             rows = sorted(Counter(bends).values()) if bends else lead_rows(result.get("directions", []))
             counts = families.setdefault(target["family"], dict(correct=0, total=0))
             counts["total"] += 1
-            if rows == target["leadRows"] and result.get("family") == target["kind"]:
+            if faced and rows == target["leadRows"] and body == target["kind"]:
                 counts["correct"] += 1
             else:
                 leads.append(ref)
-        if sum(len(result.get(key, [])) for key in ("fallback", "feet", "deposits")) != target["joints"]:
+        count = sum(len(result.get(key, [])) for key in ("fallback", "feet", "deposits"))
+        if not faced or count != target["joints"]:
             joints.append(ref)
     return dict(
         population=len(expected),
@@ -219,7 +212,7 @@ def trial(pack):
         raw = source.read(4 * 1024**2 + 1)
     if digest(raw) != spec["sha256"] or digest((pack / "LICENSE").read_bytes()) != spec["licenceSha256"]:
         raise ValueError("Unreviewed source or licence")
-    job = subprocess.run(["node", TOOLS / "trial.ts"], input=raw, capture_output=True, timeout=60)
+    job = subprocess.run(["node", TOOLS / "trial.ts"], input=raw, capture_output=True, timeout=75)
     if job.returncode:
         raise ValueError(job.stderr.decode(errors="replace")[:500])
     data = json.loads(job.stdout)
