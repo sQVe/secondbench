@@ -347,12 +347,13 @@ def modular_jack(name, result, pads, lands, fab):
 
 def staggered(bank, axis, stagger):
     along = 1 - axis
+    even, odd = bank[0][axis], bank[1][axis]
+    if abs(abs(even - odd) - stagger) > 0.04 or any(
+        abs(p[axis] - (odd if i % 2 else even)) > 0.04 for i, p in enumerate(bank)
+    ):
+        return False
     return any(
-        all(
-            abs(q[along] - p[along] - pitch) <= 0.04 and abs(abs(p[axis] - q[axis]) - stagger) <= 0.04
-            for p, q in zip(bank, bank[1:])
-        )
-        for pitch in (1.016, 1.27)
+        all(abs(q[along] - p[along] - pitch) <= 0.04 for p, q in zip(bank, bank[1:])) for pitch in (1.016, 1.27)
     )
 
 
@@ -403,12 +404,9 @@ def type_c(name, pads, lands, court):
         if abs(b[0][along] - a[0][along] - 8.65) > 0.05 or abs(pitch - 4.18) > 0.05:
             continue
         row = pins[0][axis]
-        locations = sorted(abs(p[along] - mid) for p in pins)
+        tails = [sign * offset for sign in (-1, 1) for offset in (0.25, 0.75, 1.25, 1.75, 2.45, 3.225)]
         if any(abs(p[axis] - row) > 0.05 for p in pins) or any(
-            abs(c - v) > 0.05
-            for c, v in zip(
-                locations, [0.25, 0.25, 0.75, 0.75, 1.25, 1.25, 1.75, 1.75, 2.45, 2.45, 3.225, 3.225]
-            )
+            abs(c - v) > 0.05 for c, v in zip(sorted(p[along] - mid for p in pins), sorted(tails))
         ):
             continue
         origin = median(p[axis] for p in tabs)

@@ -257,7 +257,7 @@ def two_wire(name, pads, lands, lines, clear):
     pins = [p for p, d in zip(pads, lands) if d["number"] in ("1", "2")]
     tabs = [p for p, d in zip(pads, lands) if d["number"] not in ("1", "2")]
     points = [p for line in lines for p in line]
-    if len(pins) != 2 or len(points) < 4:
+    if len(pins) != 2 or not {"1", "2"} <= {d["number"] for d in lands} or len(points) < 4:
         return None
     box = bounds(points)
     if small(box) or not clear(box):
@@ -272,8 +272,10 @@ def two_wire(name, pads, lands, lines, clear):
         return None
     rear = [past(p, box) for p in pins]
     ends = [past(p, box) for p in sorted(tabs, key=lambda p: p[along])]
-    # The contacts show behind the housing and each anchor beside its own end.
+    # The contacts show behind the housing and each anchor beside its own end, where it still reaches the case.
     if ends[0][along] < _TOE or ends[1][along + 2] < _TOE:
+        return None
+    if any(out[i] >= p[2 + i % 2] for p, out in zip(sorted(tabs, key=lambda p: p[along]), ends) for i in range(4)):
         return None
     for side, sign in ((axis, 1), (axis + 2, -1)):
         if all(out[side] >= _TOE and sum(out) - out[side] < _TOE for out in rear):
@@ -289,9 +291,12 @@ def edge_walls(lines, axis, box):
 
 
 def open_rear(pads, fab, axis):
-    """Return a side-entry case and its opening without the notch for the pins behind it."""
+    """Return a side-entry case and its opening without the notch for the pins behind it.
+
+    Return False when a notch is drawn, but the front is open. The floor may lie over the pins, as in real parts.
+    """
     box = bounds([p for line in fab for p in line])
-    rears = zip((1, -1), edge_walls(fab, axis, box))
+    low, high = edge_walls(fab, axis, box)
     centers = [p[1 - axis] for p in pads]
     ends = straight(fab, 1 - axis)
     floors = [
@@ -303,12 +308,14 @@ def open_rear(pads, fab, axis):
     if len(floors) > _WALLS:
         return None
     found = []
-    for opening, rear in rears:
+    for opening, rear, front in ((1, low, high), (-1, high, low)):
         for floor, start, end in floors:
             depth = sorted((rear[0], floor))
             near = [w for w in ends if min(abs(w[0] - start), abs(w[0] - end)) <= _CROOKED]
             arms = [w for w in near if drawn(w, *depth) > 0.95]
             if len(arms) == 2 and not drawn(rear, start + _TOE, end - _TOE):
+                if drawn(front, box[1 - axis], box[3 - axis]) < 0.9:
+                    return False
                 case = list(box)
                 case[axis if opening > 0 else axis + 2] = floor
                 found.append((tuple(case), opening))

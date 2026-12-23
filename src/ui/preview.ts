@@ -66,13 +66,42 @@ const offerText = (gap: OutlineGap) => {
   return `${owner} has a ${length} gap. Close it with a straight line for this preview? Your file will stay unchanged.`;
 };
 
+const copied = async (file: Blob) => {
+  try {
+    return new Blob([await file.arrayBuffer()]);
+  } catch {
+    return undefined;
+  }
+};
+
+const receive = async (response: Response, bytes: Blob) => {
+  try {
+    if (response.status === gapFound) {
+      return messages.Offer({ layout: bytes, gap: decodeGap(await response.json()) });
+    }
+
+    return messages.Loaded({ board: decode(await response.json()) });
+  } catch (error) {
+    // A broken connection is not a bad answer.
+    if (error instanceof SyntaxError || Schema.isSchemaError(error)) {
+      return failed('The server sent an answer this page cannot read. Restart it and reload.');
+    }
+
+    throw error;
+  }
+};
+
 const upload = Command.make(
   'PreviewLayout',
   { args: { layout: bytesType, closeGap: Schema.Boolean }, mode: 'switch' },
   ({ layout, closeGap }) =>
     Effect.tryPromise(async (signal) => {
       // The file can change on disk after an offer. Consent must reach the bytes that were checked.
-      const bytes = closeGap ? layout : new Blob([await layout.arrayBuffer()]);
+      const bytes = closeGap ? layout : await copied(layout);
+
+      if (!bytes) {
+        return failed('The browser could not read this file. Choose it again.');
+      }
 
       const address = closeGap ? '/api/preview/close-gap' : '/api/preview';
 
@@ -83,20 +112,14 @@ const upload = Command.make(
         signal,
       });
 
-      if (response.status === gapFound) {
-        return messages.Offer({ layout: bytes, gap: decodeGap(await response.json()) });
-      }
-
-      if (!response.ok) {
+      if (!response.ok && response.status !== gapFound) {
         return messages.Session({
           signedIn: response.status !== unauthorized,
           status: await response.text(),
         });
       }
 
-      const board = decode(await response.json());
-
-      return messages.Loaded({ board });
+      return receive(response, bytes);
     }).pipe(
       Effect.orElseSucceed(() => failed('Import interrupted. Check the server and try again.')),
     ),

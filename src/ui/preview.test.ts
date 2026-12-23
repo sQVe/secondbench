@@ -58,6 +58,40 @@ const start = Effect.gen(function* () {
   return play;
 });
 
+it.effect('tells an unreadable file, a broken answer and a lost server apart', () =>
+  Effect.gen(function* () {
+    const play = yield* start;
+    const unreadable = layout('gone');
+    const garbled = 'The server sent an answer this page cannot read. Restart it and reload.';
+
+    Object.defineProperty(unreadable, 'arrayBuffer', {
+      value: async () => {
+        throw new DOMException('Changed on disk', 'NotReadableError');
+      },
+    });
+
+    yield* play.change(picker, { files: [unreadable] });
+    yield* play.expect(status).toHaveText('The browser could not read this file. Choose it again.');
+    expect(sent).toEqual([]);
+
+    for (const [answer, text] of [
+      [async () => Response.json({ width: 'wide' }), garbled],
+      [async () => Response.json({ size: 'small' }, { status: 409 }), garbled],
+      [async () => new Response('<html>'), garbled],
+      [
+        async () => {
+          throw new TypeError('Failed to fetch');
+        },
+        'Import interrupted. Check the server and try again.',
+      ],
+    ] as const) {
+      answers = [answer];
+      yield* play.change(picker, { files: [layout('sent')] });
+      yield* play.expect(status).toHaveText(text);
+    }
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
 const settled = (check: () => void) => Effect.promise(() => vi.waitFor(check));
 
 const sized = (size: number) => {

@@ -12,6 +12,7 @@ import unittest
 
 import numpy as np
 
+from appearance import passive_finishes
 from stackup import appearance, face_finish
 from terminals import Foot, candidates, match
 
@@ -85,6 +86,38 @@ class EnrichmentTest(unittest.TestCase):
         self.assertEqual(hits(pair + [foot(2), foot(2), foot(3, -0.4)]), {"0", "1"})
         pads[5]["slot"] = [dict(x=5, y=0)]
         self.assertEqual(hits(pair + [foot(5, -0.4)]), {"0", "1"})
+
+    def test_foot_claims_only_the_copper_it_covers(self):
+        def pad(name, *corners):
+            return dict(id=name, number=name, drill=0, outline=[[dict(x=x, y=y) for x, y in corners]])
+
+        feet = [
+            Foot([x], np.array([[x - 0.1, -0.1, 0], [x + 0.1, 0.1, 0.2], [x, 0.1, 0]]), metallic=True)
+            for x in (0, 1)
+        ]
+        lands = [
+            pad(str(x), (x - 0.3, -0.3), (x + 0.3, -0.3), (x + 0.3, 0.3), (x - 0.3, 0.3)) for x in (0, 1)
+        ]
+        around = pad("3", (-0.6, -0.6), (0.6, -0.6), (0.6, -0.5), (-0.5, -0.5), (-0.5, 0.6), (-0.6, 0.6))
+        across = pad("3", (-0.6, -0.6), (0.05, -0.6), (0.05, 0.6), (-0.6, 0.6))
+        for other, found in ((around, ["0", "1"]), (across, ["1"])):
+            part = dict(x=0, y=0, angle=0, pads=[*lands, other])
+            match(part, False, (feet, None))
+            self.assertEqual([lead["padId"] for lead in part["estimatedTerminals"]], found)
+
+    def test_passive_finish_leaves_another_color_alone(self):
+        top = [(-0.2, -0.12, 0.68), (0.2, -0.12, 0.68), (0.2, 0.12, 0.68)]
+        ends = [(s * x, y, 0.7) for s in (1, -1) for x, y in ((0.21, -0.14), (0.29, -0.14), (0.29, 0.14))]
+        slope = [(0.3, -0.14, 0.55), (0.3, 0.14, 0.55), (0.4, 0.17, 0.4)]
+        # A side of another object, close enough to touch both the body and the sloped end.
+        other = [(0.1, 0, 0.6), (0.25, 0, 0.6), (0.35, 0, 0.6)]
+        points = np.array([*top, *ends, *slope, *other])
+        normals = np.array([[0, 0, 127]] * 9 + [[127, 0, 0]] * 6)
+        colors = np.array([[0, 0, 0]] * 12 + [[0, 90, 0]] * 3)
+        triangles = np.array([*np.arange(15).reshape(-1, 3), [9, 10, 14]])
+        passive_finishes(points, normals, triangles, colors)
+        self.assertTrue(colors[:12].any(axis=1).all())
+        np.testing.assert_array_equal(colors[12:], [[0, 90, 0]] * 3)
 
     def test_explicit_metal_and_insulating_boss(self):
         def encode(values, dtype):

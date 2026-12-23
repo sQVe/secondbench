@@ -107,11 +107,13 @@ export const stepContact = (
       : { meshRef: footprintKey(part), terminal: false };
   }
 
+  const { a, b, c } = hit.face;
+  const metal = [a, b, c].every((i) => owner.terminals[i] === 1);
   const lowEnough = owner.asset.terminalMaxZ === null || elevation <= owner.asset.terminalMaxZ;
 
   return {
     meshRef: footprintKey(part),
-    terminal: owner.terminals[hit.face.a] === 1 && lowEnough,
+    terminal: metal && lowEnough,
   };
 };
 

@@ -302,6 +302,21 @@ class PopulationImportTest(unittest.TestCase):
         self.assertEqual([p["pads"] for p in after], [p["pads"] for p in before])
         self.assertEqual([p["mounted"] for p in after].count(False), [p["mounted"] for p in before].count(False) + 1)
 
+    def test_a_reviewed_pack_refuses_a_repeated_footprint_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pack = Path(folder, "pack")
+            shutil.copytree(tools.parent / "bme280", pack, ignore=shutil.ignore_patterns("reports"))
+            layout = pack / "board.kicad_pcb"
+            repeated = footprint("R98", "1k", (103, 103, 0))
+            extra = repeated + repeated.replace("R98", "R99")
+            layout.write_text(layout.read_text().replace("(footprint ", extra + "(footprint ", 1))
+            details = json.loads((pack / "pack.json").read_text())
+            details["sha256"] = hashlib.sha256(layout.read_bytes()).hexdigest()
+            (pack / "pack.json").write_text(json.dumps(details))
+            run = subprocess.run(["sh", tools / "import.sh", pack, "publish"], capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Repeated footprint ID.", run.stderr)
+
     def test_a_header_with_a_jumper_designator_keeps_its_plated_pins(self):
         name = "Lab:PinHeader_1x02_P2.54mm_Vertical"
         for side, angle in (("F", 90), ("B", 0)):

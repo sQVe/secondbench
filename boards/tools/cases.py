@@ -81,22 +81,31 @@ def limits(loop):
     return min(u), min(v), max(u), max(v)
 
 
+def sides(loop):
+    return zip(loop, loop[1:] + loop[:1])
+
+
 def rectangle(loop):
     x, y, x1, y1 = limits(loop)
-    return len(loop) == 4 and all(a in (x, x1) and b in (y, y1) for a, b in loop)
+    corners = len(loop) == 4 and all(a in (x, x1) and b in (y, y1) for a, b in loop)
+    # Diagonals can join the same four corners into a bow-tie.
+    return corners and all(p[0] == q[0] or p[1] == q[1] for p, q in sides(loop))
+
+
+def bevelled(loop):
+    """Tell whether a loop is a rectangle that one straight cut leaves without a corner."""
+    x, y, x1, y1 = limits(loop)
+    corners = {(x, y), (x1, y), (x, y1), (x1, y1)}
+    cut = list(corners.difference(loop))
+    if len(loop) != 5 or len(cut) != 1:
+        return False
+    a, b = sorted(set(loop) - corners, key=lambda p: p[0] != cut[0][0])
+    slanted = sum(p[0] != q[0] and p[1] != q[1] for p, q in sides(loop))
+    return a[0] == cut[0][0] and b[1] == cut[0][1] and slanted == 1
 
 
 def moulded_body(lines):
-    cases = []
-    for loop in contours(lines):
-        if len(loop) not in (4, 5):
-            continue
-        box = limits(loop)
-        x, y, x1, y1 = box
-        corners = {(x, y), (x1, y), (x, y1), (x1, y1)}
-        on_border = all(a in (x, x1) or b in (y, y1) for a, b in loop)
-        if rectangle(loop) or (len(loop) == 5 and on_border and len(corners.intersection(loop)) == 3):
-            cases.append(box)
+    cases = [limits(loop) for loop in contours(lines) if rectangle(loop) or bevelled(loop)]
     return cases[0] if len(cases) == 1 else None
 
 

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import type { ExecFileException } from 'node:child_process';
 import { resolve as absolutePath } from 'node:path';
 
 import { Schema } from 'effect';
@@ -29,6 +30,15 @@ const tooManyDrills = 14;
 const tooDetailed = 15;
 const smallGap = 16;
 const killed = 137;
+
+// Node stops the importer itself when it runs too long or writes too much, so there is no exit code.
+const refusal = (error: ExecFileException) => {
+  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+    return oversized;
+  }
+
+  return error.killed === true || error.signal ? killed : (error.code ?? 0);
+};
 
 const failure = (code: number | string) => {
   switch (code) {
@@ -70,6 +80,8 @@ export const importPreview = (
 
     const options = { timeout: deadline, killSignal: 'SIGKILL', maxBuffer: outputLimit } as const;
 
+    let stopped = false;
+
     const child = execFile('/usr/bin/systemd-run', args, options, (error, stdout) => {
       if (error?.code === smallGap) {
         try {
@@ -82,7 +94,7 @@ export const importPreview = (
       }
 
       if (error) {
-        const message = failure(error.code ?? 0);
+        const message = stopped ? undefined : failure(refusal(error));
 
         if (message) {
           resolve(message);
@@ -102,7 +114,10 @@ export const importPreview = (
       }
     });
 
-    const stop = () => child.kill('SIGKILL');
+    const stop = () => {
+      stopped = true;
+      child.kill('SIGKILL');
+    };
 
     signal.addEventListener('abort', stop, { once: true });
 

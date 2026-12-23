@@ -31,3 +31,13 @@ it('retains sharing between materials with matching programs', () => {
   displayColors(b);
   expect(a.customProgramCacheKey()).toBe(b.customProgramCacheKey());
 });
+
+it('prepares a material once', () => {
+  const material = new MeshStandardMaterial();
+  displayColors(material);
+  const { onBeforeCompile } = material;
+  const key = material.customProgramCacheKey();
+  displayColors(material);
+  expect(material.onBeforeCompile).toBe(onBeforeCompile);
+  expect(material.customProgramCacheKey()).toBe(key);
+});

@@ -5,6 +5,7 @@ from statistics import median
 
 from cases import bounds, contours, leadless_seat, limits, strokes
 from land_patterns import rows
+from modules import merge
 
 _FAMILY = re.compile(
     r"(?:^|[_-])(?:[a-z0-9]{0,4}(?:[qd]fp?n|lga|bga)|p?(?:h?[uvwx]|x[12])?son|mlf|mlp[dq]?)(?:[-_\d]|$)"
@@ -110,9 +111,11 @@ def under(pads, box):
 
 
 def covers(pads, box):
-    if not under(pads, box):
-        return False
-    outer = pad_box(pads)
+    return under(pads, box) and shares(pad_box(pads), box)
+
+
+def shares(outer, box):
+    """Tell whether the extent of the lands fills at least a third of a box along each side."""
     return all(
         min(box[i + 2], outer[i + 2]) - max(box[i], outer[i]) >= (box[i + 2] - box[i]) / 3 for i in (0, 1)
     )
@@ -185,9 +188,13 @@ def largest(boxes):
     return sorted(boxes, key=lambda box: (-area(box), box))
 
 
-def outlines(lines):
+def outlines(lines, pads=None):
+    """List the largest framed outlines. Given the lands, leave out those that are far too large for them."""
     lines = [[dict(x=round(p["x"], 3), y=round(p["y"], 3)) for p in line] for line in lines]
     boxes = {limits(loop) for loop in contours(lines) if framed(loop)}
+    if pads:
+        outer = pad_box(pads)
+        boxes = {box for box in boxes if shares(outer, box)}
     return largest(boxes)[:_OUTLINES]
 
 
@@ -196,7 +203,7 @@ def pad_box(pads):
 
 
 def drawn_cases(lines, pads):
-    cases = [box for box in outlines(lines) if covers(pads, box)]
+    cases = [box for box in outlines(lines, pads) if covers(pads, box)]
     box = None if cases else corner_frame(lines)
     return [box] if box and covers(pads, box) else cases
 
@@ -256,13 +263,14 @@ def frees(pads, box, other):
 
 def walled(lines, box):
     """Tell whether strokes run along at least half of each wall."""
-    drawn = [0, 0, 0, 0]
+    drawn = [[], [], [], []]
     for a, b in strokes(lines):
         for i, wall in enumerate(box):
             axis = i % 2
             if max(abs(a[axis] - wall), abs(b[axis] - wall)) < _SLIP:
-                drawn[i] += abs(a[1 - axis] - b[1 - axis])
-    return all(drawn[i] >= (box[3 - i % 2] - box[1 - i % 2]) / 2 for i in range(4))
+                drawn[i].append(sorted((a[1 - axis], b[1 - axis])))
+    lengths = [sum(high - low for low, high in merge(spans)) for spans in drawn]
+    return all(lengths[i] >= (box[3 - i % 2] - box[1 - i % 2]) / 2 for i in range(4))
 
 
 def drawn_case(name, pads, fab, envelope):
@@ -277,7 +285,8 @@ def drawn_case(name, pads, fab, envelope):
         exact = size and not grid and error(box, size) <= _TOE
         return exact or seats(pads, box, grid)
 
-    cases = [box for box in cases if trusted(box)] or cases
+    # A ball grid keeps every ball under its case, so an outline that bares one is a lid. Flat lands may stick out.
+    cases = [box for box in cases if trusted(box)] or ([] if grid and "bga" in split(name)[1] else cases)
     if size and cases:
         close = min(cases, key=lambda box: error(box, size))
         if error(close, size) <= _TOLERANCE:

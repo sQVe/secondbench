@@ -264,6 +264,18 @@ class HousingTest(unittest.TestCase):
             self.assertIsNone(housed(SIDEWAYS, pins(), lines))
             self.assertCase(wired(pins(), lines), (-2.2, -1.6, 9.7, 8.5), "side-entry")
 
+    def test_notch_needs_a_drawn_front_but_its_floor_may_lie_over_the_pins(self):
+        open_front = [line for line in notched() if any(y != 8.5 for _, y in line)]
+        self.assertIsNone(housed(SIDEWAYS, pins(), open_front))
+        self.assertIsNone(wired(pins(), open_front))
+        cut = path(
+            (-2.2, -1.6), (-1.4, -1.6), (-1.4, 1.4), (8.9, 1.4), (8.9, -1.6), (9.7, -1.6),
+            (9.7, 8.2), (9.4, 8.5), (-1.9, 8.5), (-2.2, 8.2), (-2.2, -1.6),
+        )  # fmt: skip
+        self.assertCase(wired(pins(), cut), (-2.2, 1.4, 9.7, 8.5), "side-entry")
+        for floor in (-0.5, 0.25):
+            self.assertCase(wired(pins(), notched(floor=floor)), (-2.2, floor, 9.7, 8.5), "side-entry")
+
     def test_lopsided_side_entry_case_stops_at_its_notch(self):
         lines = notched(left=-3.4)
         fit = housed(SIDEWAYS, pins(), lines)
@@ -281,7 +293,11 @@ class HousingTest(unittest.TestCase):
         together = [dict(p, at=(3, 0)) if p["at"] == (-3, 1) else p for p in pads]
         drilled = [dict(p, drill=0.3) if p["number"] == "2" else p for p in pads]
         extra = [*pads, land("MP", 3, -1, 1.6, 1)]
-        for wrong in (covered, opposed, corner, renamed, inside, together, drilled, pads[:3], extra):
+        repeated = [dict(p, number="1") if p["number"] == "2" else p for p in pads]
+        beside = [dict(p, at=(p["at"][0] * 4 / 3, 1)) if p["number"] == "MP" else p for p in pads]
+        ahead = [dict(p, at=(p["at"][0], 4)) if p["number"] == "MP" else p for p in pads]
+        wrongs = (covered, opposed, corner, renamed, inside, together, drilled, pads[:3], extra, repeated, beside, ahead)
+        for wrong in wrongs:
             self.assertIsNone(housed(TWO_WIRE, wrong, lines))
         fit = housed(TWO_WIRE, pads, lines)
         self.assertEqual((fit["axis"], fit["pitch"]), (1, 1.25))

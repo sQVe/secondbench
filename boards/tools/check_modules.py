@@ -268,6 +268,14 @@ class ModuleTest(unittest.TestCase):
         fits = [module(p, fab) for p in (pads, pads[::-1]) for fab in (lines, turned)]
         shapes = [{k: v for k, v in fit.items() if k != "solderIds"} for fit in fits]
         self.assertTrue(all(shape == shapes[0] for shape in shapes))
+        pads = contacts(count=5)
+        self.assertEqual(module(pads, outline())["axis"], module(pads[::-1], outline())["axis"])
+
+    def test_pitch_comes_from_an_edge_with_contacts_in_different_places(self):
+        stacked = [land(100 + i, 0, 12.05, 0.9, 1.5) for i in range(20)]
+        fit = module([*contacts(below=0), *stacked], outline())
+        self.assertBoard(fit)
+        self.assertEqual((fit["axis"], fit["pitch"]), (1, 1.5))
 
     def test_hostile_drawings_stay_cheap(self):
         pads = [land(i, i % 20 - 10, i // 20 - 10, 0.5, 0.5) for i in range(400)]

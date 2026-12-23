@@ -165,9 +165,9 @@ def castellated(pads, found):
 
 def contact_pitch(pads, found):
     """Return the axis that the fullest row of edge contacts runs along and their pitch."""
-    side = Counter(wall for wall in found if wall != "covered").most_common(1)[0][0]
-    along = 1 - side // 2
-    row = sorted({round(p[along], 2) for p, wall in zip(pads, found) if wall == side})
+    contacts = [{round(p[1 - side // 2], 2) for p, wall in zip(pads, found) if wall == side} for side in range(4)]
+    side = max(range(4), key=lambda wall: len(contacts[wall]))
+    along, row = 1 - side // 2, sorted(contacts[side])
     return along, round(median(b - a for a, b in zip(row, row[1:])), 5)
 
 

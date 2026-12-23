@@ -368,6 +368,22 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(result.returncode, 11)
         self.assertFalse(result.stdout)
 
+    def test_drill_that_leaves_no_laminate(self):
+        source = outlined(lines(rectangle(21.8, 11.8, 0.4, 0.4)))
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "board.kicad_pcb").write_bytes(source)
+            pack = subprocess.run(["sh", tools / "import.sh", folder, "standalone"], capture_output=True, timeout=30)
+        self.assertEqual((pack.returncode, pack.stdout), (1, b""))
+        self.assertIn(b"No laminate left after drilling.", pack.stderr)
+        result = preview(source)
+        self.assertEqual((result.returncode, result.stdout), (11, b""))
+
+    def test_a_directory_search_path_does_not_change_the_script_folder(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        result = subprocess.run(["sh", "tools/import.sh", "-", "preview"], input=source, capture_output=True,
+                                timeout=30, cwd=tools.parent, env=os.environ | dict(CDPATH="."))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_invalid_layout(self):
         for source in (b"not a board", b"(kicad_pcb)", b" " * (16 * 1024**2 + 1)):
             with self.subTest(size=len(source)):

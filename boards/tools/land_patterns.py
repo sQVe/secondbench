@@ -139,6 +139,7 @@ def angled_connector(name, pads, fab):
     family = re.search(r"(?:^|:)pin(header|socket).*horizontal", name)
     if not family:
         return None
+    size = re.search(r"_([12])x(\d{1,3})(?:_p(\d{1,2}(?:\.\d+)?)mm)?(?=_)", name)
     for axis, (u, v) in enumerate((("x", "y"), ("y", "x"))):
         pair = rows(pads, axis)
         single = len({p[axis] for p in pads}) == 1
@@ -155,6 +156,10 @@ def angled_connector(name, pads, fab):
         else:
             continue
         if any(abs(q[1 - axis] - p[1 - axis]) > 0.01 for p, q in zip(a, b)):
+            continue
+        if size and (int(size[1]), int(size[2])) != (1 if single else 2, len(a)):
+            continue
+        if size and size[3] and abs(float(size[3]) - pitch) > 0.025:
             continue
         lo = a[0][1 - axis] - pitch / 2
         hi = a[-1][1 - axis] + pitch / 2

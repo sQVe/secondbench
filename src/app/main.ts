@@ -1,4 +1,4 @@
-import { Deferred, Effect, Layer, Schema } from 'effect';
+import { Cause, Deferred, Effect, Layer, Schema } from 'effect';
 import { BrowserHost } from 'effect/ui/html';
 
 import { boardSchema } from '../core/board.ts';
@@ -90,7 +90,24 @@ const start = Effect.gen(function* () {
         ),
       )
     : show;
-}).pipe(Effect.scoped);
+}).pipe(
+  Effect.scoped,
+  Effect.tapCause((cause) =>
+    Cause.hasInterruptsOnly(cause)
+      ? Effect.void
+      : Effect.logError('The bench stopped', cause).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              const notice = document.createElement('p');
+
+              notice.setAttribute('role', 'alert');
+              notice.textContent = 'The bench stopped because of an error. Reload the page.';
+              root.replaceChildren(notice);
+            }),
+          ),
+        ),
+  ),
+);
 
 const fiber = Effect.runFork(start);
 

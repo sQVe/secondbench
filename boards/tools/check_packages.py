@@ -3,7 +3,7 @@
 import math
 import unittest
 
-from cases import described_size
+from cases import described_size, moulded_body
 from check_trial import frame, land
 from reconstruct import reconstruct
 
@@ -133,6 +133,15 @@ class PackageTest(unittest.TestCase):
         fit = reconstruct(part, [*lines, *extra], [])
         self.assertEqual((fit["width"], fit["height"]), (1.6, 2))
         self.assertNotEqual(reconstruct(part, [*lines[1:], *extra], []), fit)
+
+    def test_crossed_strokes_through_four_corners_are_no_moulding(self):
+        for corners, body in (
+            (((0, 0), (4, 0), (4, 3), (0, 3), (0, 0)), (0, 0, 4, 3)),
+            (((0, 0), (4, 3), (4, 0), (0, 3), (0, 0)), None),
+            (((0, 0), (4, 0), (4, 2), (3, 3), (0, 3), (0, 0)), (0, 0, 4, 3)),
+            (((0, 0), (4, 2), (4, 0), (3, 3), (0, 3), (0, 0)), None),
+        ):
+            self.assertEqual(moulded_body([points(*corners)]), body)
 
     def test_rounded_led_name_respects_the_actual_clearance(self):
         pads = [land(x, y) for x in (-1.6, 1.6) for y in (-0.5, 0.5)]
@@ -429,6 +438,13 @@ class PackageTest(unittest.TestCase):
         for bad in (dict(part, package="Connector:Mini"), dict(part, pads=part["pads"][1:])):
             self.assertNotEqual((reconstruct(bad, fab, []) or {}).get("evidence"), "modular-jack")
 
+    def test_modular_jack_contacts_keep_to_two_rows(self):
+        clips = [land(x, 0.89, 2, 2, 1.3, "SH") for x in (-8.13, 8.13)]
+        for rows, evidence in (((0, 1.78) * 4, "modular-jack"), ((0, 1.78, 3.56, 1.78, 0, 1.78, 0, 1.78), None)):
+            pads = [land((i - 3.5) * 1.27, y, 1.4, 1.4, 0.8, str(i + 1)) for i, y in enumerate(rows)]
+            fit = reconstruct(component("Connector:RJ45_Lab", pads + clips, "J6"), frame(-8.25, -8, 8.25, 7.75), [])
+            self.assertEqual((fit or {}).get("evidence"), evidence)
+
     def test_compact_type_c_receptacle_needs_keyed_courtyard_and_symmetric_anchors(self):
         pads = [
             land(x, -7.65, 0.3, 1.4, pin=str(i + 1))
@@ -458,7 +474,12 @@ class PackageTest(unittest.TestCase):
             (fit["kind"], fit["evidence"], fit["width"], fit["height"]),
             ("socket", "type-c-shell", 8.94, 7.35),
         )
-        for bad in (dict(part, package="Lab:Power"), dict(part, pads=part["pads"][:-1])):
+        same_side = [dict(p, x=0.27) if p["x"] == -0.25 else p for p in part["pads"]]
+        for bad in (
+            dict(part, package="Lab:Power"),
+            dict(part, pads=part["pads"][:-1]),
+            dict(part, pads=same_side),
+        ):
             self.assertNotEqual((reconstruct(bad, [], court) or {}).get("evidence"), "type-c-shell")
         self.assertNotEqual((reconstruct(part, [], []) or {}).get("evidence"), "type-c-shell")
 
@@ -658,6 +679,9 @@ class PackageTest(unittest.TestCase):
             part = component(kind + "_1x03_P2.00mm_Horizontal", pads, "J7")
             self.assertEqual(reconstruct(part, frame(2, -1, 5, 5), [])["evidence"], "bent-rows")
             self.assertIsNone(reconstruct(part, frame(-1, -1, 1, 5), []))
+            for size in ("1x04_P2.00mm", "2x03_P2.00mm", "1x03_P2.54mm"):
+                other = dict(part, package=f"{kind}_{size}_Horizontal")
+                self.assertIsNone(reconstruct(other, frame(2, -1, 5, 5), []))
 
     def test_boxed_wire_connector_needs_a_drawn_case_and_matching_pitch(self):
         pads = [land(x, 0, 1.5, 1.5, 0.9, pin=str(i)) for i, x in enumerate((0, 2, 4), 1)]

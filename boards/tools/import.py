@@ -233,6 +233,9 @@ if preview:
         sys.exit(12)
     if len(board.GetTracks()) > 30000:
         sys.exit(12)
+elif mode != "standalone" and len({fp.m_Uuid.AsString() for fp in footprints}) < len(footprints):
+    # Models are assigned by this ID.
+    sys.exit("Repeated footprint ID.")
 
 # An explicit marker is only an estimate. Keep it apart from KiCad's own flag, and by position because IDs can repeat.
 dnp_evidence = {}
@@ -295,6 +298,8 @@ def tooling():
                 outline.BooleanSubtract(hole)
                 mount["inOutline"] = True
             mounts.append(mount)
+    if not outline.OutlineCount():
+        sys.exit(11 if preview else "No laminate left after drilling.")
     if not mounts:
         return mounts, {}
     cuts.Simplify()

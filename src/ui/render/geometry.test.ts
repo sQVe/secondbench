@@ -454,3 +454,34 @@ it('keeps distant custom pads and rotated, offset housings in the search', () =>
   expect(pick(preview, { x: 14.6, y: 12.9 })?.part).toBe(part);
   expect(pick(preview, { x: 14.8, y: 12.9 })?.part).toBeNull();
 });
+
+it('points a lead away from the wall that its pad center lies on', () => {
+  const fit = { kind: 'chip', offsetX: 0, offset: 0, width: 4, height: 6 };
+
+  const part = {
+    x: 10,
+    y: 10,
+    angle: 0,
+    reference: 'U8',
+    package: 'Local:IC',
+    value: '',
+    pads: [leadPad(11, 7), leadPad(11, 13), leadPad(8, 11), leadPad(12, 11)],
+    models: [],
+    mounted: true,
+    fit: { ...fit, evidence: 'perimeter-rows' },
+  };
+
+  const leads = estimatedJoints(part).map(({ x, y, angle }) => [
+    x,
+    y,
+    Math.round(Math.cos(angle)),
+    Math.round(Math.sin(angle)),
+  ]);
+
+  expect(leads).toEqual([
+    [11, 7, 0, -1],
+    [11, 13, 0, 1],
+    [8, 11, -1, 0],
+    [12, 11, 1, 0],
+  ]);
+});

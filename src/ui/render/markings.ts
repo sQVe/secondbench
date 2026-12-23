@@ -16,8 +16,7 @@ interface Placement {
 
 type Body = NonNullable<Placement['body']>;
 
-const multipliers: Record<string, number> = { R: 1, k: 1000, K: 1000, M: 1000000 };
-const radix = 10;
+const powers: Record<string, number> = { R: 0, k: 3, K: 3, M: 6 };
 const limit = 9;
 
 const resistorFields = (value: string) => {
@@ -33,6 +32,21 @@ const resistorFields = (value: string) => {
   return /^(\d+)(?:\.(\d+))?([RkKM]?)(\d*)$/u.exec(ohmic);
 };
 
+// Two significant digits, then the number of zeros.
+const digitCode = (digits: string, power: number) => {
+  const significant = digits.replace(/0+$/u, '');
+
+  if (significant === '') {
+    return '000';
+  }
+
+  const exponent = power + digits.length - 2;
+
+  return significant.length <= 2 && exponent >= 0 && exponent <= limit
+    ? significant.padEnd(2, '0') + String(exponent)
+    : undefined;
+};
+
 const resistorCode = (value: string) => {
   const match = resistorFields(value);
 
@@ -40,28 +54,16 @@ const resistorCode = (value: string) => {
     return undefined;
   }
 
-  const [, whole, decimal, unit = '', fraction] = match;
+  const [, whole = '', decimal, unit = '', fraction = ''] = match;
 
   if (decimal !== undefined && fraction !== '') {
     return undefined;
   }
 
-  const ohms = Number(whole + '.' + (decimal ?? fraction)) * (multipliers[unit] ?? 1);
+  // Read the digits, because a float turns 4.1M into 4099999.9999999995.
+  const places = decimal ?? fraction;
 
-  if (ohms === 0) {
-    return '000';
-  }
-
-  if (ohms < radix || !Number.isSafeInteger(ohms)) {
-    return undefined;
-  }
-
-  const exponent = Math.floor(Math.log10(ohms)) - 1;
-  const significant = ohms / radix ** exponent;
-
-  return Number.isInteger(significant) && exponent <= limit
-    ? String(significant) + String(exponent)
-    : undefined;
+  return digitCode((whole + places).replace(/^0+/u, ''), (powers[unit] ?? 0) - places.length);
 };
 
 // Package codes are estimates because a value alone cannot identify the fitted production lot.

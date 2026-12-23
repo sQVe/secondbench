@@ -59,3 +59,36 @@ it('accepts a layout of exactly 16 MiB and names what the importer left out', as
     await preview.dispose();
   }
 });
+
+it('closes quietly when sign-in could not be set up', async () => {
+  const setup = Promise.withResolvers<never>();
+  const preview = previewServer(async () => board, { authenticate: () => setup.promise });
+
+  const listener = createServer((request, response) => {
+    preview.middleware(request, response, () => response.end());
+  });
+
+  listener.listen(0, 'localhost');
+  await once(listener, 'listening');
+  const address = listener.address();
+
+  if (address === null || typeof address === 'string') {
+    throw new Error('Missing local server');
+  }
+
+  const origin = 'http://localhost:' + address.port;
+  const reached = once(listener, 'request');
+  const answer = fetch(origin + '/api/preview/session', { method: 'POST', headers: { origin } });
+
+  try {
+    await reached;
+    const closed = preview.dispose();
+
+    setup.reject(new Error('No sign-in'));
+    await expect(closed).resolves.toBeUndefined();
+    expect((await answer).ok).toBe(false);
+  } finally {
+    listener.closeAllConnections();
+    listener.close();
+  }
+});

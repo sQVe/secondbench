@@ -180,3 +180,28 @@ it('keeps resistor tolerance and package suffixes out of a printed code', () => 
     expect(estimatedMark({ ...resistor, value }, false)).toBeUndefined();
   }
 });
+
+it('reads every resistor value exactly as its digits state it', () => {
+  const part = boost.parts.find((p) => p.reference === 'R1');
+
+  if (!part) {
+    throw new Error('Missing resistor');
+  }
+
+  for (const [value, text] of [
+    ['4.1M', '415'],
+    ['4M1', '415'],
+    ['8.2M', '825'],
+    ['0.56k', '561'],
+    ['010', '100'],
+    ['1M', '105'],
+    ['99000M', '999'],
+    ['0R', '000'],
+    ['0.00', '000'],
+    ['4.7', undefined],
+    ['100000M', undefined],
+    ['4.12k', undefined],
+  ] as const) {
+    expect(estimatedMark({ ...part, value }, false)?.text, value).toBe(text);
+  }
+});

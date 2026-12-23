@@ -10,9 +10,16 @@ import type { Camera, Material, Scene, WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 
+const prepared = new WeakSet<Material>();
+
 // Offscreen targets normally receive linear colors. Resolve the same display colors as the canvas,
 // including the unlit probe and Boardview, before averaging the edge samples.
 export const displayColors = (material: Material): void => {
+  if (prepared.has(material)) {
+    return;
+  }
+
+  prepared.add(material);
   const compile = material.onBeforeCompile.bind(material);
   const key = (material.toneMapped ? 'lit/' : 'unlit/') + material.customProgramCacheKey();
 

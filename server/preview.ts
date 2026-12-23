@@ -258,7 +258,8 @@ export const previewServer = (
       });
     },
     async dispose() {
-      const account = await login;
+      // A failed sign-in setup has already answered its request and leaves nothing to dispose.
+      const account = await login?.catch(() => undefined);
 
       await account?.dispose();
     },

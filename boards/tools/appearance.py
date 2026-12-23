@@ -13,7 +13,8 @@ def passive_finishes(xyz, normals, triangles, colors):
     lo, hi = xyz[faces].min(axis=1), xyz[faces].max(axis=1)
     centers = (hi + lo) / 2
     sizes = hi - lo
-    finishes = colors[faces]
+    source = colors.copy()
+    finishes = source[faces]
     for i in np.unique(np.round(centers, 4), axis=0, return_index=True)[1]:
         axis = int(sizes[i, 1] > sizes[i, 0])
         cross = 1 - axis
@@ -36,8 +37,10 @@ def passive_finishes(xyz, normals, triangles, colors):
             continue
         if not (finishes[[i, left, right]] == finishes[i, 0]).all():
             continue
+        # Only the part's own finish changes, not a neighbour or substrate in another colour.
+        own = (source == finishes[i, 0]).all(axis=1)
         local = xyz - centers[i]
-        inside = ((abs(local[:, cross]) <= sizes[right, cross] * 0.55)
+        inside = (own & (abs(local[:, cross]) <= sizes[right, cross] * 0.55)
                   & (local[:, 2] > -sizes[right, cross]) & (local[:, 2] <= delta[right, 2] + 0.001))
         colors[inside & (abs(local[:, axis]) <= length / 2 + 0.001)] = [104, 70, 38]
         for end in (left, right):
@@ -51,7 +54,7 @@ def passive_finishes(xyz, normals, triangles, colors):
             slope = ((outward > length / 2) & (outward < length / 2 + width)
                      & (abs(local[:, cross]) < width) & (local[:, 2] > -width * 1.5))
             fillets = adjacent[slope[adjacent].all(axis=1)]
-            colors[fillets] = [168, 162, 147]
+            colors[fillets[own[fillets]]] = [168, 162, 147]
 
 
 def optical_window(xyz, normals, colors, finish):

@@ -149,3 +149,35 @@ it('uses compact indices without changing STEP winding or sharing mirrored buffe
   const mirroredX = rear.geometry.getAttribute('position').getX(0);
   expect(mirroredX).toBe(-x);
 });
+
+it('takes a triangle as probeable metal only when all of its corners are', () => {
+  const meshes = stepMeshes(boardFace(breakout, true), true);
+  const ray = new Raycaster(new Vector3(5.08, -7.85, 5), new Vector3(0, 0, -1));
+  const [hit] = ray.intersectObjects(meshes);
+  const mesh = meshes.find((item) => item === hit?.object);
+
+  if (!hit?.face || !mesh) {
+    throw new Error('Missing connector');
+  }
+
+  const { face } = hit;
+
+  const terminal = (corners: Partial<typeof face>) =>
+    stepContact({ ...hit, face: { ...face, ...corners } }, hit.point.z)?.terminal;
+
+  const vertices = Array.from(
+    { length: mesh.geometry.getAttribute('position').count },
+    (_, i) => i,
+  );
+
+  const plastic = vertices.find((i) => terminal({ a: i, b: i, c: i }) === false);
+
+  if (plastic === undefined) {
+    throw new Error('Missing plastic');
+  }
+
+  expect(terminal({})).toBe(true);
+  expect(terminal({ a: plastic })).toBe(false);
+  expect(terminal({ b: plastic })).toBe(false);
+  expect(terminal({ c: plastic })).toBe(false);
+});

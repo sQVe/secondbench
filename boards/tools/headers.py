@@ -163,7 +163,10 @@ def wire_housing(name, pads, lands, fab):
             return fit("socket", "top-entry", box, axis=axis, pitch=pitch, depth=pitch * 3)
         delta = (box[axis] + box[axis + 2]) / 2 - mid
         if abs(delta) > pitch:
-            case, opening = open_rear(pads, fab, axis) or (box, 1 if delta > 0 else -1)
+            found = open_rear(pads, fab, axis)
+            if found is False:
+                return None
+            case, opening = found or (box, 1 if delta > 0 else -1)
             return fit(
                 "socket",
                 "side-entry",

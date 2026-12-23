@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+unset CDPATH
 tools=$(cd "$(dirname "$0")" && pwd)
 mode=${2:-publish}
 request=${3:-}

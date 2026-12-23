@@ -157,3 +157,18 @@ it('makes no claim about a pad whose owner on the other face is unclear', () => 
 
   expect(fromEachFace(assembledAs({ dnpEvidence: 'field' }), [owner])).toEqual([own, own]);
 });
+
+it('keeps the notices of a footprint whose body sits on the other face', () => {
+  const owner = { ...assembledAs({ excludedFromBom: true }), modelFallback: true };
+  const fit = { kind: 'chip', evidence: 'opposite-paste', axis: 0 };
+  const size = { width: 1.6, height: 0.8, offset: 0, offsetX: 0 };
+  const moved = { ...socket, mounted: true, fit: { ...fit, ...size } };
+
+  for (const text of fromEachFace(moved, [owner])) {
+    expect(text).toContain('Estimated mounting side from paste');
+    expect(text).toContain('Excluded from BOM');
+    expect(text).toContain('Model unavailable');
+  }
+
+  expect(fromEachFace(socket, [owner])).toEqual(['', '']);
+});

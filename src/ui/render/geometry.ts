@@ -47,6 +47,16 @@ const boundaryTolerance = 0.000002;
 const jointStyle = (body: NonNullable<ReturnType<typeof packageBody>>): Joint['profile'] =>
   body.core > 0 ? 'termination' : (body.lead ?? 'standard');
 
+/** Tell whether a lead leaves the case through its top or bottom wall instead of its left or right. */
+const isVertical = (
+  body: NonNullable<ReturnType<typeof packageBody>>,
+  center: Point,
+  socket: boolean,
+) =>
+  body.evidence === 'perimeter-rows'
+    ? Math.abs(center.y - body.offset) >= body.height / 2 - seamTolerance
+    : (body.axis ?? Number(socket)) === 1;
+
 const jointRoot = (
   socket: boolean,
   center: Point,
@@ -55,12 +65,7 @@ const jointRoot = (
 ) => {
   const x = body.offsetX ?? 0;
 
-  const vertical =
-    body.evidence === 'perimeter-rows'
-      ? Math.abs(center.y - body.offset) > body.height / 2
-      : (body.axis ?? Number(socket)) === 1;
-
-  if (vertical) {
+  if (isVertical(body, center, socket)) {
     const height = body.core || body.height;
 
     return { x: center.x, y: body.offset + (Math.sign(center.y - body.offset) * height) / 2 };
@@ -108,12 +113,13 @@ const concealed = (body: NonNullable<ReturnType<typeof packageBody>>, center: Po
 };
 
 const headingToPad = (
+  socket: boolean,
   root: Point,
   center: Point,
   body: NonNullable<ReturnType<typeof packageBody>>,
 ) => {
   if (body.core > 0 || Math.hypot(center.x - root.x, center.y - root.y) <= seamTolerance) {
-    return body.axis === 1
+    return isVertical(body, center, socket)
       ? Math.atan2(center.y - body.offset, 0)
       : Math.atan2(0, center.x - (body.offsetX ?? 0));
   }
@@ -184,7 +190,7 @@ const inferJoints = (part: Part, pads: readonly Pad[]): Joint[] => {
 
     const root = jointRoot(socket, center, start, body);
     const position = rotate(root, -angle);
-    const heading = headingToPad(root, center, body);
+    const heading = headingToPad(socket, root, center, body);
     const jointAngle = heading - angle;
     const { reach, breadth } = extent(pad, jointAngle);
 

@@ -587,6 +587,36 @@ class LeadlessTest(unittest.TestCase):
             fit = estimate("Lab:QFN-16", quad(2.1, length=1.0), [*crooked(4, 4, slip), *inner])
             self.assertAlmostEqual(fit["width"], width, delta=0.002)
 
+    def test_strokes_that_overlap_count_once_along_a_wall(self):
+        def walls(*spans):
+            lines = [[(a, s * 2.5), (b, s * 2.5)] for a, b in spans for s in (-1, 1)]
+            return [*rectangle(-2, -2, 2, 2), *lines, *([(y, x) for x, y in line] for line in lines)]
+
+        for spans, width in ((((-0.8, 0.6), (-0.6, 0.8)), 4), (((-1.4, 0), (0, 1.4)), 5)):
+            self.assertBody(estimate("Lab:QFN-16", quad(), walls(*spans)), 0, 0, width, width)
+
+    def test_drawing_of_only_the_lid_never_bares_the_balls_beside_it(self):
+        lid = rectangle(-1.9, -1.9, 1.9, 1.9)
+        self.assertBody(estimate("Lab:BGA-36", grid(), lid), 0, 0, 4.4, 4.4, "pad-envelope")
+        self.assertBody(estimate("Lab:BGA-36_5x5mm", grid(), lid), 0, 0, 5, 5, "stated-size")
+
+    def test_grid_with_larger_corner_balls_keeps_its_drawn_case(self):
+        pads = [dict(p, size=(0.5, 0.5)) if p["number"] in ("00", "05", "50", "55") else p for p in grid()]
+        self.assertBody(estimate("Lab:BGA-36", pads, rectangle(-2.5, -2.5, 2.5, 2.5)), 0, 0, 5, 5)
+
+    def test_flat_lands_may_stick_out_past_a_drawn_grid_case(self):
+        case = rectangle(-1.5, -1.5, 1.5, 1.5)
+        for reach in (1.4, 1.5):
+            edge = [(s * reach, t) for s in (-1, 1) for t in (-0.8, 0, 0.8)]
+            spots = [*edge, *((y, x) for x, y in edge), (0, 0)]
+            pads = [land(i, x, y, 0.4, 0.4) for i, (x, y) in enumerate(spots, 1)]
+            self.assertBody(estimate("Lab:LGA-13_3x3mm", pads, case), 0, 0, 3, 3)
+
+    def test_frames_far_outside_the_lands_do_not_crowd_out_the_case(self):
+        frames = [line for i in range(16) for line in rectangle(-30 - i, -30 - i, 30 + i, 30 + i)]
+        fit = estimate("Lab:BGA-36", grid(), [*frames, *rectangle(-2.5, -2.5, 2.5, 2.5)])
+        self.assertBody(fit, 0, 0, 5, 5)
+
     def test_outline_that_equals_the_stated_size_needs_no_seat(self):
         pads = quad(1.7, length=0.6, thermal=1.4)
         for half, width in ((1.6, 4), (1.7, 4)):

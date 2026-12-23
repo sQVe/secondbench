@@ -60,14 +60,14 @@ const typeNote = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
     : undefined;
 };
 
-const populationNotes = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
+const populationNotes = (part: Part, owner: Part, info: ReturnType<typeof resolvePlacement>) => {
   const notes: string[] = [];
 
   if (part.mounted && uncertain(part)) {
     notes.push('Population uncertain');
   }
 
-  if (part.layout?.excludedFromBom === true) {
+  if (owner.layout?.excludedFromBom === true) {
     notes.push('Excluded from BOM');
   }
 
@@ -116,7 +116,8 @@ const assembled = (board: Board, part: Part, back: boolean) => {
 
 /** Describe a part on one face. Pass the whole board, not one of its faces. */
 export const evidence = (board: Board, part: Part, back: boolean): string => {
-  const absent = absence(assembled(board, part, back));
+  const assembly = assembled(board, part, back);
+  const absent = absence(assembly);
 
   if (absent !== undefined) {
     return absent;
@@ -124,6 +125,8 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
 
   const info = resolvePlacement(board, part, back);
   const notes = bodyNotes(part, info);
+  // Paste can place a body on the face that lacks the footprint's own facts.
+  const owner = (part.mounted ? assembly : undefined) ?? part;
 
   const mounting = placementNote(part);
 
@@ -137,9 +140,9 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
     notes.push(type);
   }
 
-  notes.push(...populationNotes(part, info));
+  notes.push(...populationNotes(part, owner, info));
 
-  if (part.modelFallback === true) {
+  if (owner.modelFallback === true) {
     notes.push('Model unavailable');
   }
 
