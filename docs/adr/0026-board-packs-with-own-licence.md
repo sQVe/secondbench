@@ -10,9 +10,13 @@ code is MIT, and share-alike terms must not spread into it.
 
 ## Decision
 
-Each board lives in `boards/<board>/` with its own `LICENSE` and notices. The pack records its
-source revision, assets, parameter derivations and terms. The importer refuses a licence that is not
-on an allow-list. Board data never moves out of its pack.
+Each published board lives in `boards/<board>/` with its own `LICENSE` and notices. The pack records
+its source revision, assets, parameter derivations and terms. The importer refuses a licence that is
+not on an allow-list. Published data never moves out of its pack.
+
+A private preview grants no publication rights. The worker takes one layout on stdin, writes it only
+inside its temporary filesystem and returns geometry to the requesting tab. We keep no server copy,
+import history or shared cache.
 
 ## Consequences
 
