@@ -31,6 +31,8 @@ interface TerminalSet {
 const owners = new WeakMap<Object3D, { parts: Part[]; asset: Asset; terminals: Uint8Array }>();
 const dimensions = 3;
 
+export const stepParts = (mesh: Object3D): readonly Part[] | undefined => owners.get(mesh)?.parts;
+
 export const terminalSets = (mesh: StepMesh): TerminalSet[] => {
   const owner = owners.get(mesh);
 
