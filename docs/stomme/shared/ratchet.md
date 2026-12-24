@@ -1,7 +1,7 @@
 # Ratchet guide
 
-`stomme check` compares the working tree against the target branch and fails with `weakened-test`
-when a change weakens tests. See [ADR 0045](./adr/0045-weakened-tests.md),
+`stomme check` compares the working tree against the target branch and reports changes that
+weaken tests under `weakened-test`. See [ADR 0045](./adr/0045-weakened-tests.md),
 [ADR 0046](./adr/0046-deleted-tests-label.md), and
 [ADR 0044](./adr/0044-merge-base-comparison.md) for the design reasons.
 
@@ -56,11 +56,16 @@ even when the name stays the same.
 
 ## Approving a deleted case
 
+Outside a pull request, including in a pre-commit hook, `stomme check` prints a notice for each
+deleted case. You can commit the change and open a pull request. Added skips, todos, suppressions,
+and comparison errors still fail the check.
+
 When a pull request removes a behavior and its tests, add the `stomme:deleted-tests` label to the
 pull request. `stomme check` reads pull request labels from the GitHub event payload in
 `GITHUB_EVENT_PATH` with no token or network call. With that label, the check ignores deleted-case
-problems only. Added skips, todos, and suppressions still fail. Without a readable pull request
-event, such as in a local run, deleted cases still fail.
+problems only. Without the label, deleted cases fail the pull request check. When
+`GITHUB_EVENT_NAME` is `pull_request` or `pull_request_target`, a missing, unreadable, or malformed
+event counts as a pull request without labels.
 
 Add `labeled` and `unlabeled` triggers to pull request workflows that run `stomme check` so label
 changes re-run the check:
@@ -76,8 +81,8 @@ Such an edit can bypass any check the workflow runs. Review workflow changes.
 
 ## Target branch resolution
 
-The recorded-violations gate, `weakened-test`, and `law-change` share one resolved target. `check
---base <ref>` sets the target ref. Without `--base`, the check uses the remote-tracking ref
+Every check that compares with the target branch shares one resolved target. `check --base <ref>`
+sets the target ref. Without `--base`, the check uses the remote-tracking ref
 `refs/remotes/origin/<GITHUB_BASE_REF>` when `GITHUB_BASE_REF` is set and not empty. Otherwise it
 uses `refs/remotes/origin/main`. The full ref keeps a tag named `origin/<name>` from replacing the
 fetched target. GitHub Actions sets `GITHUB_BASE_REF` in pull request runs. An empty value counts as
@@ -88,7 +93,7 @@ resolve or shares no history with `HEAD`, `stomme check` reports one `weakened-t
 fails. That problem names the ref and asks the reader to fetch it. A `git` failure also fails the
 run, so the check never skips the gate on an error.
 
-A folder outside a repository or a repository with no commits has no target, so the three gates
+A folder outside a repository or a repository with no commits has no target, so those checks
 report nothing. In CI, fetch the target branch (`fetch-depth: 0` in `actions/checkout`). A project
 needs no flag or wrapper to pass the base.
 

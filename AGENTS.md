@@ -34,6 +34,7 @@ A free, open-source board-level electronics repair simulator. Read
 - Read [the structure guide](docs/stomme/shared/structure.md) when you add, move, or name code, add an import between modules, or edit the module table.
 - Read [the documentation guide](docs/stomme/shared/documentation.md) when you add or change a document or an ADR.
 - Read [the testing guide](docs/stomme/shared/testing.md) when you add, move, rename, or edit a test, fake, or fixture.
+- Read [the stylesheet guide](docs/stomme/shared/stylesheet.md) when you add or edit CSS.
 - Read [the ratchet guide](docs/stomme/shared/ratchet.md) for weakened tests and recorded violations.
 - Read [the compatibility guide](docs/stomme/shared/compatibility.md) when a program saves a file and reads it back.
 - Read [the verification guide](docs/stomme/shared/verification.md) when you add or change a journey or a law, or choose how to check a change.

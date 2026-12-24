@@ -7,8 +7,8 @@
 
 File names that mix word orders inside one module hide which file is the entry and which files
 belong together. A strict rule that puts the owner noun first in every name fixes mixed modules, but
-it makes some established names worse. A name such as `incompleteReport` becomes `reportIncomplete`,
-and a reader can no longer tell the owner from the name.
+it makes some established names worse. A name such as `allowedModels` becomes `modelsAllowed`, which
+no longer matches the config key.
 
 ## Decision
 
@@ -27,8 +27,8 @@ editor tab or a stack trace.
 
 ## Alternatives considered
 
-An owner noun first in every file name made established names worse, such as `incompleteReport`
-turning into `reportIncomplete`. The local-family rule already keeps one concept's files together.
+An owner noun first in every file name made established names worse, such as `allowedModels`
+turning into `modelsAllowed`. The local-family rule already keeps one concept's files together.
 
 Repeating the owner noun in every file inside a folder, such as `feedback/feedbackDiff.ts`, makes
 every name longer without adding anything the path does not already show.

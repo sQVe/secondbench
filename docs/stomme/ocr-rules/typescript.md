@@ -51,10 +51,27 @@ Follow the [compatibility guide](../shared/compatibility.md) for saved formats.
 
 ## Keep functions small
 
-Follow [ADR 0042](../shared/adr/0042-review-signals.md) for size review signals.
+Follow [ADR 0042](../shared/adr/0042-review-signals.md) for size limits and review signals.
 
 - One function, one job. Split anything that does two.
 - Review test files over 1,000 lines and other files over 500 lines.
+- `stomme check` adds up the lines over 800 in production TypeScript files, and over 1,000 in tests
+  and other TypeScript files. It fails when a change raises that total against the target branch. An
+  old large file passes until it grows. Moving or splitting it passes too.
+- When the check fails, split the file by responsibility. When a split would make it harder to
+  follow, list it in `stomme.toml` with a line count and a reason:
+
+  ```toml
+  [[large_files]]
+  path = "src/ui/viewport.ts"
+  lines = 1200
+  reason = "One scroll state machine"
+  ```
+
+  The count is that file's own limit. A file split off from a listed file gets the shared limit, so
+  a new file over it fails. When a change removes a listed file or brings it back under the shared
+  limit, remove the entry in the same change. The check does not report an entry that was never
+  needed.
 - Review functions over 60 lines or with more than 4 parameters.
 - Keep related control flow and state together when splitting hurts traceability.
 - Do not add inheritance or parameter objects, or split an exhaustive `switch`, only to meet a size
@@ -131,7 +148,8 @@ tests included.
 
 ## Types
 
-Follow [Handle failures](../shared/coding.md#handle-failures) for results, errors, and parsing.
+Follow [Handle failures](../shared/coding.md#handle-failures) for results and errors, and
+[Write straightforward code](../shared/coding.md#write-straightforward-code) for parsing.
 
 - Model variants as a discriminated union, not a bag of optional fields or a second boolean
   that must stay in sync with the first.
@@ -289,6 +307,7 @@ Read each topic guide below with file_read when the change under review matches 
 - Read [the structure guide](../shared/structure.md) when you add, move, or name code, add an import between modules, or edit the module table.
 - Read [the documentation guide](../shared/documentation.md) when you add or change a document or an ADR.
 - Read [the testing guide](../shared/testing.md) when you add, move, rename, or edit a test, fake, or fixture.
+- Read [the stylesheet guide](../shared/stylesheet.md) when you add or edit CSS.
 - Read [the ratchet guide](../shared/ratchet.md) for weakened tests and recorded violations.
 - Read [the compatibility guide](../shared/compatibility.md) when a program saves a file and reads it back.
 - Read [the verification guide](../shared/verification.md) when you add or change a journey or a law, or choose how to check a change.

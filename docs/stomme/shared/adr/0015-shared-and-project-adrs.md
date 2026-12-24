@@ -11,8 +11,7 @@ decision that each project copies into its own `docs/adr/` exists in many places
 ## Decision
 
 Shared decisions live in the shared ADRs. A project's `docs/adr/` holds only its own decisions,
-numbered separately. A project links to a shared ADR and never copies it. Shared ADR numbers are
-separate from a project's numbers.
+numbered separately. A project links to a shared ADR and never copies it.
 
 ## Consequences
 

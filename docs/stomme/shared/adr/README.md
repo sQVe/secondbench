@@ -32,7 +32,7 @@ one layer says so in its first sentence, and may name that layer's library.
 - [0023: Name five shared roles](./0023-shared-roles.md)
 - [0024: Support TypeScript only](./0024-typescript-only.md)
 - [0025: Select framework layers as an unordered set](./0025-unordered-layers.md)
-- [0026: Let a layer replace only the default mechanisms](./0026-layer-default-mechanisms.md)
+- [0026: Let a layer replace only default mechanisms and rules that allow it](./0026-layer-default-mechanisms.md)
 
 ### Code
 
@@ -57,7 +57,7 @@ one layer says so in its first sentence, and may name that layer's library.
 
 ### Review
 
-- [0042: Treat size and structure as review signals](./0042-review-signals.md)
+- [0042: Stop crowded folders and large files from growing](./0042-review-signals.md)
 - [0043: Record existing violations in a list that only shrinks](./0043-recorded-violations.md)
 - [0044: Compare against the target branch's merge base](./0044-merge-base-comparison.md)
 - [0045: Fail a change that weakens tests](./0045-weakened-tests.md)
