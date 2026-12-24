@@ -12,7 +12,7 @@ preview = sys.argv[1] == "preview"
 mode = "standalone" if preview else sys.argv[1]
 limit = 32 * 1024**2
 # The soft time limit ends the job with its own signal, so a refusal can name it.
-processor = 25 if preview else 120
+processor = 50 if preview else 120
 resource.setrlimit(resource.RLIMIT_CPU, (processor, processor + 1))
 for kind, maximum in (
     (resource.RLIMIT_AS, (2 if preview else 4) * 1024**3),
@@ -30,7 +30,7 @@ agreed = os.environ.get("CLOSE_GAP_SHA256") == hashlib.sha256(source).hexdigest(
 closing = preview and (agreed or sys.argv[2] == "close-gap")
 sys.path.insert(0, "/")
 if preview:
-    from preview import DRILLS, OUTPUT, OUTPUT_LIMIT, check_counts, check_geometry, read_layout
+    from preview import DRILLS, NEWER, OUTPUT, OUTPUT_LIMIT, check_counts, check_geometry, read_layout, saved_by_newer
     source = source.removeprefix(b"\xef\xbb\xbf")
     source, omitted = read_layout(source)
 
@@ -88,11 +88,11 @@ stack = appearance(source)
 try:
     board = k.LoadBoard("board.kicad_pcb")
 except (OSError, RuntimeError):
-    if preview:
-        sys.exit(10)
-    raise
+    if not preview:
+        raise
+    board = None
 if preview and board is None:
-    sys.exit(10)
+    sys.exit(NEWER if saved_by_newer(source, k.GetMajorMinorVersion()) else 10)
 outline = k.SHAPE_POLY_SET()
 gap = None
 if not board.GetBoardPolygonOutlines(outline, False):

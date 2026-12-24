@@ -212,7 +212,7 @@ def trial(pack):
         raw = source.read(4 * 1024**2 + 1)
     if digest(raw) != spec["sha256"] or digest((pack / "LICENSE").read_bytes()) != spec["licenceSha256"]:
         raise ValueError("Unreviewed source or licence")
-    job = subprocess.run(["node", TOOLS / "trial.ts"], input=raw, capture_output=True, timeout=75)
+    job = subprocess.run(["node", TOOLS / "trial.ts"], input=raw, capture_output=True, timeout=130)
     if job.returncode:
         raise ValueError(job.stderr.decode(errors="replace")[:500])
     data = json.loads(job.stdout)

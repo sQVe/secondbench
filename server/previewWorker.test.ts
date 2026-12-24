@@ -74,6 +74,7 @@ it('names each limit of the importer in its own words', async () => {
     23: 'too many vias',
     24: 'pad shapes',
     25: 'finished preview is too large',
+    26: 'newer version of KiCad',
     139: 'KiCad could not read',
   };
 
@@ -103,12 +104,12 @@ it('starts each import in a scope with fixed limits', async () => {
     '--property=MemorySwapMax=0',
     '--property=TasksMax=128',
     '--property=CPUQuota=100%',
-    '--property=RuntimeMaxSec=40s',
+    '--property=RuntimeMaxSec=65s',
     '/bin/sh',
     expect.stringMatching(/\/boards\/tools\/import\.sh$/u),
     '-',
     'preview',
   ]);
 
-  expect(options).toEqual({ timeout: 35_000, killSignal: 'SIGKILL', maxBuffer: 16_777_216 });
+  expect(options).toEqual({ timeout: 60_000, killSignal: 'SIGKILL', maxBuffer: 33_554_432 });
 });

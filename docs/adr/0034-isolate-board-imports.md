@@ -21,15 +21,15 @@ MiB of its memory, however many people upload.
 Inside the container, cut out embedded files, images and saved text shapes before KiCad reads the
 layout, and never decode them. KiCad uses saved text shapes only if it has their font, and the
 container has no fonts. Tell the user what was left out, and that custom fonts may look different.
-Also cut indents, empty lines and comments, but never change a string. KiCad gets at most 12 MiB. If
+Also cut indents, empty lines and comments, but never change a string. KiCad gets at most 24 MiB. If
 a layout is still larger, also cut drawings on user layers that no view shows. Refuse it if that
 isn't enough. A part that is outlined only on a cut layer then gets no case and its pads stay open,
 because a missing case never hides a contact. Never cut copper, mask, silkscreen, paste or
 fabrication drawings to make a layout fit. The scan must split text exactly as KiCad does, because
 an asset it misses would load.
 
-A preview has at most 1,000 footprints, 4,000 pads and 64,000 points around drilled holes, and 16
-MiB of output. It may use 25 seconds of processor time and 1 GiB of memory. Count footprints before
+A preview has at most 2,000 footprints, 12,000 pads and 64,000 points around drilled holes, and 32
+MiB of output. It may use 50 seconds of processor time and 1 GiB of memory. Count footprints before
 KiCad reads the layout, because each empty one takes it several kilobytes. Every limit is fixed, and
 a refusal names the one that was reached. Raise a limit only after measuring the import and the
 drawing of a board near it.

@@ -283,7 +283,7 @@ class PreviewTest(unittest.TestCase):
         from preview import LAYOUT_LIMIT
 
         plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
-        source = plain.replace(b"(gr_rect ", b"\n\t " * (LAYOUT_LIMIT // 2) + b"(gr_rect ", 1)
+        source = plain.replace(b"(gr_rect ", b"\n\t " * (LAYOUT_LIMIT // 3) + b"(gr_rect ", 1)
         self.assertGreater(len(source), LAYOUT_LIMIT)
         before, after = previews([(plain,), (source,)])
         self.assertEqual(after.returncode, 0, after.stderr)
@@ -325,16 +325,28 @@ class PreviewTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual((result.returncode, result.stdout), (code, b""))
 
+    def test_only_an_unreadable_layout_blames_a_newer_kicad(self):
+        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
+        header = b"(version 20221018) (generator pcbnew)"
+        self.assertIn(header, plain)
+        future = b"(from_the_future)"
+        cases = [(b"pcbnew", b"98.99", future, 26), (b"pcbnew", b"98.99", b"", 0),
+                 (b"pcbnew", b"8.0", future, 10), (b"exporter", b"98.99", future, 10)]
+        sources = [plain.replace(header, b'(version 20241229) (generator "%s") (generator_version "%s")' % (generator, version))[:-1] + extra + b")"
+                   for generator, version, extra, _ in cases]
+        results = previews([(source,) for source in sources])
+        self.assertEqual([result.returncode for result in results], [code for *_, code in cases])
+
     def test_limits_are_the_measured_numbers(self):
         import preview as p
 
-        limits = dict(RAW=32 * 1024**2, LAYOUT=12 * 1024**2, TOKEN=4_000_000, DEPTH=128,
-                      FOOTPRINT=1000, PAD=4000, TRACK=30_000, OUTPUT=16 * 1024**2)
+        limits = dict(RAW=32 * 1024**2, LAYOUT=24 * 1024**2, TOKEN=8_000_000, DEPTH=128,
+                      FOOTPRINT=2000, PAD=12_000, TRACK=80_000, OUTPUT=32 * 1024**2)
         self.assertEqual({name: getattr(p, name + "_LIMIT") for name in limits}, limits)
         # The importer sets its own limits before it reads the layout.
         start = (tools / "import.py").read_text().split("source = sys.stdin")[0]
         shown = "print([resource.getrlimit(getattr(resource, 'RLIMIT_' + n)) for n in 'CPU AS FSIZE NOFILE CORE'.split()])"
-        for mode, processor, memory in (("preview", 25, 2), ("publish", 120, 4)):
+        for mode, processor, memory in (("preview", 50, 2), ("publish", 120, 4)):
             with self.subTest(mode):
                 printed = subprocess.check_output([sys.executable, "-c", start + shown, mode], text=True)
                 same = [(limit, limit) for limit in (memory * 1024**3, 64 * 1024**2, 256, 0)]
@@ -387,10 +399,10 @@ class PreviewTest(unittest.TestCase):
             return dict(outline=[[0] * points] * rings, thickness=1.6, width=10, height=10, back=face, **face)
 
         for within, beyond, code in (
-            (dict(points=5000), dict(points=5001), 12),
+            (dict(points=10_000), dict(points=10_001), 12),
             (dict(rings=256), dict(rings=257), 12),
             (dict(vias=3000), dict(vias=3001), 23),
-            (dict(corners=100_000), dict(corners=100_001), 24),
+            (dict(corners=250_000), dict(corners=250_001), 24),
         ):
             with self.subTest(beyond):
                 check_geometry(board(**within))
@@ -409,7 +421,8 @@ class PreviewTest(unittest.TestCase):
 
         largest = padded(RAW_LIMIT)
         self.assertEqual(len(largest), RAW_LIMIT)
-        text = b' (net 3 "', b'"))'
+        # KiCad refuses a line of 16 MB, so the text takes two.
+        text = b'\n(net 4 "' + b"A" * (LAYOUT_LIMIT // 2) + b'")\n(net 3 "', b'"))'
         jobs = [(largest,), (padded(RAW_LIMIT + 1),)]
         plain = read_layout(plain)[0]
         jobs += [(padded(LAYOUT_LIMIT, *text),), (padded(LAYOUT_LIMIT + 1, *text),)]
@@ -648,12 +661,13 @@ class PreviewTest(unittest.TestCase):
             return board[:-1] + f'(footprint "Lab:Holes" (layer "F.Cu") (at 0 0) {holes})'.encode() + b")"
 
         def named(length):
-            """Give a part that shows on both faces a reference of this length."""
-            return board.replace(b'"J1"', b'"J' + b"1" * length + b'"')
+            """Spend this many bytes of output on references. J1 shows on both faces and D1 on one."""
+            longer = board.replace(b'"J1"', b'"J' + b"1" * (length * 3 // 8) + b'"')
+            return longer.replace(b'"D1"', b'"D' + b"1" * (length // 4) + b'"')
 
         # Each round hole takes 26 points of the 64,000. The slot of the board takes a few more.
         within, beyond, small, large = previews([(source,) for source in (
-            drilled(2400), drilled(2500), named(OUTPUT_LIMIT // 2 - 20_000), named(OUTPUT_LIMIT // 2))])
+            drilled(2400), drilled(2500), named(OUTPUT_LIMIT - 40_000), named(OUTPUT_LIMIT))])
         self.assertEqual((within.returncode, beyond.returncode), (0, 14), within.stderr)
         self.assertEqual((small.returncode, large.returncode), (0, 25), small.stderr)
 

@@ -5,16 +5,16 @@ import re
 import sys
 
 RAW_LIMIT = 32 * 1024**2
-LAYOUT_LIMIT = 12 * 1024**2
-TOKEN_LIMIT = 4_000_000
+LAYOUT_LIMIT = 24 * 1024**2
+TOKEN_LIMIT = 8_000_000
 DEPTH_LIMIT = 128
-FOOTPRINT_LIMIT = 1000
-PAD_LIMIT = 4000
-TRACK_LIMIT = 30_000
-OUTPUT_LIMIT = 16 * 1024**2
+FOOTPRINT_LIMIT = 2000
+PAD_LIMIT = 12_000
+TRACK_LIMIT = 80_000
+OUTPUT_LIMIT = 32 * 1024**2
 
 # The worker gives each of these exit codes its own message.
-OUTLINE, DRILLS, LAYOUT, FILE, DEPTH, TOKENS, FOOTPRINTS, PADS, TRACKS, VIAS, LANDS, OUTPUT = 12, 14, 15, *range(17, 26)
+OUTLINE, DRILLS, LAYOUT, FILE, DEPTH, TOKENS, FOOTPRINTS, PADS, TRACKS, VIAS, LANDS, OUTPUT, NEWER = 12, 14, 15, *range(17, 27)
 
 # Split text exactly as KiCad does, or an asset could hide from this scan and still load. KiCad reads
 # line by line: a string ends on its own line, "#" starts a comment only at the start of a line, and
@@ -134,6 +134,12 @@ def read_layout(source):
     return layout, omitted
 
 
+def saved_by_newer(source, installed):
+    """Tell whether the layout names a later KiCad than the installed "major.minor"."""
+    saved = re.search(rb'\(generator "pcbnew"\)\s*\(generator_version "(\d+)\.(\d+)', source[:1000])
+    return bool(saved) and tuple(map(int, saved.groups())) > tuple(map(int, installed.split(".")[:2]))
+
+
 def check_counts(board):
     footprints = board.GetFootprints()
     if len(footprints) > FOOTPRINT_LIMIT:
@@ -186,7 +192,7 @@ def check_geometry(result):
         sys.exit(11)
     if not (0 < result["thickness"] <= 10 and 1 <= result["width"] <= 600 and 1 <= result["height"] <= 600):
         sys.exit(11)
-    if sum(map(len, result["outline"])) > 5000 or len(result["outline"]) > 256:
+    if sum(map(len, result["outline"])) > 10_000 or len(result["outline"]) > 256:
         sys.exit(OUTLINE)
     for side in (result, result["back"]):
         if len({part["footprintId"] for part in side["parts"]}) != len(side["parts"]):
@@ -199,5 +205,5 @@ def check_geometry(result):
         vertices = sum(len(ring) for p in pads for field in ("outline", "exposed") for ring in p.get(field, ()))
         if len(side["vias"]) > 3000:
             sys.exit(VIAS)
-        if vertices > 100_000:
+        if vertices > 250_000:
             sys.exit(LANDS)

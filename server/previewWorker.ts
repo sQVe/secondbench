@@ -10,8 +10,8 @@ import { boardSchema, describeGap, layoutMebibytes, outlineGap } from '../src/co
 /** A refusal in words, a gap the user may choose to close, or the board. */
 type Preview = string | { readonly gap: OutlineGap } | Board;
 
-const outputLimit = 16_777_216;
-const deadline = 35_000;
+const outputLimit = 33_554_432;
+const deadline = 60_000;
 const validate = Schema.decodeUnknownSync(boardSchema);
 const validateGap = Schema.decodeUnknownSync(outlineGap);
 
@@ -20,7 +20,7 @@ const limits = [
   'MemorySwapMax=0',
   'TasksMax=128',
   'CPUQuota=100%',
-  'RuntimeMaxSec=40s',
+  'RuntimeMaxSec=65s',
 ];
 
 const smallGap = 16;
@@ -33,7 +33,7 @@ const cut = 'embedded files, images, saved text shapes and unused drawings';
 
 const unreadable = 'KiCad could not read this layout. Check the file format and board outline.';
 
-/** What each exit code of the importer means. `boards/tools/preview.py` sets the codes up to 25. */
+/** What each exit code of the importer means. `boards/tools/preview.py` sets the codes up to 26. */
 const refusals: Partial<Record<number | string, string>> = {
   10: unreadable,
   11: 'Check the closed Edge.Cuts outline, dimensions and pad geometry.',
@@ -49,6 +49,7 @@ const refusals: Partial<Record<number | string, string>> = {
   23: 'This layout has too many vias for a preview.',
   24: 'The pad shapes have too much detail for a preview.',
   [tooMuchOutput]: 'The finished preview is too large to send to the browser.',
+  26: 'This layout was saved by a newer version of KiCad than this bench can read.',
   [outOfMemory]: 'This layout was stopped, probably because it needs too much memory.',
   [crashed]: unreadable,
   [outOfTime]: 'This layout needs more time than a preview allows.',
