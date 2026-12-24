@@ -54,8 +54,10 @@ const part = Schema.Struct({
       /** What the footprint names the part, if a plain shape shows that better than the shape of its type. */
       type: Schema.optionalKey(Schema.NonEmptyString),
       evidence: Schema.NonEmptyString,
-      /** The user gave the kind, size and side of this body, so no rule may drop it. */
+      /** The body follows an answer from the user, so no rule may drop it. */
       corrected: Schema.optionalKey(Schema.Literal(true)),
+      /** The kind of a corrected body comes from the name of the part, not from the user. */
+      named: Schema.optionalKey(Schema.Literal(true)),
       width: Schema.Finite,
       height: Schema.Finite,
       offset: Schema.Finite,

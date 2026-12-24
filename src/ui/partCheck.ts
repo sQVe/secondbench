@@ -14,6 +14,7 @@ import {
   partKinds,
   headerOf,
   middle,
+  namesDecide,
   shortened,
   unpopulated,
   within,
@@ -252,6 +253,12 @@ const nameOf = (kind: string) => names[kind] ?? kind.charAt(0).toUpperCase() + k
 
 const listed = 4;
 
+const namesNote =
+  'These names show several kinds. Parts named R, C, L or FB with two contacts keep the kind of their name. Your answer gives their size.';
+
+const keepsNames = (choice: Answer['choice'], { references }: Question) =>
+  choice !== keep && choice !== none && namesDecide(choice, references);
+
 const partList = (references: readonly string[]) => {
   const rest = references.length - listed;
 
@@ -454,12 +461,15 @@ export const partCheck = Html.component({
 
       const details = described ? [h.div.class('choice').children(...sizes, ...sides)] : [];
 
+      const notes = keepsNames(given.choice, question) ? [h.p(namesNote)] : [];
+
       const text = h.div.children(
         h.h2(partList(question.references)),
         h.p(footprint.slice(footprint.lastIndexOf(':') + 1)),
         h.p(estimate(question)),
         choice,
         ...details,
+        ...notes,
       );
 
       return h.li.key(footprint).children(drawing, text);

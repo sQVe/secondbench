@@ -163,6 +163,9 @@ const addsLeads = (board: Board, part: Part, back: boolean) => {
 const leadNotes = (info: ReturnType<typeof resolvePlacement>, leads: boolean) =>
   info.terminals === 'geometry' || leads ? ['Estimated leads'] : [];
 
+const answerNote = ({ named }: NonNullable<Part['fit']>) =>
+  named === true ? "Size from you, kind from the part's name" : 'Kind and size from you';
+
 /** Describe a part on one face. Pass the whole board, not one of its faces. */
 export const evidence = (board: Board, part: Part, back: boolean): string => {
   const assembly = assembled(board, part, back);
@@ -178,7 +181,7 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
   // Paste can place a body on the face that lacks the footprint's own facts.
   const owner = (part.mounted ? assembly : undefined) ?? part;
 
-  const mounting = part.fit?.corrected === true ? 'Kind and size from you' : placementNote(part);
+  const mounting = part.fit?.corrected === true ? answerNote(part.fit) : placementNote(part);
 
   if (mounting !== undefined) {
     notes.push(mounting);

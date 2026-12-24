@@ -89,7 +89,11 @@ it('calls the finish of a fuse by its own name', () => {
   expect(describeChip('FB7', 'inductor')).toContain('Estimated inductor finish');
 });
 
-const describeTyped = (kind: string, type: string, change: { corrected?: true } = {}) => {
+const describeTyped = (
+  kind: string,
+  type: string,
+  change: { corrected?: true; named?: true } = {},
+) => {
   const size = { width: 1.6, height: 2.8, offset: 0, offsetX: 0 };
   const fit = { kind, type, evidence: 'case-frame', ...size, ...change };
   const [first] = data.parts;
@@ -110,6 +114,12 @@ it('says when the user gave the kind and size, and does not call the kind an est
 
   expect(note).toContain('Kind and size from you');
   expect(note).not.toContain('Estimated type');
+});
+
+it('says when the kind of a corrected part comes from its name', () => {
+  const note = describeTyped('capacitor', 'capacitor', { corrected: true, named: true });
+
+  expect(note).toContain("Size from you, kind from the part's name");
 });
 
 const socket = {

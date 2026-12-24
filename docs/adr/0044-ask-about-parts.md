@@ -17,12 +17,17 @@ Before a private board opens, ask about the footprints whose bodies matter most.
 count and whether a body was found. The user can give the kind, size and side of a part, or say that
 it is not fitted. One answer covers every part with that footprint. The user can always skip.
 
+Resistors, capacitors and inductors can share one footprint. There, a part with two contacts named
+R, C, L or FB keeps the kind of its name, and the answer gives its size and side. An answer that it
+is a part with wires still holds, because that is a shape and not a kind. Do not ask for each kind,
+because the file already tells them apart. Say in the inspector where the kind comes from.
+
 A file cannot say whether a pin header stands in a bare row of holes. Ask that for all such rows in
 one list, with one tick for each footprint. The holes give the size, so the user measures nothing.
 Such a header stands on its holes, wherever the outline lies.
 
-Treat an answer as final. No estimate may override it. Label it in the inspector as coming from the
-user. Never fill in an unanswered question silently.
+Treat an answer as final. Apart from such a name, nothing may override it. Label it in the inspector
+as coming from the user. Never fill in an unanswered question silently.
 
 The body keeps the middle of its outline. If it would then lie further from all contacts than its
 own size, it goes over them, because such an outline shows a whole board around a small part.

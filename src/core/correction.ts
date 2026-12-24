@@ -273,13 +273,46 @@ const absent = (part: Part): Part => {
   return layout ? { ...rest, layout: { ...layout, dnpEvidence: 'user' } } : rest;
 };
 
-const bodied = (part: Part, center: Point, change: Fitted): Part => {
+const letters = (reference: string) => /^[A-Z]+/iu.exec(reference)?.[0].toUpperCase() ?? '';
+
+const lettered: Partial<Record<string, Fitted['kind']>> = {
+  R: 'resistor',
+  C: 'capacitor',
+  L: 'inductor',
+  FB: 'inductor',
+};
+
+/**
+ * Tell whether the names of these parts decide their kinds, because one footprint holds several.
+ * A part with wires is a shape that all these kinds can have, so it does not contradict a name.
+ */
+export const namesDecide = (kind: Fitted['kind'], references: readonly string[]): boolean => {
+  if (kind === 'through') {
+    return false;
+  }
+
+  const found = new Set(references.map(letters));
+
+  return found.size > 1 && [...found].some((name) => lettered[name] !== undefined);
+};
+
+/** Return the kind that the name of a part gives, if it has two contacts as such parts do. */
+const named = (home: Part, other?: Part) => {
+  const faces = other ? [home, other] : [home];
+  const numbers = faces.flatMap((part) => boardviewPads(part).map((pad) => pad.number));
+  const contacts = new Set(numbers);
+
+  return contacts.size === 2 ? lettered[letters(home.reference)] : undefined;
+};
+
+const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part => {
   const { layout, ...rest } = bare(part);
   const { width, height } = change;
 
   const fit = {
     ...shape(part, center, change),
     corrected: true as const,
+    ...(told ? { named: true as const } : {}),
     width,
     height,
     offsetX: center.x,
@@ -298,7 +331,10 @@ const bodied = (part: Part, center: Point, change: Fitted): Part => {
 export const unpopulated = ({ layout }: Part): boolean =>
   layout?.dnp === true || layout?.dnpEvidence !== undefined;
 
-/** Apply what the user says to every part with that footprint, on both faces. */
+/**
+ * Apply what the user says to every part with that footprint, on both faces. Where the footprint
+ * holds several kinds, a resistor, capacitor or inductor keeps the kind that its name gives.
+ */
 export const correct = (board: Board, corrections: readonly Correction[]): Board => {
   const changes = new Map(corrections.map((change) => [change.package, change]));
   const homes = new Map<string, Part>();
@@ -306,6 +342,17 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
 
   for (const part of [...board.parts, ...board.back.parts]) {
     (part.layout ? homes : others).set(footprintKey(part), part);
+  }
+
+  const references = new Map<string, string[]>();
+
+  const fitted = [...homes.values()].filter((part) => !unpopulated(part));
+
+  for (const { package: footprint, reference } of fitted) {
+    const group = references.get(footprint) ?? [];
+
+    group.push(reference);
+    references.set(footprint, group);
   }
 
   const change = (part: Part): Part => {
@@ -323,9 +370,15 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
     const other = others.get(footprintKey(part));
     const owner = wanted.opposite && other ? other : home;
 
-    return part === owner
-      ? bodied(part, across(home, part, settled(home, middle(home, other), wanted)), wanted)
-      : bare(part);
+    if (part !== owner) {
+      return bare(part);
+    }
+
+    const decided = namesDecide(wanted.kind, references.get(part.package) ?? []);
+    const kind = decided ? named(home, other) : undefined;
+    const center = across(home, part, settled(home, middle(home, other), wanted));
+
+    return bodied(part, center, { ...wanted, kind: kind ?? wanted.kind }, kind !== undefined);
   };
 
   return {
