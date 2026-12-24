@@ -23,7 +23,7 @@ GROUPS = {
     "building": ("home automation", "3d printer", "relay", "ethernet"),
 }
 STARS = 5
-SLOTS = [f"second-{number:02}" for number in range(1, 31)]
+SLOTS = [f"third-{number:02}" for number in range(1, 31)]
 SMALLEST = 20_000
 # The trial's own readers refuse a larger layout.
 LARGEST = 32 * 1024**2

@@ -386,8 +386,8 @@ class ChoiceTest(unittest.TestCase):
         before = self.choose(line)["picks"]
         kept = {name: slot for name, slot in before.items() if name != "owner1/board"}
         after = self.choose(line, kept, withdrawn={"owner1/board": rules.WITHDRAWAL})
-        self.assertEqual(before["owner1/board"], "second-02")
-        self.assertEqual(after["picks"], kept | {"owner5/board": "second-02"})
+        self.assertEqual(before["owner1/board"], "third-02")
+        self.assertEqual(after["picks"], kept | {"owner5/board": "third-02"})
         self.assertEqual(after["outcome"]["owner1/board"], "withdrawn: " + rules.WITHDRAWAL)
 
     def test_a_replacement_is_judged_in_the_order_of_the_slots(self):
@@ -395,8 +395,8 @@ class ChoiceTest(unittest.TestCase):
         line = [entry(n) for n in range(3)]
         for new, later, joins in ((small, large, False), (large, small, False), (small, scatter(10, seed=6), True)):
             known = {"owner1/board": rules.places(later), "owner2/board": rules.places(new)}
-            result = self.choose(line, {"owner1/board": "second-02"}, known=known, withdrawn=["owner0/board"])
-            self.assertEqual(result["picks"].get("owner2/board"), "second-01" if joins else None)
+            result = self.choose(line, {"owner1/board": "third-02"}, known=known, withdrawn=["owner0/board"])
+            self.assertEqual(result["picks"].get("owner2/board"), "third-01" if joins else None)
 
 
 class GitHub:
@@ -600,7 +600,7 @@ class StepsTest(unittest.TestCase):
         self.run_step("choose")
         self.refuses("layouts", "Read the waiting texts first")
         selection = self.freeze()
-        self.assertEqual([board["slot"] for board in selection["boards"]], ["second-01"])
+        self.assertEqual([board["slot"] for board in selection["boards"]], ["third-01"])
         self.assertNotEqual(selection["boards"][0]["name"], "maker0/board")
         self.assertEqual(len(selection["rejected"]) + 1, 7)
         self.assertIn(selection["texts"], [curate.link(path) for path in curate.numbered(self.folder, "texts")])
@@ -665,7 +665,7 @@ class StepsTest(unittest.TestCase):
         self.refuses("choose", "Only a frozen board")
         self.write("withdrawn.json", {first: rules.WITHDRAWAL})
         second = self.freeze()
-        self.assertEqual([(b["slot"], b["name"] == first) for b in second["boards"]], [("second-01", False)])
+        self.assertEqual([(b["slot"], b["name"] == first) for b in second["boards"]], [("third-01", False)])
         self.assertEqual(second["previous"], curate.link(self.folder / "selection-1.json"))
         self.write("withdrawn.json", {})
         self.refuses("choose", "withdrawn.json may only gain")

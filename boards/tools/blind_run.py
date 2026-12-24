@@ -20,7 +20,7 @@ from trial_rules import digest
 
 ROOT = TOOLS.parents[1]
 # A file can't name the commit that holds it, so a tag marks the frozen commit. The seal records its SHA.
-FROZEN = "second-trial-frozen"
+FROZEN = "third-trial-frozen"
 PRODUCT = ("src", "server", "boards/tools", "package.json", "pnpm-lock.yaml", "vite.config.ts", "tsconfig.json")
 VIEWERS = ("boards/tools/views.ts", "boards/tools/viewPage.ts")
 MODULES = "blind blind_checks blind_inputs blind_limits blind_run blind_score check check_blind inventory".split()
@@ -458,7 +458,7 @@ def start_notice(record):
     """Give the text to publish before the first run, so that a second one can't pass for it."""
     return "\n".join((
         "Publish this text before the first run:",
-        "  Secondbench, second blind trial: start. The one first run begins under this seal.",
+        "  Secondbench, third blind trial: start. The one first run begins under this seal.",
         f"  Seal: {identify(record)}",
         f"  Frozen commit: {record['product']['base']}",
     ))
@@ -471,7 +471,7 @@ def end_notice(root, label, approved, faults):
     state += ", repaired" if label == "first" and repair_record(root) else ""
     return "\n".join((
         "Publish this text now:",
-        f"  Secondbench, second blind trial: {state}. Run: {label}.",
+        f"  Secondbench, third blind trial: {state}. Run: {label}.",
         f"  Seal: {approved}",
         f"  Evidence: {evidence(root, label)}",
         f"  Slots with a fault: {', '.join(faults) or 'none'}",
@@ -494,7 +494,7 @@ def repair_notice(approved, evidence_digest, tools):
     """Give the text to publish before a repair, so that a second one can't replace a bad first one."""
     return "\n".join((
         "Publish this text before the repair measures anything:",
-        "  Secondbench, second blind trial: start of the one repair.",
+        "  Secondbench, third blind trial: start of the one repair.",
         f"  Seal: {approved}",
         f"  Evidence of the first run: {evidence_digest}",
         *(f"  {name}: {after}" for name, (_, after) in tools.items()),

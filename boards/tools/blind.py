@@ -1,4 +1,4 @@
-"""Run and score the second blind evaluation. boards/README.md describes the inputs and rules."""
+"""Run and score the third blind evaluation. boards/README.md describes the inputs and rules."""
 
 import argparse
 import json

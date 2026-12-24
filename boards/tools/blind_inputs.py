@@ -18,7 +18,7 @@ from curate_rules import places, relative
 from trial_rules import digest
 
 # Every other file takes the boards' names and number from here.
-SLOTS = [f"second-{i:02}" for i in range(1, 31)]
+SLOTS = [f"third-{i:02}" for i in range(1, 31)]
 RETIRED = [f"blind-{i:02}" for i in range(1, 31)]
 SOURCE = ("board.kicad_pcb.gz", "LICENSE", "source.json")
 ANNOTATIONS = ("population.json", "expectations.json", "probes.json")

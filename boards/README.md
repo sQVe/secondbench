@@ -171,7 +171,7 @@ private. Only their digests are public.
 9. **Leave out relatives.** A relative has 30% or more of its footprints with the same package at
    the same relative place as an earlier, practice or chosen board, at any shift or quarter turn.
    One shared footprint is not enough.
-10. **Freeze** the choice in slots `second-01` to `second-30`, in the order of the draw, with the
+10. **Freeze** the choice in slots `third-01` to `third-30`, in the order of the draw, with the
     reason for every repository that is not in it. After that a board leaves for one reason only:
     more than 5% of its parts are unsettled. The next in line that fits takes the empty slot, and no
     other board moves. A withdrawn board never returns.
@@ -193,9 +193,12 @@ takes its place.
 ## Blind evaluation
 
 `pnpm run bench:blind` measures the frozen importer on layouts nobody has tuned it for. This is the
-second trial. [`blind_inputs.py`](tools/blind_inputs.py) holds the names of its slots, `second-01`
-to `second-30`, and of the first trial's, which are spent. Everything for a slot stays in its
-ignored `reports/phase5b/` folder. The first trial can only be scored at its own Git tag.
+third trial. [`blind_inputs.py`](tools/blind_inputs.py) holds the names of its slots, `third-01` to
+`third-30`. Its boards are the next in the line that was drawn for the second trial, by the same
+rules. The boards of the second trial, their owners and their relatives are out. Nobody had opened
+the layouts of the new boards when the importer was frozen, but their order was already known then.
+Everything for a slot stays in its ignored `reports/phase5b/` folder. An earlier trial can only be
+scored at its own Git tag.
 
 | File                 | Content                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -229,7 +232,7 @@ Annotate before anyone sees an import. List every footprint once, as fitted, `ex
 
 1. `validate` checks the slots without importing. It also lists what only a person can judge.
 2. `seal` needs every slot to be complete, the first trial's layouts to compare with, and the tag
-   `second-trial-frozen` on the frozen commit. It prints a record of the inputs, code, tools and
+   `third-trial-frozen` on the frozen commit. It prints a record of the inputs, code, tools and
    installed packages, one digest and a start notice. It also lists what the reference withholds on
    each board: optional parts, dropped points, and unsettled claims with their `atMost`. Publish the
    notice before the first run. A later start under the same trial then can't pass for the first.
