@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
-import { UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Component, UiSchema } from 'effect/ui';
+import { Html, HtmlCommand } from 'effect/ui/html';
 
 import { boardFace, boardSchema, boardviewPads, footprintKey } from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
@@ -9,7 +9,6 @@ import {
   around,
   correct,
   correction,
-  fittedCorrection,
   partKind,
   partKinds,
   headerOf,
@@ -19,7 +18,7 @@ import {
   unpopulated,
   within,
 } from '../core/correction.ts';
-import type { Box, Correction, Fitted, Header } from '../core/correction.ts';
+import type { Box, Correction, Header } from '../core/correction.ts';
 import { packageBody } from './render/render.ts';
 
 type Point = Readonly<{ x: number; y: number }>;
@@ -46,7 +45,7 @@ interface Question {
   readonly header: Header | undefined;
 }
 
-const batch = 5;
+const batch = 3;
 
 // A drawn body is right more often than not, and a single land seldom carries one. Chosen, not measured.
 const drawnShare = 0.3;
@@ -226,16 +225,9 @@ const settle = (footprint: string, { choice, width, height, opposite, onContacts
   return found._tag === 'Some' ? found.value : footprint;
 };
 
-const recalled = ({ kind, width, height, opposite, onContacts }: Fitted): Answer => ({
-  choice: kind,
-  width: String(width),
-  height: String(height),
-  opposite,
-  onContacts: onContacts ?? false,
-});
-
 const messages = UiSchema.TaggedEnum({
   Answer: { package: Schema.String, answer },
+  Check: {},
   More: {},
   Open: {},
 });
@@ -318,46 +310,31 @@ const estimate = ({ body }: Question) => {
   return `Estimated: ${nameOf(body.kind)}, ${width} × ${height} mm.`;
 };
 
-const properties = Schema.Struct({
-  board: boardSchema,
-  /** What the user said about footprints on earlier boards. */
-  earlier: Schema.Array(fittedCorrection),
-});
+const heading = Html.ref('CheckHeading', 'h1');
 
-const opened = {
-  board: boardSchema,
-  /** The bodies to remember for other boards. A part that this board leaves out says nothing about those. */
-  bodies: Schema.Array(fittedCorrection),
-  /** The footprints whose estimate looks right, so that an earlier answer no longer holds. */
-  forgotten: Schema.Array(Schema.String),
-};
-
-/** Ask about the parts that matter most before a private board opens. */
+/** Offer to correct the parts that matter most before a private board opens. The user need not answer. */
 export const partCheck = Html.component({
   name: 'PartCheck',
-  props: properties,
+  props: Schema.Struct({ board: boardSchema }),
   model: Schema.Struct({
+    checking: Schema.Boolean,
     shown: Schema.Int,
     answers: Schema.Record(Schema.String, answer),
     problem: Schema.NullOr(Schema.String),
   }),
   message: messages,
-  events: UiSchema.TaggedEnum({ Open: opened }),
+  events: UiSchema.TaggedEnum({ Open: { board: boardSchema } }),
 }).make({
-  init: ({ props: { board, earlier } }) => {
-    const footprints = questions(board).map((question) => question.package);
-    const known = new Set(footprints);
-    const found = earlier.filter((body) => known.has(body.package));
-    const answers = Object.fromEntries(found.map((body) => [body.package, recalled(body)]));
-
-    return { shown: batch, answers, problem: null };
-  },
+  init: () => ({ checking: false, shown: batch, answers: {}, problem: null }),
   update: {
     Answer: (step, message) =>
       step.evolve({
         answers: { ...step.model.answers, [message.package]: message.answer },
         problem: null,
       }),
+    // The button that had focus is gone, so a screen reader would lose its place.
+    Check: (step) =>
+      step.evolve({ checking: true }).run(HtmlCommand.focus(heading, () => Component.noop)),
     More: (step) => step.evolve({ shown: step.model.shown + batch }),
     Open: (step) => {
       const settled = Object.entries(step.model.answers)
@@ -372,23 +349,32 @@ export const partCheck = Html.component({
 
       const changes = settled.filter((found): found is Correction => typeof found !== 'string');
 
-      const bodies = changes.filter((change): change is Fitted => change.fitted);
-
-      const forgotten = Object.entries(step.model.answers)
-        .filter(([, given]) => given.choice === keep)
-        .map(([footprint]) => footprint);
-
-      const board = correct(step.props.board, changes);
-
-      return step.emit({ _tag: 'Open', board, bodies, forgotten });
+      return step.emit({ _tag: 'Open', board: correct(step.props.board, changes) });
     },
   },
   view: (h, model) => {
-    const footprints = h.props.earlier.map((body) => body.package);
-    const before = new Set(footprints);
-    const all = questions(h.props.board);
-    const known = all.filter((question) => before.has(question.package));
-    const asked = all.filter((question) => !before.has(question.package));
+    const asked = questions(h.props.board);
+
+    if (!model.checking) {
+      const open = h.button.class('primary').on('click', messages.Open());
+      const skip = open.children('Open with estimates');
+      const check = h.button.on('click', messages.Check()).children('Check parts');
+      const hint = h.p('If you have the board or know its parts, you can correct them first.');
+      const advice = asked.length > 0 ? [hint] : [];
+      const buttons = asked.length > 0 ? [skip, check] : [skip];
+      const actions = h.div.class('choice').children(...buttons);
+
+      return h.section
+        .class('preview part-check')
+        .children(
+          h.h1('Your board is ready'),
+          h.p(
+            'The file does not say how big parts are, so their bodies are estimates. A wrong body can hide a contact or show one that is covered, so the probe may name the wrong contact.',
+          ),
+          ...advice,
+          actions,
+        );
+    }
 
     const card = (question: Question) => {
       const footprint = question.package;
@@ -426,7 +412,7 @@ export const partCheck = Html.component({
           .selected(given.choice === value)
           .children(label);
 
-      const kept = question.body ? 'Looks right' : "I don't know";
+      const kept = question.body ? 'Keep estimate' : "I don't know";
 
       const choice = h.select
         .attr('aria-label', 'What is ' + footprint)
@@ -521,28 +507,19 @@ export const partCheck = Html.component({
     const buttons = asked.length > model.shown ? [open, more] : [open];
     const actions = h.div.class('choice').children(...buttons);
 
-    const remembered = [
-      h.h2('Your answers from earlier boards'),
-      h.p('These are filled in already. Check that they fit this board too.'),
-      h.ul.children(...known.map(card)),
-    ];
-
-    const review = known.length > 0 ? remembered : [];
+    const title = h.h1.ref(heading).attr('tabindex', '-1').children('Check these parts');
     const alert = h.p.attr('role', 'alert').children(model.problem ?? '');
 
     return h.section
       .class('preview part-check')
       .children(
-        h.h1('Check these parts'),
+        title,
         h.p(
-          'The file does not say how big parts are, so their bodies are estimates. These footprints matter most. Correct those that are wrong. One answer covers every part with that footprint.',
+          'These footprints matter most. Correct only what you can check, and leave the rest as it is. One answer covers every part with that footprint.',
         ),
-        h.p(
-          'Width and height are those of the body in the drawing, without its leads. Skip what you do not know.',
-        ),
+        h.p('Width and height are those of the body in the drawing, without its leads.'),
         ...undrawn,
         list,
-        ...review,
         alert,
         actions,
       );

@@ -218,9 +218,7 @@ export const preview = Html.component({
         h.p(
           `Open one .kicad_pcb layout up to ${layoutMebibytes} MiB. Embedded files and images are left out. Components are estimated from footprints. No STEP files or electrical simulation.`,
         ),
-        h.p(
-          'The importer runs locally. Only this tab keeps the preview, for up to 30 minutes. This browser remembers the names of footprints you correct, with the kind, size and side you give.',
-        ),
+        h.p('The importer runs locally. Only this tab keeps the preview, for up to 30 minutes.'),
         action,
         status,
         consent,
