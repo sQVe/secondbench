@@ -32,6 +32,7 @@ interface Header {
   readonly rows: number;
   readonly width: number;
   readonly height: number;
+  readonly center: Point;
 }
 
 /** One footprint to ask about, drawn from its first part. */
@@ -80,6 +81,9 @@ const drawnBody = (part: Part, home: Part): Drawn | undefined => {
   return { kind: part.fit?.type ?? kind, box, opposite: part !== home };
 };
 
+const decimals = 2;
+const shortened = (value: number) => Number(value.toFixed(decimals));
+
 const finest = 1;
 const coarsest = 2.6;
 const slack = 0.05;
@@ -97,7 +101,7 @@ const evenly = (values: readonly number[]) => {
     (value, index) => Math.abs(value - (places[0] ?? 0) - index * (pitch ?? 0)) <= slack,
   );
 
-  return even ? { count: places.length, pitch } : undefined;
+  return even ? { count: places.length, pitch, middle: (places[0] ?? 0) + span / 2 } : undefined;
 };
 
 /** Find a header that fits holes in one or two rows. The file cannot say whether it is there. */
@@ -113,11 +117,17 @@ const headerOf = (holes: readonly Point[]): Header | undefined => {
   const rows = vertical.count;
   const pitch = horizontal.pitch ?? vertical.pitch ?? 0;
   const square = Math.abs((vertical.pitch ?? pitch) - pitch) <= slack;
-  const standard = pitch >= finest && pitch <= coarsest;
+  const standard = pitch >= finest - slack && pitch <= coarsest + slack;
   const filled = columns * rows === holes.length && Math.min(columns, rows) <= 2;
 
   return square && standard && filled
-    ? { columns, rows, width: columns * pitch, height: rows * pitch }
+    ? {
+        columns,
+        rows,
+        width: shortened(columns * pitch),
+        height: shortened(rows * pitch),
+        center: { x: horizontal.middle, y: vertical.middle },
+      }
     : undefined;
 };
 
@@ -230,13 +240,13 @@ const answer = Schema.Struct({
   width: Schema.String,
   height: Schema.String,
   opposite: Schema.Boolean,
+  onContacts: Schema.Boolean,
 });
 
 type Answer = typeof answer.Type;
 
 const marginShare = 0.1;
-const decimals = 2;
-const rounded = (value: number) => String(Number(value.toFixed(decimals)));
+const rounded = (value: number) => String(shortened(value));
 
 const untouched = ({ body, lines }: Question): Answer => {
   const box = body?.box ?? around(lines.flat());
@@ -246,13 +256,14 @@ const untouched = ({ body, lines }: Question): Answer => {
     width: box ? rounded(box.right - box.left) : '',
     height: box ? rounded(box.bottom - box.top) : '',
     opposite: body?.opposite ?? false,
+    onContacts: false,
   };
 };
 
 const decode = Schema.decodeUnknownOption(correction);
 
 /** Turn an answer into a correction. Return the footprint itself if its size is unusable. */
-const settle = (footprint: string, { choice, width, height, opposite }: Answer) => {
+const settle = (footprint: string, { choice, width, height, opposite, onContacts }: Answer) => {
   if (choice === none) {
     return { package: footprint, fitted: false } as const;
   }
@@ -264,16 +275,18 @@ const settle = (footprint: string, { choice, width, height, opposite }: Answer) 
     width: Number(width.replace(',', '.')),
     height: Number(height.replace(',', '.')),
     opposite,
+    ...(onContacts && choice === 'header' ? { onContacts: true } : {}),
   });
 
   return found._tag === 'Some' ? found.value : footprint;
 };
 
-const recalled = ({ kind, width, height, opposite }: Fitted): Answer => ({
+const recalled = ({ kind, width, height, opposite, onContacts }: Fitted): Answer => ({
   choice: kind,
   width: String(width),
   height: String(height),
   opposite,
+  onContacts: onContacts ?? false,
 });
 
 const messages = UiSchema.TaggedEnum({
@@ -307,7 +320,7 @@ const path = (rings: readonly (readonly Point[])[], closed: boolean) =>
     .map((ring) => 'M' + ring.map(({ x, y }) => `${x},${y}`).join('L') + (closed ? 'Z' : ''))
     .join('');
 
-const bodyBox = ({ body, center: { x, y } }: Question, given: Answer): Box | undefined => {
+const bodyBox = ({ body, center, header }: Question, given: Answer): Box | undefined => {
   if (given.choice === none) {
     return undefined;
   }
@@ -316,6 +329,8 @@ const bodyBox = ({ body, center: { x, y } }: Question, given: Answer): Box | und
     return body?.box;
   }
 
+  const seated = given.onContacts && given.choice === 'header';
+  const { x, y } = (seated ? header?.center : undefined) ?? center;
   const width = Number(given.width.replace(',', '.'));
   const height = Number(given.height.replace(',', '.'));
 
@@ -520,6 +535,7 @@ export const partCheck = Html.component({
         width: rounded(width),
         height: rounded(height),
         opposite: false,
+        onContacts: !ticked,
       };
 
       const tick = h.input

@@ -148,7 +148,7 @@ it('reads the metal of a part that hangs over the edge of the board', () => {
   ]);
 });
 
-it('hides the lands beneath an LED with more than two contacts', () => {
+it('hides the lands beneath an LED only if it has more than two contacts', () => {
   const corners = [-0.65, 0.65].flatMap((x) =>
     [-0.55, 0.55].map((y) => ({ number: `${x}/${y}`, x, y, width: 0.8, height: 0.7 })),
   );
@@ -157,4 +157,14 @@ it('hides the lands beneath an LED with more than two contacts', () => {
   const spots = [{ x: -0.65, y: -0.55 }];
 
   expect(read(fitted({ reference: 'D1' }, corners, size), spots)).toEqual([null]);
+
+  const pair = [
+    { number: '1', x: -1, y: 0, width: 0.8, height: 1 },
+    { number: '2', x: 1, y: 0, width: 0.8, height: 1 },
+    { number: '', x: 0, y: 3, width: 0.8, height: 1 },
+  ];
+
+  const ends = fitted({ reference: 'D1' }, pair, { ...size, height: 1 });
+
+  expect(read(ends, [{ x: -0.9, y: 0 }])).toEqual(['D1.0']);
 });

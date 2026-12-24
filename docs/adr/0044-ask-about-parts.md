@@ -19,6 +19,7 @@ it is not fitted. One answer covers every part with that footprint. The user can
 
 A file cannot say whether a pin header stands in a bare row of holes. Ask that for all such rows in
 one list, with one tick for each footprint. The holes give the size, so the user measures nothing.
+Such a header stands on its holes, wherever the outline lies.
 
 Treat an answer as final. No estimate may override it. Label it in the inspector as coming from the
 user. Never fill in an unanswered question silently.

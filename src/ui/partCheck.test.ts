@@ -108,9 +108,20 @@ it('sizes a header by its holes, in the axes of the footprint', () => {
   const [turned] = headers(holed('Lab:Turned', row(4, 2.54), { angle: 90 }));
 
   expect(single).toMatchObject({ columns: 4, rows: 1 });
-  expect([single?.width, single?.height].map((v) => v?.toFixed(2))).toEqual(['10.16', '2.54']);
+  expect(single).toMatchObject({ width: 10.16, height: 2.54 });
   expect(double).toMatchObject({ columns: 3, rows: 2, width: 6, height: 4 });
   expect(turned).toMatchObject({ columns: 1, rows: 4 });
+});
+
+it('takes a pitch at its limit, whatever the rounding of the places', () => {
+  const [fine] = headers(
+    holed('Lab:Fine', [
+      [3.1, 10],
+      [4.1, 10],
+    ]),
+  );
+
+  expect(fine).toMatchObject({ columns: 2, width: 2, height: 1 });
 });
 
 it('offers no header for a drawn part, surface lands or holes that no header fits', () => {
@@ -257,7 +268,8 @@ it.effect('forgets an answer that the user takes back, but not for a part left o
 
 it.effect('fits a header where the user ticks a bare row, and takes it back', () =>
   Effect.gen(function* () {
-    const board = boardOf(holed('Lab:Row', row(4, 2.54)));
+    const courtyard = [square(1, 3, 6)];
+    const board = boardOf(holed('Lab:Row', row(4, 2.54), { layout: { ...layout, courtyard } }));
     const play = yield* HtmlPlay.make(partCheck, { board, earlier: [] });
     const tick = HtmlLocator.role('checkbox', { name: 'Lab:Row: Row, 4 × 1 holes' });
 
@@ -266,7 +278,10 @@ it.effect('fits a header where the user ticks a bare row, and takes it back', ()
     yield* play.click(open);
 
     expect(play.root.emitted).toMatchObject([
-      { board: { parts: [{ fit: { type: 'header', corrected: true, width: 10.16 } }] } },
+      {
+        board: { parts: [{ fit: { type: 'header', corrected: true, width: 10.16, offset: 0 } }] },
+        bodies: [{ kind: 'header', onContacts: true }],
+      },
     ]);
 
     yield* play.click(tick);

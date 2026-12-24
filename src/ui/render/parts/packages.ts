@@ -257,7 +257,9 @@ const corroborated = (part: Part, body: Body) => {
 const chipKind = ({ kind }: NonNullable<Part['fit']>, part: Part) => {
   if (kind === 'led') {
     // An LED with more contacts has them all beneath it.
-    return new Set(part.pads.map((pad) => pad.number)).size <= 2;
+    const numbers = part.pads.map((pad) => pad.number).filter((number) => number !== '');
+
+    return new Set(numbers).size <= 2;
   }
 
   return ['resistor', 'capacitor', 'inductor'].includes(kind);

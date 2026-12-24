@@ -150,6 +150,30 @@ it('brings a body back to the face of its footprint without moving it on the boa
   expect(back.parts[0]).toMatchObject({ mounted: false });
 });
 
+it('puts a body on its contacts if the user says that it stands there', () => {
+  const courtyard = [
+    [
+      { x: -6, y: -1 },
+      { x: 6, y: 5 },
+    ],
+  ];
+
+  const aside = part({
+    angle: 90,
+    layout: { ...layout, courtyard },
+    pads: [pad(10, 21), pad(10, 15)],
+  });
+
+  const wanted = { ...chip, kind: 'header', height: 2 } as const;
+  const kept = correct(boardOf([aside]), [wanted]).parts[0]?.fit;
+  const seated = correct(boardOf([aside]), [{ ...wanted, onContacts: true }]).parts[0]?.fit;
+
+  expect(kept?.offsetX).toBeCloseTo(0);
+  expect(kept?.offset).toBeCloseTo(2);
+  expect(seated?.offsetX).toBeCloseTo(2);
+  expect(seated?.offset).toBeCloseTo(0);
+});
+
 const outlined = (bottom: number) => {
   const courtyard = [
     [

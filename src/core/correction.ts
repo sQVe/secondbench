@@ -47,6 +47,8 @@ export const fittedCorrection = Schema.Struct({
   height: length,
   /** Whether the body sits on the face opposite its footprint. */
   opposite: Schema.Boolean,
+  /** The body stands on its contacts, wherever the outline lies. */
+  onContacts: Schema.optionalKey(Schema.Literal(true)),
 });
 
 /** What the user says about every part with one footprint. */
@@ -125,7 +127,7 @@ export const middle = (home: Part, other?: Part): Point => {
  * around a part, so its middle can be far from the part. A case that would lie further from all
  * contacts than its own size goes over them.
  */
-const settled = (home: Part, center: Point, { width, height }: Fitted): Point => {
+const settled = (home: Part, center: Point, { width, height, onContacts }: Fitted): Point => {
   const places = boardviewPads(home).map((pad) => within(home, pad));
   const contacts = around(places);
 
@@ -137,9 +139,9 @@ const settled = (home: Part, center: Point, { width, height }: Fitted): Point =>
   const aside = Math.max(left - center.x, center.x - right) - width / 2;
   const beyond = Math.max(top - center.y, center.y - bottom) - height / 2;
 
-  return aside > width || beyond > height
-    ? { x: (left + right) / 2, y: (top + bottom) / 2 }
-    : center;
+  const apart = aside > width || beyond > height;
+
+  return onContacts === true || apart ? { x: (left + right) / 2, y: (top + bottom) / 2 } : center;
 };
 
 const shape = (part: Part, { kind, width, height }: Fitted) => {
