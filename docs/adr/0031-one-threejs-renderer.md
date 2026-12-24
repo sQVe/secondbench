@@ -236,6 +236,11 @@ board edge and some LEDs, so their feet are a guess from similar parts. A real l
 before the end of its land and can be lower or higher than drawn. The models agree on neither, so
 the foot only shows that a lead is there.
 
+The case of a chip can come from a plain drawing that does not show its leads. Such a chip gets feet
+if every land that runs out past the case does so by at least 0.6 mm. The lands of a leadless chip
+run out less. On 40 real boards, those of chips with legs and the right case ran out at least 0.75
+mm. The limit is a choice below that.
+
 Coils get no feet, because the small ones are bare blocks whose lands run out just as far. For the
 same reason nothing of 2 mm or less gets feet, and an LED needs four alike lands. The name or value
 of a capacitor must state a type that has leads, and no word there may speak against it. A mounting

@@ -1,9 +1,11 @@
+import { exposedRings } from '../../../core/board.ts';
 import type { Pad, Part } from '../../../core/board.ts';
 import type { Point } from '../geometry.ts';
 import { holdsPart } from '../lands.ts';
 import { underCase } from '../openings.ts';
 import { packageBody } from '../parts/packages.ts';
 import { statesLeads } from '../parts/terminations.ts';
+import { local, radians } from '../placement.ts';
 
 type Body = NonNullable<ReturnType<typeof packageBody>>;
 
@@ -79,6 +81,10 @@ const isContact = (part: Part, pad: Pad) => {
     return namesContact(part, pad);
   }
 
+  if (part.fit?.type === 'chip' && !namesContact(part, pad)) {
+    return false;
+  }
+
   const paired = pad.number !== '' && (twins(part).get(pad) ?? 0) > 0;
   const pegged = onPegs(part) && namesContact(part, pad);
 
@@ -122,27 +128,6 @@ const answeredFeet = (part: Part, body: Body, type: string) => {
   return typesWithLeads.has(type);
 };
 
-/** Tell whether a surface part of this type has leads that run out from its case over its lands. */
-export const hasFeet = (part: Part): boolean => {
-  const body = packageBody(part);
-
-  if (!body) {
-    return false;
-  }
-
-  const type = part.fit?.type ?? body.kind;
-
-  if (part.fit?.corrected === true) {
-    return body.evidence !== 'vertical-grid' && answeredFeet(part, body, type);
-  }
-
-  if (Math.max(body.width, body.height) <= smallest) {
-    return false;
-  }
-
-  return plain.has(body.kind) && footed.has(type) && !canBeBare(part, type);
-};
-
 const shortest = 0.2;
 const seat = 0.1;
 
@@ -172,6 +157,62 @@ export const nearestWall = (
   });
 
   return walls.reduce((best, next) => (next.share > best.share ? next : best));
+};
+
+const legReach = 0.6;
+const roundOff = 1e-6;
+
+const findLegged = (part: Part, body: Body) => {
+  const angle = radians(part.angle);
+
+  const reaches = part.pads
+    .filter((pad) => namesContact(part, pad))
+    .map((pad) => {
+      const outline = exposedRings(pad)
+        .flat()
+        .map((place) => local(place, part, angle));
+
+      return nearestWall(body, outline).past;
+    })
+    .filter((past) => past > roundOff);
+
+  return reaches.length > 1 && Math.min(...reaches) >= legReach - roundOff;
+};
+
+const legged = new WeakMap<Part, boolean>();
+
+/** The lands of a leadless chip run out past its case only a little. Those of a chip with legs carry whole feet. */
+const isLegged = (part: Part, body: Body) => {
+  const known = legged.get(part) ?? findLegged(part, body);
+
+  legged.set(part, known);
+
+  return known;
+};
+
+/** Tell whether a surface part of this type has leads that run out from its case over its lands. */
+export const hasFeet = (part: Part): boolean => {
+  const body = packageBody(part);
+
+  if (!body) {
+    return false;
+  }
+
+  const type = part.fit?.type ?? body.kind;
+
+  if (part.fit?.corrected === true) {
+    return body.evidence !== 'vertical-grid' && answeredFeet(part, body, type);
+  }
+
+  if (Math.max(body.width, body.height) <= smallest) {
+    return false;
+  }
+
+  if (body.kind === 'neutral' && type === 'chip') {
+    return isLegged(part, body);
+  }
+
+  return plain.has(body.kind) && footed.has(type) && !canBeBare(part, type);
 };
 
 /** Find the wall that most of a land runs out past, if the case stands there. */
