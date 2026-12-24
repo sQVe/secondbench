@@ -140,6 +140,10 @@ export const deposits = (board: Board, joints: readonly Joint[]): Deposit[] => {
   return result;
 };
 
+/** A flush contact stands in a pool of solder that covers its land. */
+export const flushDeposits = (joints: readonly Joint[]): Deposit[] =>
+  joints.flatMap(({ pad, profile }) => (profile === 'flush' ? [{ pad, profile: 'edge' }] : []));
+
 const precision = 5;
 
 const contours = ({ pad, post }: Deposit) => {

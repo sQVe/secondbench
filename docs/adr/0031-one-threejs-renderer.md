@@ -241,7 +241,16 @@ same reason nothing of 2 mm or less gets feet, and an LED needs four alike lands
 of a capacitor must state a type that has leads, and no word there may speak against it. A mounting
 tab has a land of its own size, so a land that no other contact shares gets no foot. Neither does a
 land at an opening in the case, because the models disagree there. The limits are guesses that fit
-those models.
+those models. A key switch socket stands on pegs in the board, so its two lands are contacts at any
+size.
+
+Leadless chips, crystals, LEDs, sensors, modules, and coils and capacitors on bottom lands, have no
+leads, but most of them show metal in their walls. So each land that meets a wall gets a flat
+contact in that wall. A probe on it reaches that land. A land that ends or starts more than 0.05 mm
+from the wall, half the width of a drawn line, gets none. The same layout can hold a part that shows
+no metal at its sides, and nothing in the file tells them apart. A module whose solder lands are
+known gets none, because it is drawn with an edge of its own. The width and height of the contact
+are guesses.
 
 A name such as DIP254P762X508-20 states a chip in a standard DIP. If the pins agree with the pitch,
 the span and the count in it, the chip gets the body of a common maker's DIP, close to JEDEC MS-001,

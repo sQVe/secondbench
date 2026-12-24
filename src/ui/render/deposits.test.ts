@@ -23,7 +23,8 @@ it('estimates tab and edge solder without giving it any physical probe hits', ()
   const scene = populate(board, false);
   const tabs = scene.inferred.filter((item) => item.profile === 'tab');
   expect(tabs).toHaveLength(4);
-  expect(scene.inferred.filter((item) => item.profile === 'edge')).toHaveLength(8);
+  expect(scene.joints.filter((item) => item.profile === 'flush')).toHaveLength(8);
+  expect(scene.inferred.filter((item) => item.profile === 'edge')).toHaveLength(0);
   const meshes = depositMeshes(tabs);
 
   for (const { pad } of tabs) {

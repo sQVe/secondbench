@@ -1,5 +1,6 @@
 import { boardviewPads, exposedRings, footprintKey, surfacePads } from '../../core/board.ts';
 import type { Board, Part, Pad } from '../../core/board.ts';
+import { flushContact } from './flush.ts';
 import {
   contains,
   distance as edgeDistance,
@@ -25,7 +26,7 @@ export interface Joint extends Point {
   readonly depth: number;
   readonly contactLength: number;
   readonly width: number;
-  readonly profile: 'termination' | 'fine' | 'socket' | 'standard';
+  readonly profile: 'termination' | 'fine' | 'socket' | 'standard' | 'flush';
   readonly padOwner?: string;
 }
 
@@ -44,7 +45,9 @@ const seamTolerance = 1e-9;
 // KiCad rounds vertices and pad centers independently to its nanometre grid.
 const boundaryTolerance = 0.000002;
 
-const jointStyle = (body: NonNullable<ReturnType<typeof packageBody>>): Joint['profile'] =>
+const jointStyle = (
+  body: NonNullable<ReturnType<typeof packageBody>>,
+): Exclude<Joint['profile'], 'flush'> =>
   body.core > 0 ? 'termination' : (body.lead ?? 'standard');
 
 /** Tell whether a lead leaves the case through its top or bottom wall instead of its left or right. */
@@ -163,6 +166,39 @@ const toeJoints = (part: Part, pads: readonly Pad[]): Joint[] => {
   return results;
 };
 
+const flushJoints = (part: Part, pads: readonly Pad[]): Joint[] => {
+  const angle = radians(part.angle);
+
+  return pads.flatMap((pad): Joint[] => {
+    const outline = exposedRings(pad)
+      .flat()
+      .map((p) => local(p, part, angle));
+
+    const contact = flushContact(part, pad, outline);
+
+    if (!contact) {
+      return [];
+    }
+
+    const root = rotate(contact.root, -angle);
+
+    return [
+      {
+        pad,
+        profile: 'flush',
+        padOwner: footprintKey(part),
+        x: part.x + root.x,
+        y: part.y + root.y,
+        angle: contact.angle - angle,
+        width: contact.width,
+        length: 0,
+        contactLength: 0,
+        depth: contact.depth,
+      },
+    ];
+  });
+};
+
 const inferJoints = (part: Part, pads: readonly Pad[]): Joint[] => {
   const body = packageBody(part);
 
@@ -234,13 +270,17 @@ export const estimatedJoints = (part: Part): readonly Joint[] => {
   const toes = base.models.length === 0 && hasToes(base);
   const inset = pads.filter((pad) => toes || insetLand(base, pad));
 
-  const joints = [
+  const leads = [
     ...inferJoints(
       base,
       pads.filter((pad) => !inset.includes(pad)),
     ),
     ...toeJoints(base, inset),
   ];
+
+  const drawn = new Set(leads.map((joint) => joint.pad));
+  const flush = base.models.length === 0 ? pads.filter((pad) => !drawn.has(pad)) : [];
+  const joints = [...leads, ...flushJoints(base, flush)];
 
   placements.set(part, joints);
 
@@ -340,7 +380,7 @@ const nearby = (board: Board, point: Point) => {
   return result;
 };
 
-const matchedPad = (part: Part, point: Point & { readonly terminal?: boolean }, id: string) => {
+const matchedPad = (part: Part, point: PickPoint, id: string) => {
   if (point.terminal !== true) {
     return { part, pad: null };
   }
@@ -353,7 +393,9 @@ const matchedPad = (part: Part, point: Point & { readonly terminal?: boolean }, 
     return { part, pad: contact ?? null };
   }
 
-  const pad = surfacePads(part).find((land) => land.id === id && onOpening(land, point));
+  // A flush contact stands just outside a land that ends at the wall.
+  const reached = (land: Pad) => point.leadPadId === id || onOpening(land, point);
+  const pad = surfacePads(part).find((land) => land.id === id && reached(land));
 
   return { part, pad: pad ?? null };
 };

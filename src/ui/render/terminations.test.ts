@@ -119,7 +119,7 @@ const covered = [undefined, undefined];
 
 const verdict = ({ part, scene, contacts }: ReturnType<typeof passive>) => {
   const seen = {
-    joints: estimatedJoints(part).length,
+    joints: estimatedJoints(part).filter((joint) => joint.profile !== 'flush').length,
     solder: deposits(scene, []).length,
     outside: contacts(-0.1),
     drawing: part.pads.map((p) => pick(scene, p, true)?.pad?.id),

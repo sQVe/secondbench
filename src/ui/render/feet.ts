@@ -11,6 +11,8 @@ interface Wall {
   readonly vertical: boolean;
   readonly sign: number;
   readonly start: number;
+  readonly past: number;
+  readonly inner: number;
 }
 
 const footed = new Set(['switch', 'capacitor', 'socket', 'plug', 'header', 'led']);
@@ -68,8 +70,16 @@ const twins = (part: Part) => {
   return counts;
 };
 
+// A key switch socket stands on pegs in the board, so its two lands are contacts at any size.
+const onPegs = (part: Part) => packageBody(part)?.evidence === 'standard-holes';
+
 /** A tab that only holds the part has a land of its own size. A lead has the land of a contact. */
-const isContact = (part: Part, pad: Pad) => pad.number !== '' && (twins(part).get(pad) ?? 0) > 0;
+const isContact = (part: Part, pad: Pad) => {
+  const paired = pad.number !== '' && (twins(part).get(pad) ?? 0) > 0;
+  const pegged = onPegs(part) && namesContact(part, pad);
+
+  return paired || pegged;
+};
 
 const ledContacts = 4;
 
@@ -106,6 +116,34 @@ export const hasFeet = (part: Part): boolean => {
 const shortest = 0.2;
 const seat = 0.1;
 
+/**
+ * Find the wall that most of an outline runs out past, and how far its ends lie from that wall. With
+ * some slack, an outline that ends just before a wall still counts as past it.
+ */
+export const nearestWall = (
+  body: Pick<Body, 'width' | 'height' | 'offset' | 'offsetX'>,
+  outline: readonly Point[],
+  slack = 0,
+): Wall => {
+  const x = body.offsetX ?? 0;
+
+  const walls = [
+    { vertical: false, sign: 1, start: x + body.width / 2 },
+    { vertical: false, sign: -1, start: x - body.width / 2 },
+    { vertical: true, sign: 1, start: body.offset + body.height / 2 },
+    { vertical: true, sign: -1, start: body.offset - body.height / 2 },
+  ].map((wall) => {
+    const along = outline.map((p) => ((wall.vertical ? p.y : p.x) - wall.start) * wall.sign);
+    const past = Math.max(...along);
+
+    const inner = Math.min(...along);
+
+    return Object.assign(wall, { past, inner, share: (past + slack) / (past - inner) });
+  });
+
+  return walls.reduce((best, next) => (next.share > best.share ? next : best));
+};
+
 /** Find the wall that most of a land runs out past, if the case stands there. */
 export const footWall = (
   part: Part,
@@ -119,23 +157,9 @@ export const footWall = (
     return undefined;
   }
 
-  const x = body.offsetX ?? 0;
-
-  const walls = [
-    { vertical: false, sign: 1, start: x + body.width / 2 },
-    { vertical: false, sign: -1, start: x - body.width / 2 },
-    { vertical: true, sign: 1, start: body.offset + body.height / 2 },
-    { vertical: true, sign: -1, start: body.offset - body.height / 2 },
-  ].map((wall) => {
-    const along = outline.map((p) => ((wall.vertical ? p.y : p.x) - wall.start) * wall.sign);
-    const past = Math.max(...along);
-
-    return { wall, past, share: past / (past - Math.min(...along)) };
-  });
-
-  const { wall, past } = walls.reduce((best, next) => (next.share > best.share ? next : best));
+  const wall = nearestWall(body, outline);
   const inside = wall.start - wall.sign * seat;
   const root = wall.vertical ? { x: center.x, y: inside } : { x: inside, y: center.y };
 
-  return past >= shortest && underCase(body, root) ? wall : undefined;
+  return wall.past >= shortest && underCase(body, root) ? wall : undefined;
 };

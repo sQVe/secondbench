@@ -16,7 +16,7 @@ import type { Artwork } from './artwork.ts';
 import { bodyContact, components } from './assembly.ts';
 import { cameras } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
-import { depositMeshes, deposits } from './deposits.ts';
+import { depositMeshes, deposits, flushDeposits } from './deposits.ts';
 import { metalDetail } from './detail.ts';
 import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, PickPoint, Point } from './geometry.ts';
@@ -65,7 +65,7 @@ export const populate = (
   const detail = metalDetail();
   const solder = solderMeshes(board, models, joints, detail);
   const inferred = deposits(board, joints);
-  const pooled = depositMeshes(inferred, detail);
+  const pooled = depositMeshes([...inferred, ...flushDeposits(joints)], detail);
   const lands = bareLands(board, detail);
 
   const leads = terminalMeshes(

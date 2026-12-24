@@ -17,7 +17,9 @@ import { coating } from './coating.ts';
 import { contactJoints } from './contacts.ts';
 import type { WetJoint } from './contacts.ts';
 import type { DetailLevel, metalDetail } from './detail.ts';
+import { flushPlate } from './flush.ts';
 import { estimatedJoints } from './geometry.ts';
+import type { Joint } from './geometry.ts';
 import { solidLand } from './lands.ts';
 import { packageBody } from './packages.ts';
 import type { StepMesh } from './step.ts';
@@ -29,7 +31,7 @@ const owners = new WeakMap<Object3D, { batch: readonly WetJoint[]; lead: boolean
 export const solderContact = (
   hit: Intersection,
 ):
-  | { meshRef: string; terminal: true; estimatedPadId: string }
+  | { meshRef: string; terminal: true; estimatedPadId: string; leadPadId?: string }
   | { leadPadId: string }
   | undefined => {
   const owner = owners.get(hit.object);
@@ -40,14 +42,19 @@ export const solderContact = (
   }
 
   if (joint.padOwner !== undefined) {
-    return { meshRef: joint.padOwner, terminal: true, estimatedPadId: joint.pad.id };
+    const lead = joint.profile === 'flush' ? { leadPadId: joint.pad.id } : {};
+
+    return { meshRef: joint.padOwner, terminal: true, estimatedPadId: joint.pad.id, ...lead };
   }
 
   return owner.lead && joint.pad.exposed ? { leadPadId: joint.pad.id } : undefined;
 };
 
+// These have a shape of their own size, not a unit shape that fits every joint.
+const unscaled = ({ profile }: Joint) => profile === 'termination' || profile === 'flush';
+
 const placement = (joint: WetJoint, cap: boolean) => {
-  const adjustable = joint.profile !== 'termination' && !joint.foot && joint.depth > 0;
+  const adjustable = !unscaled(joint) && !joint.foot && joint.depth > 0;
   const standardHeight = 0.5;
   const z = adjustable ? Math.min(1, joint.depth / standardHeight) : 1;
   const scale = cap ? new Vector3(1, 1, 1) : new Vector3(joint.length, joint.width, z);
@@ -91,6 +98,10 @@ const batches = (
   detail?: ReturnType<typeof metalDetail>,
 ) => {
   const groups = Map.groupBy(joints, (joint) => {
+    if (joint.profile === 'flush') {
+      return JSON.stringify([joint.profile, joint.depth, joint.width]);
+    }
+
     if (joint.profile !== 'termination') {
       return JSON.stringify([land(joint), joint.foot]);
     }
@@ -111,10 +122,15 @@ const batches = (
       continue;
     }
 
-    const points = land(first);
+    const points = first.profile === 'flush' ? [] : land(first);
 
-    const terminal = (level: DetailLevel) =>
-      first.profile === 'termination' ? endCap(first, level) : pin(points, level);
+    const terminal = (level: DetailLevel) => {
+      if (first.profile === 'flush') {
+        return flushPlate(first);
+      }
+
+      return first.profile === 'termination' ? endCap(first, level) : pin(points, level);
+    };
 
     const geometry = surface === 'lead' ? terminal('full') : fillet(points, first);
     const mesh = new InstancedMesh(geometry, material, batch.length);
@@ -126,10 +142,7 @@ const batches = (
     }
 
     for (const [index, joint] of batch.entries()) {
-      mesh.setMatrixAt(
-        index,
-        placement(joint, surface === 'lead' && first.profile === 'termination'),
-      );
+      mesh.setMatrixAt(index, placement(joint, surface === 'lead' && unscaled(first)));
     }
 
     detail?.add(mesh, 'full', (source) =>
@@ -170,9 +183,12 @@ export const solderJoints = (board: Board, models: readonly StepMesh[]): WetJoin
 export const solderMeshes = (
   board: Board,
   models: readonly StepMesh[] = [],
-  joints = solderJoints(board, models),
+  planned = solderJoints(board, models),
   detail?: ReturnType<typeof metalDetail>,
 ): Solder[] => {
+  // The land of a flush contact holds a pool of solder instead of a fillet around a lead.
+  const joints = planned.filter((joint) => joint.profile !== 'flush');
+
   if (joints.length === 0) {
     return [];
   }

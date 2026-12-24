@@ -22,7 +22,11 @@ const tactile = { type: 'switch', width: 6, height: 4 };
 const button = (part: Partial<Part> = {}, pads = lands, fit = {}) =>
   fitted({ reference: 'S1', ...part }, pads, { ...tactile, ...fit });
 
-const footed = (part: Part) => estimatedJoints(part).map((joint) => joint.pad.number);
+const footed = (part: Part) =>
+  estimatedJoints(part)
+    .filter((joint) => joint.profile !== 'flush')
+    .map((joint) => joint.pad.number);
+
 const all = ['1', '1', '2', '2'];
 
 it('leads a foot from the wall out over each land', () => {
@@ -309,4 +313,16 @@ it('draws a foot only where a land runs far enough out from a wall that stands',
   expect(notch(0.09)).toEqual(all);
   expect(notch(0.11)).toEqual(['1', '2']);
   expect(footed(button({}, lands, { evidence: 'case-fab-round' }))).toEqual([]);
+});
+
+it('gives both contacts of a key socket a foot, though their lands differ', () => {
+  const unequal = [
+    { number: '1', x: -7.36, y: 0, width: 2.55, height: 2.5 },
+    { number: '2', x: 6.09, y: 0, width: 2.1, height: 2.2 },
+  ];
+
+  const frame = { type: 'socket', width: 10.9, height: 5.9 };
+
+  expect(footed(button({}, unequal, { ...frame, evidence: 'standard-holes' }))).toEqual(['1', '2']);
+  expect(footed(button({}, unequal, frame))).toEqual([]);
 });

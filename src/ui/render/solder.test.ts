@@ -78,7 +78,10 @@ describe('Solder geometry', () => {
   });
 
   it('lands each instance on its own physical contact, including vertical and reversed parts', () => {
-    const joints = board.parts.flatMap(estimatedJoints);
+    const joints = board.parts
+      .flatMap(estimatedJoints)
+      .filter((joint) => joint.profile !== 'flush');
+
     const pads = new Set<string>();
 
     for (const mesh of solderMeshes(board)) {
@@ -134,13 +137,16 @@ it('keeps the rounded toes facing up across every joint profile', () => {
 });
 
 it('buries the lead foot in solder and wets the rest of the pad without covering the mask', () => {
-  const parts = board.parts.filter((part) => estimatedJoints(part)[0]?.profile !== 'termination');
+  const flat = new Set(['termination', 'flush']);
+
+  const parts = board.parts.filter(
+    (part) => !flat.has(estimatedJoints(part)[0]?.profile ?? 'standard'),
+  );
+
   const leads = terminalMeshes({ ...board, parts });
   const pools = solderMeshes(board);
 
-  const pins = board.parts
-    .flatMap(estimatedJoints)
-    .filter((joint) => joint.profile !== 'termination');
+  const pins = board.parts.flatMap(estimatedJoints).filter((joint) => !flat.has(joint.profile));
 
   expect(leads.reduce((count, mesh) => count + mesh.count, 0)).toBe(pins.length);
 
