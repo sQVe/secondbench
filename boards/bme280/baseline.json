@@ -1,0 +1,142 @@
+{
+  "enriched": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "0b3bb92e-f689-4150-8360-3f567de5319a",
+          "back": false,
+          "elevation": 0,
+          "padId": "0b3bb92e-f689-4150-8360-3f567de5319a",
+          "reference": "J1",
+          "x": 3.7,
+          "y": 2.5
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 0.965,
+          "padId": null,
+          "reference": "U1",
+          "x": 13,
+          "y": 6.525
+        },
+        {
+          "actual": null,
+          "back": true,
+          "elevation": null,
+          "padId": null,
+          "reference": null,
+          "x": 3,
+          "y": 2.5
+        }
+      ]
+    },
+    "failures": {},
+    "finishes": [{}, {}],
+    "geometry": "c388d5c49ae50092228a3b1675fdd54a69d6123c0d7f1b4f6c0e42b35e4f8989",
+    "outcomesSha256": "763034210286d0dca7e51dddfc422ed1664fc68b2975af54841f7aa94cb623b7",
+    "summary": {
+      "areaMm2": 13.93,
+      "bodies": 7,
+      "drawnBodies": 7,
+      "expectedJoints": 20,
+      "footprints": 8,
+      "issues": {},
+      "joints": 20,
+      "markings": {
+        "estimated": 4
+      },
+      "models": {},
+      "outcomes": {
+        "pads-only": 1,
+        "procedural": 7
+      },
+      "packages": 3,
+      "population": 7,
+      "resolvedAreaMm2": 13.93,
+      "resolvedPackages": 3,
+      "visualOnly": 8
+    },
+    "version": 2
+  },
+  "standalone": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "0b3bb92e-f689-4150-8360-3f567de5319a",
+          "back": false,
+          "elevation": 0,
+          "padId": "0b3bb92e-f689-4150-8360-3f567de5319a",
+          "reference": "J1",
+          "x": 3.7,
+          "y": 2.5
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 0.965,
+          "padId": null,
+          "reference": "U1",
+          "x": 13,
+          "y": 6.525
+        },
+        {
+          "actual": null,
+          "back": true,
+          "elevation": null,
+          "padId": null,
+          "reference": null,
+          "x": 3,
+          "y": 2.5
+        }
+      ]
+    },
+    "failures": {},
+    "finishes": [{}, {}],
+    "geometry": "c388d5c49ae50092228a3b1675fdd54a69d6123c0d7f1b4f6c0e42b35e4f8989",
+    "outcomesSha256": "763034210286d0dca7e51dddfc422ed1664fc68b2975af54841f7aa94cb623b7",
+    "summary": {
+      "areaMm2": 13.93,
+      "bodies": 7,
+      "drawnBodies": 7,
+      "expectedJoints": 20,
+      "footprints": 8,
+      "issues": {},
+      "joints": 20,
+      "markings": {
+        "estimated": 4
+      },
+      "models": {},
+      "outcomes": {
+        "pads-only": 1,
+        "procedural": 7
+      },
+      "packages": 3,
+      "population": 7,
+      "resolvedAreaMm2": 13.93,
+      "resolvedPackages": 3,
+      "visualOnly": 8
+    },
+    "version": 2
+  }
+}

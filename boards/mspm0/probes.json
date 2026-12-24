@@ -1,0 +1,187 @@
+[
+  {
+    "x": 25.8375,
+    "y": 9.75,
+    "back": false,
+    "padId": "1ba6208b-b2ef-4c24-ac60-031dd1f57132",
+    "point": "U3.1"
+  },
+  {
+    "x": 32.75,
+    "y": 16.6625,
+    "back": false,
+    "padId": "3d5090ac-e9e6-4b55-9aa4-20987d6e0a0d",
+    "point": "U3.24"
+  },
+  {
+    "x": 34.1625,
+    "y": 9.75,
+    "back": false,
+    "padId": "1692946a-c5ff-4bae-8470-294b5bc7070c",
+    "point": "U3.36"
+  },
+  {
+    "x": 27.25,
+    "y": 8.3375,
+    "back": false,
+    "padId": "9f0cfde1-094b-4793-8129-9fc5bd436183",
+    "point": "U3.48"
+  },
+  {
+    "x": 30,
+    "y": 12.5,
+    "back": false,
+    "padId": null,
+    "point": "U3 body",
+    "surface": "body"
+  },
+  {
+    "x": 25.8375,
+    "y": 9.75,
+    "back": true,
+    "padId": null,
+    "point": "rear of U3"
+  },
+  {
+    "x": 39.23,
+    "y": 13.135,
+    "back": false,
+    "padId": "1e300b70-410e-4409-a987-7cd50a4a6684",
+    "point": "J2.1"
+  },
+  {
+    "x": 39.23,
+    "y": 11.865,
+    "back": false,
+    "padId": "efd20458-40e8-45b4-8687-38221ea19cea",
+    "point": "J2.2"
+  },
+  {
+    "x": 40.5,
+    "y": 13.135,
+    "back": false,
+    "padId": "3b958a65-f20d-45fc-ba5e-c4f0b644456d",
+    "point": "J2.3"
+  },
+  {
+    "x": 40.5,
+    "y": 11.865,
+    "back": false,
+    "padId": "bf98e422-49cf-4df8-9170-e08cfc494ef1",
+    "point": "J2.4"
+  },
+  {
+    "x": 41.77,
+    "y": 13.135,
+    "back": false,
+    "padId": "e41f0cf0-b04f-4da4-baf6-ce4e168d6d1a",
+    "point": "J2.5"
+  },
+  {
+    "x": 41.77,
+    "y": 11.865,
+    "back": false,
+    "padId": "6b9fc82b-0400-4aca-a437-4dc6851bae14",
+    "point": "J2.6"
+  },
+  {
+    "x": 37.96,
+    "y": 9.96,
+    "back": false,
+    "padId": null,
+    "point": "J2 mounting hole",
+    "surface": "void"
+  },
+  {
+    "x": 3,
+    "y": 3,
+    "back": false,
+    "padId": null,
+    "point": "MH1 bore",
+    "surface": "void"
+  },
+  {
+    "x": 7.045,
+    "y": 8.175,
+    "back": false,
+    "padId": null,
+    "point": "J1 slot"
+  },
+  {
+    "x": 7.82,
+    "y": 8.175,
+    "back": false,
+    "padId": null,
+    "point": "J1 slot beyond round drill"
+  },
+  {
+    "x": 0.2,
+    "y": 0.2,
+    "back": false,
+    "padId": null,
+    "point": "outside milled corner",
+    "surface": "void"
+  },
+  {
+    "x": 37.96,
+    "y": 9.96,
+    "back": true,
+    "padId": null,
+    "point": "J2 mounting hole",
+    "surface": "void"
+  },
+  {
+    "x": 3,
+    "y": 3,
+    "back": true,
+    "padId": null,
+    "point": "MH1 bore",
+    "surface": "void"
+  },
+  {
+    "x": 7.045,
+    "y": 8.175,
+    "back": true,
+    "padId": null,
+    "point": "J1 slot",
+    "surface": "void"
+  },
+  {
+    "x": 7.82,
+    "y": 8.175,
+    "back": true,
+    "padId": null,
+    "point": "J1 slot beyond round drill",
+    "surface": "void"
+  },
+  {
+    "x": 0.2,
+    "y": 0.2,
+    "back": true,
+    "padId": null,
+    "point": "outside milled corner",
+    "surface": "void"
+  },
+  {
+    "x": 7.045,
+    "y": 8.59,
+    "back": true,
+    "padId": "9062b7e8-ecdc-4b69-a0a9-890582a4f182",
+    "point": "J1.S1"
+  },
+  {
+    "x": 8.025,
+    "y": 9.815,
+    "back": true,
+    "padId": "e56a0e52-2a73-49e0-908a-e08f63fa1ca9",
+    "point": "J1.A1"
+  },
+  {
+    "x": 8.025,
+    "y": 9.815,
+    "back": false,
+    "padId": null,
+    "point": "J1 under shield",
+    "surface": "body"
+  }
+]

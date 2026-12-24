@@ -1,0 +1,44 @@
+[
+  {
+    "family": "resistor0402",
+    "references": ["R1", "R2", "R3", "R4", "R5"],
+    "joints": 2,
+    "estimatedSizeMm": [1, 0.5],
+    "kind": "resistor"
+  },
+  {
+    "family": "capacitor0402",
+    "references": ["C1", "C2", "C3", "C4"],
+    "joints": 2,
+    "estimatedSizeMm": [1, 0.5],
+    "kind": "capacitor"
+  },
+  {
+    "family": "capacitor",
+    "references": ["C5"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "capacitor"
+  },
+  {
+    "family": "qwiic",
+    "references": ["J1"],
+    "joints": 6,
+    "estimatedSizeMm": [6, 4.2],
+    "kind": "socket"
+  },
+  {
+    "family": "flex socket",
+    "references": ["U1"],
+    "joints": 15,
+    "estimatedSizeMm": [5.55, 2.85],
+    "kind": "socket"
+  },
+  {
+    "family": "flex assembly",
+    "references": ["REF**"],
+    "joints": 0,
+    "estimatedSizeMm": [5.5, 20],
+    "kind": "sensor"
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "sha256": "b1342d6b5a18bb3db7bb04d7dfd82762ba1c51c671343679746c686d94e3c820",
+  "modelCatalog": "e34d179d9cfd993ed05760b38a39b52447b2e1b455731eacd38c0b1922d0c0be",
+  "title": "Rear placement test",
+  "licence": "MIT",
+  "credit": "Secondbench synthetic test layout",
+  "modelNotice": "Original synthetic diode, MIT. Offset 0.2 \u00d7 0.5 mm, rotated 90 degrees on the rear."
+}

@@ -1,0 +1,19 @@
+{
+  "lead": { "x": 14.25, "y": 16.5325, "padId": "82447d99-bf77-41c4-9f50-7be340112ad0" },
+  "oppositeLead": { "x": 11.15, "y": 14.5825, "padId": "3ae5fda7-1b74-4fb0-a1c4-d1812037d855" },
+  "besideLead": { "x": 14.25, "y": 16.71 },
+  "housing": { "x": 14.15, "y": 16.5325 },
+  "endCap": { "x": 8.5725, "y": 7.32, "padId": "4365f9b7-9df9-41f6-990a-04ff50ae64be" },
+  "ceramic": { "x": 8.5725, "y": 6.6675 },
+  "besideToe": { "x": 8.97, "y": 7.89 },
+  "ring": { "x": 7.05, "y": 24.13, "padId": "7c44c96d-4be0-40a4-8033-dabda6d3ce63" },
+  "resistor": { "x": 7.9375, "y": 12.8, "padId": "c12244bc-ab41-4c33-909a-2469d77860ea" },
+  "sensor": { "x": 10.675, "y": 6.6675, "reference": "U1", "value": "GM-702B" },
+  "bore": { "x": 6.35, "y": 24.13 },
+  "outsideCircle": { "x": 7.15, "y": 24.93 },
+  "outsideCorner": { "x": 8.4, "y": 12.96 },
+  "socket": { "x": 23.25, "y": 12.7, "reference": "J1" },
+  "mount": { "x": 2.54, "y": 2.54 },
+  "drills": 10,
+  "pads": 65
+}

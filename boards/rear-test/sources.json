@@ -1,0 +1,7 @@
+{
+  "diode.step": {
+    "file": "diode.step.gz",
+    "sha256": "43866aedc551ef3f5c2bca2c3497cb6d3955bd6dfe6c8be50c8ccf7de112cb4a",
+    "source": "Original synthetic offset diode with raised cathode band, Open CASCADE 7.9"
+  }
+}

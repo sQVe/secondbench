@@ -1,0 +1,51 @@
+[
+  {
+    "family": "resistor",
+    "references": ["R1", "R2", "R3", "R4", "R5", "R6"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "resistor"
+  },
+  {
+    "family": "capacitor",
+    "references": ["C1", "C2", "C3", "C4", "C5"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "capacitor"
+  },
+  {
+    "family": "qwiic",
+    "references": ["J1", "J2"],
+    "joints": 6,
+    "estimatedSizeMm": [6, 4.2],
+    "kind": "socket"
+  },
+  {
+    "family": "sot5",
+    "references": ["IC2"],
+    "joints": 5,
+    "estimatedSizeMm": [1.6, 2.9],
+    "kind": "chip"
+  },
+  {
+    "family": "tssop",
+    "references": ["IC3"],
+    "joints": 8,
+    "estimatedSizeMm": [3, 3],
+    "kind": "chip"
+  },
+  {
+    "family": "led",
+    "references": ["D1"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "led"
+  },
+  {
+    "family": "sensor",
+    "references": ["U1"],
+    "joints": 8,
+    "estimatedSizeMm": [5, 5],
+    "kind": "sensor"
+  }
+]

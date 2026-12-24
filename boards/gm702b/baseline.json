@@ -1,0 +1,183 @@
+{
+  "enriched": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "82447d99-bf77-41c4-9f50-7be340112ad0",
+          "back": false,
+          "elevation": 0.3081,
+          "padId": "82447d99-bf77-41c4-9f50-7be340112ad0",
+          "reference": "IC3",
+          "x": 14.85,
+          "y": 16.5325
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 2.535,
+          "padId": null,
+          "reference": "U1",
+          "x": 10.675,
+          "y": 6.6675
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": null,
+          "padId": null,
+          "reference": null,
+          "x": 2.54,
+          "y": 2.54
+        }
+      ]
+    },
+    "failures": {
+      "14c9b968-3614-4f10-acc7-4ae193d2c259": {
+        "issues": ["review-led-material"],
+        "reference": "D1"
+      }
+    },
+    "finishes": [
+      {
+        "mask": "#E0311DD4",
+        "silk": "#FFFFFFFF"
+      },
+      {
+        "mask": "#E0311DD4",
+        "silk": "#FFFFFFFF"
+      }
+    ],
+    "geometry": "8cc6a95b51013254fc4b9f3978749c7b122248c430c8cc275a5779171a44e8cf",
+    "outcomesSha256": "9913f38be2d4cc21163239a6f1f75aabdd3b2dc554186ae1b1fabf1e8eddc2e3",
+    "summary": {
+      "areaMm2": 104.4,
+      "bodies": 17,
+      "drawnBodies": 17,
+      "expectedJoints": 57,
+      "footprints": 63,
+      "issues": {
+        "review-led-material": 1
+      },
+      "joints": 57,
+      "markings": {
+        "observed": 8
+      },
+      "models": {
+        "loaded": 16
+      },
+      "outcomes": {
+        "layout-only": 4,
+        "omitted": 33,
+        "pads-only": 9,
+        "procedural": 1,
+        "step": 16
+      },
+      "packages": 7,
+      "population": 17,
+      "resolvedAreaMm2": 104.4,
+      "resolvedPackages": 7,
+      "visualOnly": 8
+    },
+    "version": 2
+  },
+  "standalone": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "82447d99-bf77-41c4-9f50-7be340112ad0",
+          "back": false,
+          "elevation": 0.1606,
+          "padId": "82447d99-bf77-41c4-9f50-7be340112ad0",
+          "reference": "IC3",
+          "x": 14.85,
+          "y": 16.5325
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 2.535,
+          "padId": null,
+          "reference": "U1",
+          "x": 10.675,
+          "y": 6.6675
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": null,
+          "padId": null,
+          "reference": null,
+          "x": 2.54,
+          "y": 2.54
+        }
+      ]
+    },
+    "failures": {
+      "14c9b968-3614-4f10-acc7-4ae193d2c259": {
+        "issues": ["review-led-material"],
+        "reference": "D1"
+      }
+    },
+    "finishes": [
+      {
+        "mask": "#E0311DD4",
+        "silk": "#FFFFFFFF"
+      },
+      {
+        "mask": "#E0311DD4",
+        "silk": "#FFFFFFFF"
+      }
+    ],
+    "geometry": "8cc6a95b51013254fc4b9f3978749c7b122248c430c8cc275a5779171a44e8cf",
+    "outcomesSha256": "c45b6c0c6fb10b30052676da3330e20f94be8e96e958e34f648cc3789238c6b4",
+    "summary": {
+      "areaMm2": 104.4,
+      "bodies": 17,
+      "drawnBodies": 17,
+      "expectedJoints": 57,
+      "footprints": 63,
+      "issues": {
+        "review-led-material": 1
+      },
+      "joints": 57,
+      "markings": {
+        "estimated": 5
+      },
+      "models": {
+        "withheld": 16
+      },
+      "outcomes": {
+        "layout-only": 4,
+        "omitted": 33,
+        "pads-only": 9,
+        "procedural": 17
+      },
+      "packages": 7,
+      "population": 17,
+      "resolvedAreaMm2": 104.4,
+      "resolvedPackages": 7,
+      "visualOnly": 12
+    },
+    "version": 2
+  }
+}

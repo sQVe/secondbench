@@ -1,0 +1,10 @@
+{
+  "ring": { "x": 3.7, "y": 2.5, "padId": "0b3bb92e-f689-4150-8360-3f567de5319a" },
+  "resistor": { "x": 4.2, "y": 4, "padId": "a60bd33a-83e1-48b9-96ba-30da3aad99e8" },
+  "sensor": { "x": 13, "y": 6.525, "reference": "U1", "value": "BME280" },
+  "bore": { "x": 3, "y": 2.5 },
+  "outsideCircle": { "x": 3.8, "y": 5.84 },
+  "outsideCorner": { "x": 4, "y": 3.55 },
+  "drills": 5,
+  "pads": 25
+}
