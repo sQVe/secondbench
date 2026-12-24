@@ -10,6 +10,7 @@
     "bench": "pnpm build:engine && node tests/benchmarks/run.ts",
     "bench:imports": "python3 -I boards/tools/baseline.py",
     "bench:trial": "python3 -B -I boards/tools/trial.py",
+    "bench:blind": "python3 -B -I boards/tools/blind.py",
     "preview": "vp preview",
     "check": "pnpm run \"/^check:static:/\" && pnpm test && pnpm build",
     "check:static:format": "pnpm format:check",

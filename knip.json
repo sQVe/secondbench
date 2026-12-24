@@ -1,6 +1,13 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["server/server.ts", "boards/tools/measure.ts", "boards/tools/trial.ts"],
+  "entry": [
+    "server/server.ts",
+    "boards/tools/measure.ts",
+    "boards/tools/trial.ts",
+    "boards/tools/blind.ts",
+    "boards/tools/views.ts",
+    "boards/tools/viewPage.ts"
+  ],
   "ignoreBinaries": ["cc"],
   "project": [
     "boards/tools/*.ts",
