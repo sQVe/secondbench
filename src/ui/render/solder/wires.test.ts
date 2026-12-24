@@ -48,7 +48,7 @@ it('leads a wire from the wall in front of each hole', () => {
   expect([upper?.toward.y, lower?.toward.y]).toEqual([1, -1]);
 });
 
-it('hides what lies under a wire and leaves the rest of its ring and its rear open', () => {
+it('reads its own contact on a wire, on the rest of its ring and on its rear', () => {
   const spots = [
     { x: -5, y: 0 },
     { x: -4.4, y: 0 },
@@ -62,13 +62,13 @@ it('hides what lies under a wire and leaves the rest of its ring and its rear op
       const board = bench([part], back);
       const points = spots.map((spot) => onBoard(part, spot));
 
-      expect(probed(board, back, points)).toEqual([null, null, 'R1.0', 'R1.0']);
+      expect(probed(board, back, points)).toEqual(['R1.0', 'R1.0', 'R1.0', 'R1.0']);
       expect(probed(board, !back, points.slice(1))).toEqual(['R1.0', 'R1.0', 'R1.0']);
     }
   }
 });
 
-it('hides the ring between the hole and a wall above or below it', () => {
+it('reads the ring between the hole and a wall above or below it', () => {
   const part = axial({}, [
     { number: '1', x: 0, y: -4, drill: 0.8 },
     { number: '2', x: 0, y: 4, drill: 0.8 },
@@ -77,11 +77,11 @@ it('hides the ring between the hole and a wall above or below it', () => {
   const inner = [-3.4, 3.4].map((y) => onBoard(part, { x: 0, y }));
   const outer = [-4.6, 4.6].map((y) => onBoard(part, { x: 0, y }));
 
-  expect(probed(bench([part]), false, inner)).toEqual([null, null]);
+  expect(probed(bench([part]), false, inner)).toEqual(['R1.0', 'R1.1']);
   expect(probed(bench([part]), false, outer)).toEqual(['R1.0', 'R1.1']);
 });
 
-it('picks a wire as metal of its part and names no contact on it', () => {
+it('picks a wire as metal of its part that carries the contact in its hole', () => {
   const part = axial();
   const board = bench([part]);
   const meshes = components(board, false);
@@ -89,8 +89,8 @@ it('picks a wire as metal of its part and names no contact on it', () => {
   const hit = ray.intersectObjects(meshes)[0];
   const contact = hit && bodyContact(hit);
 
-  expect(contact).toEqual({ meshRef: 'R1', terminal: false });
-  expect(pick(board, { x: 26, y: 30, ...contact })).toMatchObject({ part, pad: null });
+  expect(contact).toEqual({ meshRef: 'R1', terminal: false, metalPadId: 'R1.0' });
+  expect(pick(board, { x: 26, y: 30, ...contact })).toEqual({ part, pad: part.pads[0] });
 
   for (const mesh of meshes) {
     mesh.geometry.dispose();
@@ -349,5 +349,5 @@ it('drops the metal of a wire that would cross a neighbour', () => {
   const spot = [{ x: 26.2, y: 30 }];
 
   expect(probed(bench([axial(), crossed]), false, spot)).toEqual(['U2.0']);
-  expect(probed(bench([axial()]), false, spot)).toEqual([null]);
+  expect(probed(bench([axial()]), false, spot)).toEqual(['R1.0']);
 });

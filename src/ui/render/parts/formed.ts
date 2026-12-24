@@ -22,38 +22,15 @@ type Body = NonNullable<ReturnType<typeof packageBody>>;
 
 const circleSegments = 48;
 
-const resistorNetwork = (body: Body, depth: number, part: Part) => {
-  const vertical = body.axis === 1;
-  const pitch = body.pitch ?? 1;
+/** The core of a resistor array. Its metal ends lie over it, a little proud of it. */
+const resistorNetwork = (body: Body, depth: number) => {
   const overlap = 0.125;
-  const lip = Math.min(depth, pitch) * overlap;
-  const length = Math.min(pitch, depth) / 2;
-  const coverage = 0.52;
-  const width = pitch * coverage;
+  const lip = Math.min(depth, body.pitch ?? 1) * overlap;
+  const vertical = body.axis === 1;
+  const width = vertical ? body.width : body.width - lip;
+  const height = vertical ? body.height - lip : body.height;
 
-  const coreWidth = vertical ? body.width : body.width - lip;
-  const coreHeight = vertical ? body.height - lip : body.height;
-  const core = box(coreWidth, coreHeight, depth - lip, 'dark');
-  const bandWidth = vertical ? width : length;
-  const bandHeight = vertical ? length : width;
-  const along = vertical ? body.width : body.height;
-  const limit = (along - width) / 2;
-  const parts = [core];
-
-  for (const pad of part.pads) {
-    const localPad = local(pad, part, radians(part.angle));
-    const x = localPad.x - (body.offsetX ?? 0);
-    const y = body.offset - localPad.y;
-    const position = vertical ? x : y;
-    const slot = Math.max(-limit, Math.min(limit, position));
-    const u = vertical ? slot : (Math.sign(x) * (body.width - length)) / 2;
-    const v = vertical ? (Math.sign(y) * (body.height - length)) / 2 : slot;
-    const band = box(bandWidth, bandHeight, depth, 'tin');
-
-    parts.push(band.translate(u, v, 0));
-  }
-
-  return mergeGeometries(parts);
+  return box(width, height, depth - lip, 'dark');
 };
 
 const disk = (radius: number, depth: number, z: number, material: Finish) => {
@@ -413,7 +390,7 @@ export const formedCase = (part: Part, body: Body, depth: number): BufferGeometr
   }
 
   if (body.kind === 'array') {
-    return resistorNetwork(body, depth, part);
+    return resistorNetwork(body, depth);
   }
 
   if (body.kind === 'through') {

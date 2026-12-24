@@ -34,6 +34,7 @@ export type Camera = Point & { readonly scale: number };
 
 export type PickPoint = Point & {
   readonly leadPadId?: string;
+  readonly metalPadId?: string;
   readonly meshRef?: string;
   readonly terminal?: boolean;
   readonly estimatedPadId?: string;
@@ -535,7 +536,19 @@ const identify = (board: Board, point: PickPoint, technical: boolean) => {
     : identifySurface(parts, point);
 };
 
-export const pick = (
+// Drawn metal that names a pad keeps clear of every other contact, also past the edge of the board.
+const onMetal = (board: Board, { meshRef, metalPadId }: PickPoint) => {
+  if (metalPadId === undefined) {
+    return undefined;
+  }
+
+  const part = board.parts.find((candidate) => footprintKey(candidate) === meshRef);
+  const pad = part?.pads.find(({ id }) => id === metalPadId);
+
+  return part && pad ? { part, pad } : undefined;
+};
+
+const pickSurface = (
   board: Board,
   point: PickPoint,
   technical = false,
@@ -558,6 +571,13 @@ export const pick = (
 
   return { part: hit.part, pad: reachablePad(board, point, hit.part, hit.pad) };
 };
+
+export const pick = (
+  board: Board,
+  point: PickPoint,
+  technical = false,
+): { part: Part | null; pad: Pad | null } | null =>
+  onMetal(board, point) ?? pickSurface(board, point, technical);
 
 export const unproject = (camera: Camera, point: Point): Point => {
   return { x: (point.x - camera.x) / camera.scale, y: (point.y - camera.y) / camera.scale };

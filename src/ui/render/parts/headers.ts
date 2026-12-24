@@ -18,6 +18,8 @@ interface Pin {
   reach: number;
   row: number;
   tinned?: boolean;
+  /** The pin is a lead bent into its hole, clear of every other contact. */
+  wire?: boolean;
 }
 
 const rowOffset = 0.5;
@@ -193,7 +195,7 @@ const wirePins = (
 
     const rise = Math.max(width, bodyDepth(body) / 2);
 
-    return { part, pad, pose, width, rise, reach, row: wall, tinned: true };
+    return { part, pad, pose, width, rise, reach, row: wall, tinned: true, wire: true };
   });
 
 /** Name the neighbours that a lead must not cross. Without them, a crossing lead counts as drawn. */
@@ -284,6 +286,7 @@ export const headerMetal = (
 ): {
   mesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
   parts: Part[];
+  pads: (Pad | undefined)[];
 }[] => {
   const metal = parts.flatMap((part) => {
     const socket = chipSocket(part);
@@ -335,7 +338,12 @@ export const headerMetal = (
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     pins.forEach((pin, index) => mesh.setMatrixAt(index, pin.pose));
-    batches.push({ mesh, parts: pins.map((pin) => pin.part) });
+
+    batches.push({
+      mesh,
+      parts: pins.map((pin) => pin.part),
+      pads: pins.map((pin) => (pin.wire === true ? pin.pad : undefined)),
+    });
   }
 
   return batches;

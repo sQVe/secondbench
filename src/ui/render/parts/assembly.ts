@@ -13,10 +13,11 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { footprintKey } from '../../../core/board.ts';
-import type { Board, Part } from '../../../core/board.ts';
+import type { Board, Pad, Part } from '../../../core/board.ts';
 import { packagePrint } from '../board/finish.ts';
 import { openCase } from '../openings.ts';
 import { placement, local, radians } from '../placement.ts';
+import { edgeMetal } from './edges.ts';
 import { formedCase } from './formed.ts';
 import { headerMetal } from './headers.ts';
 import { printKey, resolvePlacement } from './markings.ts';
@@ -35,15 +36,23 @@ interface Batch {
 }
 
 const owners = new WeakMap<Object3D, readonly Part[]>();
+// Metal that carries the contact of a pad. Pins that are only inferred cover a contact but name none.
+const leads = new WeakMap<Object3D, readonly (Pad | undefined)[]>();
 
 export const bodyParts = (mesh: Object3D): readonly Part[] | undefined => owners.get(mesh);
 
 export const bodyContact = (
   hit: Intersection,
-): { meshRef: string; terminal: false } | undefined => {
-  const part = hit.instanceId === undefined ? undefined : owners.get(hit.object)?.[hit.instanceId];
+): { meshRef: string; terminal: false; metalPadId?: string } | undefined => {
+  if (hit.instanceId === undefined) {
+    return undefined;
+  }
 
-  return part ? { meshRef: footprintKey(part), terminal: false } : undefined;
+  const part = owners.get(hit.object)?.[hit.instanceId];
+  const pad = leads.get(hit.object)?.[hit.instanceId];
+  const metal = pad ? { metalPadId: pad.id } : {};
+
+  return part ? { meshRef: footprintKey(part), terminal: false, ...metal } : undefined;
 };
 
 const half = 0.5;
@@ -302,9 +311,9 @@ export const components = (
 
   const meshes = Array.from(groups.values(), (batch) => build(batch, back, board.thickness));
 
-  // The bend is inferred. It can cover a contact but cannot supply a pad identity.
-  for (const { mesh, parts } of headerMetal(board.parts)) {
+  for (const { mesh, parts, pads } of [...headerMetal(board.parts), ...edgeMetal(board.parts)]) {
     owners.set(mesh, parts);
+    leads.set(mesh, pads);
     meshes.push(mesh);
   }
 

@@ -20,6 +20,9 @@ it is not fitted. One answer covers every part with that footprint. The user can
 Treat an answer as final. No estimate may override it. Label it in the inspector as coming from the
 user. Never fill in an unanswered question silently.
 
+The body keeps the middle of its outline. If it would then lie further from all contacts than its
+own size, it goes over them, because such an outline shows a whole board around a small part.
+
 Remember each kind, size and side for the footprint's name in this browser, and fill it in on the
 next board. Show it there, so the user can change it or take it back. Do not remember that a part is
 not fitted, because that holds for one board only.
