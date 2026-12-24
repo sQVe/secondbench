@@ -25,6 +25,7 @@ export const partKinds = [
   'led',
   'leadless',
   'module',
+  'plug',
   'resistor',
   'sensor',
   'socket',
@@ -132,7 +133,10 @@ const shape = (part: Part, { kind, width, height }: Fitted) => {
     return resized || !openings ? fit : { ...fit, openings };
   }
 
-  return { kind: kind === 'other' ? 'neutral' : kind, evidence: 'fabrication' };
+  // The renderer has no shape of its own for the rest.
+  return kind === 'other'
+    ? { kind: 'neutral', type: kind, evidence: 'fabrication' }
+    : { kind, evidence: 'fabrication' };
 };
 
 const bare = ({ fit: _fit, estimatedSide: _side, estimatedTail: _tail, ...part }: Part): Part => ({

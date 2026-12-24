@@ -107,7 +107,7 @@ it('shows a drilled part as one with wires, and the rest as a case on the board'
   const [unknown] = correct(boardOf([part({})]), [{ ...chip, kind: 'other' }]).parts;
 
   expect(wired?.fit).toMatchObject({ kind: 'through', type: 'chip', evidence: 'drilled-fab' });
-  expect(unknown?.fit).toMatchObject({ kind: 'neutral', evidence: 'fabrication' });
+  expect(unknown?.fit).toMatchObject({ kind: 'neutral', type: 'other', evidence: 'fabrication' });
 });
 
 it('takes the body off a part that is not fitted', () => {
