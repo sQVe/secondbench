@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 
 import { afterEach, expect, it } from '@effect/vitest';
 import { vi } from 'vitest';
@@ -88,6 +89,33 @@ it('blames the layout neither for a missing importer nor for a visitor who left'
 
   await expect(ending({ code: 'ENOENT', killed: false })).rejects.toThrow(unavailable);
   await expect(ending(stopped, true)).rejects.toThrow(unavailable);
+});
+
+it('never runs an import for a visitor who had already left', async () => {
+  const kill = vi.fn<() => boolean>();
+  const child = { kill, once: vi.fn<() => void>(), stdin: null };
+
+  vi.mocked(execFile).mockReturnValueOnce(child as unknown as ChildProcess);
+  const result = importPreview(Buffer.from('layout'), AbortSignal.abort());
+  const done = vi.mocked(execFile).mock.lastCall?.at(-1) as unknown as Callback;
+
+  expect(kill).toHaveBeenCalledWith('SIGKILL');
+  done(Object.assign(new Error('stopped'), stopped), '');
+  await expect(result).rejects.toThrow('The isolated importer is unavailable.');
+});
+
+it('keeps the reason when the importer stops reading early', async () => {
+  const stdin = new PassThrough();
+  const child = { kill: vi.fn<() => boolean>(), once: vi.fn<() => void>(), stdin };
+
+  vi.mocked(execFile).mockReturnValueOnce(child as unknown as ChildProcess);
+  const result = importPreview(Buffer.from('layout'), new AbortController().signal);
+  const done = vi.mocked(execFile).mock.lastCall?.at(-1) as unknown as Callback;
+
+  stdin.emit('error', new Error('write EPIPE'));
+  done(Object.assign(new Error('stopped'), { code: 17, killed: false }), '');
+  await expect(result).resolves.toContain('larger than 32 MiB');
+  expect(child.kill).not.toHaveBeenCalled();
 });
 
 it('starts each import in a scope with fixed limits', async () => {

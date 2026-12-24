@@ -25,7 +25,7 @@ import blind_score
 import rehearse_blind
 from blind_checks import check, compare
 from blind_inputs import RETIRED, SLOTS, at, centers, check_annotations, check_slots, drills, folder, read
-from inventory import inventory
+from inventory import inventory, items
 from rehearse_blind import describe, write_layout, write_slot, write_slots
 
 LAYOUT = r"""(kicad_pcb (version 20171130) (net 1 "A \"x\"") (zone (polygon (pts (xy 0 0))))
@@ -180,9 +180,12 @@ class BlindTest(unittest.TestCase):
         self.assertEqual((hole["drill"], hole["copper"]), (1, [False, False]))
         self.assertTrue(parts["J1"]["back"] and parts["J1"]["dnp"])
         self.assertIn("REF** (derived:footprint:2)", parts)
-        for broken in ("(gerber)", LAYOUT[:-1], "(kicad_pcb " + "(" * 200):
+        for broken in ("(gerber)", LAYOUT[:-1], "(kicad_pcb " + "(" * 200, '(kicad_pcb (net 1 "A))'):
             with self.assertRaises(ValueError):
                 inventory(broken)
+
+    def test_a_quote_within_a_bare_word_is_part_of_it(self):
+        self.assertEqual(list(items('(kicad_pcb (net 1 A"B))')), [["net", "1", 'A"B']])
 
     def test_inventory_follows_kicad_on_renamed_layers_and_plated_holes(self):
         parts = {f["reference"]: f for f in inventory(LEGACY)}
@@ -249,6 +252,16 @@ class BlindTest(unittest.TestCase):
                 board = copy.deepcopy(projection())
                 change(board)
                 self.assertTrue(compare(footprints, board)[0]["issues"])
+
+    def test_holes_in_a_column_may_differ_by_a_hair(self):
+        footprints, board = inventory(LAYOUT), projection()
+        hole = board["mounts"][0]
+        lower = dict(hole, x=hole["x"] - 0.0004, y=hole["y"] + 5)
+        board["mounts"].append(lower)
+        part = next(f for f in footprints if any(p["drill"] for p in f["pads"]))
+        pad = next(p for p in part["pads"] if p["drill"])
+        part["pads"].append(dict(pad, y=pad["y"] + 5))
+        self.assertNotIn("drills", compare(footprints, board)[0]["issues"])
 
     def test_annotations_state_or_openly_withhold_every_claim(self):
         footprints = inventory(LAYOUT)

@@ -55,9 +55,13 @@ def compare(footprints, board):
         issues.append("merged or split nets")
     drills = [(p["x"] - shift[0], p["y"] - shift[1]) for f in footprints for p in f["pads"] if p["drill"]]
     holes = [(m["x"], m["y"]) for m in board["mounts"]]
-    if len(drills) != len(holes) or any(
-        math.dist(a, b) > 2 * POSITION for a, b in zip(sorted(drills), sorted(holes), strict=True)
-    ):
+    # Tiny differences can sort holes in one row or column in another order, so take the nearest one.
+    left_over = list(holes)
+    for drill in drills:
+        nearest = min(left_over, key=lambda hole: math.dist(drill, hole), default=None)
+        if nearest and math.dist(drill, nearest) <= 2 * POSITION:
+            left_over.remove(nearest)
+    if len(drills) != len(holes) or left_over:
         issues.append("drills")
     refs = Counter(p["reference"] for face in faces for p in face["parts"] if "layout" in p)
     if refs != Counter(f["reference"] for f in footprints):

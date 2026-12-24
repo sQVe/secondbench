@@ -127,6 +127,8 @@ const coated = () => new MeshStandardMaterial({ roughness: 1, metalness: 1, bump
 const applyArtwork = (material: MeshStandardMaterial, { finish, relief }: Artwork) => {
   const surface = smoothMap(relief.data, relief.width, relief.height);
 
+  material.map?.dispose();
+  material.bumpMap?.dispose();
   material.map = smoothMap(finish.data, finish.width, finish.height);
   material.map.colorSpace = SRGBColorSpace;
   material.bumpMap = surface;

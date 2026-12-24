@@ -14,7 +14,7 @@ LIMIT = 32 * 1024**2
 # The exit code for a layout that can't be read. Any other failure is a fault of the machine or this script.
 REFUSED = 3
 TECHNICAL = ("Mask", "Paste", "SilkS", "Adhes", "Fab", "CrtYd", "User")
-TOKEN = re.compile(r'"((?:[^"\\]|\\.)*+)"|([()])|([^\s()"]+)', re.S)
+TOKEN = re.compile(r'"((?:[^"\\]|\\.)*+)"|([()])|([^\s()"][^\s()]*)|"', re.S)
 
 
 def items(text):
@@ -24,6 +24,8 @@ def items(text):
     text = re.sub(r"^[ \t]*#.*$", "", text, flags=re.M)
     for match in TOKEN.finditer(text):
         quoted, bracket, word = match.groups()
+        if match[0] == '"':
+            raise ValueError("Unclosed text")
         if bracket == "(":
             if len(stack) > 128:
                 raise ValueError("Nested too deeply")
