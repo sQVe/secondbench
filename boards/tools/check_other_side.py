@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from baseline import measure
 from cases import steps
-from check_leadless import box, land, placed, points, rectangle, turn
+from check_leadless import box, land, leaves_open, placed, points, rectangle, turn
 from check_leadless import written as outlined
 from other_side import Model, body_middles, case_below, hat_socket, move, piece_below, recesses
 
@@ -606,8 +606,9 @@ class ImportTest(unittest.TestCase):
                 self.assertEqual((old[ref]["mounted"], new[ref]["mounted"]), (False, True), ref)
             for ref, cased in (("J1", True), ("J2", False), ("J3", True), ("J4", False), ("J5", False), ("J6", True), ("J7", True), ("J8", False)):
                 self.assertEqual("fit" in new[ref], cased, (ref, back))
-            for face, ref, cased in ((old, "J9", False), (new, "J10", False), (new, "J11", True)):
-                self.assertEqual((face[ref]["mounted"], "fit" in face[ref]), (True, cased), (ref, back))
+            self.assertTrue(new["J11"]["mounted"] and "fit" in new["J11"])
+            for face, ref, near in ((old, "J9", "D9"), (new, "J10", "D10")):
+                self.assertTrue(face[ref]["mounted"] and leaves_open(face[ref], [face[near]]), (ref, back))
             for ref, count in (("J1", 2), ("J7", 3), ("J11", 3)):
                 self.assertEqual(len(new[ref]["fit"]["openings"]), count, (ref, back))
 

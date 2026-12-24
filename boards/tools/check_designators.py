@@ -11,7 +11,7 @@ from check_key_socket import LANDS, RINGS
 from check_key_socket import written as socketed
 from check_key_switch import CONTACTS, MIDDLE, mirrored
 from check_key_switch import written as soldered
-from check_leadless import imported, land, placed, points, rectangle, written
+from check_leadless import imported, land, leaves_open, placed, points, rectangle, written
 from check_other_side import by_name, model
 from check_other_side import case as case_below
 from check_other_side import imported as previewed
@@ -178,7 +178,8 @@ class ImportTest(unittest.TestCase):
             fit = {ref: board[f"{ref}_{i}"][0].get("fit") for ref in ("R_GATE", "GATE", "D_IN", "D_TVS", "C_BAT")}
             self.assertEqual((fit["R_GATE"]["width"], fit["R_GATE"]["height"]), (6.3, 2.5))
             self.assertEqual(fit["D_TVS"]["evidence"], "standard-size")
-            self.assertEqual((fit["GATE"], fit["D_IN"], fit["C_BAT"]), (None, None, None))
+            self.assertEqual((fit["D_IN"], fit["C_BAT"]), (None, None))
+            self.assertTrue(leaves_open(board[f"GATE_{i}"][0]))
 
     def test_a_label_changes_no_body_that_the_part_has_without_it(self):
         board = imported([written(name, ref, pads, fab, silk, (15 + 25 * i, 15), 0, False) for i, (ref, name, pads, fab, silk, _) in enumerate(KEPT)])

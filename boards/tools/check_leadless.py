@@ -13,6 +13,7 @@ tools = Path(__file__).resolve().parent
 sys.path.insert(0, str(tools))
 sys.dont_write_bytecode = True
 from leadless_sweep import crooked, excuse, harm, joined, lands, rounded, sweep
+from placement import local
 from reconstruct import reconstruct
 
 ANGLES = (0, 90, 180, 270)
@@ -818,8 +819,8 @@ def arc_corners(width, height):
     return [line if len(line) == 2 else [line[0], line[3], line[6]] for line in rounded(width, height)]
 
 
-def imported(footprints, more=""):
-    edge = '(gr_rect (start 0 0) (end 150 60) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
+def imported(footprints, more="", corner=(0, 0)):
+    edge = f'(gr_rect (start {corner[0]} {corner[1]}) (end 150 60) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
     layers = '(0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user)'
     layers += ' (7 "B.SilkS" user) (13 "F.Paste" user) (15 "B.Paste" user) (25 "Edge.Cuts" user)'
     layers += ' (35 "F.Fab" user) (33 "B.Fab" user)' + more
@@ -830,6 +831,24 @@ def imported(footprints, more=""):
         board = json.loads(subprocess.run(command, check=True, capture_output=True).stdout)["board"]
     faces = ((False, board), (True, board["back"]))
     return {p["reference"]: (p, back) for back, face in faces for p in face["parts"] if p["mounted"]}
+
+
+def leaves_open(part, others=()):
+    """Tell whether the case of an imported part has an opening over all copper of its lands and those of other parts."""
+    case = part.get("fit")
+    rings = [ring for owner in (part, *others) for pad in owner["pads"] for ring in pad["outline"] if case]
+    # Copper can cross the whole case, so every part of its rim counts.
+    rim = [
+        (p["x"] + (q["x"] - p["x"]) * i / 200, p["y"] + (q["y"] - p["y"]) * i / 200)
+        for ring in rings for p, q in zip(ring, ring[1:] + ring[:1]) for i in range(200)
+    ]  # fmt: skip
+    for u, v in rim:
+        spot = local(u - part["x"], v - part["y"], part["angle"])
+        x, y = spot["x"], spot["y"]
+        under = abs(x - case["offsetX"]) < case["width"] / 2 and abs(y - case["offset"]) < case["height"] / 2
+        if under and not any(o["x"] < x < o["x"] + o["width"] and o["y"] < y < o["y"] + o["height"] for o in case.get("openings", ())):
+            return False
+    return True
 
 
 class KicadTest(unittest.TestCase):

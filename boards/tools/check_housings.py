@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from cases import steps
 from check_leadless import (
+    leaves_open,
     ANGLES,
     box,
     dot,
@@ -450,7 +451,9 @@ class KicadTest(unittest.TestCase):
             self.assertNotIn("J5", parts)
             self.assertIn("fit", parts["J6"][0])
             for ref, (*_, fitted) in cases.items():
-                self.assertEqual("fit" in parts[ref][0], fitted, ref)
+                part, near = parts[ref][0], parts.get(ref.replace("J", "X").translate(str.maketrans("1234", "0123")), [None])[0]
+                self.assertEqual("fit" in part and "openings" not in part["fit"], fitted, ref)
+                self.assertTrue(fitted or leaves_open(part, [near]), ref)
 
 
 if __name__ == "__main__":

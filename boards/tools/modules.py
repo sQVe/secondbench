@@ -445,7 +445,7 @@ _KNOWN_OFF = 0.3
 # The square post of a header. KiCad's own footprint for the carriers has holes too narrow for its corners.
 _KNOWN_POST = 0.64
 # Words for the connector alone, as in the generic symbol Conn_02x12, show that the board may be left out.
-_CONNECTOR = re.compile(
+SOCKET_WORDS = re.compile(
     r"(?<![a-z])(?:pin)?(?:sockets?|socketed|headers?|strips?|females?|receptacles?)(?![a-z])"
     r"|mill[-_ ]?max|(?<![a-z])conn(?:ector)?[-_ ]?\d|generic connector"
 )
@@ -459,7 +459,7 @@ def known_board(part, pads, lines, words, models):
     name = part["package"].rpartition(":")[2].lower()
     known = next((sizes for title, *sizes in _KNOWN if title.fullmatch(name)), None)
     files = [re.split(r"[\\/]", file)[-1] for file in models]
-    if not known or any(_CONNECTOR.search(text.lower()) for text in (*words, *files)):
+    if not known or any(SOCKET_WORDS.search(text.lower()) for text in (*words, *files)):
         return None
     count, spacing, across, along = known
     lands = part["pads"]

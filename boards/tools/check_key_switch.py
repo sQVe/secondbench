@@ -152,7 +152,7 @@ class ImportTest(unittest.TestCase):
         _, audit = measure(board, probes)
         self.assertEqual([ray["actual"] for ray in audit["rays"]], wanted)
 
-    def test_a_reversible_or_unfitted_footprint_and_a_neighbour_keep_their_contacts_open(self):
+    def test_a_reversible_or_unfitted_footprint_keeps_its_contacts_open_and_a_lamp_shows_through_the_housing(self):
         whole = (*SWITCH, *PEGS)
         both = (*whole, *mirrored(CONTACTS))
         board = imported([
@@ -161,10 +161,15 @@ class ImportTest(unittest.TestCase):
             written("MX3", (65, 15), whole), lamp("D3", 64, 20, "F"),
             written("MX4", (15, 40), whole), lamp("D4", 14, 45, "B"),
             written("MX5", (40, 40), whole), lamp("D5", 48, 40, "F"),
+            # A key at the usual distance does not matter, but one in the same place does.
+            written("MX6", (84.05, 15), whole), written("MX7", (70, 45), whole), written("MX8", (74, 45), whole, 90),
         ])  # fmt: skip
         front = by_name(board)
-        found = {ref: bool(front[ref].get("fit")) for ref in ("MX1", "MX2", "MX3", "MX4", "MX5")}
-        self.assertEqual(found, dict(MX1=False, MX2=False, MX3=False, MX4=True, MX5=True))
+        found = {ref: bool(front[ref].get("fit")) for ref in (f"MX{i}" for i in range(1, 9))}
+        self.assertEqual(found, dict(MX1=False, MX2=False, MX3=True, MX4=True, MX5=True, MX6=True, MX7=False, MX8=False))
+        lamps = [dict(x=x, y=20, back=False, padId=pad["id"]) for x, pad in zip((64, 66), front["D3"]["pads"])]
+        _, audit = measure(board, lamps)
+        self.assertEqual([ray["actual"] for ray in audit["rays"]], [pad["id"] for pad in front["D3"]["pads"]])
         self.assertFalse(any(p.get("fit") for ref, p in by_name(board["back"]).items() if ref.startswith("MX")))
 
     def test_places_that_run_into_each_other_are_alternatives(self):

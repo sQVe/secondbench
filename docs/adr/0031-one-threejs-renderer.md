@@ -87,6 +87,30 @@ there. It never adds, moves or resizes one. A surface header keeps its type, bec
 differs from that of a socket. The name is only a hint, so the case stays an estimate. If the author
 of a layout left the wrong model in place, the type is wrong too.
 
+A part whose words name no known family can still have a clear outline. After all other rules, it
+gets that outline as its case, with an opening over every contact, because nothing proves which ones
+the part covers. So such a case never hides a contact that showed before. Only the lands of a grid
+at least four rows deep both ways stay covered, because no probe gets between the balls of a part.
+The same limits apply as for the named parts below, and there are six more:
+
+- Two rows of pins with words for sockets or headers wait for a board, so their outline can show the
+  absent board. They get no case.
+- Names of bare contacts and marks give no case, such as headers, jumpers, test points and logos.
+  Neither does a footprint that takes the part on either face.
+- A line close around a row or field of pins shows a pin header, which can be open or carry a board.
+  The case must reach at least 1.5 mm past the pins. This distance is chosen, not measured.
+- Silkscreen gives none if it goes around all of the few lands of a small part or runs between them.
+  Nor does it if it lies off the middle of two lands, as the bar of a diode does.
+- A contact of another part under the case gets an opening too, because a display or a plug-in board
+  stands over smaller parts. The outline may then reach at most 4 mm past the part's own contacts,
+  unless the part is a battery holder. Otherwise it can show a cartridge that lies beside the part.
+- A case that runs into a board plugged in above gives none, because one of the two must be wrong.
+
+The outline can include the leads or the room for a plug, so the case can be too large. Its type can
+rest on weaker signs than for other parts: a word in the name that does not fit the designator, a
+row of pins under a board, or the usual meaning of designators such as J, L and Y. A wrong type only
+changes the look of the case, because it covers no contact.
+
 A drilled socket for a chip in a PLCC gets its drawn case, if its name says so and its pins are
 those of such a socket. Its two rings of pins must have the size that the maker states for that
 count, and the case must reach as far past them as the makers' cases do. The height comes from the
@@ -340,12 +364,12 @@ own mirror image, so the switch goes in from one face only, and these holes prov
 footprint with contacts for both faces fits a switch from either, so it gets no case. Nothing else
 in such a layout settles the side: one board can serve as the left or the right half of a keyboard.
 Holes for an LED also prevent a case, because without the LED its contacts show through the opening
-in the housing. So does a contact of another part under the housing. Keyboards often offer two
-places for one key. Housings that would run into each other show that, and none of them is drawn,
-because the file does not say which place is used. A drawing of the switch goes first. Switches of
-other types have other holes. The case may pass the courtyard, because some libraries draw only the
-cutout of the switch there. The case is a square block, although a real housing is narrower near the
-board.
+in the housing. A contact of another part under the housing, such as a separate lamp, stays free
+through an opening, unless that part is a key switch too. Keyboards often offer two places for one
+key. Housings that would run into each other show that, and none of them is drawn, because the file
+does not say which place is used. A drawing of the switch goes first. Switches of other types have
+other holes. The case may pass the courtyard, because some libraries draw only the cutout of the
+switch there. The case is a square block, although a real housing is narrower near the board.
 
 A switch can also plug into a socket on the other face. The importer draws the base of the common
 one, the CPG151101S11 from Kailh, from the maker's drawing. Its footprint has the same middle hole,

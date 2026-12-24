@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from cases import steps
-from check_leadless import box, corner_marks, dot, imported, land, placed, points, quad, rectangle, written
+from check_leadless import box, corner_marks, dot, imported, land, leaves_open, placed, points, quad, rectangle, written
 from families import family, texts
 import named_cases
 from named_cases import named_case, redrawn
@@ -706,7 +706,7 @@ class KicadTest(unittest.TestCase):
         self.assertEqual((case["kind"], case["type"], case["evidence"]), ("neutral", "socket", "case-fab"))
         self.assertTrue(all(free(case, *p["at"]) for p in CARD))
         for reference in ("J2", "J3"):
-            self.assertNotIn("fit", parts[reference][0], reference)
+            self.assertTrue(leaves_open(parts[reference][0], [parts["R1"][0]]), reference)
 
     def test_import_draws_a_terminal_block_that_only_its_part_number_names(self):
         pins = [land(i + 1, 3.81 * i - 5.715, 0, 2.1, 2.1, 1.4) for i in range(4)]
@@ -727,7 +727,7 @@ class KicadTest(unittest.TestCase):
             self.assertEqual((case["width"], case["height"]), (16.4, 7.2), reference)
             self.assertNotIn("openings", case, reference)
         for reference in ("J3", "J6", "J7", "J8"):
-            self.assertNotIn("fit", parts[reference][0], reference)
+            self.assertTrue(leaves_open(parts[reference][0], [parts["R1"][0]]), reference)
 
     def test_import_reads_user_layers_targets_and_drawn_mask_openings(self):
         def block(reference, x, lines, layer, pads=PINS, back=False, extra=""):
@@ -780,13 +780,14 @@ class KicadTest(unittest.TestCase):
         # The pad of the second lies under the case, but the middle of its copper does not.
         for x, copper in ((25.5, beside), (24.8, beside.replace("-3", "3"))):
             near = written("Lab:Zed", "X1", [], [], [], (x, 20), 0, False)[:-1] + copper + ")"
-            self.assertNotIn("fit", imported([block("J1", 20, frame, "F.Fab"), near], USER_LAYERS)["J1"][0], x)
+            parts = imported([block("J1", 20, frame, "F.Fab"), near], USER_LAYERS)
+            self.assertTrue(leaves_open(parts["J1"][0], [parts["X1"][0]]), x)
         # A plated hole and a pair of lands are parts of their own.
         pair = written("Lab:Zed", "X1", [land("", -0.8, 0, 1, 1), land("", 0.8, 0, 1, 1)], [], [], (50, 20), 0, False)
         hole = written("Lab:Zed", "X2", [land("", 0, 0, 1.6, 1.6, 0.8)], [], [], (20, 20), 0, False)
         parts = imported([block("J1", 20, frame, "F.Fab"), hole, block("J2", 50, frame, "F.Fab"), pair], USER_LAYERS)
-        for reference in ("J1", "J2"):
-            self.assertNotIn("fit", parts[reference][0], reference)
+        for reference, other in (("J1", "X2"), ("J2", "X1")):
+            self.assertTrue(leaves_open(parts[reference][0], [parts[other][0]]), reference)
 
 
 if __name__ == "__main__":

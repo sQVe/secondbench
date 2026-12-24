@@ -30,6 +30,13 @@ _USUAL = re.compile(
 )
 
 
+# These letters have one meaning in most layouts. Others, such as U, K and M, have several.
+_LETTERS = [
+    (kind, re.compile(rf"(?:{letters})\d", re.I))
+    for kind, letters in (("inductor", "L|FB"), ("switch", "S|SW|BTN|KEY"), ("crystal", "Y|XTAL|OSC"))
+]
+
+
 def _words(pattern):
     return re.compile(rf"(?<![a-z])(?:{pattern})(?![a-z])")
 
@@ -236,6 +243,22 @@ def family(texts, pads=(), lands=()):
         return None
     pushed = bool(_PUSHED.search(everything)) and not _UNPUSHED.search(everything)
     return Family(next(iter(found)) if len(found) == 1 else "", kinds.pop(), pushed, tuple(found))
+
+
+def suggested(texts, board=False):
+    """Name the likely type of a part that only its outline shows, from weaker signs than a family needs.
+
+    The words of its own name go first, then rows of pins under a board, then the usual meaning of its designator.
+    """
+    kinds = {kind for _, kind, _, words in _FAMILIES if words.search(texts.names[0])}
+    if len(kinds) == 1:
+        return Family("", kinds.pop())
+    port = _PORT.match(texts.reference)
+    if kinds or board and not port:
+        return None if kinds else Family("", "module")
+    if port:
+        return Family("", "socket")
+    return next((Family("", kind) for kind, reference in _LETTERS if reference.match(texts.reference)), None)
 
 
 def landed(texts, case, pads, lands, drawing=()):

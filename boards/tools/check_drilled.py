@@ -19,6 +19,7 @@ from check_packages import circle, component, points
 from check_population import rotated
 from check_trial import frame, land
 from land_patterns import fit
+from check_leadless import leaves_open
 from reconstruct import case_drawing, crowded, pad_geometry, reconstruct
 
 
@@ -918,7 +919,9 @@ class DrilledImportTest(unittest.TestCase):
             self.assertEqual([p["id"] for p in face[ref]["pads"]], [p["id"] for p in other[ref]["pads"]])
             self.assertEqual([p["drill"] for p in face[ref]["pads"]], [0.8] * 5)
         for ref, covered in (("K5", False), ("K6", True), ("K7", False), ("K8", False)):
-            self.assertEqual("fit" in front[ref], covered, ref)
+            self.assertEqual("openings" not in front[ref].get("fit", {"openings": []}), covered, ref)
+        for ref, near in (("K5", "X5"), ("K7", "K7"), ("K8", "X8")):
+            self.assertTrue(leaves_open(front[ref], [front[near]]), ref)
         for i in range(6):
             part = (rear if i % 2 else front)[f"D{i}"]
             fit, (stem, other) = part["fit"], [p[:2] for p in pad_geometry(part)][::-1]
@@ -1046,8 +1049,11 @@ class DrilledImportTest(unittest.TestCase):
                 Path(folder, "board.kicad_pcb").write_text(header_text + "\n".join(order) + ")")
                 run = subprocess.run(["sh", tools / "import.sh", folder, "standalone"], check=True, capture_output=True)
             board = json.loads(run.stdout)["board"]
-            found = {p["reference"]: "fit" in p for p in [*board["parts"], *board["back"]["parts"]] if p["mounted"]}
-            self.assertEqual({ref: found[ref] for ref in expected}, expected)
+            faces = [{p["reference"]: p for p in face["parts"]} for face in (board, board["back"])]
+            for ref, covered in expected.items():
+                (face,) = (f for f in faces if f[ref]["mounted"])
+                self.assertEqual("openings" not in face[ref].get("fit", {"openings": []}), covered, ref)
+                self.assertTrue(covered or leaves_open(face[ref], [face[f"X{ref}"]]), ref)
 
 
 if __name__ == "__main__":

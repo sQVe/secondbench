@@ -1,8 +1,11 @@
 """Extract both faces using KiCad 10's board geometry."""
 
+from bisect import bisect_left
+from functools import cache
 import hashlib
 from itertools import chain
 import json
+from math import hypot
 import os
 import resource
 from pathlib import Path
@@ -36,14 +39,14 @@ if preview:
 
 import pcbnew as k
 
-from cases import described_size
+from cases import described_size, spend
 from connectors import straddle_plug
-from families import family, landed, relabelled, texts, typed
+from families import family, landed, relabelled, suggested, texts, typed
 from headers import loose_header, shown_by_model
 from housings import housing
 from land_patterns import key_socket, key_switch, overlapping
 from modules import known_board, names_board, plugged_boards, valued_board
-from named_cases import all_lands, box_of, named_case, readable, redrawn, touched
+from named_cases import all_lands, box_of, key_over_others, named_case, readable, redrawn, touched, unnamed_case
 from stackup import appearance, face_finish
 from other_side import Model, body_middles, case_below, hat_socket, move, piece_below
 from placement import local, placement_angle
@@ -54,6 +57,7 @@ from reconstruct import (
     opposite_pair,
     pad_geometry,
     part_role,
+    pin_strips,
     reconstruct,
     unpopulated,
 )
@@ -352,6 +356,8 @@ detections = {}
 placements = {}
 # The parts without a body whose label can still give one, each with the step that tries it.
 unfitted = []
+# The parts that then still have none, each with the step that takes any clear outline.
+undrawn = {k.F_Cu: [], k.B_Cu: []}
 
 
 # Vias between the lands of KiCad's thermal pads have holes up to 0.3 mm, and the legs of parts start at 0.4 mm.
@@ -409,6 +415,42 @@ targets = {
     copper: [contact(footprints[i].Pads()[0], copper, None) for _, _, i in face if i in bare]
     for copper, face in contacts.items()
 }
+
+
+@cache
+def lands_of(i, copper):
+    return [contact(pad, copper, None) for pad in footprints[i].Pads() if pad.IsOnLayer(copper)]
+
+
+@cache
+def reaches(copper):
+    """Return the box around all lands of each footprint on a face, also of parts that are not fitted."""
+    found = []
+    for i, footprint in enumerate(footprints):
+        boxes = [pad.GetBoundingBox() for pad in footprint.Pads() if pad.IsOnLayer(copper)]
+        if boxes:
+            low = point(k.VECTOR2I(min(b.GetLeft() for b in boxes), min(b.GetTop() for b in boxes)))
+            high = point(k.VECTOR2I(max(b.GetRight() for b in boxes), max(b.GetBottom() for b in boxes)))
+            found.append((i, low["x"], low["y"], high["x"], high["y"]))
+    return found
+
+
+def neighbours(part, case, copper, owner):
+    """Return the lands of each other footprint whose copper can reach under a case."""
+    x, y = part["x"], part["y"]
+    reach = hypot(abs(case["offsetX"]) + case["width"] / 2, abs(case["offset"]) + case["height"] / 2)
+    spend(len(footprints))
+    return {
+        i: lands_of(i, copper) for i, left, top, right, bottom in reaches(copper)
+        if i != owner and left <= x + reach and right >= x - reach and top <= y + reach and bottom >= y - reach
+    }  # fmt: skip
+
+
+@cache
+def is_key(i):
+    footprint = footprints[i]
+    back = footprint.GetLayer() == k.B_Cu
+    return key_switch(list(bores(footprint, placement_angle(footprint.GetOrientationDegrees(), back))), back) is not None
 
 
 def stated(footprint):
@@ -506,8 +548,23 @@ def projected_footprint(i, copper, legend, pads, copper_only):
                     estimate = typed(whole, estimate, said or landed(words, estimate, ends, whole["pads"], drawing or ink), ends)
                     if not estimate and part_role(part) == "unknown":
                         switch = key_switch(list(bores(footprint, angle)), copper == k.B_Cu)
-                        estimate = None if not switch or blocked(switch) else switch
+                        if switch and blocked(switch):
+                            switch = key_over_others(part, switch, lambda: neighbours(part, switch, copper, i), is_key)
+                        estimate = switch
                 return estimate
+
+            def from_drawing():
+                whole = all_lands(part)
+                case = unnamed_case(
+                    whole, words, drawing, ink or drawings(footprint, angle, legend), court,
+                    lambda case: neighbours(part, case, copper, i),
+                    lambda: user_drawings(footprint, angle),
+                    lambda: targets[copper],
+                    [m.m_Filename for m in footprint.Models()],
+                )  # fmt: skip
+                ends = pad_geometry(whole)
+                said = case and (family(words, pad_geometry(part), pads) or suggested(words, pin_strips(ends)))
+                return typed(whole, case, said, ends)
 
             def put(case):
                 if case:
@@ -522,6 +579,8 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             again = relabelled(part, words)
             if again and "fit" not in part:
                 unfitted.append((part, lambda: put(estimated(*again))))
+            if not models and "fit" not in part:
+                undrawn[copper].append((part, lambda: put(from_drawing())))
     if len(models) == 1 and pads and not meshes[models[0]]["terminalFinish"]:
         key = models[0]
         if key not in detections:
@@ -753,6 +812,15 @@ for part, case in plugged_boards(strokes, rings(outline), (front["parts"], rear[
 for part, put in unfitted:
     if part["mounted"] and "fit" not in part:
         put()
+
+for parts, waiting in ((front["parts"], undrawn[k.F_Cu]), (rear["parts"], undrawn[k.B_Cu])):
+    raised = [(p, p["fit"]) for p in parts if "seat" in p.get("fit", {})]
+    for part, put in waiting:
+        if part["mounted"] and "fit" not in part:
+            put()
+            # A part that reaches up into a plugged board would show that one of the two is wrong.
+            if raised and "fit" in part and any(overlapping([(part, part["fit"]), board]) for board in raised):
+                del part["fit"]
 
 result = dict(
     width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),

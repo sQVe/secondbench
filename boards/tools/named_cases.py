@@ -1,5 +1,6 @@
 """Fit a case to a part whose words name its family and whose drawing shows its outline (millimetres, Y down)."""
 
+from contextlib import contextmanager
 from itertools import product
 from math import atan2, hypot, pi, tau
 import re
@@ -8,6 +9,7 @@ from cases import Overworked, bounds, drawing_pieces, spend, steps
 from housings import agreed, around, beyond, drawn, inside, past, sketch, straight
 from land_patterns import fit
 from leadless import corner_frame
+from modules import SOCKET_WORDS
 from reconstruct import LYING, copper_boxes, pad_geometry, pin_strips
 
 # KiCad's 3D models of these families cover the drilled contacts inside their outline. KiCad has no model of a
@@ -67,6 +69,29 @@ _STANDARD = [
 _QFP_SPAN = re.compile(r"(?<![a-z])[lt]?qfp50p(\d{3,4})x(\d{3,4})(?!\d)")
 _QFP_LEADS = 2
 
+# Contacts that are open by design, and marks that are no part.
+_OPEN_PARTS = re.compile(r"(?:JP|SJ|SB|TP|FID|FD|H|HOLE|MH|NT|LOGO|G)[-_]?\d", re.I)
+_BARE = re.compile(
+    r"(?<![a-z])(?:pin[-_ ]?(?:header|strip|array)s?|headers?|jumpers?|solder\w*|bridge|test[-_ ]?(?:point|pad)s?|pads?|probe|pogo"
+    r"|tag[-_ ]?connect|tc20\d\d|net[-_ ]?tie|fiducial|mounting|hole|stand-?off|spacer|logo|antenna|castellat\w*|edge|adapt[eo]r|wires?)(?![a-z])"
+)
+# How far a case must pass rows of pins to show more than a pin header.
+_HEADER = 1.5
+# The widest pitch of a pin header, with room for a rounded one, and the most pins of one with uneven rows.
+_PITCH = 2.65
+_PINS = 80
+# The fewest rows and columns of a grid whose inner lands no probe reaches.
+_DEEP_GRID = 4
+# The share of its places that hold a land, and how much wider than the smallest step between its rows another may be.
+_GRID_FILLED = 0.6
+_GRID_STEP = 2.5
+# How many times their pitch two rows of pins lie apart, if they are sockets of their own.
+_ROWS_APART = 1.5
+# How far a part that stands over others may pass its own contacts, unless it holds a battery.
+_SPANS = 4
+_HOLDER = re.compile(r"(?<![a-z])battery[-_ ]?holder")
+# The most lands of a small part.
+_FEW = 8
 # Millimetres and shares. Chosen, not measured: how far two outlines may differ over a contact and still agree, how
 # far a contact may lie from its case, how far a case may pass the courtyard before the courtyard cuts it off, the
 # room around an open contact, and the smallest side of a case and of a converter.
@@ -607,6 +632,141 @@ def named_case(part, said, fab, silk, court, blocked, user=lambda: (), targets=l
     return case
 
 
+def unnamed_case(part, texts, fab, silk, court, neighbours, user=lambda: (), targets=lambda: (), files=()):
+    """Return the drawn case of a part whose words name no known family.
+
+    Nothing proves which contacts such a case covers, so each of them stays free through an opening. The same goes for
+    the lands of other parts beneath it. The function that finds those gives them for each part.
+    """
+    if not part["mounted"] or part["layout"]["role"] != "unknown" or not land_boxes(part):
+        return None
+    if len({d["number"] for d in part["pads"] if d["number"]}) < 2 or left_open(texts) or awaits_board(part, texts, files):
+        return None
+    corners = [p for line in court for p in line]
+    room = bounds(corners) if len(corners) >= 4 else None
+    with own_work():
+        case = large_case(part, {"unknown"}, fab, silk, [], room, user, targets)
+        if not case or room and max(beyond(box_of(case), room)) > 0.01 or not shows_walls(part, case):
+            return None
+        under, held = beneath(part, case, neighbours(case))
+        return None if held and not spans(part, texts, case) else over_others(case, under)
+    return None
+
+
+@contextmanager
+def own_work():
+    """Count the work of a rule on its own, so that it takes nothing from the others, and end it if it is too much."""
+    shared, steps["left"] = steps["left"], allowance["left"]
+    try:
+        yield
+    except Overworked:
+        pass
+    finally:
+        allowance["left"], steps["left"] = steps["left"], shared
+
+
+def beneath(part, case, neighbours):
+    """Return the copper of other parts that a case reaches, and the parts with a land whose middle it holds."""
+    box, under, held = box_of(case), [], []
+    for owner, lands in neighbours.items():
+        spend(sum(len(ring) for land in lands for ring in land["outline"]) + len(lands))
+        found = touched(part, box, lands)
+        under += found
+        if any(within(p, box) for p in found):
+            held.append(owner)
+    return under, held
+
+
+def shows_walls(part, case):
+    """Tell whether an outline shows the walls of a part and not just the place of its lands or pins."""
+    pads, box = pad_geometry(part), box_of(case)
+    # Silkscreen that goes around the few lands of a small part, or runs between them, does not show its walls. Nor does
+    # that of a diode with the bar at one end of it.
+    lands = land_boxes(part)
+    if case["evidence"] == "case-silk" and len(lands) <= _FEW:
+        middle = around([edges(p) for p in lands])
+        off = max(abs(middle[i] + middle[i + 2] - box[i] - box[i + 2]) / 2 for i in (0, 1))
+        paired = len({d["number"] for d in part["pads"]}) == 2
+        inside_all = max(max(past(p, box)) for p in lands) < _AGREES
+        if inside_all or paired and off > _AGREES or not any(touches(p, box) for p in lands):
+            return False
+    if pin_strips(pads) or all(d["drill"] for d in part["pads"]) and pitched(pads):
+        # A line close around rows of pins shows a pin header, which can be left open or carry another part. That of a
+        # lying one goes around its pins too.
+        name = part["package"].lower().rpartition(":")[2]
+        return not _LYING.search(name) and max(beyond(box, around([edges(p) for p in pads]))) >= _HEADER
+    return True
+
+
+def spans(part, texts, case):
+    """Tell whether a part can stand over others, as a display or a plug-in board does on its own contacts.
+
+    An outline that reaches far past them can show a cartridge or another thing beside the part.
+    """
+    reach = around([edges(p) for p in pad_geometry(part)])
+    return max(beyond(box_of(case), reach)) <= _SPANS or bool(_HOLDER.search(" | ".join(texts.names)))
+
+
+def over_others(case, under):
+    """Return a case that stands over the lands of other parts with an opening for each, or None for too many."""
+    if not under:
+        return case
+    box = box_of(case)
+    windows = [(w["x"], w["y"], w["x"] + w["width"], w["y"] + w["height"]) for w in case.get("openings", ())]
+    more = openings(under, box)
+    if more is None or len(windows + more) > _WINDOWS or sum(map(area, windows + more)) > area(box) * _OPEN:
+        return None
+    return opened(case, more)
+
+
+def key_over_others(part, case, neighbours, is_key):
+    """Return the housing of a key switch over a lamp or another small part, but not over a second place for a key."""
+    with own_work():
+        under, held = beneath(part, case, neighbours())
+        return None if any(map(is_key, held)) else over_others(case, under)
+    return None
+
+
+def gridded(part):
+    """Tell whether most places of a grid that is several rows deep both ways hold a surface land, inside it as well."""
+    lands = zip(pad_geometry(part), part["pads"])
+    held = {(round(p[0], 1), round(p[1], 1)) for p, land in lands if land["number"] and not land["drill"]}
+    places = [sorted({p[i] for p in held}) for i in (0, 1)]
+    columns, rows = map(len, places)
+    if min(columns, rows) < _DEEP_GRID:
+        return False
+    gaps = [b - a for side in places for a, b in zip(side, side[1:])]
+    inner = sum(all(side[0] < p[i] < side[-1] for i, side in enumerate(places)) for p in held)
+    filled = len(held) >= _GRID_FILLED * columns * rows and inner >= _GRID_FILLED * (columns - 2) * (rows - 2)
+    return filled and max(gaps) <= _GRID_STEP * min(gaps)
+
+
+def awaits_board(part, texts, files):
+    """Tell whether a part is a pair of sockets for another board, whose outline would show the absent board."""
+    pads = pad_geometry(part)
+    if not pin_strips(pads):
+        return False
+    gaps = [b - a for i in (0, 1) for side in [sorted({round(p[i], 1) for p in pads})] for a, b in zip(side, side[1:])]
+    if not gaps or max(gaps) <= _ROWS_APART * min(gaps):
+        return False
+    names = [re.split(r"[\\/]", file)[-1].lower() for file in files]
+    return any(SOCKET_WORDS.search(text) for text in (*texts.names, *texts.words, *names))
+
+
+def pitched(pads):
+    """Tell whether every contact has a neighbour at one short pitch, as the pins of a header do."""
+    if not 3 <= len(pads) <= _PINS:
+        return False
+    near = [min(hypot(p[0] - q[0], p[1] - q[1]) for q in pads if q is not p) for p in pads]
+    return max(near) <= _PITCH and max(near) - min(near) <= _AGREES
+
+
+def left_open(texts):
+    """Tell whether the words of a part name bare contacts or something that is no part on the board."""
+    names = " | ".join(texts.names)
+    return bool(_OPEN_PARTS.match(texts.reference) or _BARE.search(names) or _EITHER_FACE.search(names))
+
+
 def fitted(box, disc, room, fronted, pads):
     """Return a case cut to its courtyard, or None if it passes the courtyard too far."""
     if not room:
@@ -658,6 +818,10 @@ def large_case(part, families, fab, silk, court, room, user, targets):
     # KiCad's models cover copper beside the position of a contact only in coaxial connectors.
     if (hangs or under or any(land.get("exposed") for land in part["pads"])) and not families <= {"coax"}:
         shown = [*shown, *contacts.beside(box, shown)]
+    if families == {"unknown"} and gridded(part):
+        # No probe gets between the balls of a part that lies on a grid of them.
+        balls = {c for c, land in zip(contacts.copper, part["pads"]) if not land["drill"] and max(past(c, box)) < _AGREES}
+        shown = [p for p in shown if p not in balls]
     windows = openings(shown, box)
     marks = openings(under, box)
     if windows is None or marks is None:

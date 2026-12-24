@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from check_leadless import imported, land, placed, points, quad, rectangle, written
-from families import family, landed, texts, typed
+from families import family, landed, suggested, texts, typed
 from reconstruct import pad_geometry
 
 
@@ -45,6 +45,16 @@ END_CASE = case("neutral", 2, 1.2, "fabrication")
 
 
 class WordsTest(unittest.TestCase):
+    def test_weak_signs_only_suggest_a_type(self):
+        for reference, name, board, kind in (
+            ("U2", "TRRS-PJ-320A", False, "socket"), ("L4", "LED_D3.0mm", False, "led"), ("J4", "1770940", False, "socket"),
+            ("L4", "XFL4020", False, "inductor"), ("SW4", "CJS-1200", False, "switch"), ("Y4", "QX14", False, "crystal"),
+            ("U4", "Pico", True, "module"), ("J4", "Pico", True, "socket"),
+        ):  # fmt: skip
+            self.assertEqual(suggested(texts(reference, f"Lab:{name}", "", "", "", [], []), board).kind, kind, name)
+        for reference, name in (("U4", "Zed"), ("K4", "Zed"), ("Q4", "Zed"), ("U4", "USB_Switch")):
+            self.assertIsNone(suggested(texts(reference, f"Lab:{name}", "", "", "", [], [])), name)
+
     def test_words_name_a_type(self):
         for expected, *arguments in (
             ("socket", "J4", "TerminalBlock_Zed_1x02_P5.00mm"), ("socket", "J4", "1X04_SCREW"),
