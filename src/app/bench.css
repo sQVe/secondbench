@@ -358,6 +358,9 @@ kbd {
   background: #1f2327;
   border-radius: 8px;
 }
+.part-check .headers li {
+  display: block;
+}
 .part-check li > div {
   display: grid;
   gap: 8px;

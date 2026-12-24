@@ -17,6 +17,10 @@ Before a private board opens, ask about the footprints whose bodies matter most.
 count and whether a body was found. The user can give the kind, size and side of a part, or say that
 it is not fitted. One answer covers every part with that footprint. The user can always skip.
 
+A file cannot say whether a pin header stands in a bare row of holes. Ask that for all such rows in
+one list, with one tick for each footprint. The holes give the size, so the user measures nothing.
+Such a header stands on its holes, wherever the outline lies.
+
 Treat an answer as final. No estimate may override it. Label it in the inspector as coming from the
 user. Never fill in an unanswered question silently.
 
@@ -41,6 +45,11 @@ On ten new boards, chosen after the code was fixed, seven reached 90% of bodies 
 with at most three perfect corrections. Two did without any. Right bodies rose from 83% to 96%.
 Leads stayed at 89%, and nine of 164 probe points were still wrong or missed. Seven was the lowest
 number that counted as a success, so the gain is real but the margin is thin.
+
+The known boards still had 12 wrong probe contacts with three corrections. Ticks for the headers and
+one fix to a body leave six. In three of those the reference itself is wrong. The other three lie in
+the openings of estimated cases. An opening showed a contact that is really covered in four probes
+of eight, so closing them all would only hide as many real contacts.
 
 The browser keeps the footprint names the user corrects on private boards, with their kind, size and
 side, until the user clears its data. Nothing else about a board is kept. Two libraries can use one

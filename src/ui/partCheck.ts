@@ -3,7 +3,7 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { boardFace, boardSchema, boardviewPads, footprintKey } from '../core/board.ts';
-import type { Board, Part } from '../core/board.ts';
+import type { Board, Pad, Part } from '../core/board.ts';
 import {
   across,
   around,
@@ -27,6 +27,14 @@ interface Drawn {
   readonly opposite: boolean;
 }
 
+interface Header {
+  readonly columns: number;
+  readonly rows: number;
+  readonly width: number;
+  readonly height: number;
+  readonly center: Point;
+}
+
 /** One footprint to ask about, drawn from its first part. */
 interface Question {
   readonly package: string;
@@ -39,6 +47,8 @@ interface Question {
   /** The middle of a body that the user describes. */
   readonly center: Point;
   readonly twoFaced: boolean;
+  /** The pin header that its bare holes could take. */
+  readonly header: Header | undefined;
 }
 
 const batch = 5;
@@ -69,6 +79,62 @@ const drawnBody = (part: Part, home: Part): Drawn | undefined => {
   };
 
   return { kind: part.fit?.type ?? kind, box, opposite: part !== home };
+};
+
+const decimals = 2;
+const shortened = (value: number) => Number(value.toFixed(decimals));
+
+const finest = 1;
+const coarsest = 2.6;
+const slack = 0.05;
+
+/** Return the places along one axis if they lie at one pitch. */
+const evenly = (values: readonly number[]) => {
+  const places = values
+    .toSorted((a, b) => a - b)
+    .filter((value, index, all) => value - (all[index - 1] ?? -Infinity) > slack);
+
+  const span = (places.at(-1) ?? 0) - (places[0] ?? 0);
+  const pitch = places.length > 1 ? span / (places.length - 1) : undefined;
+
+  const even = places.every(
+    (value, index) => Math.abs(value - (places[0] ?? 0) - index * (pitch ?? 0)) <= slack,
+  );
+
+  return even ? { count: places.length, pitch, middle: (places[0] ?? 0) + span / 2 } : undefined;
+};
+
+/** Find a header that fits holes in one or two rows. The file cannot say whether it is there. */
+const headerOf = (holes: readonly Point[]): Header | undefined => {
+  const horizontal = evenly(holes.map(({ x }) => x));
+  const vertical = evenly(holes.map(({ y }) => y));
+
+  if (!horizontal || !vertical) {
+    return undefined;
+  }
+
+  const columns = horizontal.count;
+  const rows = vertical.count;
+  const pitch = horizontal.pitch ?? vertical.pitch ?? 0;
+  const square = Math.abs((vertical.pitch ?? pitch) - pitch) <= slack;
+  const standard = pitch >= finest - slack && pitch <= coarsest + slack;
+  const filled = columns * rows === holes.length && Math.min(columns, rows) <= 2;
+
+  return square && standard && filled
+    ? {
+        columns,
+        rows,
+        width: shortened(columns * pitch),
+        height: shortened(rows * pitch),
+        center: { x: horizontal.middle, y: vertical.middle },
+      }
+    : undefined;
+};
+
+const bareRow = (home: Part, side: Part, lands: readonly Pad[]) => {
+  const holes = lands.map((pad) => across(side, home, within(side, pad)));
+
+  return lands.every((pad) => pad.drill > 0) ? headerOf(holes) : undefined;
 };
 
 const weigh = (view: Box, body: Drawn | undefined, numbers: number) => {
@@ -118,6 +184,7 @@ const inspect = (home: Part, other: Part | undefined): Question | undefined => {
     body,
     center: middle(home, other),
     twoFaced: other !== undefined,
+    header: body ? undefined : bareRow(home, side, lands),
   };
 };
 
@@ -173,13 +240,13 @@ const answer = Schema.Struct({
   width: Schema.String,
   height: Schema.String,
   opposite: Schema.Boolean,
+  onContacts: Schema.Boolean,
 });
 
 type Answer = typeof answer.Type;
 
 const marginShare = 0.1;
-const decimals = 2;
-const rounded = (value: number) => String(Number(value.toFixed(decimals)));
+const rounded = (value: number) => String(shortened(value));
 
 const untouched = ({ body, lines }: Question): Answer => {
   const box = body?.box ?? around(lines.flat());
@@ -189,13 +256,14 @@ const untouched = ({ body, lines }: Question): Answer => {
     width: box ? rounded(box.right - box.left) : '',
     height: box ? rounded(box.bottom - box.top) : '',
     opposite: body?.opposite ?? false,
+    onContacts: false,
   };
 };
 
 const decode = Schema.decodeUnknownOption(correction);
 
 /** Turn an answer into a correction. Return the footprint itself if its size is unusable. */
-const settle = (footprint: string, { choice, width, height, opposite }: Answer) => {
+const settle = (footprint: string, { choice, width, height, opposite, onContacts }: Answer) => {
   if (choice === none) {
     return { package: footprint, fitted: false } as const;
   }
@@ -207,16 +275,18 @@ const settle = (footprint: string, { choice, width, height, opposite }: Answer) 
     width: Number(width.replace(',', '.')),
     height: Number(height.replace(',', '.')),
     opposite,
+    ...(onContacts && choice === 'header' ? { onContacts: true } : {}),
   });
 
   return found._tag === 'Some' ? found.value : footprint;
 };
 
-const recalled = ({ kind, width, height, opposite }: Fitted): Answer => ({
+const recalled = ({ kind, width, height, opposite, onContacts }: Fitted): Answer => ({
   choice: kind,
   width: String(width),
   height: String(height),
   opposite,
+  onContacts: onContacts ?? false,
 });
 
 const messages = UiSchema.TaggedEnum({
@@ -250,7 +320,7 @@ const path = (rings: readonly (readonly Point[])[], closed: boolean) =>
     .map((ring) => 'M' + ring.map(({ x, y }) => `${x},${y}`).join('L') + (closed ? 'Z' : ''))
     .join('');
 
-const bodyBox = ({ body, center: { x, y } }: Question, given: Answer): Box | undefined => {
+const bodyBox = ({ body, center, header }: Question, given: Answer): Box | undefined => {
   if (given.choice === none) {
     return undefined;
   }
@@ -259,6 +329,8 @@ const bodyBox = ({ body, center: { x, y } }: Question, given: Answer): Box | und
     return body?.box;
   }
 
+  const seated = given.onContacts && given.choice === 'header';
+  const { x, y } = (seated ? header?.center : undefined) ?? center;
   const width = Number(given.width.replace(',', '.'));
   const height = Number(given.height.replace(',', '.'));
 
@@ -449,6 +521,45 @@ export const partCheck = Html.component({
       return h.li.key(footprint).children(drawing, text);
     };
 
+    const headerRow = ({ package: footprint, references, header }: Question) => {
+      if (!header) {
+        return [];
+      }
+
+      const { columns, rows, width, height } = header;
+      const given = Object.hasOwn(model.answers, footprint) ? model.answers[footprint] : undefined;
+      const ticked = given?.choice === 'header';
+
+      const wanted: Answer = {
+        choice: ticked ? keep : 'header',
+        width: rounded(width),
+        height: rounded(height),
+        opposite: false,
+        onContacts: !ticked,
+      };
+
+      const tick = h.input
+        .attr('type', 'checkbox')
+        .checked(ticked)
+        .on('change', () => messages.Answer({ package: footprint, answer: wanted }));
+
+      const name = footprint.slice(footprint.lastIndexOf(':') + 1);
+      const text = `${partList(references)}: ${name}, ${columns} × ${rows} holes`;
+
+      return [h.li.key(footprint).children(h.label.children(tick, text))];
+    };
+
+    const headers = asked.flatMap(headerRow);
+
+    const pins = [
+      h.h2('Pin headers'),
+      h.p(
+        'The file does not say whether these rows of holes have a pin header. Tick those that do.',
+      ),
+      h.ul.class('headers').children(...headers),
+    ];
+
+    const undrawn = headers.length > 0 ? pins : [];
     const cards = asked.slice(0, model.shown).map(card);
     const more = h.button.on('click', messages.More()).children('Show more parts');
     const open = h.button.class('primary').on('click', messages.Open()).children('Open board');
@@ -475,6 +586,7 @@ export const partCheck = Html.component({
         h.p(
           'Width and height are those of the body in the drawing, without its leads. Skip what you do not know.',
         ),
+        ...undrawn,
         list,
         ...review,
         alert,

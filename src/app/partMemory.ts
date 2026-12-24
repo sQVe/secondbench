@@ -4,14 +4,25 @@ import { fittedCorrection } from '../core/correction.ts';
 import type { Fitted } from '../core/correction.ts';
 
 const key = 'secondbench.parts';
-const version = 1;
+const version = 2;
 
-const record = Schema.fromJsonString(
-  Schema.Struct({ version: Schema.Literal(version), parts: Schema.Array(fittedCorrection) }),
+const parts = Schema.Array(fittedCorrection);
+const current = Schema.Struct({ version: Schema.Literal(version), parts });
+
+// Version 1 could not say that a body stands on its contacts.
+const { onContacts: _onContacts, ...earlier } = fittedCorrection.fields;
+
+const previous = Schema.Struct({
+  version: Schema.Literal(1),
+  parts: Schema.Array(Schema.Struct(earlier)),
+});
+
+const decode = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Union([current, previous])),
+  { onExcessProperty: 'error' },
 );
 
-const decode = Schema.decodeUnknownOption(record, { onExcessProperty: 'error' });
-const encode = Schema.encodeSync(record);
+const encode = Schema.encodeSync(Schema.fromJsonString(current));
 
 /** Read what the user said about footprints on earlier boards. Return undefined if this version can't read it. */
 export const recall = (storage: Storage): readonly Fitted[] | undefined => {
@@ -39,7 +50,7 @@ export const remember = (
   }
 
   const replaced = new Set([...forgotten, ...bodies.map((body) => body.package)]);
-  const parts = [...saved.filter((body) => !replaced.has(body.package)), ...bodies];
+  const kept = saved.filter((body) => !replaced.has(body.package));
 
-  storage.setItem(key, encode({ version, parts }));
+  storage.setItem(key, encode({ version, parts: [...kept, ...bodies] }));
 };
