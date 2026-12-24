@@ -239,6 +239,9 @@ class PreviewTest(unittest.TestCase):
         expected = b"(kicad_pcb " + layers + b"(footprint " + b" ".join(kept) + b" ) )"
         self.assertEqual(layout.split(), expected.split())
         self.assertNotIn(b"\n ", layout)
+        nested = spare[0][:-1] + b'(image (data "AAAA")))'
+        layout, omitted = read_layout(large[:-1] + nested + b")")
+        self.assertEqual((layout.split(), omitted), (expected.split(), ["images"]))
 
     def test_part_drawn_only_on_a_cut_user_layer_has_no_case_and_open_pads(self):
         from preview import LAYOUT_LIMIT

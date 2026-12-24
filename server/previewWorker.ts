@@ -129,13 +129,18 @@ export const importPreview = (
       child.kill('SIGKILL');
     };
 
+    if (signal.aborted) {
+      stop();
+    }
+
     signal.addEventListener('abort', stop, { once: true });
 
     child.once('close', () => {
       signal.removeEventListener('abort', stop);
     });
 
-    child.stdin?.on('error', stop);
+    // The importer can refuse a layout before it has read all of it. Its exit code says why.
+    child.stdin?.on('error', () => undefined);
     child.stdin?.end(source);
   });
 

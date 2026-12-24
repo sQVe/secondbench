@@ -412,7 +412,9 @@ def raised_module(pads, lands, lines, blocked):
         for i, wall in enumerate(box):
             strip = list(box)
             strip[i % 2], strip[i % 2 + 2] = sorted((wall, other[i]))
-            if abs(wall - other[i]) > _AGREES and blocked(fit("module", "raised-board", strip)):
+            between = fit("module", "raised-board", strip) if abs(wall - other[i]) > _AGREES else None
+            # Outlines closer together than the narrowest body agree well enough.
+            if between and blocked(between):
                 return None
 
     return fit(

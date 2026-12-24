@@ -474,6 +474,9 @@ class RaisedTest(unittest.TestCase):
         # A part under both outlines stays below the board and does not rule it out.
         self.assertRaised(fitted((0, 0), (3, 5)), (x, y - 3, u, v))
         self.assertIsNone(fitted((0, y - 1.5)))
+        # Two outlines this close leave no room for a contact between them.
+        lines[4:] = rectangle(x, y - 0.15, u, v)
+        self.assertRaised(fitted((0, y - 1.5)), (x, y - 0.15, u, v))
 
     def test_board_stays_within_the_courtyard(self):
         x, y, u, v = KIT_BOX

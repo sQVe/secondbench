@@ -43,6 +43,9 @@ class Item:
 def without(source, spans):
     kept, position = [], 0
     for start, end in sorted(spans):
+        # An asset can lie inside a drawing that goes too.
+        if start < position:
+            continue
         # The rest of this line could otherwise become a comment.
         if COMMENT.match(source, end):
             sys.exit(10)
