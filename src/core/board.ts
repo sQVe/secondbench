@@ -2,6 +2,9 @@ import { Schema } from 'effect';
 
 export const layoutMebibytes = 32;
 
+/** The largest layout file a private preview accepts, in bytes. */
+export const layoutLimit = 33_554_432;
+
 const point = { x: Schema.Finite, y: Schema.Finite };
 const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
 
