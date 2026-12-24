@@ -3,8 +3,6 @@ import { Schema } from 'effect';
 import { boardviewPads, footprintKey } from './board.ts';
 import type { Board, Part } from './board.ts';
 
-type Fitted = Extract<Correction, { fitted: true }>;
-
 interface Point {
   readonly x: number;
   readonly y: number;
@@ -39,21 +37,26 @@ export const partKind = Schema.Literals(partKinds);
 
 const length = Schema.Finite.check(Schema.isBetween({ minimum: 0.1, maximum: 600 }));
 
-/** What the user says about every part with one footprint. A size is in millimetres along the axes of the footprint. */
+/** The body of every part with one footprint. Its size is in millimetres along the axes of the footprint. */
+export const fittedCorrection = Schema.Struct({
+  package: Schema.String,
+  fitted: Schema.Literal(true),
+  kind: partKind,
+  width: length,
+  height: length,
+  /** Whether the body sits on the face opposite its footprint. */
+  opposite: Schema.Boolean,
+});
+
+/** What the user says about every part with one footprint. */
 export const correction = Schema.Union([
   Schema.Struct({ package: Schema.String, fitted: Schema.Literal(false) }),
-  Schema.Struct({
-    package: Schema.String,
-    fitted: Schema.Literal(true),
-    kind: partKind,
-    width: length,
-    height: length,
-    /** Whether the body sits on the face opposite its footprint. */
-    opposite: Schema.Boolean,
-  }),
+  fittedCorrection,
 ]);
 
 export type Correction = typeof correction.Type;
+
+export type Fitted = typeof fittedCorrection.Type;
 
 const halfTurn = 180;
 
@@ -116,13 +119,17 @@ export const middle = (home: Part, other?: Part): Point => {
   return box ? { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } : { x: 0, y: 0 };
 };
 
-const shape = (part: Part, { kind }: Fitted) => {
+const shape = (part: Part, { kind, width, height }: Fitted) => {
   if (boardviewPads(part).some((pad) => pad.drill > 0)) {
     return { kind: 'through', type: kind, evidence: 'drilled-fab' };
   }
 
   if (part.mounted && part.fit?.kind === kind) {
-    return part.fit;
+    const { openings, ...fit } = part.fit;
+    const resized = fit.width !== width || fit.height !== height;
+
+    // The openings were cut for a case of the estimated size.
+    return resized || !openings ? fit : { ...fit, openings };
   }
 
   return { kind: kind === 'other' ? 'neutral' : kind, evidence: 'fabrication' };

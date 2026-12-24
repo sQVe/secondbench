@@ -9,13 +9,14 @@ import {
   around,
   correct,
   correction,
+  fittedCorrection,
   partKind,
   partKinds,
   middle,
   unpopulated,
   within,
 } from '../core/correction.ts';
-import type { Box, Correction } from '../core/correction.ts';
+import type { Box, Correction, Fitted } from '../core/correction.ts';
 import { packageBody } from './render/render.ts';
 
 type Point = Readonly<{ x: number; y: number }>;
@@ -211,6 +212,13 @@ const settle = (footprint: string, { choice, width, height, opposite }: Answer) 
   return found._tag === 'Some' ? found.value : footprint;
 };
 
+const recalled = ({ kind, width, height, opposite }: Fitted): Answer => ({
+  choice: kind,
+  width: String(width),
+  height: String(height),
+  opposite,
+});
+
 const messages = UiSchema.TaggedEnum({
   Answer: { package: Schema.String, answer },
   More: {},
@@ -287,7 +295,19 @@ const estimate = ({ body }: Question) => {
   return `Estimated: ${nameOf(body.kind)}, ${width} × ${height} mm.`;
 };
 
-const properties = Schema.Struct({ board: boardSchema });
+const properties = Schema.Struct({
+  board: boardSchema,
+  /** What the user said about footprints on earlier boards. */
+  earlier: Schema.Array(fittedCorrection),
+});
+
+const opened = {
+  board: boardSchema,
+  /** The bodies to remember for other boards. A part that this board leaves out says nothing about those. */
+  bodies: Schema.Array(fittedCorrection),
+  /** The footprints whose estimate looks right, so that an earlier answer no longer holds. */
+  forgotten: Schema.Array(Schema.String),
+};
 
 /** Ask about the parts that matter most before a private board opens. */
 export const partCheck = Html.component({
@@ -299,9 +319,16 @@ export const partCheck = Html.component({
     problem: Schema.NullOr(Schema.String),
   }),
   message: messages,
-  events: UiSchema.TaggedEnum({ Open: { board: boardSchema } }),
+  events: UiSchema.TaggedEnum({ Open: opened }),
 }).make({
-  init: () => ({ shown: batch, answers: {}, problem: null }),
+  init: ({ props: { board, earlier } }) => {
+    const footprints = questions(board).map((question) => question.package);
+    const known = new Set(footprints);
+    const found = earlier.filter((body) => known.has(body.package));
+    const answers = Object.fromEntries(found.map((body) => [body.package, recalled(body)]));
+
+    return { shown: batch, answers, problem: null };
+  },
   update: {
     Answer: (step, message) =>
       step.evolve({
@@ -322,11 +349,23 @@ export const partCheck = Html.component({
 
       const changes = settled.filter((found): found is Correction => typeof found !== 'string');
 
-      return step.emit({ _tag: 'Open', board: correct(step.props.board, changes) });
+      const bodies = changes.filter((change): change is Fitted => change.fitted);
+
+      const forgotten = Object.entries(step.model.answers)
+        .filter(([, given]) => given.choice === keep)
+        .map(([footprint]) => footprint);
+
+      const board = correct(step.props.board, changes);
+
+      return step.emit({ _tag: 'Open', board, bodies, forgotten });
     },
   },
   view: (h, model) => {
+    const footprints = h.props.earlier.map((body) => body.package);
+    const before = new Set(footprints);
     const all = questions(h.props.board);
+    const known = all.filter((question) => before.has(question.package));
+    const asked = all.filter((question) => !before.has(question.package));
 
     const card = (question: Question) => {
       const footprint = question.package;
@@ -410,12 +449,20 @@ export const partCheck = Html.component({
       return h.li.key(footprint).children(drawing, text);
     };
 
-    const cards = all.slice(0, model.shown).map(card);
+    const cards = asked.slice(0, model.shown).map(card);
     const more = h.button.on('click', messages.More()).children('Show more parts');
     const open = h.button.class('primary').on('click', messages.Open()).children('Open board');
     const list = h.ul.children(...cards);
-    const buttons = all.length > model.shown ? [open, more] : [open];
+    const buttons = asked.length > model.shown ? [open, more] : [open];
     const actions = h.div.class('choice').children(...buttons);
+
+    const remembered = [
+      h.h2('Your answers from earlier boards'),
+      h.p('These are filled in already. Check that they fit this board too.'),
+      h.ul.children(...known.map(card)),
+    ];
+
+    const review = known.length > 0 ? remembered : [];
     const alert = h.p.attr('role', 'alert').children(model.problem ?? '');
 
     return h.section
@@ -429,6 +476,7 @@ export const partCheck = Html.component({
           'Width and height are those of the body in the drawing, without its leads. Skip what you do not know.',
         ),
         list,
+        ...review,
         alert,
         actions,
       );

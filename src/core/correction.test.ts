@@ -83,6 +83,24 @@ it('keeps the middle and the shape of an estimated body of the same kind', () =>
   expect(found?.fit).toEqual({ ...fit, corrected: true, width: 4, height: 3 });
 });
 
+it('keeps the openings of a case only at the size they were cut for', () => {
+  const openings = [{ x: 1, y: 1, width: 1, height: 1 }];
+
+  const body = {
+    kind: 'chip',
+    evidence: 'fabrication',
+    width: 4,
+    height: 3,
+    offsetX: 0,
+    offset: 0,
+  };
+
+  const board = boardOf([part({ fit: { ...body, openings } })]);
+
+  expect(correct(board, [chip]).parts[0]?.fit).toHaveProperty('openings', openings);
+  expect(correct(board, [{ ...chip, width: 5 }]).parts[0]?.fit).not.toHaveProperty('openings');
+});
+
 it('shows a drilled part as one with wires, and the rest as a case on the board', () => {
   const drilled = part({ pads: [pad(9, 20, 1)] });
   const [wired] = correct(boardOf([drilled]), [chip]).parts;

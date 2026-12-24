@@ -94,18 +94,18 @@ const more = HtmlLocator.role('button', { name: 'Show more parts' });
 it.effect('opens the board unchanged if nothing is corrected', () =>
   Effect.gen(function* () {
     const board = boardOf(body);
-    const play = yield* HtmlPlay.make(partCheck, { board });
+    const play = yield* HtmlPlay.make(partCheck, { board, earlier: [] });
 
     yield* play.expect(width).toBeAbsent();
     yield* play.click(open);
 
-    expect(play.root.emitted).toEqual([{ _tag: 'Open', board }]);
+    expect(play.root.emitted).toEqual([{ _tag: 'Open', board, bodies: [], forgotten: [] }]);
   }).pipe(Effect.provide(TestHost.layer())),
 );
 
 it.effect('opens the board with the corrected body, once its size is usable', () =>
   Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body) });
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body), earlier: [] });
 
     yield* play.change(kind, { value: 'sensor' });
     yield* play.expect(width).toHaveValue('6');
@@ -130,7 +130,7 @@ it.effect('opens the board with the corrected body, once its size is usable', ()
 
 it.effect('takes a part off the board that is not fitted', () =>
   Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body) });
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body), earlier: [] });
 
     yield* play.change(kind, { value: 'none' });
     yield* play.expect(width).toBeAbsent();
@@ -143,7 +143,7 @@ it.effect('takes a part off the board that is not fitted', () =>
 it.effect('shows five footprints, and more on request', () =>
   Effect.gen(function* () {
     const parts = [1, 2, 3, 4, 5, 6].map((n) => part('U' + String(n), 'Lab:P' + String(n), n));
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(...parts) });
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(...parts), earlier: [] });
     const last = HtmlLocator.label('What is Lab:P1');
 
     yield* play.expect(last).toBeAbsent();
@@ -155,8 +155,60 @@ it.effect('shows five footprints, and more on request', () =>
 
 it.effect('asks about a footprint that is named like a property of every object', () =>
   Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(part('U1', 'constructor', 2)) });
+    const play = yield* HtmlPlay.make(partCheck, {
+      board: boardOf(part('U1', 'constructor', 2)),
+      earlier: [],
+    });
 
     yield* play.expect(HtmlLocator.label('What is constructor')).toExist();
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+const known = {
+  package: 'Lab:Drawn',
+  fitted: true,
+  kind: 'sensor',
+  width: 5,
+  height: 2,
+  opposite: false,
+} as const;
+
+const elsewhere = { ...known, package: 'Lab:Elsewhere' };
+
+it.effect('fills in the answers from earlier boards and shows them beside the questions', () =>
+  Effect.gen(function* () {
+    const names = [1, 2, 3, 4, 5].map((n) => part('U1' + String(n), 'Lab:P' + String(n), 9));
+    const board = boardOf(body, ...names);
+    const play = yield* HtmlPlay.make(partCheck, { board, earlier: [known, elsewhere] });
+
+    yield* play.expect(width).toHaveValue('5');
+    yield* play.expect(HtmlLocator.label('What is Lab:P5')).toExist();
+    yield* play.expect(more).toBeAbsent();
+    yield* play.click(open);
+
+    expect(play.root.emitted).toMatchObject([
+      {
+        board: { parts: { 0: { fit: { kind: 'sensor', width: 5 } } } },
+        bodies: [known],
+        forgotten: [],
+      },
+    ]);
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('forgets an answer that the user takes back, but not for a part left out here', () =>
+  Effect.gen(function* () {
+    for (const [choice, forgotten] of [
+      ['keep', ['Lab:Drawn']],
+      ['none', []],
+    ] as const) {
+      const board = boardOf(body);
+      const play = yield* HtmlPlay.make(partCheck, { board, earlier: [known, elsewhere] });
+
+      yield* play.change(kind, { value: choice });
+      yield* play.click(open);
+
+      expect(play.root.emitted).toMatchObject([{ bodies: [], forgotten }]);
+    }
   }).pipe(Effect.provide(TestHost.layer())),
 );

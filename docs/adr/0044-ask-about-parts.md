@@ -20,6 +20,10 @@ it is not fitted. One answer covers every part with that footprint. The user can
 Treat an answer as final. No estimate may override it. Label it in the inspector as coming from the
 user. Never fill in an unanswered question silently.
 
+Remember each kind, size and side for the footprint's name in this browser, and fill it in on the
+next board. Show it there, so the user can change it or take it back. Do not remember that a part is
+not fitted, because that holds for one board only.
+
 Add an importer rule only for a fault in how the file is read, not for one more kind of part.
 
 When a trial reports results with answers, publish the results without them beside it.
@@ -30,7 +34,9 @@ On the 30 boards of the third trial, perfect answers to five questions per board
 from 68% to 92%. Those boards also informed the ranking, so this is not a blind result, and real
 answers will be worse. The user has to know or measure their parts.
 
-The answers stay in the open page and are lost when it closes.
+The browser keeps the footprint names the user corrects on private boards, with their kind, size and
+side, until the user clears its data. Nothing else about a board is kept. Two libraries can use one
+name for different parts, so a remembered answer can be wrong for a new board.
 
 ## Alternatives considered
 
