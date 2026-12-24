@@ -2,14 +2,7 @@ import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import {
-  boardSchema,
-  boardFace,
-  boardviewPads,
-  describeGap,
-  footprintKey,
-  surfacePads,
-} from '../core/board.ts';
+import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
 import { Renderer, pick, coating, evidence, previewSummary } from './render/render.ts';
 
@@ -175,23 +168,18 @@ const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type
   return { back, net, scope, orientation };
 };
 
-const previewNotes = ({ omitted = [], repaired }: Board) => {
+const previewNotes = ({ omitted = [], outlineEstimated }: Board) => {
   const files = omitted.includes('files') ? ['embedded files'] : [];
   const images = omitted.includes('images') ? ['images'] : [];
   const assets = [...files, ...images].join(' and ');
   const notes: string[] = [];
 
-  if (repaired) {
-    const { owner, length } = describeGap(repaired);
-    const change = `a ${length} gap in ${owner.toLowerCase()} with a straight line`;
-
-    notes.push(`Estimated outline. This preview closes ${change}. Your file is unchanged.`);
+  if (outlineEstimated) {
+    notes.push('Estimated outline. Some cutouts may be missing. Your file is unchanged.');
   }
 
   if (assets) {
-    const start = repaired ? 'The preview also leaves out the ' : 'This preview leaves out the ';
-
-    notes.push(start + assets + ' in your layout.');
+    notes.push('This preview leaves out the ' + assets + ' in your layout.');
   }
 
   if (omitted.includes('fonts')) {

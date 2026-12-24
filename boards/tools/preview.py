@@ -187,13 +187,19 @@ def standalone_ids(source, footprints):
     return parts, pads
 
 
-def check_geometry(result):
-    if not result["outline"] or any(len(ring) < 3 for ring in result["outline"]):
+def check_outline(outline, width, height):
+    if not outline or any(len(ring) < 3 for ring in outline):
         sys.exit(11)
-    if not (0 < result["thickness"] <= 10 and 1 <= result["width"] <= 600 and 1 <= result["height"] <= 600):
+    if not (1 <= width <= 600 and 1 <= height <= 600):
         sys.exit(11)
-    if sum(map(len, result["outline"])) > 10_000 or len(result["outline"]) > 256:
+    if sum(map(len, outline)) > 10_000 or len(outline) > 256:
         sys.exit(OUTLINE)
+
+
+def check_geometry(result):
+    if not 0 < result["thickness"] <= 10:
+        sys.exit(11)
+    check_outline(result["outline"], result["width"], result["height"])
     for side in (result, result["back"]):
         if len({part["footprintId"] for part in side["parts"]}) != len(side["parts"]):
             sys.exit(11)

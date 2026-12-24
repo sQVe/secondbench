@@ -34,13 +34,13 @@ KiCad reads the layout, because each empty one takes it several kilobytes. Every
 a refusal names the one that was reached. Raise a limit only after measuring the import and the
 drawing of a board near it.
 
-Refuse a private layout whose outline is open. If its only fault is one gap of at most 0.05 mm
-between two ends whose strokes overlap, offer to close it. Close it only for the bytes the user was
-asked about, with one straight line inside the container, and label the preview as an estimate.
-Never raise KiCad's own joining distance, because that moves other corners. Refuse the gap if
-another end or stroke is near it, or if any outline touches itself or another. A measured import
-closes a gap only if the owner names the exact bytes for that run. The first run of a blind trial
-and published boards never close one.
+If KiCad can't close the outline of a private layout, offer an estimate and show its size. The
+estimate is what the outermost closed stroke encloses, less the closed cutouts inside it. A closed
+line around a numbered pad is no cutout. Refuse the layout if no single stroke encloses every pad.
+Use the estimate only for the bytes the user was asked about, and label the preview. Never raise
+KiCad's own joining distance, because that moves other corners. A measured import estimates an
+outline only if the owner names the exact bytes for that run. The first run of a blind trial and
+published boards never do.
 
 ## Consequences
 
@@ -54,4 +54,4 @@ Importing on the host would be simpler but would trust every repository we impor
 Refusing layouts with embedded assets would need no scan, but KiCad embeds fonts and models in
 ordinary boards.
 
-Closing small gaps without asking would hide a fault in the user's file.
+Estimating an outline without asking would hide a fault in the user's file.

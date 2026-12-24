@@ -1218,11 +1218,11 @@ class BlindTest(unittest.TestCase):
             self.assertEqual(code, blind.FAULT)
             self.assertIn("Name each slot once", printed)
 
-    def test_the_first_run_ignores_a_request_to_close_a_gap(self):
+    def test_the_first_run_ignores_a_request_to_estimate_an_outline(self):
         seen, record = [], dict(product=dict(STATE))
-        with patch.dict(os.environ, CLOSE_GAP_SHA256="0"), patch.multiple(
+        with patch.dict(os.environ, ESTIMATE_OUTLINE_SHA256="0"), patch.multiple(
             blind_run, seal=lambda root: (record, {}), end_notice=lambda *_: "",
-            run=lambda *_: seen.append(os.environ.get("CLOSE_GAP_SHA256")),
+            run=lambda *_: seen.append(os.environ.get("ESTIMATE_OUTLINE_SHA256")),
         ):
             blind_run.first(self.folder(), blind_run.identify(record))
         self.assertEqual(seen, [None])

@@ -2,17 +2,11 @@ import { Effect, Schema } from 'effect';
 import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import type { OutlineGap } from '../core/board.ts';
-import {
-  boardSchema,
-  describeGap,
-  layoutLimit,
-  layoutMebibytes,
-  outlineGap,
-} from '../core/board.ts';
+import type { OutlineEstimate } from '../core/board.ts';
+import { boardSchema, layoutLimit, layoutMebibytes, outlineEstimate } from '../core/board.ts';
 
 const unauthorized = 401;
-const gapFound = 409;
+const outlineOpen = 409;
 const fileType = Schema.instanceOf(File);
 const bytesType = Schema.instanceOf(Blob);
 
@@ -21,8 +15,8 @@ const messages = UiSchema.TaggedEnum({
   Login: {},
   Choose: { files: Schema.Array(fileType) },
   Cancel: {},
-  Offer: { layout: bytesType, gap: outlineGap },
-  CloseGap: {},
+  Offer: { layout: bytesType, estimate: outlineEstimate },
+  EstimateOutline: {},
   Loaded: { board: boardSchema },
 });
 
@@ -64,13 +58,10 @@ const login = Command.make('LocalLogin', {}, () =>
 const failed = (status: string) => messages.Session({ signedIn: true, status });
 
 const decode = Schema.decodeUnknownSync(boardSchema);
-const decodeGap = Schema.decodeUnknownSync(outlineGap);
+const decodeEstimate = Schema.decodeUnknownSync(outlineEstimate);
 
-const offerText = (gap: OutlineGap) => {
-  const { owner, length } = describeGap(gap);
-
-  return `${owner} has a ${length} gap. Close it with a straight line for this preview? Your file will stay unchanged.`;
-};
+const offerText = ({ width, height }: OutlineEstimate) =>
+  `KiCad cannot close the board outline. Its outer edge measures ${width.toFixed(1)} × ${height.toFixed(1)} mm. Use it for this preview? Some cutouts may be missing. Your file will stay unchanged.`;
 
 const copied = async (file: Blob) => {
   try {
@@ -82,8 +73,8 @@ const copied = async (file: Blob) => {
 
 const receive = async (response: Response, bytes: Blob) => {
   try {
-    if (response.status === gapFound) {
-      return messages.Offer({ layout: bytes, gap: decodeGap(await response.json()) });
+    if (response.status === outlineOpen) {
+      return messages.Offer({ layout: bytes, estimate: decodeEstimate(await response.json()) });
     }
 
     return messages.Loaded({ board: decode(await response.json()) });
@@ -99,17 +90,17 @@ const receive = async (response: Response, bytes: Blob) => {
 
 const upload = Command.make(
   'PreviewLayout',
-  { args: { layout: bytesType, closeGap: Schema.Boolean }, mode: 'switch' },
-  ({ layout, closeGap }) =>
+  { args: { layout: bytesType, estimateOutline: Schema.Boolean }, mode: 'switch' },
+  ({ layout, estimateOutline }) =>
     Effect.tryPromise(async (signal) => {
       // The file can change on disk after an offer. Consent must reach the bytes that were checked.
-      const bytes = closeGap ? layout : await copied(layout);
+      const bytes = estimateOutline ? layout : await copied(layout);
 
       if (!bytes) {
         return failed('The browser could not read this file. Choose it again.');
       }
 
-      const address = closeGap ? '/api/preview/close-gap' : '/api/preview';
+      const address = estimateOutline ? '/api/preview/estimate-outline' : '/api/preview';
 
       const response = await fetch(address, {
         method: 'POST',
@@ -118,7 +109,7 @@ const upload = Command.make(
         signal,
       });
 
-      if (!response.ok && response.status !== gapFound) {
+      if (!response.ok && response.status !== outlineOpen) {
         return messages.Session({
           signedIn: response.status !== unauthorized,
           status: await response.text(),
@@ -152,9 +143,9 @@ export const preview = Html.component({
       step
         .evolve({ status: 'Import cancelled.', busy: false, offered: null })
         .run(Command.interrupt(upload)),
-    Offer: (step, { layout, gap }) =>
-      step.evolve({ status: offerText(gap), busy: false, offered: layout }),
-    CloseGap: (step) => {
+    Offer: (step, { layout, estimate }) =>
+      step.evolve({ status: offerText(estimate), busy: false, offered: layout }),
+    EstimateOutline: (step) => {
       const layout = step.model.offered;
 
       if (!layout) {
@@ -162,8 +153,12 @@ export const preview = Html.component({
       }
 
       return step
-        .evolve({ status: 'Importing layout with the gap closed…', busy: true, offered: null })
-        .run(upload.make({ layout, closeGap: true }));
+        .evolve({
+          status: 'Importing layout with the estimated outline…',
+          busy: true,
+          offered: null,
+        })
+        .run(upload.make({ layout, estimateOutline: true }));
     },
     Loaded: (step, { board }) => step.emit({ _tag: 'Open', board }),
     Choose: (step, { files }) => {
@@ -182,7 +177,7 @@ export const preview = Html.component({
 
       return step
         .evolve({ busy: true, status: 'Importing layout…', offered: null })
-        .run(upload.make({ layout: file, closeGap: false }));
+        .run(upload.make({ layout: file, estimateOutline: false }));
     },
   },
   view: (h, model) => {
@@ -205,7 +200,9 @@ export const preview = Html.component({
     const status = h.p.attr('role', 'status').children(model.status);
     const stop = model.busy && model.signedIn ? cancel : null;
 
-    const accept = h.button.on('click', messages.CloseGap()).children('Preview with gap closed');
+    const accept = h.button
+      .on('click', messages.EstimateOutline())
+      .children('Preview with estimated outline');
 
     const decline = h.button.on('click', messages.Cancel()).children('Cancel');
     const choice = h.div.class('choice').children(accept, decline);

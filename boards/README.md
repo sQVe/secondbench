@@ -306,9 +306,9 @@ wrong, and `withSocketPins`, the lead counts if the pins inside upward sockets w
 these decides a gate. Scoring rejects evidence once the harness or any file that decides a score has
 changed.
 
-If a layout has one tiny gap in its outline that a preview would offer to close, its slot fails. To
-measure it anyway, set `CLOSE_GAP_SHA256` to the SHA-256 of that unzipped layout for one replay. The
-recorded projection names the repair. A first run ignores it.
+If KiCad can't close the outline of a layout, its slot fails. To measure it anyway with an estimated
+outline, set `ESTIMATE_OUTLINE_SHA256` to the SHA-256 of that unzipped layout for one replay. The
+recorded projection says so. A first run ignores it.
 
 `seal` rejects a layout, repository or project name that repeats or belongs to an earlier board. It
 also rejects a layout if at least 30% of its footprints lie in the same relative places as on

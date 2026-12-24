@@ -185,24 +185,22 @@ it.effect('says what a private preview left out, and nothing when it is complete
   }),
 );
 
-it.effect('says which gap a private preview closed, together with what it left out', () =>
+it.effect('says that a private preview estimates its outline, and what it left out', () =>
   Effect.gen(function* () {
     const cases = [
       {
-        repaired: { size: 36_000, place: 'edge' },
         omitted: [],
-        note: 'Estimated outline. This preview closes a 0.036 mm gap in the board edge with a straight line. Your file is unchanged.',
+        note: 'Estimated outline. Some cutouts may be missing. Your file is unchanged.',
       },
       {
-        repaired: { size: 50_000, place: 'cutout' },
         omitted: ['images'],
-        note: 'Estimated outline. This preview closes a 0.05 mm gap in a cutout with a straight line. Your file is unchanged. The preview also leaves out the images in your layout.',
+        note: 'Estimated outline. Some cutouts may be missing. Your file is unchanged. This preview leaves out the images in your layout.',
       },
     ] as const;
 
-    for (const { repaired, omitted, note } of cases) {
+    for (const { omitted, note } of cases) {
       const scene = yield* HtmlScene.make(bench, {
-        board: { ...board, repaired, omitted },
+        board: { ...board, outlineEstimated: true, omitted },
         choices: [],
         privateView: true,
       });

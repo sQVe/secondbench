@@ -479,8 +479,8 @@ def end_notice(root, label, approved, faults):
 
 
 def first(root, approved):
-    # It would let the importer repair a layout that a first run must record as refused.
-    os.environ.pop("CLOSE_GAP_SHA256", None)
+    # It would let the importer estimate the outline of a layout that a first run must record as refused.
+    os.environ.pop("ESTIMATE_OUTLINE_SHA256", None)
     record, _ = seal(root)
     if identify(record) != approved:
         raise ValueError(f"The approved seal doesn't match. These inputs give {identify(record)}")

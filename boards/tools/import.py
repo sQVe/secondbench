@@ -28,12 +28,12 @@ for kind, maximum in (
 source = sys.stdin.buffer.read(limit + 1)
 if len(source) > limit:
     sys.exit(17 if preview else 12)
-# The owner can agree to a repair for one measurement by naming these exact bytes.
-agreed = os.environ.get("CLOSE_GAP_SHA256") == hashlib.sha256(source).hexdigest()
-closing = preview and (agreed or sys.argv[2] == "close-gap")
+# The owner can agree to an estimated outline for one measurement by naming these exact bytes.
+agreed = os.environ.get("ESTIMATE_OUTLINE_SHA256") == hashlib.sha256(source).hexdigest()
+estimating = preview and (agreed or sys.argv[2] == "estimate-outline")
 sys.path.insert(0, "/")
 if preview:
-    from preview import DRILLS, NEWER, OUTPUT, OUTPUT_LIMIT, check_counts, check_geometry, read_layout, saved_by_newer
+    from preview import DRILLS, NEWER, OUTPUT, OUTPUT_LIMIT, check_counts, check_geometry, check_outline, read_layout, saved_by_newer
     source = source.removeprefix(b"\xef\xbb\xbf")
     source, omitted = read_layout(source)
 
@@ -99,19 +99,16 @@ except (OSError, RuntimeError):
 if preview and board is None:
     sys.exit(NEWER if saved_by_newer(source, k.GetMajorMinorVersion()) else 10)
 outline = k.SHAPE_POLY_SET()
-gap = None
+estimated = False
 if not board.GetBoardPolygonOutlines(outline, False):
     if not preview:
         sys.exit("Board needs a closed outline.")
-    from gap import close_gap
+    from outer_edge import outer_edge
 
-    closed = close_gap(board)
-    if not closed:
+    outline = outer_edge(board)
+    if not outline:
         sys.exit(11)
-    outline, gap = closed
-    if not closing:
-        print(json.dumps(gap))
-        sys.exit(16)
+    estimated = True
 bounds = outline.BBox()
 origin = bounds.GetOrigin()
 
@@ -156,6 +153,13 @@ def rings(polygons):
         for line in lines:
             result.append([point(line.CPoint(i)) for i in range(line.PointCount())])
     return result
+
+
+if estimated and not estimating:
+    size = dict(width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()))
+    check_outline(rings(outline), **size)
+    print(json.dumps(size))
+    sys.exit(16)
 
 
 def hole_shape(pad):
@@ -837,8 +841,8 @@ if preview:
     result["title"] = "Private preview"
     if omitted:
         result["omitted"] = omitted
-    if gap:
-        result["repaired"] = gap
+    if estimated:
+        result["outlineEstimated"] = True
     check_geometry(result)
 elif mode != "publish":
     result = dict(mode=mode, source=digest(source), kicad=k.GetBuildVersion(), board=result,

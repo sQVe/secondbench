@@ -9,23 +9,22 @@ import { preview, session } from './preview.ts';
 
 const picker = HtmlLocator.label('KiCad layout');
 const status = HtmlLocator.role('status');
-const accept = HtmlLocator.role('button', { name: 'Preview with gap closed' });
+const accept = HtmlLocator.role('button', { name: 'Preview with estimated outline' });
 const cancel = HtmlLocator.role('button', { name: 'Cancel' });
 const stop = HtmlLocator.role('button', { name: 'Cancel import' });
 
-const gap = { size: 36_000, place: 'edge' };
+const estimate = { width: 99.96, height: 150 };
 
 const offer =
-  'The board edge has a 0.036 mm gap. Close it with a straight line for this preview? Your file will stay unchanged.';
+  'KiCad cannot close the board outline. Its outer edge measures 100.0 × 150.0 mm. Use it for this preview? Some cutouts may be missing. Your file will stay unchanged.';
 
-const cutoutOffer =
-  'A cutout has a 0.05 mm gap. Close it with a straight line for this preview? Your file will stay unchanged.';
+const otherOffer = offer.replace('100.0 × 150.0', '40.0 × 30.5');
 
 const layout = (text: string) => new File([text], 'board.kicad_pcb');
-const offered = async () => Response.json(gap, { status: 409 });
-const cutoutOffered = async () => Response.json({ size: 50_000, place: 'cutout' }, { status: 409 });
+const offered = async () => Response.json(estimate, { status: 409 });
+const otherOffered = async () => Response.json({ width: 40, height: 30.5 }, { status: 409 });
 
-const opened = async () => Response.json({ ...board, repaired: gap });
+const opened = async () => Response.json({ ...board, outlineEstimated: true });
 
 let answers: (() => Promise<Response>)[] = [];
 let sent: string[] = [];
@@ -120,7 +119,7 @@ it.effect('imports a layout of up to 32 MiB and refuses a larger one before uplo
   }),
 );
 
-it.effect('closes a gap only after consent, and only in the bytes that were offered', () =>
+it.effect('estimates an outline only after consent, and only for the bytes that were offered', () =>
   Effect.gen(function* () {
     answers = [offered, opened];
     const play = yield* start;
@@ -139,8 +138,11 @@ it.effect('closes a gap only after consent, and only in the bytes that were offe
     yield* play.click(accept);
 
     yield* settled(() => {
-      expect(sent).toEqual(['/api/preview first', '/api/preview/close-gap first']);
-      expect(play.root.emitted).toMatchObject([{ _tag: 'Open', board: { repaired: gap } }]);
+      expect(sent).toEqual(['/api/preview first', '/api/preview/estimate-outline first']);
+
+      expect(play.root.emitted).toMatchObject([
+        { _tag: 'Open', board: { outlineEstimated: true } },
+      ]);
     });
   }).pipe(Effect.provide(TestHost.layer())),
 );
@@ -163,11 +165,11 @@ it.effect('forgets the offer when it is declined, replaced or fails', () =>
     yield* play.expect(accept).toBeAbsent();
     yield* play.expect(status).toHaveText('Choose one .kicad_pcb layout.');
 
-    answers = [offered, cutoutOffered];
+    answers = [offered, otherOffered];
     yield* play.change(picker, { files: [layout('older')] });
     yield* play.expect(status).toHaveText(offer);
     yield* play.change(picker, { files: [layout('newer')] });
-    yield* play.expect(status).toHaveText(cutoutOffer);
+    yield* play.expect(status).toHaveText(otherOffer);
 
     answers = [async () => new Response('An import is running.', { status: 429 })];
     yield* play.click(accept);
@@ -179,14 +181,14 @@ it.effect('forgets the offer when it is declined, replaced or fails', () =>
       '/api/preview replaced',
       '/api/preview older',
       '/api/preview newer',
-      '/api/preview/close-gap newer',
+      '/api/preview/estimate-outline newer',
     ]);
 
     expect(play.root.emitted).toEqual([]);
   }).pipe(Effect.provide(TestHost.layer())),
 );
 
-it.effect('ignores an offer or a repaired board that arrives after cancelling', () =>
+it.effect('ignores an offer or a board that arrives after cancelling', () =>
   Effect.gen(function* () {
     const slowOffer = Promise.withResolvers<Response>();
     const slowBoard = Promise.withResolvers<Response>();

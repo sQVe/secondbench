@@ -13,16 +13,16 @@ const signedIn = async () => ({
   dispose: async () => undefined,
 });
 
-const gap = { size: 36_000, place: 'cutout' } as const;
+const estimate = { width: 40, height: 30.5 };
 
-it('offers a gap without closing it, and closes it only for the layout sent to that address', async () => {
+it('offers an estimated outline, and uses it only for the layout sent to that address', async () => {
   const calls: unknown[] = [];
 
   const preview = previewServer(
-    async (source, _signal, closeGap) => {
-      calls.push([source.toString(), closeGap]);
+    async (source, _signal, estimateOutline) => {
+      calls.push([source.toString(), estimateOutline]);
 
-      return closeGap === true ? { ...board, repaired: gap } : { gap };
+      return estimateOutline === true ? { ...board, outlineEstimated: true } : { estimate };
     },
     { authenticate: signedIn },
   );
@@ -48,14 +48,19 @@ it('offers a gap without closing it, and closes it only for the layout sent to t
   try {
     const offered = await send('', 'first');
     expect(offered.status).toBe(409);
-    expect(await offered.json()).toEqual(gap);
-    const closed = await send('/close-gap', 'first');
-    expect(closed.status).toBe(200);
-    expect(await closed.json()).toMatchObject({ repaired: gap });
+    expect(await offered.json()).toEqual(estimate);
+    const accepted = await send('/estimate-outline', 'first');
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toMatchObject({ outlineEstimated: true });
     const next = await send('', 'second');
     expect(next.status).toBe(409);
 
-    for (const path of ['?close-gap', '/close-gap?size=1', '/close-gap/', '/close-gaps']) {
+    for (const path of [
+      '?estimate-outline',
+      '/estimate-outline?size=1',
+      '/estimate-outline/',
+      '/estimate-outlines',
+    ]) {
       const unknown = await send(path, 'third');
       expect(unknown.status).toBe(404);
     }

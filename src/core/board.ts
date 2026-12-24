@@ -137,24 +137,12 @@ const face = {
 
 const omission = Schema.Literals(['files', 'images', 'fonts']);
 
-const widestGap = 50_000;
+const length = Schema.Finite.check(Schema.isGreaterThan(0));
 
-/** One gap in the board outline that a preview may close. Its size is in whole nanometres. */
-export const outlineGap = Schema.Struct({
-  size: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: widestGap })),
-  place: Schema.Literals(['edge', 'cutout']),
-});
+/** The size in millimetres of the outline that a preview may estimate. */
+export const outlineEstimate = Schema.Struct({ width: length, height: length });
 
-export type OutlineGap = typeof outlineGap.Type;
-
-const nanometres = 1_000_000;
-
-export const describeGap = ({ size, place }: OutlineGap): { owner: string; length: string } => {
-  const owner = place === 'edge' ? 'The board edge' : 'A cutout';
-  const length = size / nanometres + ' mm';
-
-  return { owner, length };
-};
+export type OutlineEstimate = typeof outlineEstimate.Type;
 
 export const boardSchema = Schema.Struct({
   title: Schema.NonEmptyString,
@@ -162,7 +150,7 @@ export const boardSchema = Schema.Struct({
   notice: Schema.NonEmptyString,
   credit: Schema.NonEmptyString,
   omitted: Schema.optionalKey(Schema.Array(omission)),
-  repaired: Schema.optionalKey(outlineGap),
+  outlineEstimated: Schema.optionalKey(Schema.Literal(true)),
   width: Schema.Finite,
   height: Schema.Finite,
   outline,

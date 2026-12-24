@@ -21,7 +21,7 @@ const status = {
   denied: 403,
   missing: 404,
   timeout: 408,
-  gap: 409,
+  estimate: 409,
   large: 413,
   format: 415,
   layout: 422,
@@ -32,7 +32,7 @@ const status = {
 const timeout = 15_000;
 const maxUploads = 2;
 const prefix = '/api/preview';
-const closing = prefix + '/close-gap';
+const estimating = prefix + '/estimate-outline';
 const verify = '/api/auth/magic-link/verify?';
 const loopback = new Set(['::1', '127.0.0.1', '::ffff:127.0.0.1']);
 
@@ -112,7 +112,7 @@ const uploader = (run: typeof importPreview, uploadTimeout: number) => {
   const busy = 'An import is running. Try again shortly.';
   const full = () => reading >= maxUploads || active;
 
-  return async (request: IncomingMessage, response: ServerResponse, closeGap: boolean) => {
+  return async (request: IncomingMessage, response: ServerResponse, estimateOutline: boolean) => {
     if (full()) {
       reply(response, status.busy, busy);
 
@@ -144,7 +144,7 @@ const uploader = (run: typeof importPreview, uploadTimeout: number) => {
     active = true;
 
     try {
-      const result = await run(source, controller.signal, closeGap);
+      const result = await run(source, controller.signal, estimateOutline);
 
       if (typeof result === 'string') {
         reply(response, status.layout, result);
@@ -152,9 +152,9 @@ const uploader = (run: typeof importPreview, uploadTimeout: number) => {
         return;
       }
 
-      const offered = 'gap' in result;
-      const code = offered ? status.gap : status.ok;
-      const body = offered ? result.gap : result;
+      const offered = 'estimate' in result;
+      const code = offered ? status.estimate : status.ok;
+      const body = offered ? result.estimate : result;
 
       response.writeHead(code, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify(body));
@@ -232,13 +232,13 @@ export const previewServer = (
       return;
     }
 
-    if (path !== prefix && path !== closing) {
+    if (path !== prefix && path !== estimating) {
       reply(response, status.missing, 'Unknown preview.');
 
       return;
     }
 
-    await upload(request, response, path === closing);
+    await upload(request, response, path === estimating);
   };
 
   return {
