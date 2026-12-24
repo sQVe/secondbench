@@ -88,7 +88,7 @@ const bodyNotes = (part: Part, info: ReturnType<typeof resolvePlacement>, leads:
 
 // The shape does not show this type, so say it in words.
 const typeNote = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
-  const type = part.fit?.type;
+  const type = part.fit?.corrected === true ? undefined : part.fit?.type;
 
   return type !== undefined && info.shape === 'estimated' && info.body?.kind === type
     ? 'Estimated type ' + finishName(part, type)
@@ -118,6 +118,10 @@ const populationNotes = (part: Part, owner: Part, info: ReturnType<typeof resolv
 const absence = (part: Part | undefined) => {
   if (part?.layout?.dnp === true) {
     return ' · Not populated';
+  }
+
+  if (part?.layout?.dnpEvidence === 'user') {
+    return ' · Not populated, as you said';
   }
 
   if (part?.layout?.dnpEvidence !== undefined) {
@@ -174,7 +178,7 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
   // Paste can place a body on the face that lacks the footprint's own facts.
   const owner = (part.mounted ? assembly : undefined) ?? part;
 
-  const mounting = placementNote(part);
+  const mounting = part.fit?.corrected === true ? 'Kind and size from you' : placementNote(part);
 
   if (mounting !== undefined) {
     notes.push(mounting);
@@ -210,13 +214,19 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
 const quantity = (count: number, one: string, other: string) =>
   count + ' ' + (count === 1 ? one : other);
 
-const outcome = (board: Board, part: Part, back: boolean) => {
-  if (part.layout?.dnp === true) {
+const unfitted = ({ layout }: Part) => {
+  if (layout?.dnp === true || layout?.dnpEvidence === 'user') {
     return 'dnp';
   }
 
-  if (part.layout?.dnpEvidence !== undefined) {
-    return 'estimatedDnp';
+  return layout?.dnpEvidence === undefined ? undefined : 'estimatedDnp';
+};
+
+const outcome = (board: Board, part: Part, back: boolean) => {
+  const absent = unfitted(part);
+
+  if (absent) {
+    return absent;
   }
 
   if (!part.mounted || (part.layout?.role ?? 'unknown') !== 'unknown') {
