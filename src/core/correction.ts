@@ -8,6 +8,14 @@ interface Point {
   readonly y: number;
 }
 
+export interface Header {
+  readonly columns: number;
+  readonly rows: number;
+  readonly width: number;
+  readonly height: number;
+  readonly center: Point;
+}
+
 export interface Box {
   readonly left: number;
   readonly top: number;
@@ -122,6 +130,58 @@ export const middle = (home: Part, other?: Part): Point => {
   return box ? { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } : { x: 0, y: 0 };
 };
 
+const decimals = 2;
+
+/** Round a length to what the page shows. */
+export const shortened = (value: number): number => Number(value.toFixed(decimals));
+
+const finest = 1;
+const coarsest = 2.6;
+const slack = 0.05;
+
+/** Return the places along one axis if they lie at one pitch. */
+const evenly = (values: readonly number[]) => {
+  const places = values
+    .toSorted((a, b) => a - b)
+    .filter((value, index, all) => value - (all[index - 1] ?? -Infinity) > slack);
+
+  const span = (places.at(-1) ?? 0) - (places[0] ?? 0);
+  const pitch = places.length > 1 ? span / (places.length - 1) : undefined;
+
+  const even = places.every(
+    (value, index) => Math.abs(value - (places[0] ?? 0) - index * (pitch ?? 0)) <= slack,
+  );
+
+  return even ? { count: places.length, pitch, middle: (places[0] ?? 0) + span / 2 } : undefined;
+};
+
+/** Find a header that fits holes in one or two rows. The file cannot say whether it is there. */
+export const headerOf = (holes: readonly Point[]): Header | undefined => {
+  const horizontal = evenly(holes.map(({ x }) => x));
+  const vertical = evenly(holes.map(({ y }) => y));
+
+  if (!horizontal || !vertical) {
+    return undefined;
+  }
+
+  const columns = horizontal.count;
+  const rows = vertical.count;
+  const pitch = horizontal.pitch ?? vertical.pitch ?? 0;
+  const square = Math.abs((vertical.pitch ?? pitch) - pitch) <= slack;
+  const standard = pitch >= finest - slack && pitch <= coarsest + slack;
+  const filled = columns * rows === holes.length && Math.min(columns, rows) <= 2;
+
+  return square && standard && filled
+    ? {
+        columns,
+        rows,
+        width: shortened(columns * pitch),
+        height: shortened(rows * pitch),
+        center: { x: horizontal.middle, y: vertical.middle },
+      }
+    : undefined;
+};
+
 /**
  * Return the middle of the case with the size that the user gave. An outline can show a whole board
  * around a part, so its middle can be far from the part. A case that would lie further from all
@@ -144,7 +204,46 @@ const settled = (home: Part, center: Point, { width, height, onContacts }: Fitte
   return onContacts === true || apart ? { x: (left + right) / 2, y: (top + bottom) / 2 } : center;
 };
 
-const shape = (part: Part, { kind, width, height }: Fitted) => {
+const looseness = 0.2;
+
+/** Return the shape of an upright header if the case is that of a header for the holes and stands on them. */
+const upright = (part: Part, center: Point, { kind, width, height }: Fitted) => {
+  const pads = boardviewPads(part);
+  const drilled = pads.every((pad) => pad.drill > 0);
+  const places = pads.map((pad) => within(part, pad));
+  const header = kind === 'header' && drilled ? headerOf(places) : undefined;
+
+  if (!header) {
+    return undefined;
+  }
+
+  const { columns, rows } = header;
+  const pitch = header.width / columns;
+  const spare = Math.max(Math.abs(header.width - width), Math.abs(header.height - height));
+
+  // A bent header has the same case, but beside its holes.
+  const aside = Math.hypot(header.center.x - center.x, header.center.y - center.y);
+
+  return Math.max(spare, aside) <= pitch * looseness
+    ? {
+        kind,
+        evidence: 'vertical-grid',
+        axis: Number(columns >= rows),
+        rows: Math.min(columns, rows),
+        pitch,
+        depth: pitch,
+      }
+    : undefined;
+};
+
+const shape = (part: Part, center: Point, change: Fitted) => {
+  const { kind, width, height } = change;
+  const header = upright(part, center, change);
+
+  if (header) {
+    return header;
+  }
+
   if (boardviewPads(part).some((pad) => pad.drill > 0)) {
     return { kind: 'through', type: kind, evidence: 'drilled-fab' };
   }
@@ -179,7 +278,7 @@ const bodied = (part: Part, center: Point, change: Fitted): Part => {
   const { width, height } = change;
 
   const fit = {
-    ...shape(part, change),
+    ...shape(part, center, change),
     corrected: true as const,
     width,
     height,

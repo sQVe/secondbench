@@ -326,3 +326,34 @@ it('gives both contacts of a key socket a foot, though their lands differ', () =
   expect(footed(button({}, unequal, { ...frame, evidence: 'standard-holes' }))).toEqual(['1', '2']);
   expect(footed(button({}, unequal, frame))).toEqual([]);
 });
+
+const answered = (kind: string, fit = {}, pads = lands) =>
+  footed(fitted({}, pads, { kind, corrected: true, width: 6, height: 4, ...fit }));
+
+it('draws the feet of a part that the user named, but none where the kind has no leads', () => {
+  for (const kind of ['socket', 'plug', 'switch', 'array']) {
+    expect(answered(kind)).toEqual(all);
+  }
+
+  expect(answered('neutral', { type: 'other' })).toEqual(all);
+  expect(answered('sensor')).toEqual([]);
+  expect(answered('module')).toEqual([]);
+
+  const four = [
+    { number: '1', x: -3.4, y: -1, ...size },
+    { number: '2', x: 3.4, y: -1, ...size },
+    { number: '3', x: -3.4, y: 1, ...size },
+    { number: '4', x: 3.4, y: 1, ...size },
+  ];
+
+  expect(answered('led', {}, four)).toEqual(['1', '2', '3', '4']);
+
+  const holed = [...four, { number: '', x: 0, y: 0, width: 1.6, height: 1.6, drill: 1 }];
+
+  expect(answered('through', { type: 'socket', evidence: 'drilled-fab' }, holed)).toEqual([
+    '1',
+    '2',
+    '3',
+    '4',
+  ]);
+});

@@ -27,6 +27,11 @@ user. Never fill in an unanswered question silently.
 The body keeps the middle of its outline. If it would then lie further from all contacts than its
 own size, it goes over them, because such an outline shows a whole board around a small part.
 
+An answer also settles the leads. A socket, plug, switch, header, array or LED with more than two
+contacts gets a foot on each contact land that runs out past its wall. A header as large as its
+holes ask for, and standing on them, gets upright pins. An estimate must be more careful, because
+its kind can be wrong.
+
 Remember each kind, size and side for the footprint's name in this browser, and fill it in on the
 next board. Show it there, so the user can change it or take it back. Do not remember that a part is
 not fitted, because that holds for one board only.

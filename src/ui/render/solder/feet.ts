@@ -100,15 +100,36 @@ const canBeBare = (part: Part, type: string) => {
   }
 };
 
+const answered = new Set(['socket', 'plug', 'switch', 'header', 'array', 'other']);
+
+/** The user named the type, so a land past the wall can only be there for a lead. */
+const answeredFeet = (part: Part, type: string) => {
+  if (type === 'led') {
+    const numbers = part.pads.map((pad) => pad.number).filter((number) => number !== '');
+
+    return new Set(numbers).size > 2;
+  }
+
+  return answered.has(type);
+};
+
 /** Tell whether a surface part of this type has leads that run out from its case over its lands. */
 export const hasFeet = (part: Part): boolean => {
   const body = packageBody(part);
 
-  if (!body || Math.max(body.width, body.height) <= smallest) {
+  if (!body) {
     return false;
   }
 
   const type = part.fit?.type ?? body.kind;
+
+  if (part.fit?.corrected === true) {
+    return body.evidence !== 'vertical-grid' && answeredFeet(part, type);
+  }
+
+  if (Math.max(body.width, body.height) <= smallest) {
+    return false;
+  }
 
   return plain.has(body.kind) && footed.has(type) && !canBeBare(part, type);
 };

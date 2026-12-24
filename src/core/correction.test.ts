@@ -195,3 +195,45 @@ it('brings a case that lies far from its contacts back over them, and leaves one
   expect(far).toMatchObject({ offsetX: 2, offset: 0 });
   expect(beside).toMatchObject({ offsetX: 10, offset: 4 });
 });
+
+const pins = (count: number, rows = 1) =>
+  Array.from({ length: count * rows }, (_, index) => ({
+    ...pad(10 + (index % count) * 2.5, 20 + Math.floor(index / count) * 2.5, 1),
+    id: String(index),
+  }));
+
+const header = { ...chip, kind: 'header', onContacts: true } as const;
+
+const fitOf = (change: Partial<Part>, size: { width: number; height: number }) =>
+  correct(boardOf([part(change)]), [{ ...header, ...size }]).parts[0]?.fit;
+
+it('stands an upright header on its holes, along either axis', () => {
+  const double = fitOf({ pads: pins(3, 2) }, { width: 7.5, height: 5 });
+  const single = fitOf({ pads: pins(4), angle: 90 }, { width: 2.5, height: 10 });
+  const upright = { kind: 'header', evidence: 'vertical-grid', pitch: 2.5, corrected: true };
+
+  expect(double).toMatchObject({ ...upright, axis: 1, rows: 2 });
+  expect(single).toMatchObject({ ...upright, axis: 0, rows: 1 });
+});
+
+it('keeps a header with a wider case, or one beside its holes, as a case with wires', () => {
+  const courtyard = [
+    [
+      { x: -2, y: -1 },
+      { x: 12, y: 6 },
+    ],
+  ];
+
+  const bent = part({ pads: pins(4), layout: { ...layout, courtyard } });
+  const { onContacts: _onContacts, ...loose } = header;
+
+  const shrouded = correct(boardOf([part({ pads: pins(4) })]), [
+    { ...header, width: 14, height: 9 },
+  ]);
+
+  const beside = correct(boardOf([bent]), [{ ...loose, width: 10, height: 2.5 }]);
+
+  for (const { parts } of [shrouded, beside]) {
+    expect(parts[0]?.fit).toMatchObject({ kind: 'through', type: 'header' });
+  }
+});
