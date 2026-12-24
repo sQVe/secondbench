@@ -254,7 +254,8 @@ are guesses.
 
 The metal ends of a resistor array carry the contacts of their lands, as the end caps of a single
 chip do. A part with holes that the user calls a module shows metal on top of its rim over each
-numbered surface land that runs out at least 0.2 mm past its wall. A probe on that metal reaches the
+numbered surface land that runs out at least 0.2 mm past its wall and covers at least 0.2 mm of the
+module. The metal ends before a hole that crosses its border. A probe on that metal reaches the
 land, because such a module has the contact in its own edge. The shape of the metal is a guess.
 
 A name such as DIP254P762X508-20 states a chip in a standard DIP. If the pins agree with the pitch,

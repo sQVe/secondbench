@@ -6,14 +6,23 @@ import {
   MeshStandardMaterial,
   Path,
   Shape,
+  Vector2,
 } from 'three';
 import type { BufferGeometry } from 'three';
 
 import type { Pad, Part } from '../../../core/board.ts';
+import type { Point } from '../geometry.ts';
+import { contains, distance as edgeDistance } from '../lands.ts';
 import { local, placement, radians } from '../placement.ts';
 import { bodyDepth, elevation, packageBody } from './packages.ts';
 
+type Axis = 'x' | 'y';
 type Body = NonNullable<ReturnType<typeof packageBody>>;
+
+interface Hole {
+  readonly center: Point;
+  readonly radius: number;
+}
 
 /** Metal in the edge of a body. It carries the contact of one pad. */
 interface Edge {
@@ -66,63 +75,104 @@ const arrayEnds = (part: Part, body: Body): Edge[] => {
   });
 };
 
-const bounds = (part: Part, pad: Pad) => {
-  const places = pad.outline.flat().map((p) => local(p, part, radians(part.angle)));
-  const xs = places.map(({ x }) => x);
-  const ys = places.map(({ y }) => y);
+/** Keep the side of a ring that lies within a wall. */
+const cut = (ring: readonly Point[], axis: Axis, wall: number, side: number) => {
+  const depth = (p: Point) => side * (wall - p[axis]);
 
-  return {
-    left: Math.min(...xs),
-    right: Math.max(...xs),
-    top: Math.min(...ys),
-    bottom: Math.max(...ys),
-  };
+  return ring.flatMap((next, index) => {
+    const last = ring.at(index - 1) ?? next;
+    const from = depth(last);
+    const to = depth(next);
+    const kept = to >= 0 ? [next] : [];
+
+    if (from >= 0 === to >= 0) {
+      return kept;
+    }
+
+    const share = from / (from - to);
+    const x = last.x + (next.x - last.x) * share;
+    const y = last.y + (next.y - last.y) * share;
+
+    return [{ x, y }, ...kept];
+  });
+};
+
+const spanOf = (ring: readonly Point[], axis: Axis) => {
+  const values = ring.map((p) => p[axis]);
+
+  return { low: Math.min(...values), high: Math.max(...values) };
+};
+
+const precision = 5;
+const rounded = (value: number) => Number(value.toFixed(precision));
+
+/** Name the wall that a land runs out past the furthest, and how far. */
+const crossedWall = (body: Body, land: readonly Point[]) => {
+  const walls = (['x', 'y'] as const).flatMap((axis) => {
+    const middle = axis === 'x' ? (body.offsetX ?? 0) : body.offset;
+    const half = (axis === 'x' ? body.width : body.height) / 2;
+    const { low, high } = spanOf(land, axis);
+
+    return [
+      { axis, side: 1, wall: middle + half, past: high - middle - half },
+      { axis, side: -1, wall: middle - half, past: middle - half - low },
+    ];
+  });
+
+  return { walls, crossed: walls.reduce((a, b) => (b.past > a.past ? b : a)) };
+};
+
+/**
+ * Return the part of a land that lies on a body, if the land also runs out past the wall. The metal
+ * ends before a hole that crosses its border, and goes around a hole within it.
+ */
+const rimOf = (body: Body, land: readonly Point[], holes: readonly Hole[]) => {
+  const { walls, crossed } = crossedWall(body, land);
+  const { axis, side } = crossed;
+  let rim = land;
+
+  for (const { axis: across, side: toward, wall } of walls) {
+    rim = cut(rim, across, wall, toward);
+  }
+
+  for (const { center, radius } of holes) {
+    if (rim.length > 0 && edgeDistance(center, rim) <= radius) {
+      rim = cut(rim, axis, center[axis] + side * radius, -side);
+    }
+  }
+
+  const shown = (['x', 'y'] as const).map((across) => {
+    const { low, high } = spanOf(rim, across);
+
+    return high - low;
+  });
+
+  return crossed.past >= minimumRim && Math.min(...shown) >= minimumRim
+    ? rim.map((p) => ({ x: rounded(p.x), y: rounded(p.y) }))
+    : undefined;
 };
 
 const moduleEdge = (part: Part, body: Body, pad: Pad): Edge[] => {
-  const land = bounds(part, pad);
-  const x = body.offsetX ?? 0;
-  const right = x + body.width / 2;
-  const left = x - body.width / 2;
-  const bottom = body.offset + body.height / 2;
-  const top = body.offset - body.height / 2;
+  const angle = radians(part.angle);
+  const [land, ...others] = pad.outline.map((ring) => ring.map((p) => local(p, part, angle)));
 
-  const rim = {
-    left: Math.max(land.left, left),
-    right: Math.min(land.right, right),
-    top: Math.max(land.top, top),
-    bottom: Math.min(land.bottom, bottom),
-  };
+  const drilled = part.pads
+    .filter(({ drill }) => drill > 0)
+    .map((hole) => ({ center: local(hole, part, angle), radius: hole.drill / 2 }));
 
-  const past = Math.max(land.right - right, left - land.left, land.bottom - bottom, top - land.top);
+  const rim = land && others.length === 0 ? rimOf(body, land, drilled) : undefined;
 
-  const shown = Math.min(rim.right - rim.left, rim.bottom - rim.top);
-
-  if (past < minimumRim || shown < minimumRim) {
+  if (!rim) {
     return [];
   }
 
-  const holes = part.pads.flatMap(({ drill, ...hole }) => {
-    const place = local(hole, part, radians(part.angle));
-    const r = drill / 2;
-
-    const across = place.x - r > rim.left && place.x + r < rim.right;
-    const along = place.y - r > rim.top && place.y + r < rim.bottom;
-    const inside = across && along;
-
-    return drill > 0 && inside ? [{ x: place.x, y: place.y, r }] : [];
-  });
+  const holes = drilled.filter(({ center }) => contains([rim], center));
 
   const geometry = () => {
-    const shape = new Shape()
-      .moveTo(rim.left, -rim.top)
-      .lineTo(rim.right, -rim.top)
-      .lineTo(rim.right, -rim.bottom)
-      .lineTo(rim.left, -rim.bottom)
-      .closePath();
+    const shape = new Shape(rim.map(({ x, y }) => new Vector2(x, -y)));
 
-    for (const hole of holes) {
-      shape.holes.push(new Path().absarc(hole.x, -hole.y, hole.r, 0, Math.PI * 2));
+    for (const { center, radius } of holes) {
+      shape.holes.push(new Path().absarc(center.x, -center.y, radius, 0, Math.PI * 2));
     }
 
     return new ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });

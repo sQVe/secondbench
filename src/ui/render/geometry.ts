@@ -536,7 +536,7 @@ const identify = (board: Board, point: PickPoint, technical: boolean) => {
     : identifySurface(parts, point);
 };
 
-// Drawn metal that names a pad keeps clear of every other contact.
+// Drawn metal that names a pad keeps clear of every other contact, also past the edge of the board.
 const onMetal = (board: Board, { meshRef, metalPadId }: PickPoint) => {
   if (metalPadId === undefined) {
     return undefined;

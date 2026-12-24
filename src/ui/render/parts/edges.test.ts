@@ -92,3 +92,58 @@ it('hides a land that ends within the wall of a module', () => {
 
   expect(read(part, [{ x: -8.5, y: 0 }])).toEqual([null]);
 });
+
+it('follows the outline of round lands, so that neighbours never cover each other', () => {
+  const sides = 32;
+
+  const part = fitted(
+    { reference: 'U1' },
+    [
+      { number: '1', x: 5.4, y: 0 },
+      { number: '2', x: 4.8, y: 1.95 },
+    ],
+    { ...flat, width: 10, height: 10, type: 'module' },
+  );
+
+  for (const pad of part.pads) {
+    const ring = Array.from({ length: sides }, (_, side) => {
+      const angle = (side / sides) * Math.PI * 2;
+
+      return { x: pad.x + Math.cos(angle), y: pad.y + Math.sin(angle) };
+    });
+
+    Object.assign(pad, { outline: [ring] });
+  }
+
+  const spots = [
+    { x: 4.8, y: 0.99 },
+    { x: 4.8, y: 0.3 },
+    { x: 4.45, y: 0.9 },
+  ];
+
+  expect(read(part, spots)).toEqual(['U1.1', 'U1.0', null]);
+});
+
+const holed = (x: number) => {
+  const [surface, drilled] = lands;
+  const both = surface && drilled ? [surface, { ...drilled, x }] : [];
+
+  return fitted({ reference: 'U1' }, both, { ...flat, type: 'module' });
+};
+
+it('ends a rim before a hole that crosses its border', () => {
+  const spots = [-8.75, -8.6, -7.3].map((x) => ({ x, y: -2.54 }));
+
+  expect(read(holed(-8.6), spots)).toEqual([null, null, null]);
+  expect(read(holed(-7.1), spots)).toEqual(['U1.0', 'U1.0', null]);
+});
+
+it('reads the metal of a part that hangs over the edge of the board', () => {
+  const land = { width: 0.76, height: 0.43 };
+  const size = { kind: 'array', evidence: 'fabrication', width: 1.6, height: 1.6, pitch: 0.8 };
+  const ends = [{ ...land, number: '1', x: -0.76, y: 0 }];
+
+  expect(read(fitted({ reference: 'RN1', x: 0.5 }, ends, size), [{ x: -0.72, y: 0 }])).toEqual([
+    'RN1.0',
+  ]);
+});
