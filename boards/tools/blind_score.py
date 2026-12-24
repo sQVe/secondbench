@@ -40,7 +40,9 @@ def judge(target, placement):
     """Compare one fitted part. Return whether its body and its lead rows are right, with the drawn rows."""
     kind, size, rows = target["kind"], target["estimatedSizeMm"], target["leadRows"]
     drawn, measured = placement.get("family"), placement.get("size")
-    if not measured or drawn in (None, "neutral", "flex", "other"):
+    # An estimate of "other" is a guess that names nothing. From a user it says that no listed kind fits.
+    vague = drawn in (None, "neutral", "flex") or (drawn == "other" and not placement.get("answered"))
+    if not measured or vague:
         body = False
     else:
         near = size and all(abs(a - b) <= SIZE_TOLERANCE * b for a, b in zip(measured, size, strict=True))

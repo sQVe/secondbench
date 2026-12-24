@@ -315,3 +315,32 @@ also rejects a layout if at least 30% of its footprints lie in the same relative
 another. A person must still check for renamed or edited copies, the licence and every annotation.
 The sessions check uses a stand-in importer, and the worker check uses separate processes. The
 results don't establish visual accuracy or electrical behavior.
+
+## Test the private preview with corrections
+
+This test asks whether a user who corrects a few footprints gets a good board
+([ADR 0044](../docs/adr/0044-ask-about-parts.md)). It uses ten boards that no trial or practice
+round has used. The code, this rule and the scorer are committed before the boards are chosen.
+
+1. Take the boards in the drawn order of the second trial. Use the first ten that pass
+   [its filters](#choosing-the-boards-of-a-blind-trial). Leave out every earlier board, its owner
+   and its relatives. Take one board per owner and at most two per subject group. There are no cells
+   for age and size, because ten boards are too few to fill them.
+2. Annotate the boards as for a blind evaluation, before anyone sees an import. Replace a board only
+   if more than 5% of its parts are unsettled.
+3. Publish the digest of the references and the name of the commit.
+4. Run `python3 boards/tools/assisted.py PACK...` once and publish the result.
+
+The answers come from the reference, so they stand for a user who measures every part right. The
+user goes through the questions in the page's order and stops after correcting three footprints. One
+answer covers every part with that footprint, so it is the one that is right for most of them. If
+KiCad can't close the outline, the user accepts the estimate.
+
+A board passes if 90% of its bodies and 90% of its body area match in kind, size and side. The test
+passes if seven of the ten boards do. A board that doesn't import fails. A `fault` means that the
+script broke. Publish it, repair the script without changing the rule, and run again. The result
+also states what each board reaches without corrections, its leads, its wrong and missed contacts
+and how many questions the user saw.
+
+The kind `other` counts as right only if the user gave it and the size matches. As an estimate it
+names nothing, so it stays wrong.

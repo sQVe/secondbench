@@ -63,6 +63,7 @@ const resolve = (board: Board, back: boolean) => {
 
     return {
       back,
+      ...(part.fit?.corrected === true ? { answered: true } : {}),
       deposits: part.pads.filter((p) => visual.has(p.id)).map((p) => p.id),
       family: body?.kind ?? null,
       size: body ? [body.width, body.height] : null,
