@@ -130,16 +130,14 @@ def score(pack):
     names = {(f["reference"], f["id"]): f["name"] for f in footprints}
     groups, homes = footprints_of(board, names)
     plain, wrong, drawn = measure(board, footprints, claims, probes)
-    given, seen = [], 0
-    for package in opened["order"]:
-        if len(given) == CORRECTIONS:
-            break
-        seen += 1
-        if found := answer(package, groups[package], homes, claims, wrong, drawn):
-            given.append(found)
+    answers = [answer(package, groups[package], homes, claims, wrong, drawn) for package in opened["order"]]
+    every = [found for found in answers if found]
+    given = every[:CORRECTIONS]
+    seen = answers.index(given[-1]) + 1 if len(given) == CORRECTIONS else len(answers)
     corrected = measure(ask(board=board, corrections=given)["board"], footprints, claims, probes)[0]
     ticked = ticks(opened["headers"], given, groups, claims)
     headed = measure(ask(board=board, corrections=given + ticked)["board"], footprints, claims, probes)[0]
+    full = measure(ask(board=board, corrections=every)["board"], footprints, claims, probes)[0]
     return dict(
         outlineEstimated=board.get("outlineEstimated", False),
         questions=len(opened["order"]),
@@ -149,6 +147,8 @@ def score(pack):
         corrected=corrected,
         ticks=len(ticked),
         ticked=headed,
+        answers=len(every),
+        answered=full,
         passes=corrected["passes"],
     )
 
