@@ -111,6 +111,29 @@ it('draws feet only for the types of parts that stock models support', () => {
   expect(footed(button({ mounted: false }))).toEqual([]);
 });
 
+it('draws the legs of a chip only if all its lands run far enough past the case', () => {
+  const chip = (past: number, pads: typeof lands = []) => {
+    const x = 3 + past - size.width / 2;
+
+    const row = [
+      { number: '1', x: -x, y: -1, ...size },
+      { number: '2', x, y: -1, ...size },
+      { number: '3', x: -x, y: 1, ...size },
+      { number: '4', x, y: 1, ...size },
+    ];
+
+    return footed(button({ reference: 'U1', angle: 90 }, [...row, ...pads], { type: 'chip' }));
+  };
+
+  const under = { number: '5', x: 0, y: 0, width: 3, height: 2 };
+  const short = { number: '6', x: 2.65, y: 0, ...size };
+
+  expect(chip(0.61)).toEqual(['1', '2', '3', '4']);
+  expect(chip(0.59)).toEqual([]);
+  expect(chip(1, [under])).toEqual(['1', '2', '3', '4']);
+  expect(chip(1, [short])).toEqual([]);
+});
+
 it('draws no foot for a small part or for a capacitor of an unknown type', () => {
   const pair = [
     { number: '1', x: -1.2, y: 0, ...size },
