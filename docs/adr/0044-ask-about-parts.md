@@ -34,6 +34,11 @@ On the 30 boards of the third trial, perfect answers to five questions per board
 from 68% to 92%. Those boards also informed the ranking, so this is not a blind result, and real
 answers will be worse. The user has to know or measure their parts.
 
+On ten new boards, chosen after the code was fixed, seven reached 90% of bodies and of body area
+with at most three perfect corrections. Two did without any. Right bodies rose from 83% to 96%.
+Leads stayed at 89%, and nine of 164 probe points were still wrong or missed. Seven was the lowest
+number that counted as a success, so the gain is real but the margin is thin.
+
 The browser keeps the footprint names the user corrects on private boards, with their kind, size and
 side, until the user clears its data. Nothing else about a board is kept. Two libraries can use one
 name for different parts, so a remembered answer can be wrong for a new board.

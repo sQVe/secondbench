@@ -25,6 +25,7 @@ export const partKinds = [
   'led',
   'leadless',
   'module',
+  'plug',
   'resistor',
   'sensor',
   'socket',

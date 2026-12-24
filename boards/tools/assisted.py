@@ -25,7 +25,7 @@ from trial_rules import SIZE_TOLERANCE
 CORRECTIONS = 3
 TARGET = 0.9
 KINDS = set(
-    "array capacitor chip crystal header inductor led leadless module resistor sensor socket switch through other".split()
+    "array capacitor chip crystal header inductor led leadless module plug resistor sensor socket switch through other".split()
 )
 
 

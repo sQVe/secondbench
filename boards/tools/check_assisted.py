@@ -43,7 +43,8 @@ class AssistedTest(unittest.TestCase):
         self.assertEqual((groups, set(homes)), ({"Lab:Part": {"R1"}}, {"R1", "R2", "R3"}))
 
     def test_kinds_that_the_page_does_not_offer_become_other(self):
-        self.assertEqual(self.given({"J1": target("plug")}, wrong=["J1"])["kind"], "other")
+        self.assertEqual(self.given({"J1": target("contact")}, wrong=["J1"])["kind"], "other")
+        self.assertEqual(self.given({"J1": target("plug")}, wrong=["J1"])["kind"], "plug")
 
     def test_a_body_on_the_other_side_is_said_to_be_there(self):
         self.assertTrue(self.given({"U1": target(back=True)}, wrong=["U1"])["opposite"])
