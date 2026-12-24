@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
-import { UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Component, UiSchema } from 'effect/ui';
+import { Html, HtmlCommand } from 'effect/ui/html';
 
 import { boardFace, boardSchema, boardviewPads, footprintKey } from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
@@ -310,6 +310,8 @@ const estimate = ({ body }: Question) => {
   return `Estimated: ${nameOf(body.kind)}, ${width} × ${height} mm.`;
 };
 
+const heading = Html.ref('CheckHeading', 'h1');
+
 /** Offer to correct the parts that matter most before a private board opens. The user need not answer. */
 export const partCheck = Html.component({
   name: 'PartCheck',
@@ -330,7 +332,9 @@ export const partCheck = Html.component({
         answers: { ...step.model.answers, [message.package]: message.answer },
         problem: null,
       }),
-    Check: (step) => step.evolve({ checking: true }),
+    // The button that had focus is gone, so a screen reader would lose its place.
+    Check: (step) =>
+      step.evolve({ checking: true }).run(HtmlCommand.focus(heading, () => Component.noop)),
     More: (step) => step.evolve({ shown: step.model.shown + batch }),
     Open: (step) => {
       const settled = Object.entries(step.model.answers)
@@ -355,6 +359,8 @@ export const partCheck = Html.component({
       const open = h.button.class('primary').on('click', messages.Open());
       const skip = open.children('Open with estimates');
       const check = h.button.on('click', messages.Check()).children('Check parts');
+      const hint = h.p('If you have the board or know its parts, you can correct them first.');
+      const advice = asked.length > 0 ? [hint] : [];
       const buttons = asked.length > 0 ? [skip, check] : [skip];
       const actions = h.div.class('choice').children(...buttons);
 
@@ -365,7 +371,7 @@ export const partCheck = Html.component({
           h.p(
             'The file does not say how big parts are, so their bodies are estimates. A wrong body can hide a contact or show one that is covered, so the probe may name the wrong contact.',
           ),
-          h.p('If you have the board or know its parts, you can correct them first.'),
+          ...advice,
           actions,
         );
     }
@@ -501,12 +507,13 @@ export const partCheck = Html.component({
     const buttons = asked.length > model.shown ? [open, more] : [open];
     const actions = h.div.class('choice').children(...buttons);
 
+    const title = h.h1.ref(heading).attr('tabindex', '-1').children('Check these parts');
     const alert = h.p.attr('role', 'alert').children(model.problem ?? '');
 
     return h.section
       .class('preview part-check')
       .children(
-        h.h1('Check these parts'),
+        title,
         h.p(
           'These footprints matter most. Correct only what you can check, and leave the rest as it is. One answer covers every part with that footprint.',
         ),

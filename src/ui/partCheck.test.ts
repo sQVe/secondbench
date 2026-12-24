@@ -1,7 +1,7 @@
 import { expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
-import { TestHost } from 'effect/ui/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
 
 import raw from '../../boards/gm702b/board.json' with { type: 'json' };
 import type { Board, Part } from '../core/board.ts';
@@ -144,6 +144,7 @@ const height = HtmlLocator.label('Height of Lab:Drawn in mm');
 const open = HtmlLocator.role('button', { name: 'Open board' });
 const skip = HtmlLocator.role('button', { name: 'Open with estimates' });
 const check = HtmlLocator.role('button', { name: 'Check parts' });
+const hint = Locator.text('If you have the board or know its parts, you can correct them first.');
 const more = HtmlLocator.role('button', { name: 'Show more parts' });
 
 it.effect('opens the board with its estimates without a question', () =>
@@ -151,6 +152,7 @@ it.effect('opens the board with its estimates without a question', () =>
     const board = boardOf(body);
     const play = yield* HtmlPlay.make(partCheck, { board });
 
+    yield* play.expect(hint).toExist();
     yield* play.expect(kind).toBeAbsent();
     yield* play.click(skip);
 
@@ -164,6 +166,16 @@ it.effect('offers no check of a board without parts', () =>
 
     yield* play.expect(skip).toExist();
     yield* play.expect(check).toBeAbsent();
+    yield* play.expect(hint).toBeAbsent();
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('moves the focus to the heading of the questions', () =>
+  Effect.gen(function* () {
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body) });
+
+    yield* play.click(check);
+    yield* play.expect(HtmlLocator.role('heading', { name: 'Check these parts' })).toBeFocused();
   }).pipe(Effect.provide(TestHost.layer())),
 );
 
@@ -226,6 +238,7 @@ it.effect('shows three footprints, and more on request', () =>
     yield* play.click(check);
     const last = HtmlLocator.label('What is Lab:P1');
 
+    yield* play.expect(HtmlLocator.label('What is Lab:P2')).toExist();
     yield* play.expect(last).toBeAbsent();
     yield* play.click(more);
     yield* play.expect(last).toExist();
