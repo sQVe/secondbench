@@ -1,3 +1,4 @@
+import { exposedRings } from '../../../core/board.ts';
 import type { Pad, Part } from '../../../core/board.ts';
 import type { Point } from '../geometry.ts';
 import { holdsPart } from '../lands.ts';
@@ -80,6 +81,10 @@ const isContact = (part: Part, pad: Pad) => {
     return namesContact(part, pad);
   }
 
+  if (part.fit?.type === 'chip' && !namesContact(part, pad)) {
+    return false;
+  }
+
   const paired = pad.number !== '' && (twins(part).get(pad) ?? 0) > 0;
   const pegged = onPegs(part) && namesContact(part, pad);
 
@@ -155,20 +160,23 @@ export const nearestWall = (
 };
 
 const legReach = 0.6;
+const roundOff = 1e-6;
 
 const findLegged = (part: Part, body: Body) => {
   const angle = radians(part.angle);
 
   const reaches = part.pads
-    .filter((pad) => isContact(part, pad))
+    .filter((pad) => namesContact(part, pad))
     .map((pad) => {
-      const outline = pad.outline.flat().map((place) => local(place, part, angle));
+      const outline = exposedRings(pad)
+        .flat()
+        .map((place) => local(place, part, angle));
 
       return nearestWall(body, outline).past;
     })
-    .filter((past) => past >= shortest);
+    .filter((past) => past > roundOff);
 
-  return reaches.length > 1 && Math.min(...reaches) >= legReach;
+  return reaches.length > 1 && Math.min(...reaches) >= legReach - roundOff;
 };
 
 const legged = new WeakMap<Part, boolean>();

@@ -112,7 +112,7 @@ it('draws feet only for the types of parts that stock models support', () => {
 });
 
 it('draws the legs of a chip only if all its lands run far enough past the case', () => {
-  const chip = (past: number, pads: typeof lands = []) => {
+  const chip = (past: number, pads: typeof lands = [], angle = 90) => {
     const x = 3 + past - size.width / 2;
 
     const row = [
@@ -122,16 +122,41 @@ it('draws the legs of a chip only if all its lands run far enough past the case'
       { number: '4', x, y: 1, ...size },
     ];
 
-    return footed(button({ reference: 'U1', angle: 90 }, [...row, ...pads], { type: 'chip' }));
+    return footed(
+      button({ reference: 'U1', x: 100, y: 100, angle }, [...row, ...pads], { type: 'chip' }),
+    );
   };
 
   const under = { number: '5', x: 0, y: 0, width: 3, height: 2 };
-  const short = { number: '6', x: 2.65, y: 0, ...size };
+  const short = { number: '6', x: 2.4, y: 0, ...size };
+  const narrow = { number: '6', x: 2.8, y: 0, width: 1, height: 0.5 };
+  const tab = { number: 'MP1', x: 3.3, y: 0, ...size };
 
   expect(chip(0.61)).toEqual(['1', '2', '3', '4']);
   expect(chip(0.59)).toEqual([]);
   expect(chip(1, [under])).toEqual(['1', '2', '3', '4']);
   expect(chip(1, [short])).toEqual([]);
+  expect(chip(1, [narrow])).toEqual([]);
+  expect(chip(1, [tab])).toEqual(['1', '2', '3', '4']);
+
+  for (const angle of [0, 30, 180, 270]) {
+    expect(chip(0.6, [], angle)).toEqual(['1', '2', '3', '4']);
+  }
+});
+
+it('measures the legs of a chip on the metal that the mask leaves free', () => {
+  const far = lands.map((land) => ({ ...land, x: Math.sign(land.x) * 2.95 }));
+  const part = button({ reference: 'U1' }, far, { type: 'chip' });
+
+  const covered = part.pads.map((pad) => ({
+    ...pad,
+    exposed: pad.outline.map((ring) =>
+      ring.map(({ x, y }) => ({ x: x - Math.sign(x - pad.x) * 0.1, y })),
+    ),
+  }));
+
+  expect(footed(part)).toEqual(all);
+  expect(footed({ ...part, pads: covered })).toEqual([]);
 });
 
 it('draws no foot for a small part or for a capacitor of an unknown type', () => {
