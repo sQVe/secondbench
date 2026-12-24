@@ -1,4 +1,5 @@
 import type { Part } from '../../../core/board.ts';
+import { holdsPart } from '../lands.ts';
 import { local, radians } from '../placement.ts';
 import { ceramicChip, surfaceCan, wrapsEnds } from './terminations.ts';
 import { estimateDepth } from './thickness.ts';
@@ -257,9 +258,10 @@ const corroborated = (part: Part, body: Body) => {
 const chipKind = ({ kind }: NonNullable<Part['fit']>, part: Part) => {
   if (kind === 'led') {
     // An LED with more contacts has them all beneath it.
-    const numbers = part.pads.map((pad) => pad.number).filter((number) => number !== '');
+    const contacts = part.pads.filter((pad) => pad.number !== '' && !holdsPart(pad, part));
+    const numbers = new Set(contacts.map((pad) => pad.number));
 
-    return new Set(numbers).size <= 2;
+    return numbers.size <= 2;
   }
 
   return ['resistor', 'capacitor', 'inductor'].includes(kind);

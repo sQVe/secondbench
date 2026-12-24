@@ -357,3 +357,24 @@ it('draws the feet of a part that the user named, but none where the kind has no
     '4',
   ]);
 });
+
+it('draws the feet of a named part by the names of its lands, whatever their sizes', () => {
+  const uneven = [
+    { number: '1', x: 0, y: -2.4, width: 1, height: 1 },
+    { number: '2', x: 0, y: 2.4, width: 1.4, height: 1 },
+  ];
+
+  const tabbed = [
+    { number: '1', x: -3.4, y: 0, ...size },
+    { number: '2', x: 3.4, y: 0, ...size },
+    { number: 'MP1', x: 0, y: 2.2, ...size },
+  ];
+
+  expect(answered('socket', {}, uneven)).toEqual(['1', '2']);
+  expect(answered('plug', {}, tabbed)).toEqual(['1', '2']);
+
+  const led = fitted({}, tabbed, { kind: 'led', corrected: true, width: 6, height: 4 });
+  const capped = estimatedJoints(led).filter(({ profile }) => profile === 'termination');
+
+  expect(capped.map(({ pad }) => pad.number)).toEqual(expect.arrayContaining(['1', '2']));
+});

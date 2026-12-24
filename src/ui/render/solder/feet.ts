@@ -75,6 +75,10 @@ const onPegs = (part: Part) => packageBody(part)?.evidence === 'standard-holes';
 
 /** A tab that only holds the part has a land of its own size. A lead has the land of a contact. */
 const isContact = (part: Part, pad: Pad) => {
+  if (part.fit?.corrected === true) {
+    return namesContact(part, pad);
+  }
+
   const paired = pad.number !== '' && (twins(part).get(pad) ?? 0) > 0;
   const pegged = onPegs(part) && namesContact(part, pad);
 
@@ -105,9 +109,10 @@ const answered = new Set(['socket', 'plug', 'switch', 'header', 'array', 'other'
 /** The user named the type, so a land past the wall can only be there for a lead. */
 const answeredFeet = (part: Part, type: string) => {
   if (type === 'led') {
-    const numbers = part.pads.map((pad) => pad.number).filter((number) => number !== '');
+    const contacts = part.pads.filter((pad) => namesContact(part, pad));
+    const numbers = new Set(contacts.map((pad) => pad.number));
 
-    return new Set(numbers).size > 2;
+    return numbers.size > 2;
   }
 
   return answered.has(type);
