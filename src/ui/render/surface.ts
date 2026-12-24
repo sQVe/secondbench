@@ -1,0 +1,407 @@
+import type { Intersection } from 'three';
+import {
+  Box3,
+  CircleGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+
+import { boardFace } from '../../core/board.ts';
+import type { Board } from '../../core/board.ts';
+import type { Artwork } from './board/artwork.ts';
+import { substrate } from './board/substrate.ts';
+import { cameras } from './cameras.ts';
+import type { Orbit } from './cameras.ts';
+import { onTip, tipPixels } from './geometry.ts';
+import type { Camera, PickPoint, Point } from './geometry.ts';
+import { microscope } from './lighting.ts';
+import type { Lighting } from './lighting.ts';
+import { bodyContact, components } from './parts/assembly.ts';
+import { stepMeshes, stepContact } from './parts/step.ts';
+import { indexInstances } from './picking.ts';
+import { presentation } from './presentation.ts';
+import { depositMeshes, deposits, flushDeposits } from './solder/deposits.ts';
+import { metalDetail } from './solder/detail.ts';
+import {
+  solderContact,
+  solderJoints,
+  terminalMeshes,
+  solderMeshes,
+  bareLands,
+} from './solder/solder.ts';
+
+export type Contact = PickPoint & {
+  readonly back: boolean;
+  readonly z?: number;
+};
+
+export interface Display {
+  readonly back: boolean;
+  readonly linked: boolean;
+  readonly fit: number;
+  readonly net: string;
+  readonly probe: Contact | null;
+  readonly lighting: Lighting;
+  readonly mode: 'Microscope' | '3D' | 'Boardview';
+}
+
+const circleSegments = 32;
+const flat = { turn: 0, tilt: 0 };
+const hitTolerance = 0.00001;
+
+export const populate = (
+  board: Board,
+  back: boolean,
+): {
+  group: Group;
+  parts: ReturnType<typeof components>;
+  models: ReturnType<typeof stepMeshes>;
+  joints: ReturnType<typeof solderJoints>;
+  inferred: ReturnType<typeof deposits>;
+  showDetail: ReturnType<typeof metalDetail>['show'];
+  dispose: () => void;
+} => {
+  const models = stepMeshes(board, back);
+  const parts = [...components(board, back), ...models];
+  const joints = solderJoints(board, models);
+  const detail = metalDetail();
+  const solder = solderMeshes(board, models, joints, detail);
+  const inferred = deposits(board, joints);
+  const pooled = depositMeshes([...inferred, ...flushDeposits(joints)], detail);
+  const lands = bareLands(board, detail);
+
+  const leads = terminalMeshes(
+    {
+      ...board,
+      parts: board.parts.filter((part) => part.models.length === 0),
+    },
+    detail,
+  );
+
+  const group = new Group();
+
+  if (back) {
+    group.position.z = -board.thickness;
+    group.scale.z = -1;
+  }
+
+  for (const mesh of [...parts, ...leads, ...solder, ...pooled, ...lands]) {
+    group.add(mesh);
+  }
+
+  // The pick index holds the full surfaces even when the displayed triangles change.
+  indexInstances(group, [...parts, ...leads, ...solder, ...lands]);
+
+  return {
+    group,
+    parts,
+    models,
+    joints,
+    inferred,
+    showDetail: detail.show,
+    dispose() {
+      detail.dispose();
+
+      for (const mesh of [...solder, ...pooled, ...leads, ...parts, ...lands]) {
+        mesh.dispose();
+        mesh.geometry.dispose();
+      }
+
+      for (const mesh of parts) {
+        mesh.material.emissiveMap?.dispose();
+        mesh.material.map?.dispose();
+        mesh.material.dispose();
+      }
+
+      for (const batch of [lands, solder, pooled, leads]) {
+        const metal = batch[0]?.material;
+
+        metal?.bumpMap?.dispose();
+        metal?.dispose();
+      }
+    },
+  };
+};
+
+// Keep the inspected board coordinate under the camera while the slab turns about its midplane.
+export const turnBoard = (
+  root: Group,
+  view: Camera,
+  width: number,
+  board: Board,
+  angle: number,
+): Camera => {
+  const middle = board.width / 2;
+  const half = board.thickness / 2;
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+
+  root.rotation.y = angle;
+  root.position.set(middle * (1 - cosine) + half * sine, 0, middle * sine + half * (cosine - 1));
+  const offset = width / 2 - view.x - middle * view.scale;
+
+  return { ...view, x: view.x + offset * (1 - cosine) };
+};
+
+export const hitContact = (
+  root: Group,
+  hit: Intersection,
+  thickness: number,
+  back: boolean,
+): Contact | null => {
+  const local = root.worldToLocal(hit.point.clone());
+  const z = back ? -local.z - thickness : local.z;
+
+  if (z < -hitTolerance) {
+    return null;
+  }
+
+  const owner = stepContact(hit, z) ?? bodyContact(hit) ?? solderContact(hit);
+
+  return { x: local.x, y: -local.y, z: Math.max(0, z), back, ...owner };
+};
+
+export const surface = (
+  board: Board,
+): {
+  board: Board;
+  canvas: HTMLCanvasElement;
+  coat: (sides: readonly Artwork[]) => void;
+  resize: (width: number, height: number) => void;
+  aim: (view: Camera, display: Display, orbit: Orbit) => void;
+  draw: (view: Camera, display: Display, orbit: Orbit) => void;
+  ground: (point: Point) => Point | null;
+  settled: () => boolean;
+  locate: (point: Point) => Contact | null;
+  onProbe: (point: Point) => boolean;
+  dispose: () => void;
+} => {
+  const origin = new Vector3();
+  const tipArea = new Box3();
+  const renderer = new WebGLRenderer({ alpha: true, depth: false });
+  const scene = new Scene();
+  const rig = cameras();
+  const laminate = substrate(board, renderer.capabilities.maxTextureSize);
+  const front = populate(board, false);
+  const rear = populate(boardFace(board, true), true);
+
+  const assembly = new Group();
+  const root = new Group();
+
+  assembly.add(front.group, rear.group);
+  root.add(laminate.mesh, assembly);
+  scene.add(root);
+  let frame: number | undefined;
+  let flipped = false;
+  let previous: Display | undefined;
+  const light = microscope(renderer, scene, board);
+
+  const tip = new Mesh(
+    new CircleGeometry(1, circleSegments),
+    new MeshBasicMaterial({
+      toneMapped: false,
+      color: '#ff5146',
+      depthTest: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
+      transparent: true,
+    }),
+  );
+
+  tip.renderOrder = 1;
+  scene.add(tip);
+  const screen = presentation(renderer, scene);
+  let size = { width: 1, height: 1 };
+
+  // Disposal only frees GPU copies, so the next draw uploads the kept scene again. After a restore
+  // three.js forgets the old copies, so free them while the context is still lost.
+  const release = () => {
+    front.dispose();
+    rear.dispose();
+    laminate.dispose();
+    tip.geometry.dispose();
+    tip.material.dispose();
+    screen.dispose();
+  };
+
+  renderer.domElement.addEventListener('webglcontextlost', release);
+
+  // The canvas goes blank before the browser reports the loss.
+  const settled = () => frame === undefined && !renderer.getContext().isContextLost();
+
+  const aim = (view: Camera, display: Display, orbit: Orbit) => {
+    const angle = display.back ? Math.PI : 0;
+    const physicalOrbit = display.mode === '3D' ? orbit : flat;
+    const current = turnBoard(root, view, size.width, board, angle);
+
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      frame = undefined;
+      root.updateMatrixWorld(true);
+    }
+
+    return rig.frame(current, size, physicalOrbit);
+  };
+
+  const render = (camera: ReturnType<typeof rig.frame>, lighting: Lighting) => {
+    light.adjust({ ...lighting, rotation: root.rotation.y, populated: assembly.visible });
+    screen.draw(camera);
+  };
+
+  const showProbe = (display: Display, camera: ReturnType<typeof rig.frame>) => {
+    const probe = display.probe;
+    const technical = display.mode === 'Boardview';
+
+    tip.visible = probe?.back === flipped;
+
+    if (probe) {
+      const z = technical ? 0 : (probe.z ?? 0);
+
+      const elevation = probe.back ? -board.thickness - z : z;
+
+      tip.position.set(probe.x, -probe.y, elevation);
+      root.localToWorld(tip.position);
+      tip.quaternion.copy(camera.quaternion);
+      const depth = -origin.copy(tip.position).applyMatrix4(camera.matrixWorldInverse).z;
+      const units = camera.projectionMatrix.elements[5];
+      const factor = display.mode === '3D' ? depth : 1;
+
+      tip.scale.setScalar((tipPixels * 2 * factor) / (size.height * units));
+    }
+  };
+
+  // The tip faces the camera, so at an angle its lower half would sink into the board. Move it along
+  // the line of sight until its lowest point touches the contact. Its place on the screen stays.
+  const liftTip = (camera: ReturnType<typeof rig.frame>, tilt: number) => {
+    const height = camera.position.z - tip.position.z;
+
+    if (height > 0) {
+      const share = height / (height + tip.scale.x * Math.sin(tilt));
+
+      tip.position.lerpVectors(camera.position, tip.position, share);
+      tip.scale.multiplyScalar(share);
+    }
+  };
+
+  const showMetal = (scale: number, tilt: number, projection: number, probe: Contact | null) => {
+    // At an angle the near edge of the viewport magnifies the board plane more than its center.
+    const perspective = Math.tan(tilt) / projection;
+    const density = scale * renderer.getPixelRatio() * (1 + perspective);
+
+    if (probe) {
+      const radius = tip.scale.x / Math.cos(tilt);
+
+      tipArea.min.set(probe.x - radius, -probe.y - radius, -Infinity);
+      tipArea.max.set(probe.x + radius, -probe.y + radius, Infinity);
+    }
+
+    const top = probe?.back === false ? tipArea : undefined;
+    const bottom = probe?.back === true ? tipArea : undefined;
+
+    front.showDetail(density, top);
+    rear.showDetail(density, bottom);
+  };
+
+  return {
+    board,
+    aim,
+    canvas: renderer.domElement,
+    coat: laminate.coat,
+    settled,
+    ground(point) {
+      const hit = rig.ground(point);
+
+      if (!hit || !flipped) {
+        return hit;
+      }
+
+      return { x: board.width - hit.x, y: hit.y };
+    },
+    resize(width, height) {
+      size = { width, height };
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.setSize(width, height, false);
+    },
+    locate(point) {
+      if (!settled()) {
+        return null;
+      }
+
+      const targets = assembly.visible ? [root] : [laminate.mesh];
+      const hit = rig.ray(point).intersectObjects(targets, true)[0];
+
+      if (!hit) {
+        return null;
+      }
+
+      return hitContact(root, hit, board.thickness, flipped);
+    },
+    onProbe(point) {
+      if (!tip.visible || !settled()) {
+        return false;
+      }
+
+      const marker = rig.project(tip.position);
+
+      return onTip(marker, point, 1);
+    },
+    draw(view, display, orbit) {
+      const technical = display.mode === 'Boardview';
+
+      const animate =
+        display.mode === '3D' && previous?.mode === '3D' && previous.back !== display.back;
+
+      previous = display;
+      flipped = display.back;
+      const camera = aim(view, display, orbit);
+
+      laminate.show(technical, display.net, display.back);
+      assembly.visible = !technical;
+      showProbe(display, camera);
+
+      if (!technical) {
+        const tilt = display.mode === '3D' ? orbit.tilt : 0;
+
+        showMetal(view.scale, tilt, camera.projectionMatrix.elements[5], display.probe);
+        liftTip(camera, tilt);
+      }
+
+      if (animate && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const angle = flipped ? Math.PI : 0;
+        const start = performance.now();
+        const duration = 340;
+
+        const tick = (now: number) => {
+          const progress = Math.min(1, Math.max(0, (now - start) / duration));
+
+          const rotation =
+            angle + ((flipped ? -1 : 1) * Math.PI * (1 + Math.cos(progress * Math.PI))) / 2;
+
+          const current = turnBoard(root, view, size.width, board, rotation);
+
+          render(rig.frame(current, size, orbit), display.lighting);
+          frame = progress < 1 ? requestAnimationFrame(tick) : undefined;
+        };
+
+        tick(start);
+      } else {
+        render(camera, display.lighting);
+      }
+    },
+    dispose() {
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+      }
+
+      renderer.domElement.removeEventListener('webglcontextlost', release);
+      light.dispose();
+      release();
+      renderer.dispose();
+    },
+  };
+};
