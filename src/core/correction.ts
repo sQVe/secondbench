@@ -120,6 +120,28 @@ export const middle = (home: Part, other?: Part): Point => {
   return box ? { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } : { x: 0, y: 0 };
 };
 
+/**
+ * Return the middle of the case with the size that the user gave. An outline can show a whole board
+ * around a part, so its middle can be far from the part. A case that would lie further from all
+ * contacts than its own size goes over them.
+ */
+const settled = (home: Part, center: Point, { width, height }: Fitted): Point => {
+  const places = boardviewPads(home).map((pad) => within(home, pad));
+  const contacts = around(places);
+
+  if (!contacts) {
+    return center;
+  }
+
+  const { left, right, top, bottom } = contacts;
+  const aside = Math.max(left - center.x, center.x - right) - width / 2;
+  const beyond = Math.max(top - center.y, center.y - bottom) - height / 2;
+
+  return aside > width || beyond > height
+    ? { x: (left + right) / 2, y: (top + bottom) / 2 }
+    : center;
+};
+
 const shape = (part: Part, { kind, width, height }: Fitted) => {
   if (boardviewPads(part).some((pad) => pad.drill > 0)) {
     return { kind: 'through', type: kind, evidence: 'drilled-fab' };
@@ -201,7 +223,7 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
     const owner = wanted.opposite && other ? other : home;
 
     return part === owner
-      ? bodied(part, across(home, part, middle(home, other)), wanted)
+      ? bodied(part, across(home, part, settled(home, middle(home, other), wanted)), wanted)
       : bare(part);
   };
 

@@ -215,9 +215,9 @@ that any other layer outlines there.
 
 If the case of a drilled part comes from its fabrication layer or its silkscreen, a hole beside it
 can only be reached by a lead. So an estimated wire runs from the wall in front of the hole down
-into it. A case from a user layer or a courtyard is too rough for that. A wire gives no contact, but
-it hides what lies under it, as a real lead does. That includes a part of its own contact, even
-where the rules above keep every contact open.
+into it. A case from a user layer or a courtyard is too rough for that. A probe on a wire reaches
+the contact in its hole, because the lead is soldered there wherever it bends. The wire hides all
+other metal under it, as a real lead does.
 
 Draw none if the hole lies off a corner, if no case stands at that wall, or if the pad has no number
 or names a shield or a tab. S1 names a shield, but on a switch it is a contact. A contact with a
@@ -251,6 +251,11 @@ from the wall, half the width of a drawn line, gets none. The same layout can ho
 no metal at its sides, and nothing in the file tells them apart. A module whose solder lands are
 known gets none, because it is drawn with an edge of its own. The width and height of the contact
 are guesses.
+
+The metal ends of a resistor array carry the contacts of their lands, as the end caps of a single
+chip do. A part with holes that the user calls a module shows metal on top of its rim over each
+numbered surface land that runs out at least 0.2 mm past its wall. A probe on that metal reaches the
+land, because such a module has the contact in its own edge. The shape of the metal is a guess.
 
 A name such as DIP254P762X508-20 states a chip in a standard DIP. If the pins agree with the pitch,
 the span and the count in it, the chip gets the body of a common maker's DIP, close to JEDEC MS-001,

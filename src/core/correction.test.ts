@@ -149,3 +149,25 @@ it('brings a body back to the face of its footprint without moving it on the boa
   expect(parts[0]?.fit?.offsetX).toBeCloseTo(-3);
   expect(back.parts[0]).toMatchObject({ mounted: false });
 });
+
+const outlined = (bottom: number) => {
+  const courtyard = [
+    [
+      { x: -30, y: -4 },
+      { x: 50, y: bottom },
+    ],
+  ];
+
+  return part({ layout: { ...layout, courtyard } });
+};
+
+it('brings a case that lies far from its contacts back over them, and leaves one beside them', () => {
+  const [far, beside] = [60, 12].map((bottom) => {
+    const { parts } = correct(boardOf([outlined(bottom)]), [chip]);
+
+    return parts[0]?.fit;
+  });
+
+  expect(far).toMatchObject({ offsetX: 2, offset: 0 });
+  expect(beside).toMatchObject({ offsetX: 10, offset: 4 });
+});
