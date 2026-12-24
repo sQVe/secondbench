@@ -23,7 +23,7 @@ copies a nearby test file copies its place too, so a misplaced file spreads unti
 ## Alternatives considered
 
 A nested `tests/` tree that groups support files by feature gives no better grouping than suffixes
-in a flat folder. Agents also place files there more reliably.
+in a flat folder. Agents also place files in a flat folder more reliably.
 
 Keeping the current practice and letting reviewers correct files one by one leaves each unwritten
 pattern to spread, because agents copy nearby files.

@@ -41,8 +41,8 @@ Consequences, and Alternatives considered.
 ## The index
 
 The index in the ADR folder's `README.md` groups current ADRs by area. Each entry is a list item
-that holds only the link `[NNNN: Title](./NNNN-slug.md)`. The link label repeats the ADR's first
-heading. Write it on one line as `- [NNNN: Title](./NNNN-slug.md)`. Any list marker works, and you
+that holds only the link `[NNNN: Title](./NNNN-slug.md)`. The link label gives the ADR's number
+and title. Write it on one line as `- [NNNN: Title](./NNNN-slug.md)`. Any list marker works, and you
 may nest an entry in another list item. Name each ADR file `NNNN-slug.md` with a kebab-case slug.
 Its first heading is the level-one heading `ADR NNNN: Title`, written as `# ADR NNNN: Title`. The
 index ends with a Retired table that gives each retired ADR's number, title, replacement, and last

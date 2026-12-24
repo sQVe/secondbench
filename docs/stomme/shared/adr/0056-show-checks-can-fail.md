@@ -10,8 +10,9 @@ A check can pass even when the behavior it claims to protect is broken.
 ## Decision
 
 For a regression test or a check for a new feature, see the expected failure before the change. For
-an important law, show that its check catches a realistic violation in isolation. The [verification
-guide](../verification.md#choosing-a-check) holds the rules.
+an important law, show that its check catches a realistic violation in isolation. The verification
+guide holds the rules for [checks](../verification.md#choosing-a-check) and
+[laws](../verification.md#laws).
 
 ## Consequences
 

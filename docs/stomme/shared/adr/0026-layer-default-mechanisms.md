@@ -1,4 +1,4 @@
-# ADR 0026: Let a layer replace only the default mechanisms
+# ADR 0026: Let a layer replace only default mechanisms and rules that allow it
 
 **Date**: 2026-12-18\
 **Status**: Accepted
@@ -32,5 +32,5 @@ For example, the project would have to wrap each of the library's services in a 
 would also need its own ADR to override the shared one.
 
 Letting a layer replace any shared rule that does not fit it would allow every layer to weaken
-shared rules. Limiting replacement to default mechanisms restricts a layer to changing how a rule is
-met, not what it requires.
+shared rules. Limiting replacement to default mechanisms and to layer rules that allow it keeps what
+the shared rules require.

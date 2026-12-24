@@ -5,7 +5,8 @@ tests included.
 
 ## Types
 
-Follow [Handle failures](../../shared/coding.md#handle-failures) for results, errors, and parsing.
+Follow [Handle failures](../../shared/coding.md#handle-failures) for results and errors, and
+[Write straightforward code](../../shared/coding.md#write-straightforward-code) for parsing.
 
 - Model variants as a discriminated union, not a bag of optional fields or a second boolean
   that must stay in sync with the first.

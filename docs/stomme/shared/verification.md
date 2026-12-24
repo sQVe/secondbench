@@ -51,7 +51,7 @@ label. A run counts as a pull request run when `GITHUB_EVENT_NAME` is `pull_requ
 check fails on each law change. If Git cannot list the changes, the check fails in any run.
 
 The label records approval. It does not show who gave it: anyone who can label the pull request can
-add it. Ask the owner before you change a law, then add the label.
+add it. Get the owner's approval before you change a law, then add the label.
 
 ## Forms of verification
 
