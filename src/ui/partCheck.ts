@@ -12,11 +12,13 @@ import {
   fittedCorrection,
   partKind,
   partKinds,
+  headerOf,
   middle,
+  shortened,
   unpopulated,
   within,
 } from '../core/correction.ts';
-import type { Box, Correction, Fitted } from '../core/correction.ts';
+import type { Box, Correction, Fitted, Header } from '../core/correction.ts';
 import { packageBody } from './render/render.ts';
 
 type Point = Readonly<{ x: number; y: number }>;
@@ -25,14 +27,6 @@ interface Drawn {
   readonly kind: string;
   readonly box: Box;
   readonly opposite: boolean;
-}
-
-interface Header {
-  readonly columns: number;
-  readonly rows: number;
-  readonly width: number;
-  readonly height: number;
-  readonly center: Point;
 }
 
 /** One footprint to ask about, drawn from its first part. */
@@ -79,56 +73,6 @@ const drawnBody = (part: Part, home: Part): Drawn | undefined => {
   };
 
   return { kind: part.fit?.type ?? kind, box, opposite: part !== home };
-};
-
-const decimals = 2;
-const shortened = (value: number) => Number(value.toFixed(decimals));
-
-const finest = 1;
-const coarsest = 2.6;
-const slack = 0.05;
-
-/** Return the places along one axis if they lie at one pitch. */
-const evenly = (values: readonly number[]) => {
-  const places = values
-    .toSorted((a, b) => a - b)
-    .filter((value, index, all) => value - (all[index - 1] ?? -Infinity) > slack);
-
-  const span = (places.at(-1) ?? 0) - (places[0] ?? 0);
-  const pitch = places.length > 1 ? span / (places.length - 1) : undefined;
-
-  const even = places.every(
-    (value, index) => Math.abs(value - (places[0] ?? 0) - index * (pitch ?? 0)) <= slack,
-  );
-
-  return even ? { count: places.length, pitch, middle: (places[0] ?? 0) + span / 2 } : undefined;
-};
-
-/** Find a header that fits holes in one or two rows. The file cannot say whether it is there. */
-const headerOf = (holes: readonly Point[]): Header | undefined => {
-  const horizontal = evenly(holes.map(({ x }) => x));
-  const vertical = evenly(holes.map(({ y }) => y));
-
-  if (!horizontal || !vertical) {
-    return undefined;
-  }
-
-  const columns = horizontal.count;
-  const rows = vertical.count;
-  const pitch = horizontal.pitch ?? vertical.pitch ?? 0;
-  const square = Math.abs((vertical.pitch ?? pitch) - pitch) <= slack;
-  const standard = pitch >= finest - slack && pitch <= coarsest + slack;
-  const filled = columns * rows === holes.length && Math.min(columns, rows) <= 2;
-
-  return square && standard && filled
-    ? {
-        columns,
-        rows,
-        width: shortened(columns * pitch),
-        height: shortened(rows * pitch),
-        center: { x: horizontal.middle, y: vertical.middle },
-      }
-    : undefined;
 };
 
 const bareRow = (home: Part, side: Part, lands: readonly Pad[]) => {

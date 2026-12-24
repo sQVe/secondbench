@@ -75,6 +75,10 @@ const onPegs = (part: Part) => packageBody(part)?.evidence === 'standard-holes';
 
 /** A tab that only holds the part has a land of its own size. A lead has the land of a contact. */
 const isContact = (part: Part, pad: Pad) => {
+  if (part.fit?.corrected === true) {
+    return namesContact(part, pad);
+  }
+
   const paired = pad.number !== '' && (twins(part).get(pad) ?? 0) > 0;
   const pegged = onPegs(part) && namesContact(part, pad);
 
@@ -100,15 +104,41 @@ const canBeBare = (part: Part, type: string) => {
   }
 };
 
+const typesWithLeads = new Set(['socket', 'plug', 'switch', 'header', 'array', 'other']);
+
+/** The user named the type, so a land past the wall can only be there for a lead. A capacitor can still be bare. */
+const answeredFeet = (part: Part, body: Body, type: string) => {
+  if (type === 'capacitor') {
+    return Math.max(body.width, body.height) > smallest && !canBeBare(part, type);
+  }
+
+  if (type === 'led') {
+    const contacts = part.pads.filter((pad) => namesContact(part, pad));
+    const numbers = new Set(contacts.map((pad) => pad.number));
+
+    return numbers.size > 2;
+  }
+
+  return typesWithLeads.has(type);
+};
+
 /** Tell whether a surface part of this type has leads that run out from its case over its lands. */
 export const hasFeet = (part: Part): boolean => {
   const body = packageBody(part);
 
-  if (!body || Math.max(body.width, body.height) <= smallest) {
+  if (!body) {
     return false;
   }
 
   const type = part.fit?.type ?? body.kind;
+
+  if (part.fit?.corrected === true) {
+    return body.evidence !== 'vertical-grid' && answeredFeet(part, body, type);
+  }
+
+  if (Math.max(body.width, body.height) <= smallest) {
+    return false;
+  }
 
   return plain.has(body.kind) && footed.has(type) && !canBeBare(part, type);
 };

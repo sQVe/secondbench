@@ -279,7 +279,7 @@ it.effect('fits a header where the user ticks a bare row, and takes it back', ()
 
     expect(play.root.emitted).toMatchObject([
       {
-        board: { parts: [{ fit: { type: 'header', corrected: true, width: 10.16, offset: 0 } }] },
+        board: { parts: [{ fit: { kind: 'header', corrected: true, width: 10.16, offset: 0 } }] },
         bodies: [{ kind: 'header', onContacts: true }],
       },
     ]);
