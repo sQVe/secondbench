@@ -346,5 +346,10 @@ and how many questions the user saw.
 headers. `answered` gives them after the user corrects every wrong footprint, and `answers` says how
 many that takes. Neither decides whether a board passes.
 
+A part whose size the reference does not know counts as wrong, whatever the app draws. One large
+part like that can fail a board. So `sized` in each score leaves those parts out, and `unknown` says
+how many they are. It doesn't decide whether a board passes. Publish it only beside the score with
+every part.
+
 The kind `other` counts as right only if the user gave it and the size matches. As an estimate it
 names nothing, so it stays wrong.

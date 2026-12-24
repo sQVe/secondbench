@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from assisted import answer, footprints_of, ticks
+from assisted import answer, footprints_of, sized, ticks
 from blind_score import judge
 
 
@@ -62,6 +62,14 @@ class AssistedTest(unittest.TestCase):
 
     def test_the_user_cannot_give_a_size_that_no_source_settles(self):
         self.assertIsNone(self.given({"L1": target(size=None)}, wrong=["L1"]))
+
+    def test_parts_without_a_known_size_can_be_left_out(self):
+        parts = [dict(name="R1", body=True, areaMm2=2), dict(name="X1", body=False, areaMm2=90)]
+        expected = dict(R1=dict(estimatedSizeMm=[2, 1]), X1=dict(estimatedSizeMm=None))
+        self.assertEqual(sized(parts, expected), dict(unknown=1, bodies=1, area=1, passes=True))
+        parts[0]["body"] = False
+        self.assertEqual(sized(parts, expected), dict(unknown=1, bodies=0, area=0, passes=False))
+        self.assertEqual(sized(parts[1:], expected), dict(unknown=1))
 
     def test_other_counts_only_as_an_answer_with_the_right_size(self):
         wanted = target("other", (9, 9))

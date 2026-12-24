@@ -95,22 +95,33 @@ def ticks(headers, given, groups, claims):
     ]
 
 
+def bodied(parts):
+    """Tell how many bodies are right, by number and by area, and whether that meets the target."""
+    right = [part["areaMm2"] for part in parts if part["body"]]
+    bodies, area = len(right) / len(parts), sum(right) / sum(part["areaMm2"] for part in parts)
+    return dict(bodies=bodies, area=area, passes=bodies >= TARGET and area >= TARGET)
+
+
+def sized(parts, expected):
+    """Score only the parts whose size the reference states. No drawing of the others can count as right."""
+    known = [part for part in parts if expected[part["name"]]["estimatedSizeMm"]]
+    return dict(unknown=len(parts) - len(known), **(bodied(known) if known else {}))
+
+
 def measure(board, footprints, claims, probes):
     checks = blind_checks.check(copy.deepcopy(board), footprints, probes)
     if "failure" in checks:
         raise ValueError(checks["failure"])
     parts = blind_score.coverage(claims["expected"], checks["placements"])["parts"]
     contacts = blind_score.score_contacts(footprints, probes, claims, checks["rays"])
-    area = sum(part["areaMm2"] for part in parts)
     result = dict(
         parts=len(parts),
-        bodies=sum(part["body"] for part in parts) / len(parts),
-        area=sum(part["areaMm2"] for part in parts if part["body"]) / area,
+        **bodied(parts),
         leads=sum(part["leads"] for part in parts) / len(parts),
         wrong=len(contacts["wrong"]),
         missed=len(contacts["missed"]),
+        sized=sized(parts, claims["expected"]),
     )
-    result["passes"] = result["bodies"] >= TARGET and result["area"] >= TARGET
     wrong = {part["name"] for part in parts if not part["body"]}
     return result, wrong, {name for name, found in checks["placements"].items() if found["family"]}
 
