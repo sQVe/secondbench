@@ -1,0 +1,8 @@
+{
+  "title": "SparkFun AP3012K 5V Boost",
+  "licence": "CC BY-SA 4.0",
+  "credit": "Adapted from SparkFun Electronics Qwiic 5V Boost AP3012K. Two-sided geometry extracted and appearance estimated.",
+  "sha256": "864a345f6bf4286158e0f5297401e4d129e78d3cc1f9e04a732ccd51496cbf85",
+  "modelCatalog": "b28d4d6037e44b1008fe50e7284517155da3f7d7ef45f8cfb6fd6229d2f76d94",
+  "modelNotice": "\n\nSTEP models adapted into meshes from SparkFun Electronics, https://github.com/sparkfun/SparkFun-KiCad-Libraries/tree/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Capacitors, SOT-23, SOT-23-5 and D_SOD-323 © 2017 and resistors © 2018 kicad StepUp. These KiCad models are CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/) with the exception and notices retained in the STEP headers."
+}

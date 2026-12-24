@@ -1,0 +1,34 @@
+[
+  {
+    "references": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [1, 0.5],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["J1"],
+    "family": "header",
+    "kind": "socket",
+    "estimatedSizeMm": [8.5, 15.24],
+    "joints": 12,
+    "leadRows": [6, 6]
+  },
+  {
+    "references": ["J2"],
+    "family": "header",
+    "kind": "header",
+    "estimatedSizeMm": [2.54, 5.08],
+    "joints": 2,
+    "leadRows": [2]
+  },
+  {
+    "references": ["J3"],
+    "family": "hdmi",
+    "kind": "socket",
+    "estimatedSizeMm": [15, 11],
+    "joints": 23,
+    "leadRows": [19]
+  }
+]

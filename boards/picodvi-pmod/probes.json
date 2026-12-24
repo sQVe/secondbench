@@ -1,0 +1,129 @@
+[
+  {
+    "x": 16.6,
+    "y": 5,
+    "back": false,
+    "padId": "derived:pad:11:0",
+    "point": "J3.1"
+  },
+  {
+    "x": 16.6,
+    "y": 14,
+    "back": false,
+    "padId": "derived:pad:11:18",
+    "point": "J3.19"
+  },
+  {
+    "x": 13.485,
+    "y": 4.5,
+    "back": false,
+    "padId": "derived:pad:0:0",
+    "point": "C1.1"
+  },
+  {
+    "x": 13,
+    "y": 4.5,
+    "back": false,
+    "padId": null,
+    "point": "C1 body",
+    "surface": "body"
+  },
+  {
+    "x": 16.6,
+    "y": 5,
+    "back": true,
+    "padId": null,
+    "point": "rear of J3 signal"
+  },
+  {
+    "x": 4.445,
+    "y": 2.5,
+    "back": false,
+    "padId": null,
+    "point": "J1 bore"
+  },
+  {
+    "x": 17.5,
+    "y": 2,
+    "back": false,
+    "padId": null,
+    "point": "J3 shield bore"
+  },
+  {
+    "x": 10,
+    "y": 8,
+    "back": false,
+    "padId": null,
+    "point": "mask"
+  },
+  {
+    "x": 4.445,
+    "y": 2.5,
+    "back": true,
+    "padId": null,
+    "point": "J1 bore",
+    "surface": "void"
+  },
+  {
+    "x": 17.5,
+    "y": 2,
+    "back": true,
+    "padId": null,
+    "point": "J3 shield bore",
+    "surface": "void"
+  },
+  {
+    "x": 10,
+    "y": 8,
+    "back": true,
+    "padId": null,
+    "point": "mask"
+  },
+  {
+    "x": 5.08,
+    "y": 2.5,
+    "back": true,
+    "padId": "derived:pad:9:0",
+    "point": "J1.1"
+  },
+  {
+    "x": 12.68,
+    "y": 15.5,
+    "back": true,
+    "padId": "derived:pad:10:0",
+    "point": "J2.1"
+  },
+  {
+    "x": 17.5,
+    "y": 2.82,
+    "back": true,
+    "padId": "derived:pad:11:20",
+    "point": "J3.SH"
+  },
+  {
+    "x": 12,
+    "y": 15.5,
+    "back": false,
+    "padId": null,
+    "point": "J2.1 pin",
+    "surface": "body",
+    "bore": true
+  },
+  {
+    "x": 12,
+    "y": 15.5,
+    "back": true,
+    "padId": null,
+    "point": "J2.1 rear bore",
+    "bore": true,
+    "surface": "void"
+  },
+  {
+    "x": 21.5,
+    "y": 9.5,
+    "back": false,
+    "padId": null,
+    "point": "J3 shield face",
+    "surface": "body"
+  }
+]

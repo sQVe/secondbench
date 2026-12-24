@@ -1,0 +1,88 @@
+[
+  {
+    "references": ["C1", "C2", "C5", "C6", "C8", "C9", "C10", "C11", "C12"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [1.6, 0.8],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["C3", "C4", "C7"],
+    "family": "capacitor",
+    "kind": "capacitor",
+    "estimatedSizeMm": [2, 1.25],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"],
+    "family": "resistor",
+    "kind": "resistor",
+    "estimatedSizeMm": [1.6, 0.8],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["D2", "D3"],
+    "family": "led",
+    "kind": "led",
+    "estimatedSizeMm": [1.6, 0.8],
+    "joints": 2,
+    "leadRows": [1, 1]
+  },
+  {
+    "references": ["D1"],
+    "family": "sot",
+    "kind": "chip",
+    "estimatedSizeMm": [1.6, 2.9],
+    "joints": 6,
+    "leadRows": [3, 3]
+  },
+  {
+    "references": ["U1"],
+    "family": "sot",
+    "kind": "chip",
+    "estimatedSizeMm": [1.6, 2.9],
+    "joints": 5,
+    "leadRows": [2, 3]
+  },
+  {
+    "references": ["U2"],
+    "family": "msop",
+    "kind": "chip",
+    "estimatedSizeMm": [3, 3],
+    "joints": 10,
+    "leadRows": [5, 5]
+  },
+  {
+    "references": ["U3"],
+    "family": "qfp",
+    "kind": "chip",
+    "estimatedSizeMm": [7, 7],
+    "joints": 48,
+    "leadRows": [12, 12, 12, 12]
+  },
+  {
+    "references": ["X1"],
+    "family": "crystal",
+    "kind": "crystal",
+    "estimatedSizeMm": [3.2, 2.5],
+    "joints": 4
+  },
+  {
+    "references": ["J1"],
+    "family": "usb",
+    "kind": "socket",
+    "estimatedSizeMm": [8.95, 9.17],
+    "joints": 20
+  },
+  {
+    "references": ["J3"],
+    "family": "header",
+    "kind": "header",
+    "estimatedSizeMm": [2.54, 12.7],
+    "joints": 10,
+    "leadRows": [5, 5]
+  }
+]

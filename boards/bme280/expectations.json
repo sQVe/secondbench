@@ -1,0 +1,23 @@
+[
+  {
+    "family": "resistor",
+    "references": ["R1", "R2", "R3", "R4"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "resistor"
+  },
+  {
+    "family": "capacitor",
+    "references": ["C1", "C2"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "capacitor"
+  },
+  {
+    "family": "lga",
+    "references": ["U1"],
+    "joints": 8,
+    "estimatedSizeMm": [2.5, 2.5],
+    "kind": "leadless"
+  }
+]

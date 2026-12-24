@@ -1,0 +1,185 @@
+{
+  "enriched": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": ["REF** / U1"],
+        "overhangs": [
+          "REF** / 1c11aa69-f3bf-4700-9855-8e45977f7bc5",
+          "REF** / 337aca59-2139-4086-b74f-75da3d6bad6d",
+          "REF** / 6b32363a-7e91-4e15-8fe6-034ce8a5ab5b",
+          "REF** / 7612bd92-b627-4442-af45-fe2a3ced3355",
+          "REF** / 8b2d1044-bc9c-43dd-b8d3-cd52490d1bdc",
+          "REF** / 986f4bbe-d06b-49f2-b35a-3e168fee89dc",
+          "REF** / af9a6a09-4c37-44c4-b872-dbaeefefa937",
+          "REF** / b246f6eb-4247-4a96-b0cb-9ead5ba740f0",
+          "REF** / c204b463-75b5-463a-9e04-ce4a92b4a032"
+        ]
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "0bf783ec-b875-41db-8d3b-e18a3ea69015",
+          "back": true,
+          "elevation": 0.2866,
+          "padId": "0bf783ec-b875-41db-8d3b-e18a3ea69015",
+          "reference": "J1",
+          "x": 5.08,
+          "y": 7.85
+        },
+        {
+          "actual": null,
+          "back": true,
+          "elevation": 2.955,
+          "padId": null,
+          "reference": "J1",
+          "x": 3,
+          "y": 7.85
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 0,
+          "padId": null,
+          "reference": null,
+          "x": 5.08,
+          "y": 7.85
+        }
+      ]
+    },
+    "failures": {},
+    "finishes": [
+      {
+        "mask": "Red",
+        "metal": "HAL lead-free",
+        "silk": "White"
+      },
+      {
+        "mask": "Red",
+        "metal": "HAL lead-free",
+        "silk": "White"
+      }
+    ],
+    "geometry": "fad1cd36fe97b1cea1dfb4ea693743bad9871a01e4949d816219bdc0897d6dbf",
+    "outcomesSha256": "e68884ce9d952ae67c9874bcdc4780850b04d0c52c68860f45fc5733ae2cd65c",
+    "summary": {
+      "areaMm2": 156.798,
+      "bodies": 13,
+      "drawnBodies": 13,
+      "expectedJoints": 41,
+      "footprints": 55,
+      "issues": {},
+      "joints": 41,
+      "markings": {},
+      "models": {
+        "coincident": 1,
+        "loaded": 13
+      },
+      "outcomes": {
+        "omitted": 33,
+        "pads-only": 9,
+        "step": 13
+      },
+      "packages": 6,
+      "population": 13,
+      "resolvedAreaMm2": 156.798,
+      "resolvedPackages": 6,
+      "visualOnly": 0
+    },
+    "version": 2
+  },
+  "standalone": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "0bf783ec-b875-41db-8d3b-e18a3ea69015",
+          "back": true,
+          "elevation": 0.1606,
+          "padId": "0bf783ec-b875-41db-8d3b-e18a3ea69015",
+          "reference": "J1",
+          "x": 5.08,
+          "y": 7.85
+        },
+        {
+          "actual": null,
+          "back": true,
+          "elevation": 2.935,
+          "padId": null,
+          "reference": "J1",
+          "x": 3,
+          "y": 7.85
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 0,
+          "padId": null,
+          "reference": null,
+          "x": 5.08,
+          "y": 7.85
+        }
+      ]
+    },
+    "failures": {
+      "1dea96e3-a067-44e0-895a-73579c62089e": {
+        "issues": ["missing-body"],
+        "reference": "REF**"
+      }
+    },
+    "finishes": [
+      {
+        "mask": "Red",
+        "metal": "HAL lead-free",
+        "silk": "White"
+      },
+      {
+        "mask": "Red",
+        "metal": "HAL lead-free",
+        "silk": "White"
+      }
+    ],
+    "geometry": "fad1cd36fe97b1cea1dfb4ea693743bad9871a01e4949d816219bdc0897d6dbf",
+    "outcomesSha256": "d524866afe68216a1ecac918b281db46ed10536448cfbb8aecd1f448701be593",
+    "summary": {
+      "areaMm2": 156.798,
+      "bodies": 12,
+      "drawnBodies": 12,
+      "expectedJoints": 41,
+      "footprints": 55,
+      "issues": {
+        "missing-body": 1
+      },
+      "joints": 41,
+      "markings": {},
+      "models": {
+        "withheld": 14
+      },
+      "outcomes": {
+        "neutral-envelope": 1,
+        "omitted": 33,
+        "pads-only": 9,
+        "procedural": 12
+      },
+      "packages": 6,
+      "population": 13,
+      "resolvedAreaMm2": 46.798,
+      "resolvedPackages": 5,
+      "visualOnly": 2
+    },
+    "version": 2
+  }
+}

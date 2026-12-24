@@ -1,0 +1,58 @@
+[
+  {
+    "family": "resistor",
+    "references": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "resistor"
+  },
+  {
+    "family": "capacitor",
+    "references": ["C1", "C2"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "capacitor"
+  },
+  {
+    "family": "led",
+    "references": ["D1"],
+    "joints": 2,
+    "estimatedSizeMm": [1.6, 0.8],
+    "kind": "led"
+  },
+  {
+    "family": "qwiic",
+    "references": ["J1", "J2"],
+    "joints": 6,
+    "estimatedSizeMm": [6, 4.2],
+    "kind": "socket"
+  },
+  {
+    "family": "sot5",
+    "references": ["U5"],
+    "joints": 5,
+    "estimatedSizeMm": [1.6, 2.9],
+    "kind": "chip"
+  },
+  {
+    "family": "sot3",
+    "references": ["Q1", "Q2"],
+    "joints": 3,
+    "estimatedSizeMm": [1.4, 3],
+    "kind": "chip"
+  },
+  {
+    "family": "inductor",
+    "references": ["L1"],
+    "joints": 2,
+    "estimatedSizeMm": [2, 1.25],
+    "kind": "inductor"
+  },
+  {
+    "family": "diode",
+    "references": ["D2"],
+    "joints": 2,
+    "estimatedSizeMm": [1.7, 1.25],
+    "kind": "chip"
+  }
+]

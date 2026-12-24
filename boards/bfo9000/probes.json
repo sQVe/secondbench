@@ -1,0 +1,407 @@
+[
+  {
+    "x": 115.010176,
+    "y": 43.160309,
+    "back": false,
+    "padId": "9e7ff7e0-ccab-4432-a2ab-1e6ac630861e",
+    "point": "TP1 plated ring"
+  },
+  {
+    "x": 114.300176,
+    "y": 43.160309,
+    "back": false,
+    "padId": null,
+    "point": "TP1 drill",
+    "surface": "void"
+  },
+  {
+    "x": 2.496019,
+    "y": 62.210325,
+    "back": false,
+    "padId": "7e3277ef-b148-4ad0-bc8f-f0f9255f7e3b",
+    "point": "TP2 plated ring"
+  },
+  {
+    "x": 1.786019,
+    "y": 62.210325,
+    "back": false,
+    "padId": null,
+    "point": "TP2 drill",
+    "surface": "void"
+  },
+  {
+    "x": 2.496019,
+    "y": 66.377516,
+    "back": false,
+    "padId": "af637d5b-6385-41cf-acd1-fec7339be421",
+    "point": "TP3 plated ring"
+  },
+  {
+    "x": 1.786019,
+    "y": 66.377516,
+    "back": false,
+    "padId": null,
+    "point": "TP3 drill",
+    "surface": "void"
+  },
+  {
+    "x": 2.496019,
+    "y": 58.043134,
+    "back": false,
+    "padId": "f4f2e67b-1096-433e-a864-58f5326d6835",
+    "point": "TP4 plated ring"
+  },
+  {
+    "x": 1.786019,
+    "y": 58.043134,
+    "back": false,
+    "padId": null,
+    "point": "TP4 drill",
+    "surface": "void"
+  },
+  {
+    "x": 19.05004,
+    "y": 43.160237,
+    "back": false,
+    "padId": null,
+    "point": "H1 mounting hole",
+    "surface": "void"
+  },
+  {
+    "x": 9.52504,
+    "y": 14.585237,
+    "back": false,
+    "padId": null,
+    "point": "SW_A1 switch opening",
+    "surface": "void"
+  },
+  {
+    "x": 12.02504,
+    "y": 9.805237,
+    "back": false,
+    "padId": null,
+    "point": "SW_A1 overlapping drills",
+    "surface": "void"
+  },
+  {
+    "x": 13.92504,
+    "y": 8.945237,
+    "back": false,
+    "padId": "b636667c-3b0a-4c83-b421-196bf150726f",
+    "point": "SW_A1 top of ring"
+  },
+  {
+    "x": 158.899872,
+    "y": 100.310117,
+    "back": false,
+    "padId": null,
+    "point": "REF** long slot near end",
+    "surface": "void"
+  },
+  {
+    "x": 17.85947,
+    "y": 18.485285,
+    "back": false,
+    "padId": null,
+    "point": "D_A1 alternative bore",
+    "surface": "void"
+  },
+  {
+    "x": 18.52947,
+    "y": 18.485285,
+    "back": false,
+    "padId": "8b4825eb-9515-49ab-b13f-377680e390e2",
+    "point": "D_A1 unused through land"
+  },
+  {
+    "x": 17.85947,
+    "y": 16.465285,
+    "back": false,
+    "padId": null,
+    "point": "D_A1 surface toe"
+  },
+  {
+    "x": 17.85947,
+    "y": 15.435285,
+    "back": false,
+    "padId": null,
+    "point": "D_A1 inner edge of surface pad"
+  },
+  {
+    "x": 170.259598,
+    "y": 113.735365,
+    "back": false,
+    "padId": null,
+    "point": "D_F9 alternative bore",
+    "surface": "void"
+  },
+  {
+    "x": 170.929598,
+    "y": 113.735365,
+    "back": false,
+    "padId": "cb1e9dbd-529f-4cfd-a869-a33d55cfd834",
+    "point": "D_F9 unused through land"
+  },
+  {
+    "x": 170.259598,
+    "y": 111.715365,
+    "back": false,
+    "padId": null,
+    "point": "D_F9 surface toe"
+  },
+  {
+    "x": 170.259598,
+    "y": 110.685365,
+    "back": false,
+    "padId": null,
+    "point": "D_F9 inner edge of surface pad"
+  },
+  {
+    "x": 56.006984,
+    "y": 6.491449,
+    "back": false,
+    "padId": null,
+    "point": "USB1 fine terminal"
+  },
+  {
+    "x": 53.366984,
+    "y": 4.766449,
+    "back": false,
+    "padId": null,
+    "point": "USB1 peg under shell",
+    "surface": "void"
+  },
+  {
+    "x": 114.049904,
+    "y": 6.491449,
+    "back": false,
+    "padId": null,
+    "point": "USB2 fine terminal"
+  },
+  {
+    "x": 111.409904,
+    "y": 4.766449,
+    "back": false,
+    "padId": null,
+    "point": "USB2 peg under shell",
+    "surface": "void"
+  },
+  {
+    "x": 38.697152,
+    "y": 5.193712,
+    "back": false,
+    "padId": null,
+    "point": "SW_RESET1 outer toe"
+  },
+  {
+    "x": 42.267152,
+    "y": 3.293712,
+    "back": false,
+    "padId": null,
+    "point": "SW_RESET1 actuator"
+  },
+  {
+    "x": 115.010176,
+    "y": 43.160309,
+    "back": true,
+    "padId": "9e7ff7e0-ccab-4432-a2ab-1e6ac630861e",
+    "point": "TP1 plated ring"
+  },
+  {
+    "x": 114.300176,
+    "y": 43.160309,
+    "back": true,
+    "padId": null,
+    "point": "TP1 drill",
+    "surface": "void"
+  },
+  {
+    "x": 2.496019,
+    "y": 62.210325,
+    "back": true,
+    "padId": "7e3277ef-b148-4ad0-bc8f-f0f9255f7e3b",
+    "point": "TP2 plated ring"
+  },
+  {
+    "x": 1.786019,
+    "y": 62.210325,
+    "back": true,
+    "padId": null,
+    "point": "TP2 drill",
+    "surface": "void"
+  },
+  {
+    "x": 2.496019,
+    "y": 66.377516,
+    "back": true,
+    "padId": "af637d5b-6385-41cf-acd1-fec7339be421",
+    "point": "TP3 plated ring"
+  },
+  {
+    "x": 1.786019,
+    "y": 66.377516,
+    "back": true,
+    "padId": null,
+    "point": "TP3 drill",
+    "surface": "void"
+  },
+  {
+    "x": 2.496019,
+    "y": 58.043134,
+    "back": true,
+    "padId": "f4f2e67b-1096-433e-a864-58f5326d6835",
+    "point": "TP4 plated ring"
+  },
+  {
+    "x": 1.786019,
+    "y": 58.043134,
+    "back": true,
+    "padId": null,
+    "point": "TP4 drill",
+    "surface": "void"
+  },
+  {
+    "x": 19.05004,
+    "y": 43.160237,
+    "back": true,
+    "padId": null,
+    "point": "H1 mounting hole",
+    "surface": "void"
+  },
+  {
+    "x": 9.52504,
+    "y": 14.585237,
+    "back": true,
+    "padId": null,
+    "point": "SW_A1 switch opening",
+    "surface": "void"
+  },
+  {
+    "x": 12.02504,
+    "y": 9.805237,
+    "back": true,
+    "padId": null,
+    "point": "SW_A1 overlapping drills",
+    "surface": "void"
+  },
+  {
+    "x": 13.92504,
+    "y": 8.945237,
+    "back": true,
+    "padId": "b636667c-3b0a-4c83-b421-196bf150726f",
+    "point": "SW_A1 top of ring"
+  },
+  {
+    "x": 158.899872,
+    "y": 100.310117,
+    "back": true,
+    "padId": null,
+    "point": "REF** long slot near end",
+    "surface": "void"
+  },
+  {
+    "x": 17.85947,
+    "y": 18.485285,
+    "back": true,
+    "padId": null,
+    "point": "D_A1 alternative bore",
+    "surface": "void"
+  },
+  {
+    "x": 18.52947,
+    "y": 18.485285,
+    "back": true,
+    "padId": "8b4825eb-9515-49ab-b13f-377680e390e2",
+    "point": "D_A1 unused through land"
+  },
+  {
+    "x": 17.85947,
+    "y": 16.465285,
+    "back": true,
+    "padId": "ee5956ba-fa12-4ea4-b2cf-d09693bb0974",
+    "point": "D_A1 surface toe"
+  },
+  {
+    "x": 17.85947,
+    "y": 15.435285,
+    "back": true,
+    "padId": null,
+    "point": "D_A1 inner edge of surface pad",
+    "surface": "body"
+  },
+  {
+    "x": 170.259598,
+    "y": 113.735365,
+    "back": true,
+    "padId": null,
+    "point": "D_F9 alternative bore",
+    "surface": "void"
+  },
+  {
+    "x": 170.929598,
+    "y": 113.735365,
+    "back": true,
+    "padId": "cb1e9dbd-529f-4cfd-a869-a33d55cfd834",
+    "point": "D_F9 unused through land"
+  },
+  {
+    "x": 170.259598,
+    "y": 111.715365,
+    "back": true,
+    "padId": "e238d579-8821-48ea-822d-8407e53a4dfd",
+    "point": "D_F9 surface toe"
+  },
+  {
+    "x": 170.259598,
+    "y": 110.685365,
+    "back": true,
+    "padId": null,
+    "point": "D_F9 inner edge of surface pad",
+    "surface": "body"
+  },
+  {
+    "x": 56.006984,
+    "y": 6.491449,
+    "back": true,
+    "padId": "5d34eff1-e0d2-4273-8179-3da2d1e86407",
+    "point": "USB1 fine terminal"
+  },
+  {
+    "x": 53.366984,
+    "y": 4.766449,
+    "back": true,
+    "padId": null,
+    "point": "USB1 peg under shell",
+    "surface": "body"
+  },
+  {
+    "x": 114.049904,
+    "y": 6.491449,
+    "back": true,
+    "padId": "c2db830a-b4a8-4e18-b4fe-ed9599c97cd0",
+    "point": "USB2 fine terminal"
+  },
+  {
+    "x": 111.409904,
+    "y": 4.766449,
+    "back": true,
+    "padId": null,
+    "point": "USB2 peg under shell",
+    "surface": "body"
+  },
+  {
+    "x": 38.697152,
+    "y": 5.193712,
+    "back": true,
+    "padId": "a49e7a43-9c2c-4189-aaf6-fce0d466d8fb",
+    "point": "SW_RESET1 outer toe"
+  },
+  {
+    "x": 42.267152,
+    "y": 3.293712,
+    "back": true,
+    "padId": null,
+    "point": "SW_RESET1 actuator",
+    "surface": "body"
+  }
+]

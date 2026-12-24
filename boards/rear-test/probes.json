@@ -1,0 +1,11 @@
+[
+  { "x": 6.5, "y": 6, "padId": "a0c0a000-1234-4321-8000-012345678901", "back": true },
+  { "x": 6.5, "y": 3.6, "padId": "a0c0a000-1234-4321-8000-012345678902", "back": true },
+  { "x": 6.5, "y": 4.8, "padId": null, "back": true },
+  { "x": 6.5, "y": 6, "padId": null, "back": false },
+  { "x": 2.8, "y": 2, "padId": null, "back": true },
+  { "x": 3.25, "y": 2, "padId": "a0c0a000-1234-4321-8000-012345678903", "back": true },
+  { "x": 10, "y": 4, "padId": null, "back": true },
+  { "x": 6.5, "y": 5.375, "back": true, "padId": null },
+  { "x": 6.5, "y": 4.225, "back": true, "padId": null }
+]

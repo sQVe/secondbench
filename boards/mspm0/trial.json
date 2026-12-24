@@ -1,0 +1,37 @@
+{
+  "title": "TI MSPM0 tutorial",
+  "credit": "pms67, 2025",
+  "licence": "MIT",
+  "source": "https://github.com/pms67/kicad9-ti-mspm0-tutorial/blob/b3826292356cdd9e2cf3240f00a30038d34185fe/TI-MSP-KICAD9-TUTORIAL.kicad_pcb",
+  "sha256": "4df4a391ac33b8be81b197dc3ddc2a6d4c5303d29b656aa6987007823e5f5b22",
+  "initiallyBlind": false,
+  "layoutVersion": 20241229,
+  "licenceSha256": "03a222e9524dcd04cb90b1538f3a73f72d8196c8ad7ccd83ea6b21eb35668580",
+  "references": [
+    "https://github.com/pms67/kicad9-ti-mspm0-tutorial/blob/b3826292356cdd9e2cf3240f00a30038d34185fe/mfr/MSPM0TutorialPCB-RevA-BOM.csv",
+    "https://github.com/pms67/kicad9-ti-mspm0-tutorial/blob/b3826292356cdd9e2cf3240f00a30038d34185fe/mfr/MSPM0TutorialPCB-RevA-CPL.csv",
+    "https://www.tag-connect.com/product/tc2030-fp-footprint",
+    "https://www.ti.com/product/MSPM0G3507/part-details/MSPM0G3507SPTR",
+    "https://gct.co/connector/usb4085"
+  ],
+  "annotation": "Use the BOM and placement list. J2 is a temporary programming interface with no installed header. J1 includes four shield tabs.",
+  "drills": 73,
+  "slots": 4,
+  "contactsSha256": "83f8c35436dd91cc35a1bdb7c85b77f25f5909c040bcef606451cd1961600b49",
+  "critical": ["U3", "J1"],
+  "firstPass": {
+    "revision": "98dfed43be2e163db20a65c09b651ec1611360a2",
+    "projectionSha256": "8a4cf55e494f8f513815eb0a707f9bb498a65229d4c4e20adcb17c720113ee63",
+    "stable": true,
+    "reportSha256": "ad7f851efad87291684dd47579504906446849a7e89567ce72dcc88cc0e69735",
+    "rendersSha256": "0435903bddb77e814050d4fd21641ab905a1d0f5691903fc51e4d9e79e61def5"
+  },
+  "footprints": 37,
+  "excluded": ["FM1", "FM2", "FM3", "J2", "MH1", "MH2", "MH3", "MH4"],
+  "knownGaps": {
+    "unresolved": [],
+    "leadGaps": [],
+    "jointCountDifferences": []
+  },
+  "geometrySha256": "3c65658c117a9915891b88ca5d010d4da28f524fe3a9db4eeedb899cf430b4a1"
+}

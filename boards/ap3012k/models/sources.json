@@ -1,0 +1,42 @@
+{
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Capacitor/C_0603_1608Metric.step": {
+    "file": "C_0603_1608Metric.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Capacitor.3dshapes/C_0603_1608Metric.step",
+    "sha256": "4857b3dc717675bf1fb22edda622ac3b3ae03cf44d81eefaf3fa3ba3a86d84c1"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Capacitor/C_0805_2012Metric.step": {
+    "file": "C_0805_2012Metric.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Capacitor.3dshapes/C_0805_2012Metric.step",
+    "sha256": "9a669c1a2f1ea25b88b401acef6efeaa80a067bd7da9db6993de719a7fbe155c"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Connector/Qwiic-Horizontal.STEP": {
+    "file": "Qwiic-Horizontal.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Connector.3dshapes/Qwiic-Horizontal.step",
+    "sha256": "febe44e5224e172d92499d119e3ba38c7b1f8103bd8f7b9b7f722262cf49ab00"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/LED/LED_0603_1608Metric_Red.STEP": {
+    "file": "LED_0603_1608Metric_Red.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/LED.3dshapes/LED_0603_1608Metric_Red.step",
+    "sha256": "35096aa534102801fc2ac4b2ecca0d4a8e408b4dc745808fdf5a46206198d080"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Resistor/R_0603_1608Metric.step": {
+    "file": "R_0603_1608Metric.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Resistor.3dshapes/R_0603_1608Metric.step",
+    "sha256": "1875571c326d0d9e96f36b4efeb8094068ef7619f0a449c781caf0b49c2e5861"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Semiconductor-Standard/D_SOD-323.step": {
+    "file": "D_SOD-323.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Semiconductor-Standard.3dshapes/D_SOD-323.step",
+    "sha256": "6c72b6baeee0baa9075c149ba2e76f711328315273e81580dbd57fb36a86c1e3"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Semiconductor-Standard/SOT-23-5.step": {
+    "file": "SOT-23-5.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Semiconductor-Standard.3dshapes/SOT-23-5.step",
+    "sha256": "3b70f1b6dd947543fda90b947f91f2e2804766c39b78e56c87f1448dfd575ed8"
+  },
+  "${SPARKFUN_KICAD_LIBRARY}/Footprints/SparkFun-3D-models/Semiconductor-Standard/SOT-23.step": {
+    "file": "SOT-23.step.gz",
+    "source": "https://raw.githubusercontent.com/sparkfun/SparkFun-KiCad-Libraries/07c18b5615d41bbc062f542906ab9c5d959cd9ce/3dmodels/Semiconductor-Standard.3dshapes/SOT-23.step",
+    "sha256": "9fe9af3cc6cf3d3bc3bd3da71731af2037c67f690245102a20e1e39a33e9ade4"
+  }
+}

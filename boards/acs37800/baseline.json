@@ -1,0 +1,186 @@
+{
+  "enriched": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "9570b035-595b-4871-87b7-22fbdbea1fa0",
+          "back": false,
+          "elevation": 0.4286,
+          "padId": "9570b035-595b-4871-87b7-22fbdbea1fa0",
+          "reference": "U1",
+          "x": 19.685,
+          "y": 16.5225
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 1.525,
+          "padId": null,
+          "reference": "U1",
+          "x": 15.24,
+          "y": 21.2725
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": null,
+          "padId": null,
+          "reference": null,
+          "x": 8.89,
+          "y": 21.2725
+        }
+      ]
+    },
+    "failures": {
+      "b35484ad-d760-4bf3-a69b-c97c728375ce": {
+        "issues": ["review-led-material"],
+        "reference": "D1"
+      }
+    },
+    "finishes": [
+      {
+        "mask": "#E0311DD4",
+        "metal": "HAL lead-free",
+        "silk": "#FFFFFFFF"
+      },
+      {
+        "mask": "#E0311DD4",
+        "metal": "HAL lead-free",
+        "silk": "#FFFFFFFF"
+      }
+    ],
+    "geometry": "cfa2319cbc3369ac7ac3cdfc6dfb02427c39038aea781de505d375b89cbf0620",
+    "outcomesSha256": "fcf0f2a61266a8ee27e58befb484078645d6bb408fc77486cca4429244d20161",
+    "summary": {
+      "areaMm2": 143.01,
+      "bodies": 15,
+      "drawnBodies": 15,
+      "expectedJoints": 52,
+      "footprints": 62,
+      "issues": {
+        "review-led-material": 1
+      },
+      "joints": 52,
+      "markings": {
+        "estimated": 11
+      },
+      "models": {
+        "loaded": 15
+      },
+      "outcomes": {
+        "layout-only": 2,
+        "omitted": 28,
+        "pads-only": 17,
+        "step": 15
+      },
+      "packages": 5,
+      "population": 15,
+      "resolvedAreaMm2": 143.01,
+      "resolvedPackages": 5,
+      "visualOnly": 0
+    },
+    "version": 2
+  },
+  "standalone": {
+    "audit": {
+      "back": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "falseContacts": 0,
+      "front": {
+        "collisions": [],
+        "overhangs": []
+      },
+      "missedContacts": 0,
+      "rays": [
+        {
+          "actual": "9570b035-595b-4871-87b7-22fbdbea1fa0",
+          "back": false,
+          "elevation": 0.1606,
+          "padId": "9570b035-595b-4871-87b7-22fbdbea1fa0",
+          "reference": "U1",
+          "x": 19.685,
+          "y": 16.5225
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": 1.075,
+          "padId": null,
+          "reference": "U1",
+          "x": 15.24,
+          "y": 21.2725
+        },
+        {
+          "actual": null,
+          "back": false,
+          "elevation": null,
+          "padId": null,
+          "reference": null,
+          "x": 8.89,
+          "y": 21.2725
+        }
+      ]
+    },
+    "failures": {
+      "b35484ad-d760-4bf3-a69b-c97c728375ce": {
+        "issues": ["review-led-material"],
+        "reference": "D1"
+      }
+    },
+    "finishes": [
+      {
+        "mask": "#E0311DD4",
+        "metal": "HAL lead-free",
+        "silk": "#FFFFFFFF"
+      },
+      {
+        "mask": "#E0311DD4",
+        "metal": "HAL lead-free",
+        "silk": "#FFFFFFFF"
+      }
+    ],
+    "geometry": "cfa2319cbc3369ac7ac3cdfc6dfb02427c39038aea781de505d375b89cbf0620",
+    "outcomesSha256": "8e9f7e19b3f709fb08df171cea7dda849a1a674917b82eb14978ae5131835254",
+    "summary": {
+      "areaMm2": 143.01,
+      "bodies": 15,
+      "drawnBodies": 15,
+      "expectedJoints": 52,
+      "footprints": 62,
+      "issues": {
+        "review-led-material": 1
+      },
+      "joints": 52,
+      "markings": {
+        "estimated": 11
+      },
+      "models": {
+        "withheld": 15
+      },
+      "outcomes": {
+        "layout-only": 2,
+        "omitted": 28,
+        "pads-only": 17,
+        "procedural": 15
+      },
+      "packages": 5,
+      "population": 15,
+      "resolvedAreaMm2": 143.01,
+      "resolvedPackages": 5,
+      "visualOnly": 4
+    },
+    "version": 2
+  }
+}
