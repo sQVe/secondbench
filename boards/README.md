@@ -343,7 +343,8 @@ also states what each board reaches without corrections, its leads, its wrong an
 and how many questions the user saw.
 
 `ticked` gives the same scores after the user also ticks each bare row of holes that mostly holds
-headers. It doesn't decide whether a board passes.
+headers. `answered` gives them after the user corrects every wrong footprint, and `answers` says how
+many that takes. Neither decides whether a board passes.
 
 The kind `other` counts as right only if the user gave it and the size matches. As an estimate it
 names nothing, so it stays wrong.
