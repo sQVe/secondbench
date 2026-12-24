@@ -147,3 +147,14 @@ it('reads the metal of a part that hangs over the edge of the board', () => {
     'RN1.0',
   ]);
 });
+
+it('hides the lands beneath an LED with more than two contacts', () => {
+  const corners = [-0.65, 0.65].flatMap((x) =>
+    [-0.55, 0.55].map((y) => ({ number: `${x}/${y}`, x, y, width: 0.8, height: 0.7 })),
+  );
+
+  const size = { kind: 'led', evidence: 'fabrication', width: 2, height: 2 };
+  const spots = [{ x: -0.65, y: -0.55 }];
+
+  expect(read(fitted({ reference: 'D1' }, corners, size), spots)).toEqual([null]);
+});

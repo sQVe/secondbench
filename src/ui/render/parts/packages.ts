@@ -254,9 +254,18 @@ const corroborated = (part: Part, body: Body) => {
   return terminalPattern(part, body);
 };
 
-const endCapped = (fit: NonNullable<Part['fit']>) =>
+const chipKind = ({ kind }: NonNullable<Part['fit']>, part: Part) => {
+  if (kind === 'led') {
+    // An LED with more contacts has them all beneath it.
+    return new Set(part.pads.map((pad) => pad.number)).size <= 2;
+  }
+
+  return ['resistor', 'capacitor', 'inductor'].includes(kind);
+};
+
+const endCapped = (fit: NonNullable<Part['fit']>, part: Part) =>
   !['four-lands', 'paired-array', 'recessed-sides', 'bottom-lands'].includes(fit.evidence) &&
-  ['resistor', 'capacitor', 'inductor', 'led'].includes(fit.kind);
+  chipKind(fit, part);
 
 const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null, part: Part): Body => {
   if (fit.evidence === 'perimeter-rows') {
@@ -275,7 +284,7 @@ const fittedBody = (fit: NonNullable<Part['fit']>, known: Body | null, part: Par
     return { ...fit, core: 0, lead: 'socket' };
   }
 
-  if (!endCapped(fit)) {
+  if (!endCapped(fit, part)) {
     return { ...fit, core: 0 };
   }
 

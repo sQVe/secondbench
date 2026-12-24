@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from assisted import answer, footprints_of
+from assisted import answer, footprints_of, ticks
 from blind_score import judge
 
 
@@ -28,6 +28,13 @@ class AssistedTest(unittest.TestCase):
         parts["U4"] = parts["U2"]
         found = self.given(parts, wrong=["U1"])
         self.assertEqual((found["kind"], found["width"], found["height"], found["opposite"]), ("chip", 5, 5, False))
+
+    def test_only_rows_that_mostly_hold_headers_are_ticked(self):
+        kinds = dict(J1="header", J2="header", J3="socket", J4="header", D1="led", J6="header")
+        claims = dict(expected={name: target(kind) for name, kind in kinds.items()}, optional=set())
+        groups = dict(most=["J1", "J2", "J3"], half=["J4", "J5"], led=["D1"], empty=["J7"], answered=["J6"])
+        rows = [dict(package=package) for package in groups]
+        self.assertEqual(ticks(rows, [dict(package="answered")], groups, claims), [dict(package="most")])
 
     def test_the_size_is_the_one_that_is_near_enough_for_most_parts(self):
         parts = {f"C{i}": target(size=(width, 2)) for i, width in enumerate((2, 2, 4, 4.1, 4.2))}

@@ -83,6 +83,18 @@ def answer(package, members, homes, claims, wrong, drawn):
     return dict(package=package, fitted=True, kind=kind, width=width, height=height, opposite=opposite)
 
 
+def ticks(headers, given, groups, claims):
+    """Return the bare rows that the user ticks: those where most parts are headers, if not answered already."""
+    answered = {found["package"] for found in given}
+    kinds = {name: target["kind"] for name, target in claims["expected"].items()}
+    return [
+        header
+        for header in headers
+        if header["package"] not in answered
+        and 2 * sum(kinds.get(name) == "header" for name in groups[header["package"]]) > len(groups[header["package"]])
+    ]
+
+
 def measure(board, footprints, claims, probes):
     checks = blind_checks.check(copy.deepcopy(board), footprints, probes)
     if "failure" in checks:
@@ -126,6 +138,8 @@ def score(pack):
         if found := answer(package, groups[package], homes, claims, wrong, drawn):
             given.append(found)
     corrected = measure(ask(board=board, corrections=given)["board"], footprints, claims, probes)[0]
+    ticked = ticks(opened["headers"], given, groups, claims)
+    headed = measure(ask(board=board, corrections=given + ticked)["board"], footprints, claims, probes)[0]
     return dict(
         outlineEstimated=board.get("outlineEstimated", False),
         questions=len(opened["order"]),
@@ -133,6 +147,8 @@ def score(pack):
         corrections=len(given),
         without=plain,
         corrected=corrected,
+        ticks=len(ticked),
+        ticked=headed,
         passes=corrected["passes"],
     )
 

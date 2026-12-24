@@ -85,6 +85,48 @@ it('does not ask about parts that the file marks as not fitted', () => {
   expect(order(boardOf(flagged, named, body))).toEqual(['Lab:Drawn']);
 });
 
+const holed = (name: string, places: readonly (readonly [number, number])[], change = {}) => {
+  const [first] = part('J1', name, 1).pads;
+
+  const pads = places.flatMap(([x, y], index) =>
+    first
+      ? [{ ...first, x, y, outline: [square(x, y, 0.5)], id: name + String(index), drill: 1 }]
+      : [],
+  );
+
+  return part(name, name, 1, { pads, ...change });
+};
+
+const row = (count: number, pitch: number, y = 10) =>
+  Array.from({ length: count }, (_, index) => [10 + index * pitch, y] as const);
+
+const headers = (...parts: Part[]) => questions(boardOf(...parts)).map(({ header }) => header);
+
+it('sizes a header by its holes, in the axes of the footprint', () => {
+  const [single] = headers(holed('Lab:Row', row(4, 2.54)));
+  const [double] = headers(holed('Lab:Two', [...row(3, 2), ...row(3, 2, 12)]));
+  const [turned] = headers(holed('Lab:Turned', row(4, 2.54), { angle: 90 }));
+
+  expect(single).toMatchObject({ columns: 4, rows: 1 });
+  expect([single?.width, single?.height].map((v) => v?.toFixed(2))).toEqual(['10.16', '2.54']);
+  expect(double).toMatchObject({ columns: 3, rows: 2, width: 6, height: 4 });
+  expect(turned).toMatchObject({ columns: 1, rows: 4 });
+});
+
+it('offers no header for a drawn part, surface lands or holes that no header fits', () => {
+  const missing = [...row(3, 2), ...row(2, 2, 12)];
+  const uneven = [...row(3, 2), [18, 10]] as const;
+  const three = [...row(3, 2), ...row(3, 2, 12), ...row(3, 2, 14)];
+  const oblong = [...row(3, 2), ...row(3, 2, 17.62)];
+  const refused = [missing, uneven, three, oblong, row(2, 5.08), row(1, 1)];
+  const parts = refused.map((places, index) => holed('Lab:H' + String(index), places));
+  const drawn = holed('Lab:Fit', row(4, 2.54), { fit });
+
+  expect(headers(...parts, drawn, part('R1', 'Lab:Flat', 1))).toEqual(
+    Array.from({ length: 8 }, () => undefined),
+  );
+});
+
 const kind = HtmlLocator.label('What is Lab:Drawn');
 const width = HtmlLocator.label('Width of Lab:Drawn in mm');
 const height = HtmlLocator.label('Height of Lab:Drawn in mm');
@@ -210,5 +252,26 @@ it.effect('forgets an answer that the user takes back, but not for a part left o
 
       expect(play.root.emitted).toMatchObject([{ bodies: [], forgotten }]);
     }
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('fits a header where the user ticks a bare row, and takes it back', () =>
+  Effect.gen(function* () {
+    const board = boardOf(holed('Lab:Row', row(4, 2.54)));
+    const play = yield* HtmlPlay.make(partCheck, { board, earlier: [] });
+    const tick = HtmlLocator.role('checkbox', { name: 'Lab:Row: Row, 4 × 1 holes' });
+
+    yield* play.expect(tick).toExist();
+    yield* play.click(tick);
+    yield* play.click(open);
+
+    expect(play.root.emitted).toMatchObject([
+      { board: { parts: [{ fit: { type: 'header', corrected: true, width: 10.16 } }] } },
+    ]);
+
+    yield* play.click(tick);
+    yield* play.click(open);
+
+    expect(play.root.emitted[1]).toMatchObject({ board, bodies: [], forgotten: ['Lab:Row'] });
   }).pipe(Effect.provide(TestHost.layer())),
 );

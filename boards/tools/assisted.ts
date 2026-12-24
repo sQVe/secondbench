@@ -26,6 +26,23 @@ const open = async (source: Buffer) => {
 
 const order = (board: Board) => questions(board).map((question) => question.package);
 
+/** List what a tick in the page says about each bare row of holes. */
+const headers = (board: Board) =>
+  questions(board).flatMap(({ package: footprint, header }) =>
+    header
+      ? [
+          {
+            package: footprint,
+            fitted: true,
+            kind: 'header',
+            width: header.width,
+            height: header.height,
+            opposite: false,
+          },
+        ]
+      : [],
+  );
+
 const input = Schema.decodeUnknownSync(request)(await json(stdin));
 
 const answer = async () => {
@@ -37,7 +54,7 @@ const answer = async () => {
 
   return typeof board === 'string' || 'estimate' in board
     ? { refusal: board }
-    : { board, order: order(board) };
+    : { board, order: order(board), headers: headers(board) };
 };
 
 stdout.write(JSON.stringify(await answer()));

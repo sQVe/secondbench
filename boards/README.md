@@ -342,5 +342,8 @@ script broke. Publish it, repair the script without changing the rule, and run a
 also states what each board reaches without corrections, its leads, its wrong and missed contacts
 and how many questions the user saw.
 
+`ticked` gives the same scores after the user also ticks each bare row of holes that mostly holds
+headers. It doesn't decide whether a board passes.
+
 The kind `other` counts as right only if the user gave it and the size matches. As an estimate it
 names nothing, so it stays wrong.
