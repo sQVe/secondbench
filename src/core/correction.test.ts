@@ -267,3 +267,21 @@ it('keeps the kind that the name of a part gives where one footprint holds sever
   expect(parts.map(({ fit }) => fit?.kind)).toEqual(['through', 'through']);
   expect(kinds([named('R1'), named('C1', several)])[1]).toEqual(['resistor', undefined, 4]);
 });
+
+it('reads the names of fitted parts only, with or without a number', () => {
+  const resistor = { ...chip, kind: 'resistor' } as const;
+  const unfitted = named('R1', { layout: { ...layout, dnp: true } });
+  const alone = correct(boardOf([named('C1'), unfitted]), [resistor]).parts;
+  const unnumbered = correct(boardOf([named('C1'), named('C?')]), [resistor]).parts;
+
+  expect(alone[0]?.fit?.kind).toBe('resistor');
+  expect(unnumbered.map(({ fit }) => fit?.kind)).toEqual(['resistor', 'resistor']);
+});
+
+it('counts the contacts of a part on both faces to trust its name', () => {
+  const resistor = { ...chip, kind: 'resistor' } as const;
+  const { layout: _layout, ...behind } = named('C1');
+  const front = [named('R1'), named('C1', { pads: [] })];
+
+  expect(correct(boardOf(front, [behind]), [resistor]).parts[1]?.fit?.kind).toBe('capacitor');
+});

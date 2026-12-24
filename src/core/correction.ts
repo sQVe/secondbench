@@ -273,7 +273,7 @@ const absent = (part: Part): Part => {
   return layout ? { ...rest, layout: { ...layout, dnpEvidence: 'user' } } : rest;
 };
 
-const letters = (reference: string) => /^[A-Z]+(?=\d)/iu.exec(reference)?.[0].toUpperCase() ?? '';
+const letters = (reference: string) => /^[A-Z]+/iu.exec(reference)?.[0].toUpperCase() ?? '';
 
 const lettered: Partial<Record<string, Fitted['kind']>> = {
   R: 'resistor',
@@ -297,11 +297,12 @@ export const namesDecide = (kind: Fitted['kind'], references: readonly string[])
 };
 
 /** Return the kind that the name of a part gives, if it has two contacts as such parts do. */
-const named = (part: Part) => {
-  const numbers = boardviewPads(part).map((pad) => pad.number);
+const named = (home: Part, other?: Part) => {
+  const faces = other ? [home, other] : [home];
+  const numbers = faces.flatMap((part) => boardviewPads(part).map((pad) => pad.number));
   const contacts = new Set(numbers);
 
-  return contacts.size === 2 ? lettered[letters(part.reference)] : undefined;
+  return contacts.size === 2 ? lettered[letters(home.reference)] : undefined;
 };
 
 const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part => {
@@ -345,7 +346,9 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
 
   const references = new Map<string, string[]>();
 
-  for (const { package: footprint, reference } of homes.values()) {
+  const fitted = [...homes.values()].filter((part) => !unpopulated(part));
+
+  for (const { package: footprint, reference } of fitted) {
     const group = references.get(footprint) ?? [];
 
     group.push(reference);
@@ -372,7 +375,7 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
     }
 
     const decided = namesDecide(wanted.kind, references.get(part.package) ?? []);
-    const kind = decided ? named(home) : undefined;
+    const kind = decided ? named(home, other) : undefined;
     const center = across(home, part, settled(home, middle(home, other), wanted));
 
     return bodied(part, center, { ...wanted, kind: kind ?? wanted.kind }, kind !== undefined);
