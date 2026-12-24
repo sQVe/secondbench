@@ -1,5 +1,7 @@
 import { Schema } from 'effect';
 
+export const layoutMebibytes = 32;
+
 const point = { x: Schema.Finite, y: Schema.Finite };
 const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
 
@@ -131,6 +133,13 @@ const face = {
 };
 
 const omission = Schema.Literals(['files', 'images', 'fonts']);
+
+const length = Schema.Finite.check(Schema.isGreaterThan(0));
+
+/** The size in millimetres of the outline that a preview may estimate. */
+export const outlineEstimate = Schema.Struct({ width: length, height: length });
+
+export type OutlineEstimate = typeof outlineEstimate.Type;
 
 export const boardSchema = Schema.Struct({
   title: Schema.NonEmptyString,
