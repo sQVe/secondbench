@@ -12,21 +12,27 @@ import {
 
 import { boardFace } from '../../core/board.ts';
 import type { Board } from '../../core/board.ts';
-import type { Artwork } from './artwork.ts';
-import { bodyContact, components } from './assembly.ts';
+import type { Artwork } from './board/artwork.ts';
+import { substrate } from './board/substrate.ts';
 import { cameras } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
-import { depositMeshes, deposits, flushDeposits } from './deposits.ts';
-import { metalDetail } from './detail.ts';
 import { onTip, tipPixels } from './geometry.ts';
 import type { Camera, PickPoint, Point } from './geometry.ts';
 import { microscope } from './lighting.ts';
 import type { Lighting } from './lighting.ts';
+import { bodyContact, components } from './parts/assembly.ts';
+import { stepMeshes, stepContact } from './parts/step.ts';
 import { indexInstances } from './picking.ts';
 import { presentation } from './presentation.ts';
-import { solderContact, solderJoints, terminalMeshes, solderMeshes, bareLands } from './solder.ts';
-import { stepMeshes, stepContact } from './step.ts';
-import { substrate } from './substrate.ts';
+import { depositMeshes, deposits, flushDeposits } from './solder/deposits.ts';
+import { metalDetail } from './solder/detail.ts';
+import {
+  solderContact,
+  solderJoints,
+  terminalMeshes,
+  solderMeshes,
+  bareLands,
+} from './solder/solder.ts';
 
 export type Contact = PickPoint & {
   readonly back: boolean;

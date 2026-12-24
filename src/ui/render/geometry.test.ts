@@ -2,9 +2,9 @@ import { describe, expect, it } from '@effect/vitest';
 
 import board from '../../../boards/gm702b/board.json';
 import examples from '../../../boards/gm702b/examples.json';
-import { components } from './assembly.ts';
 import { drills, estimatedJoints, onTip, pick, unproject, zoom } from './geometry.ts';
-import { packageBody } from './packages.ts';
+import { components } from './parts/assembly.ts';
+import { packageBody } from './parts/packages.ts';
 
 const leadPad = (x: number, y: number) => ({
   x,

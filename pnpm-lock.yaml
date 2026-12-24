@@ -135,11 +135,11 @@ importers:
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)(vitest@5.1.1)
       '@sqve/stomme':
-        specifier: 0.9.0
-        version: 0.9.0(redis@6.4.0)
+        specifier: 0.11.0
+        version: 0.11.0(redis@6.4.0)
       '@sqve/stomme-style':
-        specifier: 5.0.3
-        version: 5.0.3(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
+        specifier: 5.1.0
+        version: 5.1.0(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
       '@types/node':
         specifier: 24.13.3
         version: 24.13.3
@@ -937,15 +937,22 @@ packages:
     peerDependencies:
       '@redis/client': ^6.4.0
 
-  '@sqve/stomme-style@5.0.3':
-    resolution: {integrity: sha512-74f4ihmAbaX455/G/PVeI2kl38/NZc+KZeWk3CnQ9fcnr4Bwj8o+Q3yse3K6a/dzk4SCghPBMMlF4f39g5znSQ==}
+  '@sqve/stomme-style@5.1.0':
+    resolution: {integrity: sha512-9GqPNbPlI0YlTNYe1zQwVoSvkQZ2nAX+3H7O6dS+UBnEcFwNIGPvIH39kQyVaATjpTotCbGhmC32mNz6rDJ46Q==}
     engines: {bun: '>=1.4.2', node: '>=24.21.0'}
     hasBin: true
     peerDependencies:
+      stylelint: ^18.2.0
+      stylelint-config-standard: ^41.1.0
       vite-plus: 1.8.0
+    peerDependenciesMeta:
+      stylelint:
+        optional: true
+      stylelint-config-standard:
+        optional: true
 
-  '@sqve/stomme@0.9.0':
-    resolution: {integrity: sha512-QbVdx6rAe3c6MmjBPui/HupR2kBx6dEs02hWyKN3NQQUWdbkolGn3OtOJsdVdhXcYd8jIp/NGfjW2mHDgxHx1g==}
+  '@sqve/stomme@0.11.0':
+    resolution: {integrity: sha512-AwoCvw3RpxPGOsv3kzxsEAYxNUBQ+z3/asCQLYlUwmTpMOPevpJuiQ4laUEM+rQ0L6uYcIRw88UN+HR9XaPTfw==}
     engines: {bun: '>=1.4.2', node: '>=24.21.0'}
     hasBin: true
 
@@ -2783,7 +2790,7 @@ snapshots:
     dependencies:
       '@redis/client': 6.4.0
 
-  '@sqve/stomme-style@5.0.3(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))':
+  '@sqve/stomme-style@5.1.0(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))':
     dependencies:
       '@oxlint/plugins': 1.94.0
       '@stylistic/eslint-plugin': 5.10.0(eslint@10.16.0(jiti@2.7.0))
@@ -2792,7 +2799,7 @@ snapshots:
     transitivePeerDependencies:
       - eslint
 
-  '@sqve/stomme@0.9.0(redis@6.4.0)':
+  '@sqve/stomme@0.11.0(redis@6.4.0)':
     dependencies:
       '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.4.0)
       effect: 4.2.0

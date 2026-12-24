@@ -2,9 +2,9 @@ import { Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 
 import { boardFace } from '../../../core/board.ts';
 import type { Board } from '../../../core/board.ts';
+import { laminate } from '../board/substrate.ts';
 import { pick } from '../geometry.ts';
 import type { Point } from '../geometry.ts';
-import { laminate } from '../substrate.ts';
 import { hitContact, populate } from '../surface.ts';
 
 /** Bring a probe down to the assembled board at each point and name the pad it lands on. It can lean over. */

@@ -13,8 +13,8 @@ import {
 
 import board from '../../../boards/gm702b/board.json';
 import examples from '../../../boards/gm702b/examples.json';
+import { sided } from './board/substrate.ts';
 import { indexInstances, indexSlab } from './picking.ts';
-import { sided } from './substrate.ts';
 
 const contact = (hit: Intersection) => ({
   object: hit.object.id,

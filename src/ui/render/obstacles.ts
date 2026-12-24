@@ -3,7 +3,7 @@ import type { Pad, Part } from '../../core/board.ts';
 import type { Point } from './geometry.ts';
 import { contains } from './lands.ts';
 import { underCase } from './openings.ts';
-import { packageBody, roomBeneath } from './packages.ts';
+import { packageBody, roomBeneath } from './parts/packages.ts';
 import { local, radians, rotate } from './placement.ts';
 
 interface Box {

@@ -2,8 +2,8 @@ import { expect, it } from '@effect/vitest';
 import { MeshBasicMaterial, MeshStandardMaterial } from 'three';
 
 import board from '../../../boards/ap3012k/board.json';
+import { stepMeshes } from './parts/step.ts';
 import { displayColors } from './presentation.ts';
-import { stepMeshes } from './step.ts';
 
 it('preserves STEP shader variants and separates lit and unlit artwork', () => {
   const meshes = stepMeshes({ ...board, markings: [] }, false);

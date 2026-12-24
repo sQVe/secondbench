@@ -2,10 +2,10 @@ import { afterEach, expect, it, vi } from '@effect/vitest';
 
 import data from '../../../boards/gm702b/board.json';
 import type { Board } from '../../core/board.ts';
-import { components } from './assembly.ts';
 import { probed } from './fixtures/probed.ts';
 import { pick } from './geometry.ts';
 import { openCase } from './openings.ts';
+import { components } from './parts/assembly.ts';
 
 type Fit = NonNullable<Board['parts'][number]['fit']>;
 

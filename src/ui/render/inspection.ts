@@ -1,9 +1,9 @@
 import { boardFace, boardviewPads, footprintKey } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
-import { hasFeet } from './feet.ts';
 import { estimatedJoints } from './geometry.ts';
-import { resolvePlacement } from './markings.ts';
-import { estimatedWires } from './wires.ts';
+import { resolvePlacement } from './parts/markings.ts';
+import { hasFeet } from './solder/feet.ts';
+import { estimatedWires } from './solder/wires.ts';
 
 const uncertain = (part: Part) =>
   /^(?:DNP|DNI|DNL|NA|NS|NOT FITTED|NO LOAD)(?:$|[ (/])/iu.test(part.value.trim());

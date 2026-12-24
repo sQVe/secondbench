@@ -1,0 +1,235 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  InstancedMesh,
+  SRGBColorSpace,
+} from 'three';
+import type { MeshStandardMaterial, Object3D, Intersection } from 'three';
+
+import { footprintKey } from '../../../core/board.ts';
+import type { Board, Part } from '../../../core/board.ts';
+import { packagePrint } from '../board/finish.ts';
+import { placement } from '../placement.ts';
+import { printKey, resolvePlacement } from './markings.ts';
+import { componentMaterial, verticalLed } from './materials.ts';
+import { finishMap } from './optics.ts';
+import { coreSize, packageBody } from './packages.ts';
+import { decodeStep } from './stepData.ts';
+import type { StepData } from './stepData.ts';
+
+type Asset = Board['meshes'][string];
+type Mark = Board['markings'][number];
+export type StepMesh = InstancedMesh<BufferGeometry, MeshStandardMaterial>;
+
+interface TerminalSet {
+  part: Part;
+  padId?: string;
+  points: { x: number; y: number; z: number }[];
+}
+
+const owners = new WeakMap<Object3D, { parts: Part[]; asset: Asset; terminals: Uint8Array }>();
+const dimensions = 3;
+
+export const stepParts = (mesh: Object3D): readonly Part[] | undefined => owners.get(mesh)?.parts;
+
+export const terminalSets = (mesh: StepMesh): TerminalSet[] => {
+  const owner = owners.get(mesh);
+
+  if (!owner) {
+    return [];
+  }
+
+  const positions = mesh.geometry.getAttribute('position');
+
+  const point = (i: number) => ({
+    x: positions.getX(i),
+    y: positions.getY(i),
+    z: positions.getZ(i),
+  });
+
+  if (owner.asset.terminalFinish === '') {
+    return owner.parts.flatMap((part) =>
+      (part.estimatedTerminals ?? []).map((lead) => ({
+        part,
+        padId: lead.padId,
+        points: lead.vertices.map(point),
+      })),
+    );
+  }
+
+  const points: TerminalSet['points'] = [];
+  const seatingHeight = 0.22;
+  const maxHeight = Math.min(owner.asset.terminalMaxZ ?? Infinity, seatingHeight);
+  const clearance = 0.02;
+
+  for (let i = 0; i < positions.count; i++) {
+    const z = positions.getZ(i);
+
+    if (z < -clearance || z > maxHeight) {
+      continue;
+    }
+
+    if (owner.terminals[i] === 1) {
+      points.push(point(i));
+    }
+  }
+
+  return owner.parts.map((part) => ({ part, points }));
+};
+
+// An inferred hit must be a triangle of the same foot that the importer matched to one land.
+export const stepContact = (
+  hit: Intersection,
+  elevation: number,
+): { meshRef: string; terminal: boolean; estimatedPadId?: string } | undefined => {
+  const owner = owners.get(hit.object);
+
+  if (!owner || hit.instanceId === undefined || !hit.face) {
+    return undefined;
+  }
+
+  const part = owner.parts[hit.instanceId];
+
+  if (!part) {
+    return undefined;
+  }
+
+  if (part.estimatedTerminals) {
+    const { a, b, c } = hit.face;
+
+    const foot = part.estimatedTerminals.find((lead) =>
+      [a, b, c].every((i) => lead.vertices.includes(i)),
+    );
+
+    return foot
+      ? { meshRef: footprintKey(part), terminal: true, estimatedPadId: foot.padId }
+      : { meshRef: footprintKey(part), terminal: false };
+  }
+
+  const { a, b, c } = hit.face;
+  const metal = [a, b, c].every((i) => owner.terminals[i] === 1);
+  const lowEnough = owner.asset.terminalMaxZ === null || elevation <= owner.asset.terminalMaxZ;
+
+  return {
+    meshRef: footprintKey(part),
+    terminal: metal && lowEnough,
+  };
+};
+
+const geometryFor = (data: StepData) => {
+  const geometry = new BufferGeometry();
+
+  geometry.setAttribute('position', new BufferAttribute(data.positions, dimensions));
+  geometry.setAttribute('normal', new BufferAttribute(data.normals, dimensions, true));
+  geometry.setAttribute('color', new BufferAttribute(data.colors.slice(), dimensions, true));
+  geometry.setIndex(new BufferAttribute(data.indices, 1));
+
+  return geometry;
+};
+
+const printMark = (mesh: StepMesh, part: Part, mark: Mark, back: boolean) => {
+  const body = packageBody(part);
+
+  if (!body) {
+    return;
+  }
+
+  const position = mesh.geometry.getAttribute('position');
+  const normal = mesh.geometry.getAttribute('normal');
+  const uv = new BufferAttribute(new Float32Array(position.count * 2), 2);
+  const half = 0.5;
+  const { width, height } = coreSize(body);
+  const top = 0.95;
+
+  for (let i = 0; i < position.count; i++) {
+    if (normal.getZ(i) > top) {
+      uv.setXY(i, position.getX(i) / width + half, position.getY(i) / height + half);
+    }
+  }
+
+  mesh.geometry.setAttribute('uv', uv);
+  const map = new CanvasTexture(packagePrint(part, body, mark, back, true));
+
+  map.colorSpace = SRGBColorSpace;
+  mesh.material.map = map;
+  mesh.material.userData.ink = true;
+};
+
+const groupModels = (board: Board, back: boolean) => {
+  const groups = new Map<string, { asset: Asset; parts: Part[]; mark: Mark | undefined }>();
+
+  for (const part of board.parts) {
+    const mark = resolvePlacement(board, part, back).marking;
+
+    for (const id of part.models) {
+      const asset = board.meshes[id];
+
+      if (!asset) {
+        throw new Error('Missing reviewed STEP mesh ' + id);
+      }
+
+      const key = JSON.stringify([
+        id,
+        packageBody(part)?.kind,
+        verticalLed(part),
+        mark && printKey(part, mark, back),
+        part.estimatedTerminals?.map((t) => t.vertices),
+      ]);
+
+      const batch = groups.get(key) ?? { asset, parts: [], mark };
+
+      batch.parts.push(part);
+      groups.set(key, batch);
+    }
+  }
+
+  return groups.values();
+};
+
+export const stepMeshes = (board: Board, back: boolean): StepMesh[] => {
+  const result: StepMesh[] = [];
+  const decoded = new Map<Asset, StepData>();
+
+  for (const { asset, parts, mark } of groupModels(board, back)) {
+    const first = parts[0];
+
+    if (!first) {
+      continue;
+    }
+
+    let data = decoded.get(asset);
+
+    if (!data) {
+      data = decodeStep(asset, back);
+      decoded.set(asset, data);
+    }
+
+    const geometry = geometryFor(data);
+    const material = componentMaterial(geometry, first, null, data);
+    const panel = asset.panelUV !== undefined && !mark;
+
+    if (asset.window || panel) {
+      material.map = finishMap(geometry, asset, back);
+    }
+
+    const mesh = new InstancedMesh(geometry, material, parts.length);
+
+    mesh.name = asset.file;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    owners.set(mesh, { parts, asset, terminals: data.terminals });
+
+    for (const [index, part] of parts.entries()) {
+      mesh.setMatrixAt(index, placement(part));
+    }
+
+    if (mark && !material.map && typeof document !== 'undefined') {
+      printMark(mesh, first, mark, back);
+    }
+
+    result.push(mesh);
+  }
+
+  return result;
+};

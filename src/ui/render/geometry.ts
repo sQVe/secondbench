@@ -1,6 +1,5 @@
 import { boardviewPads, exposedRings, footprintKey, surfacePads } from '../../core/board.ts';
 import type { Board, Part, Pad } from '../../core/board.ts';
-import { flushContact } from './flush.ts';
 import {
   contains,
   distance as edgeDistance,
@@ -10,9 +9,10 @@ import {
   solidLand,
 } from './lands.ts';
 import { underCase } from './openings.ts';
-import { capOverlap, packageBody, bodyDepth, grounded, raised } from './packages.ts';
+import { capOverlap, packageBody, bodyDepth, grounded, raised } from './parts/packages.ts';
 import { local, radians, rotate } from './placement.ts';
-import { exposedToe, hasToes, insetLand } from './toes.ts';
+import { flushContact } from './solder/flush.ts';
+import { exposedToe, hasToes, insetLand } from './solder/toes.ts';
 
 export interface Point {
   readonly x: number;
