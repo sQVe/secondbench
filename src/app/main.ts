@@ -1,11 +1,10 @@
-import { Cause, Deferred, Effect, Layer, Option, Schema } from 'effect';
+import { Cause, Deferred, Effect, Layer, Schema } from 'effect';
 import { BrowserHost } from 'effect/ui/html';
 
 import { boardSchema } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
 import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
-import { recall, remember } from './partMemory.ts';
 
 const root = document.querySelector('#root');
 
@@ -61,26 +60,9 @@ const checkParts = (board: Board) =>
   Effect.gen(function* () {
     const { partCheck } = yield* Effect.promise(() => import('../ui/partCheck.ts'));
     const checked = yield* Deferred.make<Board>();
-    // Reading or saving throws if the browser blocks storage. The board opens without it.
-    const earlier = yield* Effect.try(() => recall(localStorage)).pipe(Effect.option);
-    const parts = Option.getOrUndefined(earlier);
 
-    if (!parts) {
-      yield* Effect.logWarning(
-        'Your answers from earlier boards cannot be read, so new ones are not saved. Allow storage for this page or clear its data.',
-      );
-    }
-
-    yield* BrowserHost.mountEffect(partCheck, { board, earlier: parts ?? [] }, root, {
-      onEmit: (event) => {
-        const save = Effect.try(() => {
-          remember(localStorage, event.bodies, event.forgotten);
-        });
-
-        const saved = save.pipe(Effect.ignore, Effect.as(event.board));
-
-        Deferred.doneUnsafe(checked, saved);
-      },
+    yield* BrowserHost.mountEffect(partCheck, { board }, root, {
+      onEmit: (event) => Deferred.doneUnsafe(checked, Effect.succeed(event.board)),
     });
 
     return yield* Deferred.await(checked);

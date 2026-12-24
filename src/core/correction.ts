@@ -47,7 +47,7 @@ export const partKind = Schema.Literals(partKinds);
 const length = Schema.Finite.check(Schema.isBetween({ minimum: 0.1, maximum: 600 }));
 
 /** The body of every part with one footprint. Its size is in millimetres along the axes of the footprint. */
-export const fittedCorrection = Schema.Struct({
+const fittedCorrection = Schema.Struct({
   package: Schema.String,
   fitted: Schema.Literal(true),
   kind: partKind,

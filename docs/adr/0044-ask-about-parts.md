@@ -13,9 +13,13 @@ A wrong or missing body also gives wrong probe contacts, because a body hides th
 
 ## Decision
 
-Before a private board opens, ask about the footprints whose bodies matter most. Rank them by size,
-count and whether a body was found. The user can give the kind, size and side of a part, or say that
-it is not fitted. One answer covers every part with that footprint. The user can always skip.
+Anyone may open a private board, and nobody has to answer a question first. Only someone who has the
+board or knows its parts can correct them. So offer to open the board with estimates first, and to
+check the parts second. Say that a wrong body can make the probe name the wrong contact.
+
+Ask about the footprints whose bodies matter most. Rank them by size, count and whether a body was
+found, and show three at first. The user can give the kind, size and side of a part, or say that it
+is not fitted. One answer covers every part with that footprint. The user can always skip.
 
 Resistors, capacitors and inductors can share one footprint. There, a part with two contacts named
 R, C, L or FB keeps the kind of its name, and the answer gives its size and side. An answer that it
@@ -37,9 +41,8 @@ contacts gets a foot on each contact land that runs out past its wall. A header 
 holes ask for, and standing on them, gets upright pins. An estimate must be more careful, because
 its kind can be wrong.
 
-Remember each kind, size and side for the footprint's name in this browser, and fill it in on the
-next board. Show it there, so the user can change it or take it back. Do not remember that a part is
-not fitted, because that holds for one board only.
+Do not remember answers for other boards. Two libraries can use one name for different parts, so a
+remembered answer can be wrong without the user noticing.
 
 Add an importer rule only for a fault in how the file is read, not for one more kind of part.
 
@@ -61,9 +64,7 @@ one fix to a body leave six. In three of those the reference itself is wrong. Th
 the openings of estimated cases. An opening showed a contact that is really covered in four probes
 of eight, so closing them all would only hide as many real contacts.
 
-The browser keeps the footprint names the user corrects on private boards, with their kind, size and
-side, until the user clears its data. Nothing else about a board is kept. Two libraries can use one
-name for different parts, so a remembered answer can be wrong for a new board.
+Nobody has watched a user answer these questions yet.
 
 ## Alternatives considered
 
@@ -71,3 +72,6 @@ More footprint rules would need no input from the user, but new boards did not g
 
 Matching parts to KiCad's 3D models would help few parts, because most layouts name no model that is
 available.
+
+Correcting parts on the open board would show each part in its place. It needs a renderer that can
+change a board while it is open, so watch users first.

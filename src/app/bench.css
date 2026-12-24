@@ -340,6 +340,14 @@ kbd {
   max-width: 720px;
   margin: 6vh auto;
 }
+.part-check .primary {
+  color: #1f2327;
+  background: #ffda99;
+  border-color: #ffda99;
+}
+.part-check .primary:hover {
+  background: #ffe8c0;
+}
 .part-check h2 {
   font-size: 15px;
 }
