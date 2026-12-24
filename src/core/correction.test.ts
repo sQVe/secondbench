@@ -237,3 +237,33 @@ it('keeps a header with a wider case, or one beside its holes, as a case with wi
     expect(parts[0]?.fit).toMatchObject({ kind: 'through', type: 'header' });
   }
 });
+
+const named = (reference: string, values: Partial<Part> = {}) =>
+  part({ reference, footprintId: reference, ...values });
+
+it('keeps the kind that the name of a part gives where one footprint holds several kinds', () => {
+  const answer = { ...chip, kind: 'resistor' } as const;
+
+  const kinds = (parts: readonly Part[]) =>
+    correct(boardOf(parts), [answer]).parts.map(({ fit }) => [fit?.kind, fit?.named, fit?.width]);
+
+  const several = { pads: [pad(9, 20), pad(12, 20), pad(15, 20)] };
+
+  expect(kinds([named('R1'), named('C1'), named('FB1'), named('D1')])).toEqual([
+    ['resistor', true, 4],
+    ['capacitor', true, 4],
+    ['inductor', true, 4],
+    ['resistor', undefined, 4],
+  ]);
+
+  expect(kinds([named('C1'), named('C2')])).toEqual([
+    ['resistor', undefined, 4],
+    ['resistor', undefined, 4],
+  ]);
+
+  const wired = { ...chip, kind: 'through' } as const;
+  const { parts } = correct(boardOf([named('R1'), named('C1')]), [wired]);
+
+  expect(parts.map(({ fit }) => fit?.kind)).toEqual(['through', 'through']);
+  expect(kinds([named('R1'), named('C1', several)])[1]).toEqual(['resistor', undefined, 4]);
+});
