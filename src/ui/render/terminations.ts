@@ -12,6 +12,7 @@ const chips: Record<string, string> = {
   '0603': '1608',
   '0612': '1632',
   '0805': '2012',
+  '0806': '2016',
   '1008': '2520',
   '1206': '3216',
   '1210': '3225',
@@ -115,7 +116,8 @@ const drawnEnds = (fit: Fit, part: Part) => {
 const ipcChip = /^(?:CAPC|INDC)(\d{4})X/iu;
 
 const chipInductor = (fit: Fit, part: Part, name: string) => {
-  const [, code = '', unit] = /^_*(?:[CLR][_-]?)?(\d{4,5})(Metric)?(?=$|_)/iu.exec(name) ?? [];
+  const [, code = '', unit] =
+    /^_*(?:(?:[CLR]|FB)[_-]?)?(\d{4,5})(Metric)?(?=$|_)/iu.exec(name) ?? [];
 
   const agrees = (size: string) => chipSizes(name, size).every((chip) => sized(fit, chip));
 
@@ -142,7 +144,7 @@ const tantalumSeries =
   /(?<![a-z\d])(?:(?:taj|tcj|t(?:49|5[1-5])\d|[25]9[2-5]d)(?![a-z]{2})|tps[a-z]\d{3}[jkm]\d{3})/iu;
 
 const ceramicName =
-  /^(?:_*|(?:[a-z]+[_-]+)+(?=C))(?:(?:C(?:AP)?|R(?:ES)?)[_-]?)?(?<code>\d{4,5})(?:(?<unit>Metric)|[a-z]{0,2})(?<notes>(?:[_-].*)?)$/iu;
+  /^(?:_*|(?:[a-z]+[_-]+)+(?=C))(?:(?:C(?:APC?)?|R(?:ESC?)?)[_-]?)?(?<code>\d{4,5})(?:(?<unit>Metric)|[a-z]{0,2})(?<notes>(?:[_-].*)?)$/iu;
 
 const ceramicIpcName = /^(?:CAP|RES)(?<unit>C)(?<code>\d{4})X\d{2,3}[LMN]?(?<notes>(?:[_-].*)?)$/iu;
 
@@ -173,7 +175,7 @@ export const statesLeads = (part: Part): boolean => {
 
 // Pad sizes, assembly notes, density levels and short process tags do not change the part.
 const chipNote =
-  /^(?:Pad\d+(?:\.\d+)?x\d+(?:\.\d+)?mm|HandSolder(?:ing)?|[LMN]|\d+MIL|[a-z]{2,3})$/iu;
+  /^(?:Pad\d+(?:\.\d+)?x\d+(?:\.\d+)?mm|HandSolder(?:ing)?|NoSilk|[LMN]|\d+MIL|[a-z]{2,3})$/iu;
 
 const chipWithMetric = (code: string) =>
   Object.keys(ceramicChips).find((size) => ceramicChips[size] === code);

@@ -50,6 +50,7 @@ from placement import local, placement_angle
 from reconstruct import (
     case_drawing,
     crowded,
+    joined_tiles,
     opposite_pair,
     pad_geometry,
     part_role,
@@ -479,7 +480,7 @@ def projected_footprint(i, copper, legend, pads, copper_only):
                 estimate = shown_by_model(estimate, part, [m.m_Filename for m in footprint.Models() if m.m_Show])
                 if not models:
                     said = family(words, pad_geometry(part), pads)
-                    whole = part
+                    whole = joined_tiles(part)
                     board = None
                     # A drawing around drilled pins does not show that the board stands above them.
                     if not estimate or estimate["evidence"].startswith("drilled-"):
@@ -644,13 +645,19 @@ def key_seated(i, pair):
     if not part or part.get("fit") or part["models"] or part["layout"]["role"] != "unknown":
         return None
     surfaces = [p for p in pair if any(not pad["drill"] for pad in p["pads"])]
-    if len(surfaces) != 1 or any(not pad["drill"] for p in pair for pad in p.get("copperOnly", ())):
+    if len(surfaces) != 1:
         return None
     face = surfaces[0]
+    if any(not pad["drill"] for p in pair if p is not face for pad in p.get("copperOnly", ())):
+        return None
     below = (footprint.GetLayer() == k.B_Cu) == (face is part)
-    shapes = zip(face["pads"], pad_geometry(face) or ())
-    lands = [(pad["number"], *shape) for pad, shape in shapes if not pad["drill"]]
-    found = key_socket(list(bores(footprint, face["angle"])), lands, not below)
+
+    def flat(pads):
+        shapes = zip(pads, pad_geometry(dict(face, pads=pads)) or ())
+        return [(pad["number"], *shape) for pad, shape in shapes if not pad["drill"]]
+
+    masked = flat(face.get("copperOnly", []))
+    found = key_socket(list(bores(footprint, face["angle"])), flat(face["pads"]), not below, masked)
     if not found:
         return None
     case, switch = found

@@ -41,7 +41,7 @@ _FAMILIES = [
     for family, kind, reference, words in (
         ("terminal", "socket", _CONNECTOR, r"terminal[-_ ]?blocks?|barrier[-_ ]?(?:blocks?|strips?)|screw[-_ ]?term(?:inal)?s?"),
         ("box", "header", _CONNECTOR, r"(?:box|shrouded|idc)[-_ ]?header|idc"),
-        ("card", "socket", _CONNECTOR, r"micro[-_ ]?sd|sd[-_ ]?card|sdhc|(?:nano|micro)?[-_ ]?sim[-_ ]?card|nano[-_ ]?sim|smart[-_ ]?card|iso[-_ ]?7816|card[-_ ]?(?:socket|slot|holder|reader)"),
+        ("card", "socket", _CONNECTOR, r"pci[-_ ]?e(?:xpress)?[-_ ]?(?:x\d+[-_ ]?)?(?:socket|slot|connector)|micro[-_ ]?sd|sd[-_ ]?card|sdhc|(?:nano|micro)?[-_ ]?sim[-_ ]?card|nano[-_ ]?sim|smart[-_ ]?card|iso[-_ ]?7816|card[-_ ]?(?:socket|slot|holder|reader)"),
         ("jack", "socket", _CONNECTOR, r"(?:audio|power|barrel|phone|modular)?[-_ ]?jack|rj-?\d+|\dp\dc|trrs?"),
         ("coax", "socket", _CONNECTOR, r"bnc|(?:rp[-_ ]?)?sma|smb|m?mcx|u\.?fl"),
         ("din", "socket", _CONNECTOR, r"(?:mini[-_ ]?)?din[-_ ]?\d(?!\d)"),

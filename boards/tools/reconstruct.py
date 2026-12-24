@@ -209,6 +209,49 @@ def unpopulated(value, fields):
     return "value" if marks(value) else None
 
 
+def joined_tiles(part):
+    """Return the part with one land in the place of a heat land that is laid out as touching rectangles with a via each.
+
+    The other lands must lie on opposite sides of it, as the terminals of a chip do.
+    """
+    pads = pad_geometry(part)
+    numbers = {land["number"] for land in part["pads"] if land["drill"]}
+    if len(numbers) != 1 or not pads or len(pads) > _TILED:
+        return part
+    tiles = [i for i, land in enumerate(part["pads"]) if land["number"] in numbers]
+    first = part["pads"][tiles[0]]
+    sides = {round(side, 2) for i in tiles for side in pads[i][2:]}
+    square = all(
+        "slot" not in land and 0 < land["drill"] <= _VIA * min(sides) and [len(ring) for ring in land["outline"]] == [4]
+        for land in (part["pads"][i] for i in tiles)
+    )
+    if len(tiles) < 2 or not square or len({part["pads"][i].get("net") for i in tiles}) != 1:
+        return part
+    boxes = [(x - w / 2, y - h / 2, x + w / 2, y + h / 2) for x, y, w, h in (pads[i] for i in tiles)]
+    block = min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+    rings = [part["pads"][i]["outline"][0] for i in tiles]
+    copper = sum(abs(sum(p["x"] * q["y"] - q["x"] * p["y"] for p, q in zip(r, r[1:] + r[:1]))) / 2 for r in rings)
+    filled = copper / ((block[2] - block[0]) * (block[3] - block[1]))
+    apart = all(
+        any(abs(pads[a][k] - pads[b][k]) > 0.99 * (pads[a][k + 2] + pads[b][k + 2]) / 2 for k in (0, 1))
+        for n, a in enumerate(tiles) for b in tiles[:n]
+    )  # fmt: skip
+    others = [p for i, p in enumerate(pads) if i not in tiles]
+    faced = any(
+        any(p[k] + p[k + 2] / 2 < block[k] for p in others) and any(p[k] - p[k + 2] / 2 > block[k + 2] for p in others)
+        for k in (0, 1)
+    )
+    if filled < _FILLED or not apart or not faced:
+        return part
+    corners = ((block[0], block[1]), (block[2], block[1]), (block[2], block[3]), (block[0], block[3]))
+    ring = [local(x, y, -part["angle"]) for x, y in corners]
+    middle = local((block[0] + block[2]) / 2, (block[1] + block[3]) / 2, -part["angle"])
+    outline = [dict(x=part["x"] + p["x"], y=part["y"] + p["y"]) for p in ring]
+    land = dict(first, x=part["x"] + middle["x"], y=part["y"] + middle["y"], drill=0, outline=[outline])
+    land.update(width=block[2] - block[0], height=block[3] - block[1])
+    return dict(part, pads=[*(pad for i, pad in enumerate(part["pads"]) if i not in tiles), land])
+
+
 def reconstruct(part, fab, court, silk=(), blocked=lambda case: False):
     if (
         not part["mounted"]
@@ -216,6 +259,7 @@ def reconstruct(part, fab, court, silk=(), blocked=lambda case: False):
         or part_role(part) != "unknown"
     ):
         return None
+    part = joined_tiles(part)
     points = [p for line in court for p in line]
     clearance = bounds(points) if len(points) >= 4 else None
     result = estimate(part, fab, silk, court, clearance, blocked)
@@ -257,6 +301,11 @@ def pad_geometry(part):
     return [(c["x"], c["y"], round(u - x, 5), round(v - y, 5)) for c, (x, y, u, v) in zip(centers, boxes)]
 
 
+# Chosen, not measured: the most lands of a chip that is read here, which bounds the work, the widest drill as a share of
+# its pad, and how much of their outline the pads of a heat land must fill.
+_TILED = 300
+_VIA = 0.6
+_FILLED = 0.98
 CASED_REFERENCE = re.compile(r"(?:U|IC|R|RN|C|D|LED|Q|L|K|RL|SW|F|T|Y|BZ|LS)\d", re.I)
 # Only whole words in the footprint's own name count. A library name says too little about one part.
 # An LED stands on its leads unless its name says that it lies down.

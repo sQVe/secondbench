@@ -187,6 +187,8 @@ it('withholds end caps from an inductor whose name does not start with a chip si
 it('gives an inductor end caps from a chip size or a size confirmed by its drawn terminals', () => {
   const samples: Sample[] = [
     ['Lab:L_0805', 2, 0.9],
+    ['Lab:L_0806', 2, 1.6],
+    ['Lab:FB_0603_1608Metric', 1.6, 0.8],
     ['Lab:L0805', 2, 1.25],
     ['Lab:0603', 1.6, 0.8],
     ['Lab:L-1210', 3.2, 2.5],
@@ -269,6 +271,7 @@ it('withholds end caps from a capacitor size that no ceramic chip has', () => {
     ['Lab:C_6363Metric', 6.3, 6.3],
     ['Lab:CAPC7343X31N', 7.3, 4.3],
     ['Lab:CAPC3528X21N', 3.5, 2.8],
+    ['Lab:CAPC0603', 0.6, 0.3],
     ['Lab:C_9110Metric', 9.1, 10.2],
   ];
 
@@ -372,6 +375,8 @@ it('keeps end caps on ordinary chip capacitors and resistors', () => {
     ['Lab:C_1206_3216', 3.2, 1.6],
     ['Lab:C_3216Metric', 3.2, 1.6],
     ['Lab:C_1608Metric_0603', 1.6, 0.8],
+    ['Lab:CAPC0805', 2, 1.25],
+    ['Lab:C_0402_NoSilk', 1, 0.5],
   ];
 
   expect(verdicts(samples)).toEqual(['capped']);

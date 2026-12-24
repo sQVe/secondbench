@@ -121,6 +121,46 @@ it('bounds a detailed courtyard without passing its vertices as function argumen
   expect(packageBody({ ...resistor, layout: narrow })).toBeNull();
 });
 
+it('lets the flange of a key switch pass a courtyard that shows only its cutout', () => {
+  const corners = [-7, 7].flatMap((x) => [-7, 7].map((y) => ({ x, y })));
+
+  const fit = {
+    kind: 'through' as const,
+    type: 'switch' as const,
+    evidence: 'standard-holes',
+    axis: 0 as const,
+    offsetX: 0,
+    offset: 0,
+    width: 15.6,
+    height: 15.6,
+    depth: 11.6,
+  };
+
+  const key = {
+    x: 20,
+    y: 20,
+    angle: 0,
+    reference: 'SW1',
+    package: 'Lab:Zed',
+    value: '',
+    mounted: true,
+    models: [],
+    layout: {
+      role: 'unknown',
+      dnp: false,
+      excludedFromBom: false,
+      fabrication: [],
+      courtyard: [corners],
+    },
+    pads: [],
+    fit,
+  };
+
+  expect(packageBody(key)?.width).toBe(15.6);
+  expect(packageBody({ ...key, fit: { ...fit, evidence: 'fabrication' } })).toBeNull();
+  expect(packageBody({ ...key, fit: { ...fit, kind: 'neutral' as const } })).toBeNull();
+});
+
 it('retains the neutral outline when a transistor name conflicts with the land pattern', () => {
   const pins = [leadPad(4.9, 5.05), leadPad(4.9, 6.95), leadPad(7.1, 6)];
 

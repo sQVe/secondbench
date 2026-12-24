@@ -50,6 +50,12 @@ class PassiveTest(unittest.TestCase):
             ("0603", "F7", "resistor"),
             ("R_1608Metric", "R7", "resistor"),
             ("RESC1608X55N", "R7", "resistor"),
+            ("RESC0603", "R7", "resistor"),
+            ("CAPC0603", "C7", "capacitor"),
+            ("0603R", "R7", "resistor"),
+            ("0603FUSE", "F7", "resistor"),
+            ("0603LED", "D7", "led"),
+            ("ntc_0603", "TH7", "resistor"),
         ):
             for library in LIBRARIES:
                 for angle in ANGLES:
@@ -169,7 +175,7 @@ class PassiveTest(unittest.TestCase):
             self.assertIsNone(estimate(f"Lab:{item}", LANDS["1608"], ref=item[0] + "1"), item)
 
     def test_digits_inside_another_word_are_not_a_code(self):
-        names = "SRN0603 Vendor_XC0603 ACL0603A R_Vendor_0603 C10603 SMR06030 PAD0603 XRESC1608X55N"
+        names = "0603X 0603RC RESX0603 SRN0603 Vendor_XC0603 ACL0603A R_Vendor_0603 C10603 SMR06030 PAD0603 XRESC1608X55N"
         for item in names.split():
             for ref in ("R1", "C1", "L1", "FB1"):
                 self.assertIsNone(estimate(f"Lab:{item}", LANDS["1608"], ref=ref), (item, ref))

@@ -301,7 +301,12 @@ const withinClearance = (part: Part, body: Body): boolean => {
 
   // The importer checks the on-board seat of an edge plug. Its shell is outside the PCB.
   // The courtyard of a header does not bound the board that is plugged into it.
-  if (!courtyard || body.evidence === 'straddle' || body.seat !== undefined) {
+  // Some libraries draw the cutout of a key switch as its courtyard, and its flange is wider.
+  const keySwitch = body.evidence === 'standard-holes' && body.kind !== 'neutral';
+
+  const passes = keySwitch || body.evidence === 'straddle' || body.seat !== undefined;
+
+  if (!courtyard || passes) {
     return true;
   }
 

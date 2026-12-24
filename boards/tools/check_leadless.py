@@ -528,6 +528,28 @@ class LeadlessTest(unittest.TestCase):
         stray = land("EP", 1.3, 1.3, 0.5, 0.5, 0.2)
         self.assertIsNone(estimate("Lab:QFN-16-1EP", [*pads, stray], marked))
 
+    def test_touching_pads_with_a_via_each_are_one_heat_land(self):
+        def tiled(side=1, drill=0.4, step=1, x=0, across=None):
+            tiles = [(u * (across or step), v * step) for u in (-0.5, 0.5) for v in (-0.5, 0.5)]
+            return [*quad(thermal=0), *(land("EP", x + u, v, side, side, drill) for u, v in tiles)]
+
+        for angle in ANGLES:
+            self.assertEqual(edges(estimate("Lab:XR7731", tiled(), silk=corner_marks(2), angle=angle)), (-2, -2, 2, 2))
+            self.assertBody(estimate("Lab:QFN-16-1EP_4x4mm", tiled(), angle=angle), 0, 0, 4, 4, "stated-size")
+        # Pads apart, pads on one spot, a gap made up for by an overlap, wide holes, and a block beside the terminals.
+        for pads in (tiled(step=1.05), tiled(step=0), tiled(step=1.12, across=0.91), tiled(drill=0.7), tiled(x=4)):
+            self.assertIsNone(estimate("Lab:XR7731", pads, silk=corner_marks(2)))
+        # A wide and a narrow tile that overlap, in either order.
+        wide, narrow = ([land("EP", x, y, w, 1, 0.4) for y in (-0.56, 0.56)] for x, w in ((-0.35, 1.2), (0.55, 0.8)))
+        for tiles in (wide + narrow, narrow + wide):
+            self.assertIsNone(estimate("Lab:XR7731", [*quad(thermal=0), *tiles], silk=corner_marks(2)))
+        # Round and tilted pads touch in one point at most, though the boxes around them fill the block.
+        for shape in (dot(0, 0, 0.5)[:-1], [(0.5, 0), (0, 0.5), (-0.5, 0), (0, -0.5)]):
+            part = placed("Lab:XR7731", tiled())
+            for pad in part["pads"][-4:]:
+                pad["outline"] = [[dict(x=pad["x"] + x, y=pad["y"] + y) for x, y in shape]]
+            self.assertIsNone(reconstruct(part, [], [], points(corner_marks(2))))
+
     def test_unnamed_package_is_never_called_leadless(self):
         fab = rectangle(-2, -2, 2, 2)
         self.assertEqual(kind("Vendor:XR7731", quad(), fab), "neutral")

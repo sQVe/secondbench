@@ -121,6 +121,12 @@ class WordsTest(unittest.TestCase):
             self.assertIsNone(said(*arguments), arguments)
         self.assertIsNone(said("U4", models=["SD_Card.step"]))
 
+    def test_slot_for_an_expansion_card_is_a_card_socket(self):
+        for name in ("PCIESOCKET-X1", "PCIe_x16_Slot", "Zed_PCI_Express_Connector"):
+            self.assertEqual(said("J4", name)[:2], ("card", "socket"), name)
+        for arguments in (("J4", "PCIE_Zed"), ("U4", "Zed", "PCIe switch"), ("J4", "Zed", "PCIe signals")):
+            self.assertIsNone(said(*arguments), arguments)
+
     def test_designator_that_states_no_kind_leaves_it_to_the_names(self):
         for expected, *arguments in (
             ("through", "VO", "Potentiometer_Zed"), ("chip", "STM32", "LQFP-48"), ("switch", "RESET", "SW_Push"),

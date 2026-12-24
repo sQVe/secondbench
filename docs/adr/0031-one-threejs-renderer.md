@@ -225,6 +225,9 @@ for 14 to 20 pins in rows 7.62 to 8.26 mm apart. A name of that form with any ot
 and neither does another designator than U or IC. A fabrication drawing goes first. Without one, a
 socket under such a name is drawn as a chip.
 
+Some libraries build the heat land of a leadless chip from touching rectangles with a via each. The
+importer reads these as one land if other lands lie on opposite sides of them.
+
 The size code of a two-terminal chip goes before a drawing that has the length of the code but is
 narrower, because old libraries draw some coils too narrow. Small letters in a name such as r_0603
 mean the same as capitals. The case letters A to D of a tantalum capacitor stand for the sizes 3216,
@@ -340,18 +343,19 @@ Holes for an LED also prevent a case, because without the LED its contacts show 
 in the housing. So does a contact of another part under the housing. Keyboards often offer two
 places for one key. Housings that would run into each other show that, and none of them is drawn,
 because the file does not say which place is used. A drawing of the switch goes first. Switches of
-other types have other holes. The case is a square block, although a real housing is narrower near
-the board.
+other types have other holes. The case may pass the courtyard, because some libraries draw only the
+cutout of the switch there. The case is a square block, although a real housing is narrower near the
+board.
 
 A switch can also plug into a socket on the other face. The importer draws the base of the common
 one, the CPG151101S11 from Kailh, from the maker's drawing. Its footprint has the same middle hole,
 two holes of 3 mm for the contacts and two lands. The holes prove the face of the switch, and the
-lands must all lie on the other face, each in line with its contact and partly outside the base. The
-socket is drawn on the face with the lands, even if the footprint lies on the other one, and the
-part then says that its side is an estimate. The switch itself comes and goes, so it is not drawn.
-Its housing still needs its place, so another part there prevents the socket too. Lands on both
-faces leave the side open. So does the low Choc switch from Kailh, whose holes match their own
-mirror image.
+lands must all lie on the other face, each in line with its contact and partly outside the base. A
+land may hold small vias, and copper under the mask may widen it. The socket is drawn on the face
+with the lands, even if the footprint lies on the other one, and the part then says that its side is
+an estimate. The switch itself comes and goes, so it is not drawn. Its housing still needs its
+place, so another part there prevents the socket too. Lands on both faces leave the side open. So
+does the low Choc switch from Kailh, whose holes match their own mirror image.
 
 A Raspberry Pi HAT plugs onto the header of the Pi from above, so its own socket sits on the back.
 The importer puts that socket there if the footprint is on the front, names HAT as a whole word and

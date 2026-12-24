@@ -591,20 +591,34 @@ _SEAT_BORE = 3
 # The corner that the base leaves free. The drawing states its depth, and its length is measured on the drawing.
 _SEAT_NOTCH = 5.6, 1.89
 # Chosen, not measured: the holes for the pegs of a switch, with room for the wider ones that some makers advise, and
-# how much of each land comes out from under the base.
+# how much of each land comes out from under the base, and how far past the base a land may start, because the contact
+# reaches out to it.
 _SEAT_PEGS = 1.55, 2.05
 _SEAT_TOE = 0.5
+_SEAT_GAP = 0.3
+# Chosen, not measured: the widest via that joins a land to the other face.
+_SEAT_VIA = 0.5
 
 
-def key_socket(holes, lands, back):
+def key_socket(holes, lands, back, masked=()):
     """Return the base of a socket and the housing of the Cherry MX switch that it takes from the other face, or None.
 
     The holes are those of `key_switch`. The lands are all lands without a hole, each with its number, place, width and
-    height. `back` tells whether the switch is on the rear face.
+    height. `masked` is the copper under the mask on the face of the lands. `back` tells whether the switch is on the
+    rear face.
     """
     holes = [h for h in holes if h[3]]
     if len(holes) > _KEY_HOLES or len(lands) != 2 or len({p[0] for p in lands} - {""}) != 2:
         return None
+
+    def lies(item, land):
+        return item[0] == land[0] and all(abs(item[i] - land[i]) < land[i + 2] / 2 for i in (1, 2))
+
+    # Masked copper can widen a land, and small vias can join both to the other face.
+    if not all(any(lies(copper, land) for land in lands) for copper in masked):
+        return None
+    vias = [h for h in holes if h[5] and max(h[3:5]) <= _SEAT_VIA and any(lies(h, p) for p in (*lands, *masked))]
+    holes = [h for h in holes if h not in vias]
 
     def bore(hole, low, high):
         return low <= min(hole[3:5]) and max(hole[3:5]) <= high
@@ -625,10 +639,10 @@ def key_socket(holes, lands, back):
         return len(filled) == 2 and all(any(holds(land, i, middle, turn) for land in lands) for i in (0, 1))
 
     def holds(land, i, middle, turn):
-        # A land reaches from under one end of the base to the open, in line with the contact there.
+        # A land reaches from one end of the base to the open, in line with the contact there.
         x, y = _from_middle(land[1:3], middle[1:3], back, turn)
         half, end, way = land[3 + turn % 2] / 2, _SEAT_BASE[2 * i], 2 * i - 1
-        return abs(y - _KEY_CONTACTS[i][1]) <= _KEY_OFF and (x - end) * way + half >= _SEAT_TOE and (x - end) * way < half
+        return abs(y - _KEY_CONTACTS[i][1]) <= _KEY_OFF and (x - end) * way + half >= _SEAT_TOE and (x - end) * way < half + _SEAT_GAP
 
     def area(box, middle, turn):
         corners = [box[:2], box[2:]]

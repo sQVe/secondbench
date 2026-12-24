@@ -92,12 +92,24 @@ class FootprintTest(unittest.TestCase):
         self.assertIsNotNone(key_socket([*HOLES, *[far] * 37], LANDS, False))
         self.assertIsNone(key_socket([*HOLES, *[far] * 38], LANDS, False))
 
+    def test_small_vias_in_a_land_are_no_other_part(self):
+        for number, x, y, drill, fits in (
+            ("1", -6, -2, 0.4, True), ("1", -6, -2, 0.5, True), ("1", -6, -2, 0.6, False),
+            ("3", -6, -2, 0.4, False), ("", -6, -2, 0.4, False), ("1", 0, -3.5, 0.4, False),
+        ):  # fmt: skip
+            via = (number, x, y, drill, drill, True)
+            self.assertEqual(key_socket([*HOLES, via], LANDS, False) is not None, fits, via)
+        beside = ("1", -7.085, -0.6, 0.4, 0.4, True)
+        self.assertIsNone(key_socket([*HOLES, beside], LANDS, False))
+        self.assertIsNotNone(key_socket([*HOLES, beside], LANDS, False, [("1", -7.085, -2, 2.5, 4)]))
+        self.assertIsNone(key_socket(HOLES, LANDS, False, [("1", -5, -0.5, 2, 2)]))
+
     def test_two_lands_must_come_out_from_the_ends_of_the_base(self):
         left, right = LANDS
         for lands in ((left,), (*LANDS, ("3", 0, 6, 1, 1)), (*LANDS, ("1", 0, 6, 1, 1)), (left, ("1", *right[1:])), (left, ("", *right[1:])), (left, ("2", *left[1:]))):
             self.assertIsNone(key_socket(HOLES, lands, False), lands)
-        # The reach past the end of the base, and into the base.
-        for reach, fits in ((0.51, True), (0.49, False), (2.54, True), (2.56, False)):
+        # The reach past the end of the base. A land may start just beyond it.
+        for reach, fits in ((0.51, True), (0.49, False), (2.84, True), (2.86, False)):
             for lands in ((("1", BASE[0] - reach + 1.275, *left[2:]), right), (left, ("2", BASE[2] + reach - 1.275, *right[2:]))):
                 self.assertEqual(key_socket(HOLES, lands, False) is not None, fits, (reach, lands))
         for step, fits in ((0.14, True), (-0.14, True), (0.16, False), (-0.16, False)):
@@ -173,6 +185,10 @@ class ImportTest(unittest.TestCase):
             # Lands on both faces, for a switch from either face.
             added(written("SW1", (12, 12), HOLES), LANDS, "F.Cu", "F.Mask"),
             added(written("SW11", (110, 12), mirrored(HOLES), below=False, lands=mirrored(LANDS)), LANDS, "B.Cu", "B.Mask"),
+            # Masked copper widens a land, and without its number it is another contact.
+            added(written("SW15", (182, 12), HOLES), [("1", -7.085, -2.54, 3, 3)], "B.Cu"),
+            added(written("SW16", (206, 12), HOLES), [("3", -7.085, -2.54, 3, 3)], "B.Cu"),
+            added(written("SW17", (230, 12), HOLES), [("1", 0, 6, 2, 2)], "B.Cu"),
             # The mask covers a land on the other face.
             added(written("SW12", (134, 12), HOLES), LANDS[:1], "F.Cu"),
             written("SW2", (36, 12), HOLES, extra="(attr smd dnp)"),
@@ -192,8 +208,8 @@ class ImportTest(unittest.TestCase):
         ])  # fmt: skip
         faces = by_name(board), by_name(board["back"])
         drawn = {ref for face in faces for ref, part in face.items() if part.get("fit") and ref.startswith("SW")}
-        self.assertEqual(drawn, {"SW5", "SW14"})
-        for ref in ("SW1", "SW3", "SW4", "SW6", "SW7", "SW8", "SW10", "SW11", "SW12", "SW13"):
+        self.assertEqual(drawn, {"SW5", "SW14", "SW15"})
+        for ref in ("SW1", "SW3", "SW4", "SW6", "SW7", "SW8", "SW10", "SW11", "SW12", "SW13", "SW16", "SW17"):
             self.assertTrue(faces[0][ref]["mounted"], ref)
 
 

@@ -29,10 +29,11 @@ _METRIC = dict(_CHIPS.values())
 # Words that name a chip, so the digits after them are its size.
 _WORDS = {
     *("r", "res", "resistor", "c", "cp", "eia", "cap", "capacitor", "l", "ind", "inductor"),
-    *("f", "fuse", "fb", "bead", "ferrite", "led", "smd", "chip"),
+    *("f", "fuse", "ptc", "ntc", "thermistor", "fb", "bead", "ferrite", "led", "smd", "chip"),
 }
-_REFERENCES = {"R": "resistor", "F": "resistor", "C": "capacitor", "L": "inductor", "FB": "inductor"}
-_CODE = re.compile(r"(res|cap|ind|led|cp|fb|[rclf])?(\d{4,5})(metric)?")
+_REFERENCES = {"R": "resistor", "F": "resistor", "C": "capacitor", "L": "inductor", "FB": "inductor", "TH": "resistor"}
+# IPC-7351 ends the word with a C for a chip. A library can also put the word behind the code.
+_CODE = re.compile(r"((?:res|cap|ind|led|fus|bead)c?|cp|fb|[rclf])?(\d{4,5})(?:(metric)|(res|cap|ind|led|fuse|fb|[rclf]))?")
 _IPC = re.compile(r"(res|cap|ind|led|fus|bead)c?(\d{4})x\d{2,3}[lmn]?")
 _SQUARE = re.compile(r"(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?:mm)?")
 _CAN = re.compile(r"(?:^|_)(?:c|cp)_elec_(\d{1,2}(?:\.\d+)?)x(\d{1,2}(?:\.\d+)?)(?=$|_)")
@@ -107,7 +108,7 @@ def coded_sizes(tokens):
             continue
         # Digits after an unknown word can belong to the name of a series.
         follows = i == 0 or tokens[i - 1] in _WORDS or bool(readings)
-        if not code[1] and not follows:
+        if not code[1] and not code[4] and not follows:
             continue
         sizes = {_METRIC.get(code[2])}
         if not code[3]:
@@ -125,8 +126,8 @@ def case_letter(item):
 
 def family(tokens, reference):
     """Name the part from its designator. A footprint for an LED proves itself under any designator."""
-    letters = re.match(r"(?:R|F|C|L|FB)(?=\d)", reference.upper())
-    named = any(re.match(r"led(?:$|c?\d)", token) for token in tokens)
+    letters = re.match(r"(?:R|F|C|L|FB|TH)(?=\d)", reference.upper())
+    named = any(re.match(r"led(?:$|c?\d)|\d{4}led$", token) for token in tokens)
     if named and not (letters and letters[0] in "RC"):
         return "led"
     return _REFERENCES[letters[0]] if letters else None
