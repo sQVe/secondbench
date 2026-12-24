@@ -378,3 +378,19 @@ it('draws the feet of a named part by the names of its lands, whatever their siz
 
   expect(capped.map(({ pad }) => pad.number)).toEqual(expect.arrayContaining(['1', '2']));
 });
+
+it('keeps the feet of a capacitor that the user resized, if its name states leads', () => {
+  const pads = [
+    { number: '1', x: -3.4, y: 0, ...size },
+    { number: '2', x: 3.4, y: 0, ...size },
+  ];
+
+  const resized = (value: string) => {
+    const fit = { kind: 'capacitor', corrected: true, width: 6, height: 3.2 } as const;
+
+    return footed(fitted({ reference: 'C1', value }, pads, fit));
+  };
+
+  expect(resized('10u tantalum')).toEqual(['1', '2']);
+  expect(resized('10u')).toEqual([]);
+});
