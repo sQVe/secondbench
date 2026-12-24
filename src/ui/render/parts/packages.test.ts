@@ -190,4 +190,8 @@ it('preserves measured row direction and fine lead style for a named package', (
   ];
 
   expect(packageBody({ ...fitted, layout: { ...layout, courtyard } })).toBeNull();
+  const corrected = { ...fit, corrected: true as const };
+  const answered = { ...fitted, layout: { ...layout, courtyard }, fit: corrected };
+  expect(packageBody(answered)).toMatchObject({ width: 3, height: 3 });
+  expect(packageBody({ ...answered, mounted: false })).toBeNull();
 });

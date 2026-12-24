@@ -32,8 +32,9 @@ writes the link to the owner-only file shown on screen. Open the link within fiv
 
 Choose one `.kicad_pcb` file up to 32 MiB. The preview leaves out embedded files and images and says
 so. Text in custom fonts may look different. If KiCad can't close the board outline, the page offers
-an estimate for that preview only. Close the preview or reload to discard it. It expires after 30
-minutes. The development server accepts only localhost. Run `check.py`, `check_curate.py`,
+an estimate for that preview only. Before the board opens, the page asks about the five footprints
+whose bodies matter most. Close the preview or reload to discard it. It expires after 30 minutes.
+The development server accepts only localhost. Run `check.py`, `check_curate.py`,
 `check_population.py`, `check_leadless.py`, `check_passives.py`, `check_drilled.py`,
 `check_modules.py`, `check_plugged.py`, `check_housings.py`, `check_families.py`,
 `check_named_cases.py`, `check_unnamed_cases.py`, `check_other_side.py`, `check_sockets.py`,

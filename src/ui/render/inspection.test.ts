@@ -37,6 +37,7 @@ it('tells a part KiCad flags from one that only its value or field marks', () =>
   expect(describePart({ dnp: true })).toBe(' · Not populated');
   expect(describePart({ dnpEvidence: 'value' })).toBe(' · Not populated, estimated from its value');
   expect(describePart({ dnpEvidence: 'field' })).toBe(' · Not populated, estimated from its field');
+  expect(describePart({ dnpEvidence: 'user' })).toBe(' · Not populated, as you said');
   expect(describePart({ dnp: true, dnpEvidence: 'value' })).toBe(' · Not populated');
   expect(describePart({})).not.toContain('Not populated');
 });
@@ -88,9 +89,9 @@ it('calls the finish of a fuse by its own name', () => {
   expect(describeChip('FB7', 'inductor')).toContain('Estimated inductor finish');
 });
 
-const describeTyped = (kind: string, type: string) => {
+const describeTyped = (kind: string, type: string, change: { corrected?: true } = {}) => {
   const size = { width: 1.6, height: 2.8, offset: 0, offsetX: 0 };
-  const fit = { kind, type, evidence: 'case-frame', ...size };
+  const fit = { kind, type, evidence: 'case-frame', ...size, ...change };
   const [first] = data.parts;
   const part = { ...first, reference: 'J7', package: 'Lab', mounted: true, models: [], fit };
   const board = decode({ ...data, parts: [part] });
@@ -102,6 +103,13 @@ const describeTyped = (kind: string, type: string) => {
 it('names the estimated type of a part that keeps a plain shape', () => {
   expect(describeTyped('through', 'socket')).toContain('Estimated type socket');
   expect(describeTyped('neutral', 'led')).toContain('Estimated type LED');
+});
+
+it('says when the user gave the kind and size, and does not call the kind an estimate', () => {
+  const note = describeTyped('through', 'socket', { corrected: true });
+
+  expect(note).toContain('Kind and size from you');
+  expect(note).not.toContain('Estimated type');
 });
 
 const socket = {

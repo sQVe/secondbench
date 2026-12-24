@@ -56,6 +56,18 @@ const chooseFile = Effect.gen(function* () {
   return yield* Deferred.await(selectedBoard);
 }).pipe(Effect.scoped);
 
+const checkParts = (board: Board) =>
+  Effect.gen(function* () {
+    const { partCheck } = yield* Effect.promise(() => import('../ui/partCheck.ts'));
+    const checked = yield* Deferred.make<Board>();
+
+    yield* BrowserHost.mountEffect(partCheck, { board }, root, {
+      onEmit: (event) => Deferred.doneUnsafe(checked, Effect.succeed(event.board)),
+    });
+
+    return yield* Deferred.await(checked);
+  }).pipe(Effect.scoped);
+
 const choices = catalog
   .filter((entry) => privateView || entry !== selected)
   .map((entry) => ({ title: entry.title, href: '?board=' + encodeURIComponent(entry.id) }));
@@ -68,7 +80,7 @@ const start = Effect.gen(function* () {
   const painters = yield* openPainters;
 
   const board = privateView
-    ? yield* chooseFile
+    ? yield* chooseFile.pipe(Effect.flatMap(checkParts))
     : yield* Effect.promise(selected.load).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(boardSchema)),
         Effect.orDie,

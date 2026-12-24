@@ -439,6 +439,11 @@ export const bodyDepth = (body: Body): number => {
     : (heights[body.kind] ?? 1);
 };
 
+const givenBody = (part: Part): Body | undefined =>
+  part.mounted && part.fit?.corrected === true
+    ? fittedBody(estimateDepth(part.fit, part), null, part)
+    : undefined;
+
 const bodies = new WeakMap<Part, Body | null>();
 
 export const packageBody = (part: Part): Body | null => {
@@ -448,7 +453,7 @@ export const packageBody = (part: Part): Body | null => {
     return cached;
   }
 
-  const body = chooseBody(part);
+  const body = givenBody(part) ?? chooseBody(part);
 
   bodies.set(part, body);
 

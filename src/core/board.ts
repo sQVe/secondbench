@@ -39,8 +39,8 @@ const part = Schema.Struct({
       role: Schema.String,
       /** KiCad's own flag. */
       dnp: Schema.Boolean,
-      /** Where an explicit marker says so without the flag. This is an estimate. */
-      dnpEvidence: Schema.optionalKey(Schema.Literals(['value', 'field'])),
+      /** Where an explicit marker says so without the flag, or that the user did. The markers are estimates. */
+      dnpEvidence: Schema.optionalKey(Schema.Literals(['value', 'field', 'user'])),
       excludedFromBom: Schema.Boolean,
       bodySizeMm: Schema.optionalKey(
         Schema.Struct({ width: Schema.Finite, height: Schema.Finite, depth: Schema.Finite }),
@@ -54,6 +54,8 @@ const part = Schema.Struct({
       /** What the footprint names the part, if a plain shape shows that better than the shape of its type. */
       type: Schema.optionalKey(Schema.NonEmptyString),
       evidence: Schema.NonEmptyString,
+      /** The user gave the kind, size and side of this body, so no rule may drop it. */
+      corrected: Schema.optionalKey(Schema.Literal(true)),
       width: Schema.Finite,
       height: Schema.Finite,
       offset: Schema.Finite,
