@@ -23,8 +23,10 @@ or say that it is not fitted. One answer covers every part with that footprint. 
 skip.
 
 Take the risk of each kind of estimate from the known boards, not from a guess. A body of unknown
-kind is wrong most often, then a part with two contacts or more and no body. A drilled part, or a
-body whose size differs from the fabrication drawing, comes next. Other bodies are rarely wrong.
+kind is wrong most often. Then come parts with no body that have two contacts or more, or are 10 mm
+or longer, and then parts marked as not fitted. A drilled part, or a body whose size differs from
+the fabrication drawing, is wrong about one time in four. Other bodies and single small lands are
+rarely wrong.
 
 Also ask about a part that would otherwise be missing without a word: one without pads that has an
 outline, such as a display, and one that the file marks as not fitted. Ask only if it is 10 mm or
@@ -71,10 +73,10 @@ Leads stayed at 89%, and nine of 164 probe points were still wrong or missed. Se
 number that counted as a success, so the gain is real but the margin is thin.
 
 With measured risks, 31 of the 50 known boards pass after perfect answers to the first three
-questions shown, instead of 26, and 35 instead of 32 after five. The risks come from the same
-boards. A simpler count that took them only from other groups of boards also gained, by four boards
-and two. In exchange, boards where the user answers only the first three wrong estimates went from
-36 to 35.
+questions shown, instead of 26, and 35 instead of 32 after five. After three, missed contacts fall
+from 16 to 13 and wrong ones rise from 9 to 10. The risks come from the same boards. A simpler count
+that took them only from other groups of boards also gained, by four boards and two. If only
+questions that need an answer count, three answers give 35 boards instead of 36.
 
 The known boards still had 12 wrong probe contacts with three corrections. Ticks for the headers and
 one fix to a body leave six. In three of those the reference itself is wrong. The other three lay in

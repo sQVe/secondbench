@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 import { Component, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 
-import { boardFace, boardSchema, boardviewPads, footprintKey } from '../core/board.ts';
+import { boardFace, boardSchema, boardviewPads, footprintKey, smallestLeg } from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
 import {
   across,
@@ -55,7 +55,8 @@ type Sight = Pick<Question, 'absent' | 'body' | 'view'> & {
 
 const batch = 3;
 
-// How often a perfect answer changed the estimate, measured on 50 known boards and rounded.
+// How often a perfect answer changed the estimate on 50 known boards. Some kinds are rare there, so
+// each share is pulled towards a quarter.
 const risks = {
   vague: 0.85,
   missing: 0.75,
@@ -114,20 +115,23 @@ const agrees = (body: Box, drawing: Box) => {
   );
 };
 
-const riskOf = ({ absent, body, home, pads }: Sight) => {
+const riskOf = ({ absent, body, home, pads, view }: Sight) => {
   if (absent) {
     return risks.absent;
   }
 
   if (!body) {
-    return new Set(pads.map((pad) => pad.number)).size <= 1 ? risks.single : risks.missing;
+    const single = new Set(pads.map((pad) => pad.number)).size <= 1;
+
+    return single && !isLarge(view) ? risks.single : risks.missing;
   }
 
   if (vague.has(body.kind)) {
     return risks.vague;
   }
 
-  const drilled = pads.some((pad) => pad.drill > 0);
+  // Smaller holes only carry heat away.
+  const drilled = pads.some((pad) => pad.drill >= smallestLeg);
   const drawing = around(home.layout?.fabrication.flat() ?? []);
   const differs = drawing !== undefined && !agrees(body.box, drawing);
 
