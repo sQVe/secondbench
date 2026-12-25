@@ -59,6 +59,16 @@ const start = Effect.gen(function* () {
   return play;
 });
 
+const agree = HtmlLocator.role('button', { name: 'Yes, use AI' });
+const refuse = HtmlLocator.role('button', { name: 'No, open without AI' });
+const halt = HtmlLocator.role('button', { name: 'Stop' });
+const proposed = { ...board, estimable: 23 };
+
+const estimated = {
+  asked: 23,
+  estimates: [{ package: 'Lab:Part', fitted: false, confidence: 0.7 }],
+};
+
 it.effect('says that a sign-in link is stale only while signed out', () =>
   Effect.gen(function* () {
     for (const [signedIn, text] of [
@@ -245,5 +255,74 @@ it.effect('ignores an offer or a board that arrives after cancelling', () =>
     slowBoard.resolve(yield* Effect.promise(opened));
     yield* play.expect(status).toHaveText('Import cancelled.');
     expect(play.root.emitted).toEqual([]);
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('asks the AI only after consent, and only about the bytes that were imported', () =>
+  Effect.gen(function* () {
+    answers = [offered, async () => Response.json(proposed)];
+    const play = yield* start;
+
+    yield* play.change(picker, { files: [layout('first')] });
+    yield* play.click(accept);
+    yield* play.expect(agree).toExist();
+    expect(sent).toEqual(['/api/preview first', '/api/preview/estimate-outline first']);
+    expect(play.root.emitted).toEqual([]);
+
+    answers = [async () => Response.json(estimated)];
+    yield* play.click(agree);
+
+    yield* settled(() => {
+      expect(sent.at(-1)).toBe('/api/preview/estimate-outline-and-parts first');
+
+      expect(play.root.emitted).toMatchObject([
+        { _tag: 'Open', board: { estimable: 23 }, found: estimated },
+      ]);
+    });
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('opens the board without the AI, also after it was stopped or failed', () =>
+  Effect.gen(function* () {
+    const slow = Promise.withResolvers<Response>();
+    const play = yield* start;
+
+    answers = [async () => Response.json(proposed), () => slow.promise];
+    yield* play.change(picker, { files: [layout('first')] });
+    yield* play.click(agree);
+    yield* play.expect(status).toHaveText('Asking about 23 kinds of parts…');
+    yield* play.expect(agree).toBeDisabled();
+    yield* play.click(halt);
+    slow.resolve(Response.json(estimated));
+    yield* play.expect(status).toHaveText('Stopped asking the AI.');
+
+    answers = [async () => new Response('An import is running.', { status: 429 })];
+    yield* play.click(agree);
+    yield* play.expect(status).toHaveText('An import is running.');
+    expect(sent.at(-1)).toBe('/api/preview/estimate-parts first');
+    expect(play.root.emitted).toEqual([]);
+    yield* play.click(refuse);
+
+    yield* settled(() => {
+      expect(play.root.emitted).toMatchObject([{ board: { estimable: 23 }, found: null }]);
+    });
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('says why the board is gone when the session ends before the AI is asked', () =>
+  Effect.gen(function* () {
+    const play = yield* start;
+
+    answers = [
+      async () => Response.json(proposed),
+      async () => new Response('Sign in to open a private board.', { status: 401 }),
+    ];
+
+    yield* play.change(picker, { files: [layout('first')] });
+    yield* play.click(agree);
+    yield* play.expect(status).toHaveText('Sign in to open a private board.');
+    yield* play.expect(agree).toBeAbsent();
+    // The page does not check the session again, because that would clear the reason.
+    expect(sent).toHaveLength(2);
   }).pipe(Effect.provide(TestHost.layer())),
 );

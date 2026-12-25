@@ -1,14 +1,28 @@
 import { Effect, Schema } from 'effect';
-import { Command, Mount, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Command, Component, Mount, UiSchema } from 'effect/ui';
+import { Html, HtmlCommand } from 'effect/ui/html';
 
 import type { OutlineEstimate } from '../core/board.ts';
 import { boardSchema, layoutLimit, layoutMebibytes, outlineEstimate } from '../core/board.ts';
+import { partEstimates } from '../core/correction.ts';
+
+/** What the user agreed to for these exact bytes. */
+interface Consent {
+  readonly estimateOutline: boolean;
+  readonly estimateParts: boolean;
+}
 
 const unauthorized = 401;
 const outlineOpen = 409;
 const fileType = Schema.instanceOf(File);
 const bytesType = Schema.instanceOf(Blob);
+
+/** What the server imported, and the choices that led to it. */
+const imported = {
+  board: boardSchema,
+  layout: bytesType,
+  estimateOutline: Schema.Boolean,
+};
 
 const messages = UiSchema.TaggedEnum({
   Session: { signedIn: Schema.Boolean, status: Schema.String },
@@ -17,7 +31,10 @@ const messages = UiSchema.TaggedEnum({
   Cancel: {},
   Offer: { layout: bytesType, estimate: outlineEstimate },
   EstimateOutline: {},
-  Loaded: { board: boardSchema },
+  Loaded: imported,
+  Estimated: { found: partEstimates },
+  EstimateParts: {},
+  SkipParts: {},
 });
 
 const unavailable = () =>
@@ -60,6 +77,7 @@ const staleLink = 'This sign-in link was already used or has expired. Get a new 
 const failed = (status: string) => messages.Session({ signedIn: true, status });
 
 const decode = Schema.decodeUnknownSync(boardSchema);
+const decodeParts = Schema.decodeUnknownSync(partEstimates);
 const decodeEstimate = Schema.decodeUnknownSync(outlineEstimate);
 
 const offerText = ({ width, height, basis }: OutlineEstimate) => {
@@ -78,13 +96,23 @@ const copied = async (file: Blob) => {
   }
 };
 
-const receive = async (response: Response, bytes: Blob) => {
+const receive = async (
+  response: Response,
+  bytes: Blob,
+  { estimateOutline, estimateParts }: Consent,
+) => {
   try {
+    if (estimateParts) {
+      return messages.Estimated({ found: decodeParts(await response.json()) });
+    }
+
     if (response.status === outlineOpen) {
       return messages.Offer({ layout: bytes, estimate: decodeEstimate(await response.json()) });
     }
 
-    return messages.Loaded({ board: decode(await response.json()) });
+    const board = decode(await response.json());
+
+    return messages.Loaded({ board, layout: bytes, estimateOutline });
   } catch (error) {
     // A broken connection is not a bad answer.
     if (error instanceof SyntaxError || Schema.isSchemaError(error)) {
@@ -95,19 +123,29 @@ const receive = async (response: Response, bytes: Blob) => {
   }
 };
 
+const addressOf = ({ estimateOutline, estimateParts }: Consent) => {
+  const outline = estimateOutline ? '/estimate-outline' : '';
+  const both = estimateOutline ? '/estimate-outline-and-parts' : '/estimate-parts';
+
+  return '/api/preview' + (estimateParts ? both : outline);
+};
+
 const upload = Command.make(
   'PreviewLayout',
-  { args: { layout: bytesType, estimateOutline: Schema.Boolean }, mode: 'switch' },
-  ({ layout, estimateOutline }) =>
+  {
+    args: { layout: bytesType, estimateOutline: Schema.Boolean, estimateParts: Schema.Boolean },
+    mode: 'switch',
+  },
+  ({ layout, estimateOutline, estimateParts }) =>
     Effect.tryPromise(async (signal) => {
       // The file can change on disk after an offer. Consent must reach the bytes that were checked.
-      const bytes = estimateOutline ? layout : await copied(layout);
+      const bytes = estimateOutline || estimateParts ? layout : await copied(layout);
 
       if (!bytes) {
         return failed('The browser could not read this file. Choose it again.');
       }
 
-      const address = estimateOutline ? '/api/preview/estimate-outline' : '/api/preview';
+      const address = addressOf({ estimateOutline, estimateParts });
 
       const response = await fetch(address, {
         method: 'POST',
@@ -123,11 +161,16 @@ const upload = Command.make(
         });
       }
 
-      return receive(response, bytes);
+      return receive(response, bytes, { estimateOutline, estimateParts });
     }).pipe(
       Effect.orElseSucceed(() => failed('Import interrupted. Check the server and try again.')),
     ),
 );
+
+const heading = Html.ref('ConsentHeading', 'h1');
+
+// A screen reader loses its place when the control that had focus goes away.
+const focusHeading = HtmlCommand.focus(heading, () => Component.noop);
 
 export const preview = Html.component({
   name: 'PrivatePreview',
@@ -137,23 +180,40 @@ export const preview = Html.component({
     status: Schema.String,
     busy: Schema.Boolean,
     offered: Schema.NullOr(bytesType),
+    /** A board that can open now, or after the AI has looked at its parts. */
+    ready: Schema.NullOr(Schema.Struct(imported)),
   }),
   message: messages,
-  events: UiSchema.TaggedEnum({ Open: { board: boardSchema } }),
+  events: UiSchema.TaggedEnum({
+    Open: { board: boardSchema, found: Schema.NullOr(partEstimates) },
+  }),
 }).make({
-  init: () => ({ signedIn: false, status: 'Checking sign-in…', busy: true, offered: null }),
+  init: () => ({
+    signedIn: false,
+    status: 'Checking sign-in…',
+    busy: true,
+    offered: null,
+    ready: null,
+  }),
   update: {
     Session: (step, { signedIn, status }) => {
       const stale = !signedIn && status === '' && step.props.staleLink === true;
       const text = stale ? staleLink : status;
 
-      return step.set({ signedIn, status: text, busy: false, offered: null });
+      const ready = signedIn ? step.model.ready : null;
+
+      return step.set({ signedIn, status: text, busy: false, offered: null, ready });
     },
     Login: (step) => step.evolve({ busy: true }).run(login.make()),
-    Cancel: (step) =>
-      step
-        .evolve({ status: 'Import cancelled.', busy: false, offered: null })
-        .run(Command.interrupt(upload)),
+    Cancel: (step) => {
+      const status = step.model.ready ? 'Stopped asking the AI.' : 'Import cancelled.';
+
+      const stopped = step
+        .evolve({ status, busy: false, offered: null })
+        .run(Command.interrupt(upload));
+
+      return step.model.ready ? stopped.run(focusHeading) : stopped;
+    },
     Offer: (step, { layout, estimate }) =>
       step.evolve({ status: offerText(estimate), busy: false, offered: layout }),
     EstimateOutline: (step) => {
@@ -169,9 +229,39 @@ export const preview = Html.component({
           busy: true,
           offered: null,
         })
-        .run(upload.make({ layout, estimateOutline: true }));
+        .run(upload.make({ layout, estimateOutline: true, estimateParts: false }));
     },
-    Loaded: (step, { board }) => step.emit({ _tag: 'Open', board }),
+    Loaded: (step, { board, layout, estimateOutline }) => {
+      if (board.estimable === undefined) {
+        return step.emit({ _tag: 'Open', board, found: null });
+      }
+
+      return step
+        .evolve({ status: '', busy: false, ready: { board, layout, estimateOutline } })
+        .run(focusHeading);
+    },
+    EstimateParts: (step) => {
+      const { ready } = step.model;
+
+      if (!ready) {
+        return step.model;
+      }
+
+      const { board, layout, estimateOutline } = ready;
+      const status = `Asking about ${board.estimable ?? 0} kinds of parts…`;
+
+      return step
+        .evolve({ status, busy: true })
+        .run(upload.make({ layout, estimateOutline, estimateParts: true }));
+    },
+    Estimated: (step, { found }) =>
+      step.model.ready
+        ? step.emit({ _tag: 'Open', board: step.model.ready.board, found })
+        : step.model,
+    SkipParts: (step) =>
+      step.model.ready
+        ? step.emit({ _tag: 'Open', board: step.model.ready.board, found: null })
+        : step.model,
     Choose: (step, { files }) => {
       const file = files[0];
 
@@ -188,10 +278,44 @@ export const preview = Html.component({
 
       return step
         .evolve({ busy: true, status: 'Importing layout…', offered: null })
-        .run(upload.make({ layout: file, estimateOutline: false }));
+        .run(upload.make({ layout: file, estimateOutline: false, estimateParts: false }));
     },
   },
   view: (h, model) => {
+    // Both screens share this element, or the sign-in check would run again.
+    const check = session().pipe(Mount.map((message) => message));
+    const section = h.section.class('preview').onMount(check);
+
+    if (model.ready) {
+      const progress = h.p.attr('role', 'status').children(model.status);
+      const title = h.h1.ref(heading).attr('tabindex', '-1');
+      const question = title.children('Let AI recognise the parts?');
+
+      const yes = h.button
+        .class('primary')
+        .disabled(model.busy)
+        .on('click', messages.EstimateParts())
+        .children('Yes, use AI');
+
+      const refuse = h.button.on('click', messages.SkipParts()).children('No, open without AI');
+      const halt = h.button.on('click', messages.Cancel()).children('Stop');
+      const other = model.busy ? halt : refuse;
+      const actions = h.div.class('choice').children(yes, other);
+
+      return section.children(
+        question,
+        h.p(
+          'Your board is ready. AI can tell what many of its parts are and how big they are. It can be wrong, and you can correct it.',
+        ),
+        h.p(
+          'If you say yes, we send each kind of part to the company Anthropic: its name, values and notes, its contacts, its drawing and the names of its 3D models. We never send your file, its connections or your account.',
+        ),
+        h.p('Notes go as they are written in the file, so say no if they are secret.'),
+        progress,
+        actions,
+      );
+    }
+
     const picker = h.input
       .attr('type', 'file')
       .attr('accept', '.kicad_pcb')
@@ -219,22 +343,18 @@ export const preview = Html.component({
     const choice = h.div.class('choice').children(accept, decline);
     const consent = model.offered ? choice : null;
     const back = h.a.attr('href', '/').children('Back to published boards');
-    const check = session().pipe(Mount.map((message) => message));
 
-    return h.section
-      .class('preview')
-      .onMount(check)
-      .children(
-        h.h1('Private board preview'),
-        h.p(
-          `Open one .kicad_pcb layout up to ${layoutMebibytes} MiB. Embedded files and images are left out. Components are estimated from footprints. No STEP files or electrical simulation.`,
-        ),
-        h.p('The importer runs locally. Only this tab keeps the preview, for up to 30 minutes.'),
-        action,
-        status,
-        consent,
-        stop,
-        back,
-      );
+    return section.children(
+      h.h1('Private board preview'),
+      h.p(
+        `Open one .kicad_pcb layout up to ${layoutMebibytes} MiB. Embedded files and images are left out. Components are estimated from footprints. No STEP files or electrical simulation.`,
+      ),
+      h.p('The importer runs locally. Only this tab keeps the preview, for up to 30 minutes.'),
+      action,
+      status,
+      consent,
+      stop,
+      back,
+    );
   },
 });

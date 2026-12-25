@@ -1,5 +1,5 @@
-import { Schema } from 'effect';
-import { Component, UiSchema } from 'effect/ui';
+import { Effect, Schema } from 'effect';
+import { Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 
 import { boardFace, boardSchema, boardviewPads, footprintKey, smallestLeg } from '../core/board.ts';
@@ -9,6 +9,7 @@ import {
   around,
   correct,
   correction,
+  partEstimates,
   partKind,
   partKinds,
   headerOf,
@@ -22,7 +23,7 @@ import {
   unpopulated,
   within,
 } from '../core/correction.ts';
-import type { Box, Correction, Header, OutlineKind } from '../core/correction.ts';
+import type { Box, Correction, Header, OutlineKind, PartEstimates } from '../core/correction.ts';
 import { packageBody } from './render/render.ts';
 
 type Point = Readonly<{ x: number; y: number }>;
@@ -51,8 +52,8 @@ interface Question {
   /** The middle of a body that the user describes without picking an outline. */
   readonly center: Point;
   readonly twoFaced: boolean;
-  /** The file says that nothing is fitted here. */
-  readonly absent: boolean;
+  /** The file or the AI says that nothing is fitted here. */
+  readonly absent: 'file' | 'ai' | undefined;
   /** The pin header that its bare holes could take. */
   readonly header: Header | undefined;
 }
@@ -61,6 +62,11 @@ type Sight = Pick<Question, 'absent' | 'body' | 'view'> & {
   readonly pads: readonly Pad[];
   readonly home: Part;
 };
+
+interface Imported {
+  readonly board: Board;
+  readonly found: PartEstimates | null;
+}
 
 const batch = 3;
 
@@ -172,6 +178,14 @@ const outlinesOf = (home: Part, other: Part | undefined) =>
     return box ? [{ over, box }] : [];
   });
 
+const absenceOf = (part: Part): Question['absent'] => {
+  if (unpopulated(part)) {
+    return 'file';
+  }
+
+  return part.layout?.dnpEvidence === 'ai' ? 'ai' : undefined;
+};
+
 const inspect = (home: Part, other: Part | undefined): Question | undefined => {
   const [side, lands] = [home, other ?? home]
     .map((part) => [part, boardviewPads(part)] as const)
@@ -191,7 +205,7 @@ const inspect = (home: Part, other: Part | undefined): Question | undefined => {
 
   const body = drawnBody(home, home) ?? (other && drawnBody(other, home));
 
-  const absent = unpopulated(home);
+  const absent = absenceOf(home);
   const sight = { absent, body, home, pads: lands, view };
 
   return {
@@ -206,7 +220,7 @@ const inspect = (home: Part, other: Part | undefined): Question | undefined => {
     center: middle(home, other),
     twoFaced: other !== undefined,
     absent,
-    header: body || absent ? undefined : bareRow(home, side, lands),
+    header: body || absent === 'file' ? undefined : bareRow(home, side, lands),
   };
 };
 
@@ -267,6 +281,36 @@ export const questions = (board: Board): readonly Question[] => {
   return result;
 };
 
+const estimated = new WeakMap<PartEstimates, readonly Question[]>();
+
+const centered = (asked: Question, center = asked.center): Question => ({ ...asked, center });
+
+/**
+ * List the footprints of a board as they look with the answers of the AI. A correction replaces such
+ * an answer, so its body stands where the file alone would put it.
+ */
+const asking = ({ board, found }: Imported) => {
+  if (!found) {
+    return questions(board);
+  }
+
+  const saved = estimated.get(found);
+
+  if (saved) {
+    return saved;
+  }
+
+  const imported = questions(board);
+  const centers = new Map(imported.map((asked) => [asked.package, asked.center]));
+
+  const shown = questions(correct(board, found.estimates));
+  const result = shown.map((asked) => centered(asked, centers.get(asked.package)));
+
+  estimated.set(found, result);
+
+  return result;
+};
+
 const keep = 'keep';
 const none = 'none';
 
@@ -318,6 +362,7 @@ const settle = (footprint: string, { choice, width, height, opposite, over }: An
 
 const messages = UiSchema.TaggedEnum({
   Answer: { package: Schema.String, answer },
+  Arrived: {},
   Check: {},
   More: {},
   Open: {},
@@ -453,7 +498,9 @@ const chosen = (value: string): Answer['choice'] =>
 
 const estimate = ({ absent, body, lands }: Question) => {
   if (absent) {
-    return 'The file marks this part as not fitted.';
+    return absent === 'ai'
+      ? 'The AI says that nothing is fitted here.'
+      : 'The file marks this part as not fitted.';
   }
 
   if (!body) {
@@ -475,12 +522,35 @@ const standing = ({ absent, body }: Question) =>
         [none, 'Not fitted'],
       ] as const);
 
+const halts = {
+  limit: ' The daily limit for AI was reached.',
+  time: ' It took too long, so the AI stopped.',
+  unavailable: ' The AI stopped answering.',
+};
+
+/** Say how far the AI came. */
+const estimatesNote = ({ asked, estimates, stopped }: PartEstimates) =>
+  `The AI recognised ${estimates.length} of ${asked} kinds of parts.${stopped ? halts[stopped] : ''}`;
+
 const heading = Html.ref('CheckHeading', 'h1');
+
+/** The page before this one is gone, so a screen reader would lose its place. */
+const arrive = Mount.make('FocusIntro', {}, (node: HTMLElement) =>
+  Effect.sync(() => {
+    node.focus();
+
+    return messages.Arrived();
+  }),
+);
 
 /** Offer to correct the parts that matter most before a private board opens. The user need not answer. */
 export const partCheck = Html.component({
   name: 'PartCheck',
-  props: Schema.Struct({ board: boardSchema }),
+  props: Schema.Struct({
+    board: boardSchema,
+    /** What the AI says, if it was asked. */
+    found: Schema.NullOr(partEstimates),
+  }),
   model: Schema.Struct({
     checking: Schema.Boolean,
     shown: Schema.Int,
@@ -497,6 +567,7 @@ export const partCheck = Html.component({
         answers: { ...step.model.answers, [message.package]: message.answer },
         problem: null,
       }),
+    Arrived: (step) => step.model,
     // The button that had focus is gone, so a screen reader would lose its place.
     Check: (step) =>
       step.evolve({ checking: true }).run(HtmlCommand.focus(heading, () => Component.noop)),
@@ -514,11 +585,14 @@ export const partCheck = Html.component({
 
       const changes = settled.filter((found): found is Correction => typeof found !== 'string');
 
-      return step.emit({ _tag: 'Open', board: correct(step.props.board, changes) });
+      const { board, found } = step.props;
+      const answers = [...(found?.estimates ?? []), ...changes];
+
+      return step.emit({ _tag: 'Open', board: correct(board, answers) });
     },
   },
   view: (h, model) => {
-    const asked = questions(h.props.board);
+    const asked = asking(h.props);
 
     if (!model.checking) {
       const open = h.button.class('primary').on('click', messages.Open());
@@ -526,13 +600,18 @@ export const partCheck = Html.component({
       const check = h.button.on('click', messages.Check()).children('Check parts');
       const hint = h.p('If you have the board or know its parts, you can correct them first.');
       const advice = asked.length > 0 ? [hint] : [];
+      const { found } = h.props;
+      const news = found ? [h.p(estimatesNote(found))] : [];
       const buttons = asked.length > 0 ? [skip, check] : [skip];
       const actions = h.div.class('choice').children(...buttons);
+      const focus = arrive().pipe(Mount.map((message) => message));
+      const title = h.h1.attr('tabindex', '-1').onMount(focus);
 
       return h.section
         .class('preview part-check')
         .children(
-          h.h1('Your board is ready'),
+          title.children('Your board is ready'),
+          ...news,
           h.p(
             'The file does not say how big parts are, so their bodies are estimates. A wrong body can hide a contact or show one that is covered, so the probe may name the wrong contact.',
           ),

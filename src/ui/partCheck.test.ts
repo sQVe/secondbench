@@ -5,6 +5,7 @@ import { Locator, TestHost } from 'effect/ui/testing';
 
 import raw from '../../boards/gm702b/board.json' with { type: 'json' };
 import type { Board, Part } from '../core/board.ts';
+import { correct } from '../core/correction.ts';
 import { partCheck, questions } from './partCheck.ts';
 
 const template = raw as unknown as Board;
@@ -155,7 +156,7 @@ it('asks about a large part marked as not fitted, unless its footprint is fitted
   const found = questions(boardOf(alone, shared, fitted));
 
   expect(found.map(({ references }) => references)).toEqual([['U2'], ['U4']]);
-  expect(found.map(({ absent }) => absent)).toEqual([true, false]);
+  expect(found.map(({ absent }) => absent)).toEqual(['file', undefined]);
 });
 
 it('lists every part that an answer reaches, if one of them is large', () => {
@@ -238,7 +239,7 @@ const more = HtmlLocator.role('button', { name: 'Show more parts' });
 it.effect('opens the board with its estimates without a question', () =>
   Effect.gen(function* () {
     const board = boardOf(body);
-    const play = yield* HtmlPlay.make(partCheck, { board });
+    const play = yield* HtmlPlay.make(partCheck, { board, found: null });
 
     yield* play.expect(hint).toExist();
     yield* play.expect(kind).toBeAbsent();
@@ -250,7 +251,7 @@ it.effect('opens the board with its estimates without a question', () =>
 
 it.effect('offers no check of a board without parts', () =>
   Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf() });
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(), found: null });
 
     yield* play.expect(skip).toExist();
     yield* play.expect(check).toBeAbsent();
@@ -260,7 +261,7 @@ it.effect('offers no check of a board without parts', () =>
 
 it.effect('moves the focus to the heading of the questions', () =>
   Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body) });
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body), found: null });
 
     yield* play.click(check);
     yield* play.expect(HtmlLocator.role('heading', { name: 'Check these parts' })).toBeFocused();
@@ -270,7 +271,7 @@ it.effect('moves the focus to the heading of the questions', () =>
 it.effect('opens the board unchanged if nothing is corrected', () =>
   Effect.gen(function* () {
     const board = boardOf(body);
-    const play = yield* HtmlPlay.make(partCheck, { board });
+    const play = yield* HtmlPlay.make(partCheck, { board, found: null });
     yield* play.click(check);
 
     yield* play.expect(width).toBeAbsent();
@@ -282,7 +283,7 @@ it.effect('opens the board unchanged if nothing is corrected', () =>
 
 it.effect('opens the board with the corrected body, once its size is usable', () =>
   Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body) });
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body), found: null });
     yield* play.click(check);
 
     yield* play.change(kind, { value: 'sensor' });
@@ -316,7 +317,7 @@ it.effect('takes the size and the place of an outline that the user picks', () =
     };
 
     const board = boardOf(part('U1', 'Lab:Drawn', 3, { fit, layout: drawing }));
-    const play = yield* HtmlPlay.make(partCheck, { board });
+    const play = yield* HtmlPlay.make(partCheck, { board, found: null });
     const pick = HtmlLocator.role('button', { name: 'Part drawing of Lab:Drawn, 4 × 4 mm' });
     yield* play.click(check);
 
@@ -349,7 +350,7 @@ it.effect('shows a whole outline that reaches past the rest of the footprint', (
   Effect.gen(function* () {
     const silkscreen = { left: -10, top: -2, right: 10, bottom: 18 };
     const board = boardOf(part('U1', 'Lab:Drawn', 3, { layout: { ...layout, silkscreen } }));
-    const play = yield* HtmlPlay.make(partCheck, { board });
+    const play = yield* HtmlPlay.make(partCheck, { board, found: null });
     yield* play.click(check);
     yield* play.change(kind, { value: 'module' });
 
@@ -361,7 +362,7 @@ it.effect('shows a whole outline that reaches past the rest of the footprint', (
 
 it.effect('takes a part off the board that is not fitted', () =>
   Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body) });
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body), found: null });
     yield* play.click(check);
 
     yield* play.change(kind, { value: 'none' });
@@ -376,7 +377,7 @@ it.effect('fits a part that the file marks as not fitted, once the user describe
   Effect.gen(function* () {
     const marked = { ...outlined(9), dnp: true };
     const board = boardOf(part('U2', 'Lab:Drawn', 3, { mounted: false, layout: marked }));
-    const play = yield* HtmlPlay.make(partCheck, { board });
+    const play = yield* HtmlPlay.make(partCheck, { board, found: null });
     yield* play.click(check);
 
     yield* play.expect(Locator.text('The file marks this part as not fitted.')).toExist();
@@ -393,7 +394,7 @@ it.effect('fits a part that the file marks as not fitted, once the user describe
 it.effect('shows three footprints, and more on request', () =>
   Effect.gen(function* () {
     const parts = [1, 2, 3, 4].map((n) => part('U' + String(n), 'Lab:P' + String(n), n));
-    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(...parts) });
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(...parts), found: null });
     yield* play.click(check);
     const last = HtmlLocator.label('What is Lab:P1');
 
@@ -409,6 +410,7 @@ it.effect('asks about a footprint that is named like a property of every object'
   Effect.gen(function* () {
     const play = yield* HtmlPlay.make(partCheck, {
       board: boardOf(part('U1', 'constructor', 2)),
+      found: null,
     });
 
     yield* play.click(check);
@@ -421,7 +423,7 @@ it.effect('fits a header where the user ticks a bare row, and takes it back', ()
   Effect.gen(function* () {
     const courtyard = [square(1, 3, 6)];
     const board = boardOf(holed('Lab:Row', row(4, 2.54), { layout: { ...layout, courtyard } }));
-    const play = yield* HtmlPlay.make(partCheck, { board });
+    const play = yield* HtmlPlay.make(partCheck, { board, found: null });
     yield* play.click(check);
     const tick = HtmlLocator.role('checkbox', { name: 'Lab:Row: Row, 4 × 1 holes' });
 
@@ -446,7 +448,7 @@ it.effect('leaves the holes of a ticked row once the user says that it is someth
   Effect.gen(function* () {
     const courtyard = [square(1, 3, 6)];
     const board = boardOf(holed('Lab:Row', row(4, 2.54), { layout: { ...layout, courtyard } }));
-    const play = yield* HtmlPlay.make(partCheck, { board });
+    const play = yield* HtmlPlay.make(partCheck, { board, found: null });
     yield* play.click(check);
     const tick = HtmlLocator.role('checkbox', { name: 'Lab:Row: Row, 4 × 1 holes' });
     const described = HtmlLocator.label('What is Lab:Row');
@@ -461,5 +463,68 @@ it.effect('leaves the holes of a ticked row once the user says that it is someth
     expect(play.root.emitted).toMatchObject([
       { board: { parts: [{ fit: { type: 'module', offsetX: 1, offset: 3 } }] } },
     ]);
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+const chip = { package: 'Lab:Drawn', fitted: true, kind: 'chip', width: 3, height: 2 } as const;
+const guess = { ...chip, opposite: false, confidence: 0.7 };
+
+it.effect('opens the board with the answers of the AI, and says how far it came', () =>
+  Effect.gen(function* () {
+    const found = { asked: 23, estimates: [guess], stopped: 'limit' } as const;
+    const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body), found });
+
+    const note = Locator.text(
+      'The AI recognised 1 of 23 kinds of parts. The daily limit for AI was reached.',
+    );
+
+    yield* play.expect(note).toExist();
+    yield* play.click(skip);
+
+    expect(play.root.emitted).toMatchObject([
+      { board: { parts: [{ fit: { kind: 'chip', width: 3, confidence: 0.7 } }] } },
+    ]);
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('says when the AI left out a part, and lets the user bring it back', () =>
+  Effect.gen(function* () {
+    const board = boardOf(part('U1', 'Lab:Drawn', 8, { fit }));
+
+    const found = {
+      asked: 1,
+      estimates: [{ package: 'Lab:Drawn', fitted: false, confidence: 0.7 }],
+    } as const;
+
+    const play = yield* HtmlPlay.make(partCheck, { board, found });
+
+    yield* play.click(check);
+    yield* play.expect(Locator.text('The AI says that nothing is fitted here.')).toExist();
+    yield* play.change(kind, { value: 'chip' });
+    yield* play.type(width, '6');
+    yield* play.type(height, '4');
+    yield* play.click(open);
+
+    expect(play.root.emitted).toMatchObject([
+      { board: { parts: [{ mounted: true, fit: { kind: 'chip', corrected: true } }] } },
+    ]);
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('puts the answer of the user in place of that of the AI', () =>
+  Effect.gen(function* () {
+    const board = boardOf(body);
+    const found = { asked: 1, estimates: [guess] };
+    const play = yield* HtmlPlay.make(partCheck, { board, found });
+
+    yield* play.click(check);
+    yield* play.expect(Locator.text('Estimated: Chip, 3 × 2 mm.')).toExist();
+    yield* play.change(kind, { value: 'sensor' });
+    yield* play.type(width, '5');
+    yield* play.click(open);
+
+    const answer = { ...chip, kind: 'sensor', width: 5, opposite: false } as const;
+
+    expect(play.root.emitted).toEqual([{ _tag: 'Open', board: correct(board, [answer]) }]);
   }).pipe(Effect.provide(TestHost.layer())),
 );

@@ -100,7 +100,7 @@ const estimate = Schema.Union([
 export type Estimate = typeof estimate.Type;
 
 /** What the AI says about a board, and why it stopped before the last footprint. */
-const partEstimates = Schema.Struct({
+export const partEstimates = Schema.Struct({
   asked: Schema.Int,
   estimates: Schema.Array(estimate),
   stopped: Schema.optionalKey(Schema.Literals(['limit', 'time', 'unavailable'])),

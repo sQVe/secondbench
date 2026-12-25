@@ -3,8 +3,14 @@ import { BrowserHost } from 'effect/ui/html';
 
 import { boardSchema } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
+import type { PartEstimates } from '../core/correction.ts';
 import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
+
+interface Imported {
+  readonly board: Board;
+  readonly found: PartEstimates | null;
+}
 
 const root = document.querySelector('#root');
 
@@ -49,21 +55,22 @@ const staleLink = new URLSearchParams(location.search).get('preview') === 'stale
 
 const chooseFile = Effect.gen(function* () {
   const { preview } = yield* Effect.promise(() => import('../ui/preview.ts'));
-  const selectedBoard = yield* Deferred.make<Board>();
+  const selectedBoard = yield* Deferred.make<Imported>();
 
   yield* BrowserHost.mountEffect(preview, { staleLink }, root, {
-    onEmit: ({ board }) => Deferred.doneUnsafe(selectedBoard, Effect.succeed(board)),
+    onEmit: ({ board, found }) =>
+      Deferred.doneUnsafe(selectedBoard, Effect.succeed({ board, found })),
   });
 
   return yield* Deferred.await(selectedBoard);
 }).pipe(Effect.scoped);
 
-const checkParts = (board: Board) =>
+const checkParts = ({ board, found }: Imported) =>
   Effect.gen(function* () {
     const { partCheck } = yield* Effect.promise(() => import('../ui/partCheck.ts'));
     const checked = yield* Deferred.make<Board>();
 
-    yield* BrowserHost.mountEffect(partCheck, { board }, root, {
+    yield* BrowserHost.mountEffect(partCheck, { board, found }, root, {
       onEmit: (event) => Deferred.doneUnsafe(checked, Effect.succeed(event.board)),
     });
 
