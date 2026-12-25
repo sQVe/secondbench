@@ -7,6 +7,7 @@ import sys
 RAW_LIMIT = 32 * 1024**2
 LAYOUT_LIMIT = 24 * 1024**2
 TOKEN_LIMIT = 8_000_000
+QUOTED_LIMIT = 100_000
 DEPTH_LIMIT = 128
 FOOTPRINT_LIMIT = 2000
 PAD_LIMIT = 12_000
@@ -18,12 +19,21 @@ OUTLINE, DRILLS, LAYOUT, FILE, DEPTH, TOKENS, FOOTPRINTS, PADS, TRACKS, VIAS, LA
 
 # Split text exactly as KiCad does, or an asset could hide from this scan and still load. KiCad reads
 # line by line: a string ends on its own line, "#" starts a comment only at the start of a line, and
-# a quote inside a bare word is part of that word. Only embedded data contains a bare "|".
+# a quote inside a bare word is part of that word. A bare "|" only encloses embedded data.
 GAP = rb"[ \t\r]++|\n[ \t\r]*+#[^\n]*+|\n"
 WORD = rb"[^ \t\r\n()\"|][^ \t\r\n()|]*+"
 STRING = rb'"(?:[^"\\\n]|\\[^\n])*+"'
-TOKEN = re.compile(rb"\((?:%s)*+(%s)?|(\))|((?:%s|%s|%s)++)|\|" % (GAP, WORD, GAP, WORD, STRING))
+SPLIT = rb"\((?:%s)*+(%s)?|(\))|((?:%s|%s|%s)++)|\|"
+TOKEN = re.compile(SPLIT % (GAP, WORD, GAP, WORD, STRING))
 FIELD = re.compile(rb"%s|%s" % (WORD, STRING))
+
+# In layouts from before this version, "|" is a letter like any other. Some of KiCad's own parsers still split a word
+# there, so KiCad must get such a word in quotes, which all of them read alike.
+BAR = 20240706
+OLD_WORD = WORD.replace(b"|", b"")
+OLD_TOKEN = re.compile(SPLIT % (GAP, OLD_WORD, GAP, OLD_WORD, STRING))
+OLD_FIELD = re.compile(rb"%s|(%s)|%s" % (GAP, OLD_WORD, STRING))
+HEADER = re.compile(rb"\(kicad_pcb[ \t\r\n]+\(version (\d{8}|\d)\)")
 
 # KiCad saves the shapes of text in a custom font, but reads them only if it has the font. The container has none.
 ASSETS = {b"embedded_files": "files", b"image": "images", b"render_cache": "fonts"}
@@ -40,16 +50,23 @@ class Item:
         self.head, self.start, self.layer = head, start, None
 
 
-def without(source, spans):
+def quoted(word):
+    return b'"' + word.replace(b"\\", b"\\\\").replace(b'"', b'\\"') + b'"'
+
+
+def without(source, spans, words=()):
+    """Cut the spans and put quotes around the words that lie outside them."""
     kept, position = [], 0
-    for start, end in sorted(spans):
+    for start, end, word in sorted([*((*span, False) for span in spans), *((*span, True) for span in words)]):
         # An asset can lie inside a drawing that goes too.
         if start < position:
             continue
         # The rest of this line could otherwise become a comment.
-        if COMMENT.match(source, end):
+        if not word and COMMENT.match(source, end):
             sys.exit(10)
         kept.append(source[position:start])
+        if word:
+            kept.append(quoted(source[start:end]))
         position = end
     return b" ".join([*kept, source[position:]])
 
@@ -57,6 +74,11 @@ def without(source, spans):
 def compact(source):
     """Cut indents, empty lines and comments. No string holds a line break, and KiCad limits the length of a line."""
     return INDENT.sub(b"\n", source)
+
+
+def reads_bar_as_letter(source):
+    header = HEADER.match(source)
+    return bool(header) and int(header[1]) < BAR
 
 
 def undisplayed_layers(rows):
@@ -70,17 +92,26 @@ def undisplayed_layers(rows):
 
 
 def scan(source):
-    """Find the assets, the drawings by layer, the layer table's rows and what a preview must leave out."""
+    """Find the assets, the drawings by layer, the layer table's rows, what to leave out and the words to quote."""
     stack, assets, drawings, rows, omitted = [], [], [], [], set()
     asset = None
     position = footprints = 0
-    for count, token in enumerate(TOKEN.finditer(source)):
+    old, words = reads_bar_as_letter(source), []
+    for count, token in enumerate((OLD_TOKEN if old else TOKEN).finditer(source)):
         if token.start() != position or (count and not stack):
             sys.exit(10)
         if count == TOKEN_LIMIT:
             sys.exit(TOKENS)
         position = token.end()
         head, close, fields = token.groups()
+        if old and b"|" in (head or b""):
+            sys.exit(10)
+        if old and b"|" in (fields or b""):
+            for word in OLD_FIELD.finditer(source, token.start(), token.end()):
+                if b"|" in (word[1] or b""):
+                    if len(words) == QUOTED_LIMIT:
+                        sys.exit(TOKENS)
+                    words.append(word.span())
         if count == 0 and head != b"kicad_pcb":
             sys.exit(10)
         if fields:
@@ -117,7 +148,7 @@ def scan(source):
                 asset = stack[-1]
     if stack or not position or position != len(source):
         sys.exit(10)
-    return assets, drawings, rows, sorted(omitted)
+    return assets, drawings, rows, sorted(omitted), words
 
 
 def read_layout(source):
@@ -127,11 +158,11 @@ def read_layout(source):
     if b"\0" in source:
         sys.exit(10)
     source = source.strip(b" \t\r\n")
-    assets, drawings, rows, omitted = scan(source)
-    layout = compact(without(source, assets))
+    assets, drawings, rows, omitted, words = scan(source)
+    layout = compact(without(source, assets, words))
     if len(layout) > LAYOUT_LIMIT:
         layers = undisplayed_layers(rows)
-        layout = compact(without(source, assets + [span for layer, span in drawings if layer in layers]))
+        layout = compact(without(source, assets + [span for layer, span in drawings if layer in layers], words))
     if len(layout) > LAYOUT_LIMIT:
         sys.exit(LAYOUT)
     return layout, omitted
