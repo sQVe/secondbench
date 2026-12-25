@@ -58,7 +58,7 @@ const hitTolerance = 0.00001;
 export const populate = (
   board: Board,
   back: boolean,
-  opposite: readonly Part[] = [],
+  opposite: readonly Part[],
 ): {
   group: Group;
   parts: ReturnType<typeof components>;

@@ -20,7 +20,7 @@ it('estimates tab and edge solder without giving it any physical probe hits', ()
     parts: gas.parts.map((p) => Object.assign({}, p, { models: [] })),
   };
 
-  const scene = populate(board, false);
+  const scene = populate(board, false, []);
   const tabs = scene.inferred.filter((item) => item.profile === 'tab');
   expect(tabs).toHaveLength(4);
   expect(scene.joints.filter((item) => item.profile === 'flush')).toHaveLength(8);
@@ -278,7 +278,7 @@ it('draws and probes a plain case with a type exactly as one without it', () => 
     const size = { evidence: 'drilled-fab', width: 5, height: 1.5, offsetX: 0, offset: 0 };
     const part = { ...component, fit: { kind: 'through', ...size, ...fit } };
     const board: Board = { ...gas, meshes: {}, parts: [part] };
-    const scene = populate(board, false);
+    const scene = populate(board, false, []);
     const shape = scene.parts.map((mesh) => mesh.geometry.getAttribute('position').array);
     const picks = [-3, -2, 0, 2, 3].map((x) => pick(board, { x: 6 + x, y: 6.9 })?.pad?.id);
 
@@ -321,7 +321,7 @@ it('preserves independent solder estimates when only two feet of a package match
 
   const planned = estimatedJoints(part).map((j) => j.pad.id);
   expect(planned).toEqual(remaining);
-  const scene = populate(board, false);
+  const scene = populate(board, false, []);
   expect(scene.joints).toHaveLength(2);
   expect(scene.inferred.map((d) => d.pad.id)).toEqual(remaining);
   scene.dispose();
@@ -387,7 +387,7 @@ it('preserves the other end of a partially matched LED without granting syntheti
 
   const part = { ...led, estimatedTerminals: [{ padId: first.id, vertices: [0, 1, 2] }] };
   const board = { ...boost, parts: [part] };
-  const scene = populate(board, false);
+  const scene = populate(board, false, []);
   expect(scene.inferred.map((d) => d.pad.id)).toEqual([second.id]);
   expect(pick(board, { x: led.x, y: led.y })?.pad).toBeNull();
   scene.dispose();
