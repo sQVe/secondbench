@@ -24,9 +24,9 @@ skip.
 
 Take the risk of each kind of estimate from the known boards, not from a guess. A body of unknown
 kind is wrong most often. Then come parts with no body that have two contacts or more, or are 10 mm
-or longer, and then parts marked as not fitted. A drilled part, or a body whose size differs from
-the fabrication drawing, is wrong about one time in four. Other bodies and single small lands are
-rarely wrong.
+or longer without a drilled contact, and then parts marked as not fitted. A drilled part, or a body
+whose size differs from the fabrication drawing, is wrong about one time in four. Other bodies and
+single small lands are rarely wrong.
 
 Also ask about a part that would otherwise be missing without a word: one without pads that has an
 outline, such as a display, and one that the file marks as not fitted. Ask only if it is 10 mm or

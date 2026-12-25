@@ -115,6 +115,9 @@ const agrees = (body: Box, drawing: Box) => {
   );
 };
 
+/** Smaller holes only carry heat away. */
+const isDrilled = (pads: readonly Pad[]) => pads.some((pad) => pad.drill >= smallestLeg);
+
 const riskOf = ({ absent, body, home, pads, view }: Sight) => {
   if (absent) {
     return risks.absent;
@@ -123,19 +126,19 @@ const riskOf = ({ absent, body, home, pads, view }: Sight) => {
   if (!body) {
     const single = new Set(pads.map((pad) => pad.number)).size <= 1;
 
-    return single && !isLarge(view) ? risks.single : risks.missing;
+    const plain = isDrilled(pads) || !isLarge(view);
+
+    return single && plain ? risks.single : risks.missing;
   }
 
   if (vague.has(body.kind)) {
     return risks.vague;
   }
 
-  // Smaller holes only carry heat away.
-  const drilled = pads.some((pad) => pad.drill >= smallestLeg);
   const drawing = around(home.layout?.fabrication.flat() ?? []);
   const differs = drawing !== undefined && !agrees(body.box, drawing);
 
-  return drilled || differs ? risks.loose : risks.plain;
+  return isDrilled(pads) || differs ? risks.loose : risks.plain;
 };
 
 const weigh = (sight: Sight) => {

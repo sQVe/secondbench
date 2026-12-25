@@ -104,7 +104,7 @@ it('asks first about bodies of the kinds that are most often wrong', () => {
 
 const agreeing = (half: number) => ({ ...layout, fabrication: [square(0, 0, half)] });
 
-it('asks about a large part without contacts before likely estimates, and about a hole last', () => {
+it('asks about a large part without contacts before likely estimates and holes', () => {
   const land = (drill: number) => {
     const [first] = part('J1', 'Lab:Drilled', 3).pads;
 
@@ -121,7 +121,7 @@ it('asks about a large part without contacts before likely estimates, and about 
   const board = boardOf(
     chip('J1', 'Lab:Drilled', 8, 1),
     chip('U1', 'Lab:Cooled', 8, 0.2),
-    part('H1', 'Lab:Hole', 0, { pads: land(3) }),
+    part('H1', 'Lab:Hole', 0, { pads: land(3), layout: agreeing(6) }),
     part('U2', 'Lab:Display', 0, { pads: [], layout: agreeing(9) }),
     part('U3', 'Lab:Marked', 3, { layout: { ...agreeing(9), dnp: true } }),
   );
@@ -130,8 +130,8 @@ it('asks about a large part without contacts before likely estimates, and about 
     'Lab:Display',
     'Lab:Marked',
     'Lab:Drilled',
-    'Lab:Cooled',
     'Lab:Hole',
+    'Lab:Cooled',
   ]);
 });
 
