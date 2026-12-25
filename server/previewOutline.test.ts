@@ -13,7 +13,7 @@ const signedIn = async () => ({
   dispose: async () => undefined,
 });
 
-const estimate = { width: 40, height: 30.5 };
+const estimate = { width: 40, height: 30.5, basis: 'parts' as const };
 
 it('offers an estimated outline, and uses it only for the layout sent to that address', async () => {
   const calls: unknown[] = [];
@@ -22,7 +22,9 @@ it('offers an estimated outline, and uses it only for the layout sent to that ad
     async (source, _signal, estimateOutline) => {
       calls.push([source.toString(), estimateOutline]);
 
-      return estimateOutline === true ? { ...board, outlineEstimated: true } : { estimate };
+      return estimateOutline === true
+        ? { ...board, outlineEstimated: 'parts' as const }
+        : { estimate };
     },
     { authenticate: signedIn },
   );
@@ -51,7 +53,7 @@ it('offers an estimated outline, and uses it only for the layout sent to that ad
     expect(await offered.json()).toEqual(estimate);
     const accepted = await send('/estimate-outline', 'first');
     expect(accepted.status).toBe(200);
-    expect(await accepted.json()).toMatchObject({ outlineEstimated: true });
+    expect(await accepted.json()).toMatchObject({ outlineEstimated: 'parts' as const });
     const next = await send('', 'second');
     expect(next.status).toBe(409);
 

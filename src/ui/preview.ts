@@ -62,8 +62,13 @@ const failed = (status: string) => messages.Session({ signedIn: true, status });
 const decode = Schema.decodeUnknownSync(boardSchema);
 const decodeEstimate = Schema.decodeUnknownSync(outlineEstimate);
 
-const offerText = ({ width, height }: OutlineEstimate) =>
-  `KiCad cannot close the board outline. Its outer edge measures ${width.toFixed(1)} × ${height.toFixed(1)} mm. Use it for this preview? Some cutouts may be missing. Your file will stay unchanged.`;
+const offerText = ({ width, height, basis }: OutlineEstimate) => {
+  const size = `${width.toFixed(1)} × ${height.toFixed(1)} mm`;
+
+  return basis === 'parts'
+    ? `This layout has no board edge. A rectangle around its parts measures ${size}. Use it for this preview? The real board can have another size and shape. Your file will stay unchanged.`
+    : `KiCad cannot close the board outline. Its outer edge measures ${size}. Use it for this preview? Some cutouts may be missing. Your file will stay unchanged.`;
+};
 
 const copied = async (file: Blob) => {
   try {
