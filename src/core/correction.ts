@@ -23,6 +23,14 @@ export interface Box {
   readonly bottom: number;
 }
 
+/** What a model says about one footprint. `confidence` is its own estimate that this is right, from 0 to 1. */
+export type PartEstimate = { readonly confidence: number } & (
+  | { readonly fitted: false }
+  | Omit<Fitted, 'package' | 'over'>
+);
+
+export type Estimate = PartEstimate & { readonly package: string };
+
 export const partKinds = [
   'array',
   'capacitor',

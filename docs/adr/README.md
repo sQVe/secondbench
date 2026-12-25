@@ -32,6 +32,7 @@ module structure, file names, results, tests and compatibility; project ADRs do 
 - [0026: Keep each board in a pack with its own licence](./0026-board-packs-with-own-licence.md)
 - [0034: Import third-party boards in an isolated container](./0034-isolate-board-imports.md)
 - [0044: Ask the user about parts instead of adding rules](./0044-ask-about-parts.md)
+- [0045: Estimate private parts with a hosted language model](./0045-estimate-private-parts-with-a-hosted-model.md)
 - [0005: Choose AI cases from simulator-enumerated faults](./0005-ai-cases-from-enumerated-faults.md)
 
 ### Bench session

@@ -29,6 +29,10 @@ imports = ["board"]
 path = "server/engine"
 imports = ["circuit", "simulation"]
 
+[modules.estimates]
+path = "server/estimates"
+imports = ["correction"]
+
 [modules.partCheck]
 path = "src/ui/partCheck.ts"
 imports = ["board", "correction", "render"]
