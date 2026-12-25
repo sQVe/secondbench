@@ -66,7 +66,7 @@ const risks = {
   plain: 0.05,
 };
 
-const agreement = 0.2;
+const sizeTolerance = 0.2;
 
 // A smaller outline without pads is nearly always a mounting hole, and a smaller part that the file
 // marks as not fitted is nearly always missing.
@@ -110,8 +110,8 @@ const agrees = (body: Box, drawing: Box) => {
   const height = drawing.bottom - drawing.top;
 
   return (
-    Math.abs(body.right - body.left - width) <= agreement * width &&
-    Math.abs(body.bottom - body.top - height) <= agreement * height
+    Math.abs(body.right - body.left - width) <= sizeTolerance * width &&
+    Math.abs(body.bottom - body.top - height) <= sizeTolerance * height
   );
 };
 
