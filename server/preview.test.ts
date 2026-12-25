@@ -7,6 +7,7 @@ import { expect, it } from '@effect/vitest';
 
 import { previewServer } from './preview.ts';
 import { localAuth } from './previewAuth.ts';
+import { MissingKicadError } from './previewWorker.ts';
 
 const fixture = async (
   run: Parameters<typeof previewServer>[0],
@@ -89,6 +90,45 @@ it('rejects anonymous, unrelated-origin and invalid uploads before starting the 
     const empty = await fetch(url, { method: 'POST', headers });
     expect(empty.status).toBe(413);
     expect(runs).toBe(0);
+  } finally {
+    await server.close();
+  }
+});
+
+it('says that KiCad is missing and hides any other fault', async () => {
+  const faults = [new MissingKicadError(), new Error('secret path')];
+
+  const server = await fixture(async () => {
+    throw faults.shift() ?? new Error('Unexpected import');
+  });
+
+  try {
+    const { cookie } = await server.login();
+    const headers = { cookie, origin: server.origin, 'content-type': 'application/octet-stream' };
+    const request = { method: 'POST', headers, body: 'layout' };
+    const missing = await fetch(server.url, request);
+    expect(missing.status).toBe(503);
+    expect(await missing.text()).toContain('KiCad 10 is missing.');
+    const other = await fetch(server.url, request);
+    expect(other.status).toBe(503);
+    expect(await other.text()).toBe('Private preview is unavailable.');
+  } finally {
+    await server.close();
+  }
+});
+
+it('sends a used sign-in link to a page that says so', async () => {
+  const server = await fixture(undefined);
+
+  try {
+    const request = { method: 'POST', headers: { origin: server.origin } };
+    const file = await (await fetch(server.url + '/login', request)).text();
+    const link = (await readFile(file, 'utf8')).trim();
+    const first = await fetch(link, { redirect: 'manual' });
+    const second = await fetch(link, { redirect: 'manual' });
+    expect(first.headers.get('location')).toBe('/?preview');
+    expect(second.headers.get('location')).toBe('/?preview=stale-link');
+    expect(second.headers.getSetCookie()).toEqual([]);
   } finally {
     await server.close();
   }

@@ -25,6 +25,7 @@ const limits = [
 
 const openOutline = 16;
 const tooMuchOutput = 25;
+const noKicad = 27;
 const outOfMemory = 137;
 const crashed = 139;
 const outOfTime = 152;
@@ -33,7 +34,16 @@ const cut = 'embedded files, images, saved text shapes and unused drawings';
 
 const unreadable = 'KiCad could not read this layout. Check the file format and board outline.';
 
-/** What each exit code of the importer means. `boards/tools/preview.py` sets the codes up to 26. */
+/** The computer lacks KiCad, so this says nothing about the layout. */
+export class MissingKicadError extends Error {
+  override readonly name = 'MissingKicadError';
+
+  constructor() {
+    super('KiCad 10 is missing. Install it with its Python bindings where this server runs.');
+  }
+}
+
+/** What each exit code of the importer means. `boards/tools/preview.py` sets the codes up to 27. */
 const refusals: Partial<Record<number | string, string>> = {
   10: unreadable,
   11: 'Check the closed Edge.Cuts outline, dimensions and pad geometry.',
@@ -99,6 +109,12 @@ export const importPreview = (
         } catch {
           reject(new Error('The importer returned an incomplete outline.'));
         }
+
+        return;
+      }
+
+      if (error?.code === noKicad) {
+        reject(new MissingKicadError());
 
         return;
       }

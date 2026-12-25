@@ -57,6 +57,20 @@ const start = Effect.gen(function* () {
   return play;
 });
 
+it.effect('says that a sign-in link is stale only while signed out', () =>
+  Effect.gen(function* () {
+    for (const [signedIn, text] of [
+      [false, 'This sign-in link was already used or has expired. Get a new one.'],
+      [true, ''],
+    ] as const) {
+      const play = yield* HtmlPlay.make(preview, { staleLink: true });
+
+      yield* play.mounted(session, { _tag: 'Session', signedIn, status: '' });
+      yield* play.expect(status).toHaveText(text);
+    }
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
 it.effect('tells an unreadable file, a broken answer and a lost server apart', () =>
   Effect.gen(function* () {
     const play = yield* start;

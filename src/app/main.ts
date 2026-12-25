@@ -45,11 +45,13 @@ if (!selected) {
 
 const privateView = import.meta.env.DEV && new URLSearchParams(location.search).has('preview');
 
+const staleLink = new URLSearchParams(location.search).get('preview') === 'stale-link';
+
 const chooseFile = Effect.gen(function* () {
   const { preview } = yield* Effect.promise(() => import('../ui/preview.ts'));
   const selectedBoard = yield* Deferred.make<Board>();
 
-  yield* BrowserHost.mountEffect(preview, {}, root, {
+  yield* BrowserHost.mountEffect(preview, { staleLink }, root, {
     onEmit: ({ board }) => Deferred.doneUnsafe(selectedBoard, Effect.succeed(board)),
   });
 

@@ -113,15 +113,17 @@ export const localAuth = async (origin: string): Promise<LocalAuth> => {
       );
 
       const cookies = verified.headers.getSetCookie();
+      const accepted = cookies.length > 0;
+      const page = accepted ? '/?preview' : '/?preview=stale-link';
 
       next = 0;
 
-      if (cookies.length > 0) {
+      if (accepted) {
         await clear();
         response.setHeader('Set-Cookie', cookies);
       }
 
-      response.writeHead(redirect, { Location: '/?preview' });
+      response.writeHead(redirect, { Location: page });
       response.end();
     },
     async signedIn(request) {
