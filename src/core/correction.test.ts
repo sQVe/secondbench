@@ -143,12 +143,41 @@ it('moves the body to the other face over the same place on the board', () => {
   expect(single.parts[0]).toMatchObject({ mounted: true, fit: { corrected: true } });
 });
 
-it('leaves a part that the file marks as not fitted', () => {
-  for (const mark of [{ dnp: true }, { dnpEvidence: 'field' as const }]) {
-    const unfitted = part({ mounted: false, layout: { ...layout, ...mark } });
+const marks = [{ dnp: true }, { dnpEvidence: 'field' as const }];
 
-    expect(correct(boardOf([unfitted]), [chip]).parts[0]).toBe(unfitted);
+it('leaves a part that the file marks as not fitted if another has the same footprint', () => {
+  for (const mark of marks) {
+    const unfitted = part({ mounted: false, layout: { ...layout, ...mark } });
+    const fitted = part({ footprintId: 'two', reference: 'U2' });
+
+    expect(correct(boardOf([unfitted, fitted]), [chip]).parts[0]).toBe(unfitted);
   }
+});
+
+it('fits a part that the file marks as not fitted if the user says so', () => {
+  for (const mark of marks) {
+    const unfitted = part({ mounted: false, layout: { ...layout, ...mark } });
+    const [found] = correct(boardOf([unfitted]), [chip]).parts;
+
+    expect(found).toMatchObject({ mounted: true, fit: { width: 4 }, layout: { dnp: false } });
+    expect(found?.layout).not.toHaveProperty('dnpEvidence');
+  }
+});
+
+it('puts the body of a part without pads in the middle of its outline', () => {
+  const courtyard = [
+    [
+      { x: 2, y: 1 },
+      { x: 8, y: 5 },
+    ],
+  ];
+
+  const display = part({ pads: [], layout: { ...layout, courtyard } });
+
+  expect(correct(boardOf([display]), [chip]).parts[0]).toMatchObject({
+    mounted: true,
+    fit: { width: 4, height: 3, offsetX: 5, offset: 3 },
+  });
 });
 
 it('brings a body back to the face of its footprint without moving it on the board', () => {

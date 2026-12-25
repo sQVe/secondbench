@@ -78,7 +78,28 @@ it('asks first about large, frequent and missing bodies', () => {
   ]);
 });
 
-it('does not ask about parts that the file marks as not fitted', () => {
+const outlined = (half: number) => ({ ...layout, courtyard: [square(0, 0, half)] });
+
+it('asks about a part without pads only if its outline is larger than that of a hole', () => {
+  const display = part('U2', 'Lab:Display', 0, { pads: [], layout: outlined(9) });
+  const hole = part('H1', 'Lab:Hole', 0, { pads: [], layout: outlined(4) });
+  const logo = part('G1', 'Lab:Logo', 0, { pads: [] });
+
+  expect(order(boardOf(display, hole, logo))).toEqual(['Lab:Display']);
+});
+
+it('asks about a large part marked as not fitted, unless its footprint is fitted elsewhere', () => {
+  const large = { ...outlined(9), dnp: true };
+  const alone = part('U2', 'Lab:Alone', 3, { layout: large });
+  const shared = part('U3', 'Lab:Shared', 3, { layout: large });
+  const fitted = part('U4', 'Lab:Shared', 3);
+  const found = questions(boardOf(alone, shared, fitted));
+
+  expect(found.map(({ references }) => references)).toEqual([['U2'], ['U4']]);
+  expect(found.map(({ absent }) => absent)).toEqual([true, false]);
+});
+
+it('does not ask about small parts that the file marks as not fitted', () => {
   const flagged = part('U2', 'Lab:Flag', 3, { layout: { ...layout, dnp: true } });
   const named = part('U3', 'Lab:Value', 3, { layout: { ...layout, dnpEvidence: 'value' } });
 
@@ -228,6 +249,24 @@ it.effect('takes a part off the board that is not fitted', () =>
     yield* play.click(open);
 
     expect(play.root.emitted).toMatchObject([{ board: { parts: [{ mounted: false }] } }]);
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('fits a part that the file marks as not fitted, once the user describes it', () =>
+  Effect.gen(function* () {
+    const marked = { ...outlined(9), dnp: true };
+    const board = boardOf(part('U2', 'Lab:Drawn', 3, { mounted: false, layout: marked }));
+    const play = yield* HtmlPlay.make(partCheck, { board });
+    yield* play.click(check);
+
+    yield* play.expect(Locator.text('The file marks this part as not fitted.')).toExist();
+    yield* play.change(kind, { value: 'module' });
+    yield* play.expect(width).toHaveValue('18');
+    yield* play.click(open);
+
+    expect(play.root.emitted).toMatchObject([
+      { board: { parts: [{ mounted: true, layout: { dnp: false }, fit: { corrected: true } }] } },
+    ]);
   }).pipe(Effect.provide(TestHost.layer())),
 );
 
