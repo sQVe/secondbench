@@ -186,6 +186,13 @@ it('names the same pad whatever the file order of equal overlapping pads', () =>
   expect(everywhere(twins, [{ x: 0, y: 0 }], twins.toReversed())).toEqual(['twin-a']);
 });
 
+it('joins overlapping pads without a net if they share their number', () => {
+  const hole = { ...ring('hole', 0, 0, 6.4, 3.2), net: '' };
+  const via = { ...ring('via', 2.4, 0, 0.8, 0.5), net: '' };
+
+  expect(everywhere([hole, via], [{ x: 2.73, y: 0 }], [via, hole])).toEqual(['via']);
+});
+
 it('withholds a point where pads of different terminals overlap', () => {
   const shared = { x: 0, y: 0 };
   const first = tab('first', -0.5, 0, 2, 1);
@@ -197,7 +204,11 @@ it('withholds a point where pads of different terminals overlap', () => {
     [first, { ...second, number: '', net: 'SIGNAL' }],
     [
       { ...first, net: '' },
-      { ...second, net: '' },
+      { ...second, number: 'T', net: '' },
+    ],
+    [
+      { ...first, net: '' },
+      { ...second, number: '', net: '' },
     ],
     // One bare land joins two numbered pads. Neither number may win.
     [first, { ...second, number: 'T' }, { ...tab('bare', 0, 0, 3, 2), number: '' }],
