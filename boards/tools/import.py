@@ -104,6 +104,8 @@ except (OSError, RuntimeError):
 if preview and board is None:
     sys.exit(NEWER if saved_by_newer(source, k.GetMajorMinorVersion()) else 10)
 if preview:
+    from describe import describe
+
     check_counts(board)
 outline = k.SHAPE_POLY_SET()
 estimated = None
@@ -877,6 +879,11 @@ if preview:
     if estimated:
         result["outlineEstimated"] = estimated
     check_geometry(result)
+    absent = {i for i, fp in enumerate(footprints) if fp.IsDNP() or i in dnp_evidence}
+    descriptions = describe(footprints, absent)
+    # The board matters more than what a model could say about its parts.
+    if len(json.dumps(result)) + len(json.dumps(descriptions)) < OUTPUT_LIMIT - 1024:
+        result["descriptions"] = descriptions
 elif mode != "publish":
     result = dict(mode=mode, source=digest(source), kicad=k.GetBuildVersion(), board=result,
                   inventory=inventory, catalog=pack.get("modelCatalog"),

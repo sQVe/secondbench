@@ -7,6 +7,8 @@ import board from '../boards/gm702b/board.json' with { type: 'json' };
 import { layoutLimit } from '../src/core/board.ts';
 import { previewServer } from './preview.ts';
 
+const secret = { package: 'Lab:Part', part: '{"value":"only for the server"}' };
+
 const signedIn = async () => ({
   login: async () => '',
   verify: async () => undefined,
@@ -21,7 +23,7 @@ it('accepts a layout of exactly 32 MiB and names what the importer left out', as
     async (source) => {
       sizes.push(source.length);
 
-      return { ...board, omitted: ['files'] };
+      return { board: { ...board, omitted: ['files'] }, descriptions: [secret] };
     },
     { authenticate: signedIn },
   );
@@ -48,7 +50,9 @@ it('accepts a layout of exactly 32 MiB and names what the importer left out', as
     expect(layoutLimit).toBe(32 * 1024 * 1024);
     const accepted = await upload(layoutLimit);
     expect(accepted.status).toBe(200);
-    expect(await accepted.json()).toMatchObject({ omitted: ['files'] });
+    const text = await accepted.text();
+    expect(JSON.parse(text)).toMatchObject({ omitted: ['files'] });
+    expect(text).not.toContain(secret.part);
     const refused = await upload(layoutLimit + 1);
     expect(refused.status).toBe(413);
     expect(await refused.text()).toBe('Choose one non-empty layout up to 32 MiB.');
@@ -62,7 +66,10 @@ it('accepts a layout of exactly 32 MiB and names what the importer left out', as
 
 it('closes quietly when sign-in could not be set up', async () => {
   const setup = Promise.withResolvers<never>();
-  const preview = previewServer(async () => board, { authenticate: () => setup.promise });
+
+  const preview = previewServer(async () => ({ board, descriptions: [] }), {
+    authenticate: () => setup.promise,
+  });
 
   const listener = createServer((request, response) => {
     preview.middleware(request, response, () => response.end());

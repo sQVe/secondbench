@@ -87,6 +87,77 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual({key: round(value, 6) for key, value in layouts["XF"]["silkscreen"].items()},
                          dict(left=-1, top=-2, right=3, bottom=1))
 
+    def test_each_kind_of_part_is_described_without_what_says_where_it_is(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+
+        def part(name, at, value="LM358", extra=b"", side="F"):
+            return f"""(footprint "Lab:Chip" (layer "{side}.Cu") (at {at}) (descr "Dual amplifier") (tags "SO-8")
+              (attr smd exclude_from_bom) (property "Reference" "{name}" (at 0 0) (layer "{side}.SilkS"))
+              (property "Value" "{value}" (at 0 0) (layer "{side}.Fab"))
+              (property "MPN" "LM358DR" (at 0 0) (layer "{side}.Fab"))
+              (property "Author" "Someone" (at 0 0) (layer "{side}.Fab"))
+              (fp_line (start -2 -1) (end 2 -1) (stroke (width 0.1) (type solid)) (layer "{side}.Fab"))
+              (fp_line (start -1.235 -0.625) (end 1.235 -0.625) (stroke (width 0.1) (type solid)) (layer "{side}.Fab"))
+              (fp_circle (center 1 2) (end 1.5 2) (stroke (width 0.1) (type solid)) (layer "{side}.Fab"))
+              (pad "1" smd rect (at -2 0.5 {float(at.split()[2]) + 90}) (size 0.6 1.5) (layers "{side}.Cu"))
+              (model "/home/someone/chip.step"))""".encode().replace(b"(attr smd", b"(attr smd" + extra, 1)
+
+        def described(*parts):
+            job = preview(source.replace(b"(gr_rect ", b" ".join(parts) + b" (gr_rect ", 1))
+            self.assertEqual(job.returncode, 0, job.stderr)
+            return {d["package"]: json.loads(d["part"]) for d in json.loads(job.stdout)["descriptions"]}
+
+        found = described(part("U1", "24 13 0"), part("U7", "29 16 90"), part("IC2", "25 17 0", "TL072"))["Lab:Chip"]
+        self.assertEqual(found, dict(
+            footprint="Lab:Chip", descr="Dual amplifier", tags="SO-8", attr=["smd", "exclude_from_bom"], on="front",
+            parts=[dict(refs=["U"], value="LM358", fields='{"MPN": "LM358DR"}'),
+                   dict(refs=["IC"], value="TL072", fields='{"MPN": "LM358DR"}')],
+            models=["chip.step"], pads=[["1", "smd", -2.0, 0.5, 1.5, 0.6]], padCount=1,
+            drawings=dict(Fab=dict(box=[-2.0, -1.0, 2.0, 2.5], count=3,
+                                   shapes=[["line", -2.0, -1.0, 2.0, -1.0], ["line", -1.24, -0.62, 1.24, -0.62], ["circle", 1.0, 2.0, 1.5, 2.0]])),
+        ))  # fmt: skip
+        for other in (part("U3", "28 12 90"), part("U3", "28 12 180"), part("U3", "28 12 45")):
+            self.assertEqual(described(other)["Lab:Chip"], described(part("U1", "24 13 0"))["Lab:Chip"])
+        absent = part("U4", "24 13 0", "OPA2134", b" dnp")
+        self.assertNotIn("Lab:Chip", described(absent))
+        self.assertEqual(described(absent, part("U1", "28 12 0"))["Lab:Chip"], described(part("U1", "24 13 0"))["Lab:Chip"])
+
+    def test_a_described_part_never_says_who_made_the_board_or_what_it_connects(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        fields = {
+            "Sim.Library": r"C:\\\\Users\\\\alice\\\\x.lib", "Designer": "Alice", "Net": "VBUS", "Position": "24,13",
+            "Designator": "U7", "Description": "10uF/25V/X5R from /home/Alice Smith/x.lib", "Manufacturer": "TI",
+            "Department": "Alice", "Part Owner": "Alice", "Part Number": "X1",
+        }  # fmt: skip
+        parts = "".join(
+            f"""(footprint "Lab:Chip" (layer "F.Cu") (at {24 + i} 13) (descr "Made by /Users/Ann Smith/gen.py")
+              (property "Reference" "{name}" (at 0 0) (layer "F.SilkS"))
+              (property "Value" "74HC ~/alice/x.lib" (at 0 0) (layer "F.Fab"))
+              {"".join(f'(property "{key}" "{text}" (at 0 0) (layer "F.Fab"))' for key, text in fields.items())}
+              (fp_text user "{name}" (at 0 0) (layer "F.Fab")) (fp_text user "RX" (at 0 0) (layer "F.Fab")))"""
+            for i, name in enumerate(("VBUS_SENSE", "J_USB", "VBUS1", "U12"))
+        )
+        job = preview(source.replace(b"(gr_rect ", parts.encode() + b" (gr_rect ", 1))
+        self.assertEqual(job.returncode, 0, job.stderr)
+        (text,) = [d["part"] for d in json.loads(job.stdout)["descriptions"] if d["package"] == "Lab:Chip"]
+        self.assertNotRegex(text, "(?i)alice|smith|vbus|u12|u7|usb|24,13")
+        part = json.loads(text)
+        kept = json.dumps({"Description": "10uF/25V/X5R from", "Manufacturer": "TI", "Part Number": "X1"})
+        self.assertEqual(part["parts"], [dict(refs=["J", "U"], value="74HC", fields=kept)])
+        self.assertEqual((part["descr"], part["drawings"]["text"]), ("Made by", ["RX"]))
+
+    def test_no_layout_makes_a_description_long(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        lines = b'(fp_line (start 0 0) (end 1 1) (layer "F.Fab"))' * 30_000
+        part = b"""(footprint "Lab:Chip" (layer "F.Cu") (at 24 13)
+          (property "Reference" "%s" (at 0 0) (layer "F.SilkS"))
+          (pad "%s" smd rect (at 0 0) (size 1 1) (layers "F.Cu")) %s %s)""" % (
+            b"U" * 50_000, b"1" * 50_000, b'(model "x.step")' * 3_000, lines)  # fmt: skip
+        job = preview(source.replace(b"(gr_rect ", part + b" (gr_rect ", 1))
+        self.assertEqual(job.returncode, 0, job.stderr)
+        (text,) = [d["part"] for d in json.loads(job.stdout)["descriptions"] if d["package"] == "Lab:Chip"]
+        self.assertLess(len(text), 1_000)
+
     def test_maskless_copper_is_preserved_without_changing_the_assembly(self):
         source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b"thru_hole oval" in line)
@@ -278,11 +349,13 @@ class PreviewTest(unittest.TestCase):
 
     def test_references_to_other_files_change_nothing(self):
         source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
-        expected = json.loads(preview(source).stdout)
+        expected = preview(source).stdout
+        self.assertEqual(expected.count(b"diode.step"), 1)
         for path in (b"/import.py", b"/etc/passwd", b"file:///import.py", b"kicad-embed://x.step"):
             with self.subTest(path=path):
                 job = preview(source.replace(b"diode.step", path))
-                self.assertEqual(json.loads(job.stdout), expected)
+                name = path.split(b"/")[-1]
+                self.assertEqual(json.loads(job.stdout), json.loads(expected.replace(b"diode.step", name)))
                 self.assertNotIn(path, job.stdout)
 
     def test_a_model_name_can_make_a_header_a_socket_without_leaving_the_sandbox(self):
@@ -306,10 +379,12 @@ class PreviewTest(unittest.TestCase):
         source = source[: source.index(' (footprint "Test:OffsetDiode"')]
         job = preview((source + "".join(parts) + lines(rectangle(18, 8, 18, 10)) + ")").encode())
         self.assertEqual(job.returncode, 0, job.stderr)
-        kinds = {p["reference"]: p["fit"]["kind"] for p in json.loads(job.stdout)["parts"]}
+        self.assertNotIn(b"someone", job.stdout + job.stderr)
+        board = json.loads(job.stdout)
+        del board["descriptions"]
+        self.assertNotIn("PinSocket", json.dumps(board) + job.stderr.decode())
+        kinds = {p["reference"]: p["fit"]["kind"] for p in board["parts"]}
         self.assertEqual(kinds, dict(J20="socket", J21="header", J22="header"))
-        for text in (b"someone", b"PinSocket"):
-            self.assertNotIn(text, job.stdout + job.stderr)
 
     def test_undisplayed_drawings_go_only_when_the_layout_is_too_large(self):
         from preview import LAYOUT_LIMIT, read_layout

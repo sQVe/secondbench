@@ -154,7 +154,7 @@ const uploader = (run: typeof importPreview, uploadTimeout: number) => {
 
       const offered = 'estimate' in result;
       const code = offered ? status.estimate : status.ok;
-      const body = offered ? result.estimate : result;
+      const body = offered ? result.estimate : result.board;
 
       response.writeHead(code, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify(body));

@@ -23,7 +23,7 @@ it('offers an estimated outline, and uses it only for the layout sent to that ad
       calls.push([source.toString(), estimateOutline]);
 
       return estimateOutline === true
-        ? { ...board, outlineEstimated: 'parts' as const }
+        ? { board: { ...board, outlineEstimated: 'parts' as const }, descriptions: [] }
         : { estimate };
     },
     { authenticate: signedIn },

@@ -5,9 +5,11 @@ import { PassThrough } from 'node:stream';
 import { afterEach, expect, it } from '@effect/vitest';
 import { vi } from 'vitest';
 
+import board from '../boards/gm702b/board.json' with { type: 'json' };
 import { MissingKicadError, importPreview } from './previewWorker.ts';
 
 type Callback = (error: Error, stdout: string) => void;
+type Finish = (error: null, stdout: string) => void;
 
 interface Ending {
   readonly code: string | number | null;
@@ -117,6 +119,28 @@ it('keeps the reason when the importer stops reading early', async () => {
   done(Object.assign(new Error('stopped'), { code: 17, killed: false }), '');
   await expect(result).resolves.toContain('larger than 32 MiB');
   expect(child.kill).not.toHaveBeenCalled();
+});
+
+it('keeps the descriptions of the parts apart from the board', async () => {
+  const parts = [{ package: 'Lab:Part', part: '{"value":"LM358"}' }];
+  const child = { kill: vi.fn<() => boolean>(), once: vi.fn<() => void>(), stdin: null };
+
+  const finish = (descriptions?: readonly unknown[]) => {
+    vi.mocked(execFile).mockReturnValueOnce(child as unknown as ChildProcess);
+    const result = importPreview(Buffer.from('layout'), new AbortController().signal);
+    const done = vi.mocked(execFile).mock.lastCall?.at(-1) as unknown as Finish;
+
+    done(null, JSON.stringify({ ...board, descriptions }));
+
+    return result;
+  };
+
+  const { title } = board;
+  const described = await finish(parts);
+  expect(described).toMatchObject({ board: { title }, descriptions: parts });
+  expect(described).not.toHaveProperty('board.descriptions');
+  await expect(finish()).resolves.toMatchObject({ board: { title }, descriptions: [] });
+  await expect(finish([{}])).rejects.toThrow('incomplete');
 });
 
 it('starts each import in a scope with fixed limits', async () => {

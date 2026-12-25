@@ -51,11 +51,15 @@ const answer = async () => {
     return { board: correct(input.board, input.corrections) };
   }
 
-  const board = await open(Buffer.from(input.layout, 'base64'));
+  const opened = await open(Buffer.from(input.layout, 'base64'));
 
-  return typeof board === 'string' || 'estimate' in board
-    ? { refusal: board }
-    : { board, order: order(board), headers: headers(board) };
+  if (typeof opened === 'string' || 'estimate' in opened) {
+    return { refusal: opened };
+  }
+
+  const { board } = opened;
+
+  return { board, order: order(board), headers: headers(board) };
 };
 
 stdout.write(JSON.stringify(await answer()));

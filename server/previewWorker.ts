@@ -7,12 +7,28 @@ import { Schema } from 'effect';
 import type { Board, OutlineEstimate } from '../src/core/board.ts';
 import { boardSchema, layoutMebibytes, outlineEstimate } from '../src/core/board.ts';
 
+interface ImportedBoard {
+  readonly board: Board;
+  /** Never sent to the browser. */
+  readonly descriptions: readonly Description[];
+}
+
 /** A refusal in words, an outline the user may choose to accept, or the board. */
-type Preview = string | { readonly estimate: OutlineEstimate } | Board;
+type Preview = string | { readonly estimate: OutlineEstimate } | ImportedBoard;
+
+/** What identifies the parts with one footprint, as text for a model that names parts. */
+const description = Schema.Struct({ package: Schema.String, part: Schema.NonEmptyString });
+
+type Description = typeof description.Type;
 
 const outputLimit = 33_554_432;
 const deadline = 60_000;
 const validate = Schema.decodeUnknownSync(boardSchema);
+
+const validateDescriptions = Schema.decodeUnknownSync(
+  Schema.Struct({ descriptions: Schema.optionalKey(Schema.Array(description)) }),
+);
+
 const validateEstimate = Schema.decodeUnknownSync(outlineEstimate);
 
 const limits = [
@@ -132,9 +148,10 @@ export const importPreview = (
       }
 
       try {
-        const board = validate(JSON.parse(stdout));
+        const output: unknown = JSON.parse(stdout);
+        const { descriptions = [] } = validateDescriptions(output);
 
-        resolve(board);
+        resolve({ board: validate(output), descriptions });
       } catch {
         reject(new Error('The importer returned incomplete board geometry.'));
       }
@@ -167,9 +184,9 @@ export const importLayout = async (
 ): Promise<string | Board> => {
   const result = await importPreview(source, signal);
 
-  if (typeof result === 'string' || !('estimate' in result)) {
+  if (typeof result === 'string') {
     return result;
   }
 
-  return 'KiCad cannot close the board outline.';
+  return 'estimate' in result ? 'KiCad cannot close the board outline.' : result.board;
 };

@@ -23,7 +23,7 @@ case "$mode" in
       --ro-bind-try "$PWD/models" /models \
       --ro-bind "$PWD/LICENSE" /LICENSE --ro-bind "$PWD/pack.json" /pack.json \
       --ro-bind-try "$PWD/markings.json" /markings.json ;;
-  standalone|preview) set -- --ro-bind "$tools/preview.py" /preview.py --ro-bind "$tools/outer_edge.py" /outer_edge.py ;;
+  standalone|preview) set -- --ro-bind "$tools/preview.py" /preview.py --ro-bind "$tools/describe.py" /describe.py --ro-bind "$tools/outer_edge.py" /outer_edge.py ;;
   *) echo 'Expected publish, standalone, enriched or preview' >&2; exit 2 ;;
 esac
 exec bwrap --unshare-all --unshare-user --clearenv --disable-userns --die-with-parent --new-session \
