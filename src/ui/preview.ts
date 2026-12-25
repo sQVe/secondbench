@@ -55,6 +55,8 @@ const login = Command.make('LocalLogin', {}, () =>
   }).pipe(Effect.orElseSucceed(unavailable)),
 );
 
+const staleLink = 'This sign-in link was already used or has expired. Get a new one.';
+
 const failed = (status: string) => messages.Session({ signedIn: true, status });
 
 const decode = Schema.decodeUnknownSync(boardSchema);
@@ -124,7 +126,7 @@ const upload = Command.make(
 
 export const preview = Html.component({
   name: 'PrivatePreview',
-  props: Schema.Struct({}),
+  props: Schema.Struct({ staleLink: Schema.optionalKey(Schema.Boolean) }),
   model: Schema.Struct({
     signedIn: Schema.Boolean,
     status: Schema.String,
@@ -136,8 +138,12 @@ export const preview = Html.component({
 }).make({
   init: () => ({ signedIn: false, status: 'Checking sign-in…', busy: true, offered: null }),
   update: {
-    Session: (step, { signedIn, status }) =>
-      step.set({ signedIn, status, busy: false, offered: null }),
+    Session: (step, { signedIn, status }) => {
+      const stale = !signedIn && status === '' && step.props.staleLink === true;
+      const text = stale ? staleLink : status;
+
+      return step.set({ signedIn, status: text, busy: false, offered: null });
+    },
     Login: (step) => step.evolve({ busy: true }).run(login.make()),
     Cancel: (step) =>
       step

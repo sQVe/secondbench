@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { layoutLimit, layoutMebibytes } from '../src/core/board.ts';
 import { localAuth } from './previewAuth.ts';
-import { importPreview } from './previewWorker.ts';
+import { MissingKicadError, importPreview } from './previewWorker.ts';
 
 interface PreviewServer {
   middleware: (request: IncomingMessage, response: ServerResponse, next: () => void) => void;
@@ -251,9 +251,12 @@ export const previewServer = (
         return;
       }
 
-      void handle(request, response).catch(() => {
+      void handle(request, response).catch((error: unknown) => {
+        const reason =
+          error instanceof MissingKicadError ? error.message : 'Private preview is unavailable.';
+
         if (!response.headersSent) {
-          reply(response, status.unavailable, 'Private preview is unavailable.');
+          reply(response, status.unavailable, reason);
         }
       });
     },

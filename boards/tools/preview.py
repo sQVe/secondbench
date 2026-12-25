@@ -14,7 +14,7 @@ TRACK_LIMIT = 80_000
 OUTPUT_LIMIT = 32 * 1024**2
 
 # The worker gives each of these exit codes its own message.
-OUTLINE, DRILLS, LAYOUT, FILE, DEPTH, TOKENS, FOOTPRINTS, PADS, TRACKS, VIAS, LANDS, OUTPUT, NEWER = 12, 14, 15, *range(17, 27)
+OUTLINE, DRILLS, LAYOUT, FILE, DEPTH, TOKENS, FOOTPRINTS, PADS, TRACKS, VIAS, LANDS, OUTPUT, NEWER, NO_KICAD = 12, 14, 15, *range(17, 28)
 
 # Split text exactly as KiCad does, or an asset could hide from this scan and still load. KiCad reads
 # line by line: a string ends on its own line, "#" starts a comment only at the start of a line, and

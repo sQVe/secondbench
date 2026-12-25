@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, expect, it } from '@effect/vitest';
 import { vi } from 'vitest';
 
-import { importPreview } from './previewWorker.ts';
+import { MissingKicadError, importPreview } from './previewWorker.ts';
 
 type Callback = (error: Error, stdout: string) => void;
 
@@ -89,6 +89,7 @@ it('blames the layout neither for a missing importer nor for a visitor who left'
 
   await expect(ending({ code: 'ENOENT', killed: false })).rejects.toThrow(unavailable);
   await expect(ending(stopped, true)).rejects.toThrow(unavailable);
+  await expect(ending({ code: 27, killed: false })).rejects.toBeInstanceOf(MissingKicadError);
 });
 
 it('never runs an import for a visitor who had already left', async () => {

@@ -33,11 +33,16 @@ agreed = os.environ.get("ESTIMATE_OUTLINE_SHA256") == hashlib.sha256(source).hex
 estimating = preview and (agreed or sys.argv[2] == "estimate-outline")
 sys.path.insert(0, "/")
 if preview:
-    from preview import DRILLS, NEWER, OUTPUT, OUTPUT_LIMIT, check_counts, check_geometry, check_outline, read_layout, saved_by_newer
+    from preview import DRILLS, NEWER, NO_KICAD, OUTPUT, OUTPUT_LIMIT, check_counts, check_geometry, check_outline, read_layout, saved_by_newer
     source = source.removeprefix(b"\xef\xbb\xbf")
     source, omitted = read_layout(source)
 
-import pcbnew as k
+try:
+    import pcbnew as k
+except ModuleNotFoundError as error:
+    if preview and error.name == "pcbnew":
+        sys.exit(NO_KICAD)
+    raise
 
 from cases import described_size, spend
 from connectors import straddle_plug
