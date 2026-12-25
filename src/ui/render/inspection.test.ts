@@ -120,7 +120,7 @@ it('says when the user gave the kind and size, and does not call the kind an est
 it('says when the kind of a corrected part comes from its name', () => {
   const note = describeTyped('capacitor', 'capacitor', { corrected: true, named: true });
 
-  expect(note).toContain("Size from you, kind from the part's name");
+  expect(note).toContain("Kind from the part's name, size from you");
 });
 
 it('says when the kind and size come from the AI', () => {
@@ -128,7 +128,11 @@ it('says when the kind and size come from the AI', () => {
   const named = describeTyped('capacitor', 'capacitor', { ...guess, named: true });
 
   expect(describeTyped('chip', 'chip', guess)).toContain('Kind and size estimated by AI');
-  expect(named).toContain("Size estimated by AI, kind from the part's name");
+  expect(named).toContain("Kind from the part's name, size estimated by AI");
+
+  expect(describeTyped('chip', 'chip', guess)).toContain('by AI, but it was unsure');
+  expect(describeTyped('chip', 'chip', { ...guess, confidence: 0.9 })).not.toContain('unsure');
+  expect(describeTyped('chip', 'chip', { corrected: true })).not.toContain('unsure');
 
   expect(describeTyped('header', 'header', { ...guess, kindSeen: true })).toContain(
     'Kind from you, size estimated by AI',

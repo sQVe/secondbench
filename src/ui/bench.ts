@@ -2,7 +2,14 @@ import { Effect, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
+import {
+  boardSchema,
+  boardFace,
+  boardviewPads,
+  footprintKey,
+  isUncertain,
+  surfacePads,
+} from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
 import { Renderer, pick, coating, evidence, previewSummary } from './render/render.ts';
 
@@ -443,6 +450,15 @@ export const bench = Html.component({
 
     const summary = privateView === true ? [html.p(previewSummary(board))] : [];
 
+    const uncertain = [...board.parts, ...board.back.parts].filter(isUncertain).length;
+
+    const legend = html.p
+      .class('uncertain')
+      .children(
+        `The AI was unsure about ${uncertain} of the bodies here. Boardview shows them with a dashed outline. The probe may name the wrong contact there.`,
+      );
+
+    const doubts = uncertain > 0 ? [legend] : [];
     const notes = previewNotes(board);
     const note = html.p.class('omissions').attr('role', 'note').children(notes);
     const warning = notes ? [note] : [];
@@ -457,6 +473,7 @@ export const bench = Html.component({
       html.h2(source),
       html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
       ...summary,
+      ...doubts,
       html.p(coating(boardFace(board, model.back)).description),
       html.p('KiCad geometry · Estimated component finishes · No electrical simulation'),
       details,

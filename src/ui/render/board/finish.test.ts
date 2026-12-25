@@ -16,6 +16,8 @@ class FakeCanvas {
   width = 0;
   height = 0;
   onGpu = true;
+  /** What was drawn as a dashed line, a frame or a label, in order. */
+  readonly strokes: string[] = [];
 
   getContext(_kind: string, settings?: CanvasRenderingContext2DSettings) {
     this.onGpu = settings?.willReadFrequently !== true;
@@ -25,6 +27,9 @@ class FakeCanvas {
       createLinearGradient: () => ({ addColorStop: vi.fn<() => void>() }),
       createRadialGradient: () => ({ addColorStop: vi.fn<() => void>() }),
       measureText: () => ({ width: 1 }),
+      setLineDash: () => this.strokes.push('dash'),
+      strokeRect: () => this.strokes.push('frame'),
+      fillText: () => this.strokes.push('label'),
       getImageData: (_x: number, _y: number, width: number, height: number) => ({
         width,
         height,
@@ -80,6 +85,24 @@ it.each([
   drawing(layout, maxTexture, false);
 
   expect(canvases.map((canvas) => canvas.onGpu)).toEqual([false, false, false, false]);
+});
+
+it('draws a dashed outline over the label of a part that the AI was unsure about', () => {
+  const size = { width: 4, height: 4, offsetX: 0, offset: 0 };
+  const fit = { kind: 'chip', evidence: 'fabrication', corrected: true, ...size } as const;
+  const { pads, ...part } = board.parts[0] ?? { pads: [] };
+
+  const strokes = (change: Partial<NonNullable<Board['parts'][number]['fit']>>) => {
+    const chip = { ...part, pads, mounted: true, models: [], fit: { ...fit, ...change } };
+
+    drawing({ ...board, parts: [chip as Board['parts'][number]] }, maxTexture, false);
+
+    return canvases.pop()?.strokes;
+  };
+
+  expect(strokes({ confidence: 0.6 })).toEqual(['label', 'dash', 'frame']);
+  expect(strokes({ confidence: 0.9 })).toEqual(['frame', 'label']);
+  expect(strokes({})).toEqual(['frame', 'label']);
 });
 
 it('keeps package markings out of GPU canvases', () => {

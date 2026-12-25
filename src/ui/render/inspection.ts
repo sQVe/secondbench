@@ -1,4 +1,4 @@
-import { boardFace, boardviewPads, footprintKey } from '../../core/board.ts';
+import { boardFace, boardviewPads, footprintKey, isUncertain } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import { estimatedJoints } from './geometry.ts';
 import { resolvePlacement } from './parts/markings.ts';
@@ -168,14 +168,15 @@ const addsLeads = (board: Board, part: Part, back: boolean) => {
 const leadNotes = (info: ReturnType<typeof resolvePlacement>, leads: boolean) =>
   info.terminals === 'geometry' || leads ? ['Estimated leads'] : [];
 
-const answerNote = ({ confidence, kindSeen, named }: NonNullable<Part['fit']>) => {
-  const source = confidence === undefined ? 'from you' : 'estimated by AI';
+const answerNote = (part: Part, { confidence, kindSeen, named }: NonNullable<Part['fit']>) => {
+  const doubt = isUncertain(part) ? ', but it was unsure' : '';
+  const source = confidence === undefined ? 'from you' : 'estimated by AI' + doubt;
 
-  if (kindSeen === true && named !== true) {
-    return 'Kind from you, size estimated by AI';
+  if (named === true) {
+    return `Kind from the part's name, size ${source}`;
   }
 
-  return named === true ? `Size ${source}, kind from the part's name` : 'Kind and size ' + source;
+  return (kindSeen === true ? 'Kind from you, size ' : 'Kind and size ') + source;
 };
 
 /** Describe a part on one face. Pass the whole board, not one of its faces. */
@@ -193,7 +194,7 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
   // Paste can place a body on the face that lacks the footprint's own facts.
   const owner = (part.mounted ? assembly : undefined) ?? part;
 
-  const mounting = part.fit?.corrected === true ? answerNote(part.fit) : placementNote(part);
+  const mounting = part.fit?.corrected === true ? answerNote(part, part.fit) : placementNote(part);
 
   if (mounting !== undefined) {
     notes.push(mounting);

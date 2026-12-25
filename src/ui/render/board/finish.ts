@@ -1,4 +1,10 @@
-import { boardFace, boardviewPads, exposedRings, surfacePads } from '../../../core/board.ts';
+import {
+  boardFace,
+  boardviewPads,
+  exposedRings,
+  isUncertain,
+  surfacePads,
+} from '../../../core/board.ts';
 import type { Board, Part } from '../../../core/board.ts';
 import { firstCorner } from '../parts/markings.ts';
 import { buttonRadius, coreSize, packageBody, isSod323, shielded } from '../parts/packages.ts';
@@ -236,6 +242,7 @@ export const diagramInk = {
   reference: '#f6fafb',
   pad: '#e7b970',
   selected: '#73ffbb',
+  uncertain: '#e49bff',
 };
 
 const boardCanvas = (board: Board, textureLimit: number) => {
@@ -244,6 +251,20 @@ const boardCanvas = (board: Board, textureLimit: number) => {
   brush.clip(pathOf(board.outline), 'evenodd');
 
   return brush;
+};
+
+/** The dashed outline of an uncertain part, in millimetres. */
+const uncertainLine = 0.12;
+const uncertainGap = 0.25;
+const uncertainDash = [uncertainGap * 2, uncertainGap];
+
+/** Draw the outline of a body. The brush stands at the part. */
+const frame = (brush: CanvasRenderingContext2D, part: Part, body: Body) => {
+  brush.save();
+  brush.rotate(-radians(part.angle));
+  brush.translate(body.offsetX ?? 0, body.offset);
+  brush.strokeRect(-body.width / 2, -body.height / 2, body.width, body.height);
+  brush.restore();
 };
 
 export const drawing = (board: Board, textureLimit: number, back: boolean): ImageData => {
@@ -276,12 +297,11 @@ export const drawing = (board: Board, textureLimit: number, back: boolean): Imag
     brush.save();
     brush.translate(part.x, part.y);
 
-    if (body) {
-      brush.rotate(-radians(part.angle));
-      brush.translate(body.offsetX ?? 0, body.offset);
-      brush.strokeRect(-body.width / 2, -body.height / 2, body.width, body.height);
-      brush.rotate(radians(part.angle));
+    if (body && !isUncertain(part)) {
+      frame(brush, part, body);
     }
+
+    brush.save();
 
     if (back) {
       brush.scale(-1, 1);
@@ -294,6 +314,16 @@ export const drawing = (board: Board, textureLimit: number, back: boolean): Imag
     brush.fillRect(-labelWidth / 2, -labelHeight / 2, labelWidth, labelHeight);
     brush.fillStyle = diagramInk.reference;
     brush.fillText(part.reference, 0, 0);
+    brush.restore();
+
+    // The label can cover a small part, and this outline must show.
+    if (body && isUncertain(part)) {
+      brush.strokeStyle = diagramInk.uncertain;
+      brush.lineWidth = uncertainLine;
+      brush.setLineDash(uncertainDash);
+      frame(brush, part, body);
+    }
+
     brush.restore();
   }
 

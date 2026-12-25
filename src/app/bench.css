@@ -112,6 +112,9 @@ p {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.uncertain {
+  color: #e49bff;
+}
 .omissions {
   margin-top: 14px;
   padding: 10px 12px;

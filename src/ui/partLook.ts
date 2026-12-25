@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { boardFace, boardSchema, boardviewPads, footprintKey } from '../core/board.ts';
+import { boardFace, boardSchema, boardviewPads, footprintKey, sureEnough } from '../core/board.ts';
 import type { Board, Part } from '../core/board.ts';
 import {
   across,
@@ -48,10 +48,6 @@ interface Home {
 }
 
 type Given = Readonly<Partial<Record<string, Choice>>>;
-
-// On 50 known boards, the AI was less sure than this about 31% of the footprints and 80% of its
-// mistakes.
-const sure = 0.9;
 
 const most = 3;
 
@@ -148,7 +144,7 @@ export const looks = (board: Board, estimates: PartEstimates): readonly Look[] =
   const bodied = bodiedWithout(board);
 
   const result = estimates.estimates
-    .filter(({ confidence }) => confidence < sure)
+    .filter(({ confidence }) => confidence < sureEnough)
     .filter((estimate) => estimate.fitted || bodied.has(estimate.package))
     .flatMap((estimate) => {
       const same = homes.filter(({ part }) => part.package === estimate.package);

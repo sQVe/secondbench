@@ -34,6 +34,10 @@ part that the AI removed and that has no body in the file, because "Yes" could n
 Never ask for a size here. A kind from the user keeps the size that the AI estimated, and the
 inspector says so. Offer the questions about kinds and sizes under "Advanced".
 
+Mark each body that the AI is less than 90% sure of on the open board, with a dashed outline in
+Boardview and a note in the inspector. Keep the mark if the user gave only the kind, because the
+size can still be wrong.
+
 Take the risk of each kind of estimate from the known boards, not from a guess. A body of unknown
 kind is wrong most often. Then come parts with no body that have two contacts or more, or are 10 mm
 or longer without a drilled contact, and then parts marked as not fitted. A drilled part, or a body

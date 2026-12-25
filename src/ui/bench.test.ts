@@ -1,6 +1,7 @@
 import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
 
 import board from '../../boards/gm702b/board.json';
 import examples from '../../boards/gm702b/examples.json';
@@ -155,6 +156,35 @@ it.effect('explains private assembly estimates and counts each footprint once ac
       .toHaveText(/Estimated mounting side from paste/u)
       .expect(inspector)
       .toHaveText(/Population uncertain/u);
+  }),
+);
+
+it.effect('counts the parts that the AI was unsure about', () =>
+  Effect.gen(function* () {
+    const size = { width: 4, height: 4, offsetX: 0, offset: 0 };
+    const fit = { kind: 'chip', evidence: 'fabrication', corrected: true, ...size } as const;
+    const [part] = board.parts;
+
+    const parts = [0.6, 0.7, 0.95].map((confidence) =>
+      Object.assign({}, part, { mounted: true, fit: { ...fit, confidence } }),
+    );
+
+    const legend = Locator.text(
+      'The AI was unsure about 2 of the bodies here. Boardview shows them with a dashed outline. The probe may name the wrong contact there.',
+    );
+
+    for (const [shown, count] of [
+      [parts, 1],
+      [parts.slice(2), 0],
+    ] as const) {
+      const props = { board: { ...board, parts: shown }, choices: [], privateView: true };
+      const scene = yield* HtmlScene.make(bench, props);
+      const check = scene.expect(legend);
+
+      (count > 0 ? check.toExist() : check.toBeAbsent())
+        .expectMount(measureBoardArea())
+        .expectMount(drawBoard({ ...settings, fit: 0, probe: null }));
+    }
   }),
 );
 
