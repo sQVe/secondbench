@@ -78,6 +78,63 @@ it('asks first about large, frequent and missing bodies', () => {
   ]);
 });
 
+it('asks first about bodies of the kinds that are most often wrong', () => {
+  const box = { ...fit, width: 6, height: 6 };
+  const same = { ...layout, fabrication: [square(0, 0, 3)] };
+  const differing = { ...layout, fabrication: [square(0, 0, 4)] };
+  const [land] = part('J2', 'Lab:Drilled', 3).pads;
+  const drilled = land ? [{ ...land, drill: 1 }] : [];
+
+  const board = boardOf(
+    part('U1', 'Lab:Agrees', 4, { fit: box, layout: same }),
+    part('U2', 'Lab:Vague', 3, { fit: { ...box, kind: 'neutral' }, layout: same }),
+    part('U3', 'Lab:Differs', 3, { fit: box, layout: differing }),
+    part('J2', 'Lab:Drilled', 2, { fit: box, layout: same, pads: drilled }),
+    part('J3', 'Lab:Missing', 3),
+  );
+
+  expect(order(board)).toEqual([
+    'Lab:Vague',
+    'Lab:Missing',
+    'Lab:Differs',
+    'Lab:Drilled',
+    'Lab:Agrees',
+  ]);
+});
+
+const agreeing = (half: number) => ({ ...layout, fabrication: [square(0, 0, half)] });
+
+it('asks about a large part without contacts before likely estimates and holes', () => {
+  const land = (drill: number) => {
+    const [first] = part('J1', 'Lab:Drilled', 3).pads;
+
+    return first ? [{ ...first, drill }] : [];
+  };
+
+  const chip = (reference: string, name: string, half: number, drill: number) =>
+    part(reference, name, half, {
+      fit: { ...fit, width: 2 * half, height: 2 * half },
+      layout: agreeing(half),
+      pads: land(drill),
+    });
+
+  const board = boardOf(
+    chip('J1', 'Lab:Drilled', 8, 1),
+    chip('U1', 'Lab:Cooled', 8, 0.2),
+    part('H1', 'Lab:Hole', 0, { pads: land(3), layout: agreeing(6) }),
+    part('U2', 'Lab:Display', 0, { pads: [], layout: agreeing(9) }),
+    part('U3', 'Lab:Marked', 3, { layout: { ...agreeing(9), dnp: true } }),
+  );
+
+  expect(order(board)).toEqual([
+    'Lab:Display',
+    'Lab:Marked',
+    'Lab:Drilled',
+    'Lab:Hole',
+    'Lab:Cooled',
+  ]);
+});
+
 const outlined = (half: number) => ({ ...layout, courtyard: [square(0, 0, half)] });
 
 it('asks about a part without pads only if its outline is larger than that of a hole', () => {
