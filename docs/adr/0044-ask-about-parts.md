@@ -60,9 +60,11 @@ Leads stayed at 89%, and nine of 164 probe points were still wrong or missed. Se
 number that counted as a success, so the gain is real but the margin is thin.
 
 The known boards still had 12 wrong probe contacts with three corrections. Ticks for the headers and
-one fix to a body leave six. In three of those the reference itself is wrong. The other three lie in
-the openings of estimated cases. An opening showed a contact that is really covered in four probes
-of eight, so closing them all would only hide as many real contacts.
+one fix to a body leave six. In three of those the reference itself is wrong. The other three lay in
+openings of estimated cases, so such a case now covers every contact beneath it, as
+[ADR 0031](0031-one-threejs-renderer.md) says. On 50 known boards that took the wrong contacts from
+15 to 7 and the missed ones from 9 to 13. A wrong contact teaches something false, and a missed one
+only hides a place to measure.
 
 Nobody has watched a user answer these questions yet.
 

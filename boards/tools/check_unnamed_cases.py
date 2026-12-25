@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from cases import steps
-from check_leadless import box, dot, imported, land, leaves_open, placed, points, rectangle, written
+from check_leadless import box, dot, imported, land, placed, points, rectangle, written
 from check_named_cases import CARD, FRAME, PINS, free
 from families import texts
 import named_cases
@@ -34,12 +34,12 @@ def pins(count, pitch=2.54, rows=1):
 
 
 class UnnamedCaseTest(unittest.TestCase):
-    def test_a_clear_outline_is_the_case_and_every_contact_stays_open(self):
+    def test_a_clear_outline_is_the_case_and_covers_every_contact(self):
         for pads, kind in ((PINS, "through"), (CARD, "neutral")):
             for layers in (dict(fab=FRAME), dict(silk=FRAME)):
                 case = drawn("J4", "1770940", pads, **layers)
                 self.assertEqual((case["kind"], box(case)), (kind, (0, 0, 12, 10)))
-                self.assertTrue(all(free(case, *p["at"]) for p in pads))
+                self.assertNotIn("openings", case)
         for lines in ([], FRAME[:2], rectangle(20, 20, 30, 30)):
             self.assertIsNone(drawn("J4", "1770940", PINS, lines))
 
@@ -75,7 +75,7 @@ class UnnamedCaseTest(unittest.TestCase):
         for count in (2, 3, 20):
             for drill in (0, 0.8):
                 stacked = [land(i + 1, 0, 0, 1, 1, drill) for i in range(count)]
-                self.assertTrue(free(drawn("J4", "Zed", stacked, FRAME) or dict(openings=[dict(x=-1, y=-1, width=2, height=2)]), 0, 0))
+                drawn("J4", "Zed", stacked, FRAME)
 
     def test_silkscreen_around_or_between_few_lands_is_no_case(self):
         ends = [land(1, -2, 0, 1.2, 1.4), land(2, 2, 0, 1.2, 1.4)]
@@ -84,33 +84,15 @@ class UnnamedCaseTest(unittest.TestCase):
         self.assertEqual(box(drawn("D4", "Zed", ends, silk=rectangle(-2, -1.2, 2, 1.2))), (0, 0, 4, 2.4))
         self.assertEqual(box(drawn("D4", "Zed", ends, rectangle(-3, -1.2, 3, 1.2))), (0, 0, 6, 2.4))
 
-    def test_only_a_deep_grid_of_lands_stays_covered(self):
-        def grid(rows, *more):
-            return [*(land(f"{i}.{j}", i - 3.5, j - rows / 2 + 0.5, 0.5, 0.5) for i in range(8) for j in range(rows)), *more]
-
-        peg = land("P", 0, 4, 1, 1, 0.8)
-        case = drawn("J4", "Zed", grid(6, peg), FRAME)
-        self.assertEqual([free(case, *p["at"]) for p in grid(6, peg)], [False] * 48 + [True])
-        ring = [p for p in grid(6) if abs(p["at"][0]) > 3 or abs(p["at"][1]) > 2]
-        banks = [land(f"{i}.{j}", s * (3.5 + i), s * (2.5 + j), 0.5, 0.5) for s in (1, -1) for i in (0, 1) for j in (0, 1)]
-        close = [land("", s * (0.5 + i), s * (0.5 + j), 0.5, 0.5) for s in (1, -1) for i, j in ((0, 0), (0, 0), (0, 1), (1, 0), (1, 1))]
-        for pads in (grid(2), ring, [dict(p, number=str(i)) for i, p in enumerate(close)], [dict(p, number=str(i)) for i, p in enumerate(banks)]):
-            case = drawn("J4", "Zed", pads, FRAME)
-            self.assertTrue(all(free(case, *p["at"]) for p in pads))
-
-    def test_a_part_over_others_leaves_their_lands_open(self):
+    def test_a_part_over_others_must_end_near_its_own_contacts(self):
         under = [land(1, -1, -3, 0.8, 0.9), land(2, 1, -3, 0.8, 0.9)]
-        case = drawn("U4", "Zed", PINS, FRAME, others=under)
-        self.assertTrue(all(free(case, *p["at"]) for p in (*PINS, *under)))
+        self.assertIsNotNone(drawn("U4", "Zed", PINS, FRAME, others=under))
         # Farther out the outline can show something beside the part.
         far = rectangle(-6, -5, 6, 20)
         self.assertIsNone(drawn("U4", "Zed", PINS, far, others=under))
         self.assertIsNotNone(drawn("BT4", "BatteryHolder_Zed", PINS, far, others=under))
         # Copper that only its edge reaches does not make the outline doubtful.
-        edge = drawn("U4", "Zed", PINS, far, others=[land(1, 6.3, 0, 1, 1)])
-        self.assertTrue(free(edge, 5.9, 0))
-        many = [land(i, i % 9 * 1.2 - 5, i // 9 * 1.2 - 4.5, 0.9, 0.9) for i in range(72)]
-        self.assertIsNone(drawn("U4", "Zed", PINS, FRAME, others=many))
+        self.assertIsNotNone(drawn("U4", "Zed", PINS, far, others=[land(1, 6.3, 0, 1, 1)]))
 
     def test_the_courtyard_limits_the_case(self):
         self.assertIsNone(drawn("J4", "Zed", PINS, FRAME, court=rectangle(-4, -4, 4, 4)))
@@ -153,16 +135,12 @@ class KicadTest(unittest.TestCase):
         ], corner=corner)  # fmt: skip
         for reference in ("7", "8"):
             crossed = parts[f"J{reference}"][0]
-            self.assertTrue("fit" in crossed and leaves_open(crossed, [parts[f"X{reference}"][0]]), reference)
+            self.assertIn("fit", crossed, reference)
         for reference in ("J1", "J2", "J3", "J4"):
             case = parts[reference][0]["fit"]
             height = 9 if reference == "J4" else 10
             self.assertEqual((case["evidence"], case["width"], case["height"]), ("drilled-fab", 12, height), reference)
-            self.assertTrue(all(free(case, *p["at"]) for p in PINS), reference)
-        case = parts["J4"][0]["fit"]
-        self.assertTrue(free(case, -1, -3) and free(case, 0.6, -3))
-        # A part that is not fitted shows its lands as well.
-        self.assertTrue(free(case, -1, 3) and free(case, 0.6, 3))
+            self.assertNotIn("openings", case, reference)
         for reference in ("J5", "J6"):
             self.assertNotIn("fit", parts[reference][0], reference)
 

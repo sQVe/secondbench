@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from baseline import measure
 from cases import steps
-from check_leadless import box, land, leaves_open, placed, points, rectangle, turn
+from check_leadless import box, land, placed, points, rectangle, turn
 from check_leadless import written as outlined
 from other_side import Model, body_middles, case_below, hat_socket, move, piece_below, recesses
 
@@ -246,7 +246,6 @@ class CaseTest(unittest.TestCase):
         lands, outline = [land(1, -4, 0, 3, 3), land(2, 4, 0, 3, 3)], rectangle(-5, -5, 5, 5)
         plain, more = (case("Lab:Inductor_Zed", lands, fab=outline, ref="L1", bare=bare) for bare in ((), [land(1, 0, 3, 1, 1)]))
         self.assertEqual((plain["kind"], more["kind"], more["type"]), ("inductor", "neutral", "inductor"))
-        self.assertEqual(len(more["openings"]), 3)
 
     def test_case_that_hides_a_neighbour_is_left_out(self):
         for name, pads, silk, fab, ref, file in (
@@ -559,7 +558,7 @@ class ImportTest(unittest.TestCase):
         for ref, moved in (("J1", False), ("J2", True), ("J3", False), ("J4", False), ("J5", False), ("J6", False), ("LED1", False), ("LED2", True)):
             self.assertEqual((front[ref]["mounted"], rear[ref]["mounted"]), (not moved, moved), ref)
 
-    def test_a_moved_part_and_the_metal_around_it_leave_each_other_free(self):
+    def test_a_moved_part_hides_no_metal_around_it(self):
         lands, name, low = [land(1, -3, 0, 2, 2), land(2, 3, 0, 2, 2)], "Lab:TerminalBlock_Zed", [(model(), "offset")]
 
         def frame(layer, flip=1):
@@ -607,10 +606,8 @@ class ImportTest(unittest.TestCase):
             for ref, cased in (("J1", True), ("J2", False), ("J3", True), ("J4", False), ("J5", False), ("J6", True), ("J7", True), ("J8", False)):
                 self.assertEqual("fit" in new[ref], cased, (ref, back))
             self.assertTrue(new["J11"]["mounted"] and "fit" in new["J11"])
-            for face, ref, near in ((old, "J9", "D9"), (new, "J10", "D10")):
-                self.assertTrue(face[ref]["mounted"] and leaves_open(face[ref], [face[near]]), (ref, back))
-            for ref, count in (("J1", 2), ("J7", 3), ("J11", 3)):
-                self.assertEqual(len(new[ref]["fit"]["openings"]), count, (ref, back))
+            for face, ref in ((old, "J9"), (new, "J10")):
+                self.assertTrue(face[ref]["mounted"] and "fit" in face[ref], (ref, back))
 
     def test_only_the_z_scale_of_a_model_turns_it_over(self):
         def scaled(ref, x, scale):

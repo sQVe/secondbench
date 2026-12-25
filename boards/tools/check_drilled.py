@@ -19,7 +19,6 @@ from check_packages import circle, component, points
 from check_population import rotated
 from check_trial import frame, land
 from land_patterns import fit
-from check_leadless import leaves_open
 from reconstruct import case_drawing, crowded, pad_geometry, reconstruct
 
 
@@ -918,10 +917,8 @@ class DrilledImportTest(unittest.TestCase):
             self.assertNotIn("fit", other[ref])
             self.assertEqual([p["id"] for p in face[ref]["pads"]], [p["id"] for p in other[ref]["pads"]])
             self.assertEqual([p["drill"] for p in face[ref]["pads"]], [0.8] * 5)
-        for ref, covered in (("K5", False), ("K6", True), ("K7", False), ("K8", False)):
-            self.assertEqual("openings" not in front[ref].get("fit", {"openings": []}), covered, ref)
-        for ref, near in (("K5", "X5"), ("K7", "K7"), ("K8", "X8")):
-            self.assertTrue(leaves_open(front[ref], [front[near]]), ref)
+        for ref, cased in (("K5", True), ("K6", True), ("K7", False), ("K8", True)):
+            self.assertEqual("fit" in front[ref], cased, ref)
         for i in range(6):
             part = (rear if i % 2 else front)[f"D{i}"]
             fit, (stem, other) = part["fit"], [p[:2] for p in pad_geometry(part)][::-1]
@@ -1009,7 +1006,7 @@ class DrilledImportTest(unittest.TestCase):
         dip = dict(spots=[(x, y) for x in (0, 15) for y in (0, 2.5, 5, 7.5)], box=(0.3, -2, 14.7, 9.5))
         relay = dict(spots=[(0, 0), (2, 6), (14, 6), (14, -5), (2, -6)], box=(-1.5, -7.5, 17.5, 8.5))
         header = [(0, 0), (2.54, 0)]
-        kept = [
+        cases = [
             ("Lab:CA56-12EWA", "U", display, (3, 7), dict(spots=header)),
             ("Lab:CA56-12EWA", "U", display, (3, 7), dict(spots=header, back=True)),
             ("Lab:CA56-12EWA", "U", display, (3, 7), dict(spots=[], back=True, extra=thermal)),
@@ -1020,8 +1017,6 @@ class DrilledImportTest(unittest.TestCase):
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=peg)),
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=parted)),
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=beside + slotted(1, 0, 0, 1.3, 0.3, 37))),
-        ]
-        bare = [
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], extra=chip)),
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=header, back=True)),
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=shell)),
@@ -1030,8 +1025,8 @@ class DrilledImportTest(unittest.TestCase):
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=beside + drilled(2, 0, 0, drill=0.3))),
             ("Lab:Relay_SPDT", "K", relay, (8, 0), dict(spots=[], back=True, extra=smd(1, 0, 0, 3, back=True) + drilled(2, 0, 0))),
         ]
-        parts, expected = [], {}
-        for i, (name, letter, shape, (dx, dy), other) in enumerate(kept + bare):
+        parts, references = [], []
+        for i, (name, letter, shape, (dx, dy), other) in enumerate(cases):
             for back in (False, True):
                 ref = f"{letter}{100 + 2 * i + back}"
                 x, y = 20 + 45 * (i % 4), 20 + 45 * (i // 4) + 190 * back
@@ -1042,7 +1037,7 @@ class DrilledImportTest(unittest.TestCase):
                 parts.append(footprint(name, ref, (x, y, 0), **shape, back=back))
                 neighbour = footprint("Lab:Thing", f"X{ref}", (x + dx, y + (-dy if back else dy), 0), other["spots"], back=other_back)
                 parts.append(neighbour[:-1] + extra + ")")
-                expected[ref] = i < len(kept)
+                references.append(ref)
         for order in (parts, parts[::-1]):
             with tempfile.TemporaryDirectory() as folder:
                 header_text = HEADER.replace("(end 200 120)", "(end 220 400)")
@@ -1050,10 +1045,9 @@ class DrilledImportTest(unittest.TestCase):
                 run = subprocess.run(["sh", tools / "import.sh", folder, "standalone"], check=True, capture_output=True)
             board = json.loads(run.stdout)["board"]
             faces = [{p["reference"]: p for p in face["parts"]} for face in (board, board["back"])]
-            for ref, covered in expected.items():
+            for ref in references:
                 (face,) = (f for f in faces if f[ref]["mounted"])
-                self.assertEqual("openings" not in face[ref].get("fit", {"openings": []}), covered, ref)
-                self.assertTrue(covered or leaves_open(face[ref], [face[f"X{ref}"]]), ref)
+                self.assertIn("fit", face[ref], ref)
 
 
 if __name__ == "__main__":

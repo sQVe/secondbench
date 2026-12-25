@@ -152,7 +152,7 @@ class ImportTest(unittest.TestCase):
         _, audit = measure(board, probes)
         self.assertEqual([ray["actual"] for ray in audit["rays"]], wanted)
 
-    def test_a_reversible_or_unfitted_footprint_keeps_its_contacts_open_and_a_lamp_shows_through_the_housing(self):
+    def test_a_reversible_or_unfitted_footprint_keeps_its_contacts_open_and_a_housing_covers_a_lamp(self):
         whole = (*SWITCH, *PEGS)
         both = (*whole, *mirrored(CONTACTS))
         board = imported([
@@ -169,7 +169,7 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(found, dict(MX1=False, MX2=False, MX3=True, MX4=True, MX5=True, MX6=True, MX7=False, MX8=False))
         lamps = [dict(x=x, y=20, back=False, padId=pad["id"]) for x, pad in zip((64, 66), front["D3"]["pads"])]
         _, audit = measure(board, lamps)
-        self.assertEqual([ray["actual"] for ray in audit["rays"]], [pad["id"] for pad in front["D3"]["pads"]])
+        self.assertEqual([ray["actual"] for ray in audit["rays"]], [None, None])
         self.assertFalse(any(p.get("fit") for ref, p in by_name(board["back"]).items() if ref.startswith("MX")))
 
     def test_places_that_run_into_each_other_are_alternatives(self):

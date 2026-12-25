@@ -833,24 +833,6 @@ def imported(footprints, more="", corner=(0, 0)):
     return {p["reference"]: (p, back) for back, face in faces for p in face["parts"] if p["mounted"]}
 
 
-def leaves_open(part, others=()):
-    """Tell whether the case of an imported part has an opening over all copper of its lands and those of other parts."""
-    case = part.get("fit")
-    rings = [ring for owner in (part, *others) for pad in owner["pads"] for ring in pad["outline"] if case]
-    # Copper can cross the whole case, so every part of its rim counts.
-    rim = [
-        (p["x"] + (q["x"] - p["x"]) * i / 200, p["y"] + (q["y"] - p["y"]) * i / 200)
-        for ring in rings for p, q in zip(ring, ring[1:] + ring[:1]) for i in range(200)
-    ]  # fmt: skip
-    for u, v in rim:
-        spot = local(u - part["x"], v - part["y"], part["angle"])
-        x, y = spot["x"], spot["y"]
-        under = abs(x - case["offsetX"]) < case["width"] / 2 and abs(y - case["offset"]) < case["height"] / 2
-        if under and not any(o["x"] < x < o["x"] + o["width"] and o["y"] < y < o["y"] + o["height"] for o in case.get("openings", ())):
-            return False
-    return True
-
-
 class KicadTest(unittest.TestCase):
     def test_each_side_and_angle_centers_the_body_on_its_own_lands(self):
         dx, dy = 0.9, -0.55
