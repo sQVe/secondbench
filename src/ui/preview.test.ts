@@ -13,7 +13,7 @@ const accept = HtmlLocator.role('button', { name: 'Preview with estimated outlin
 const cancel = HtmlLocator.role('button', { name: 'Cancel' });
 const stop = HtmlLocator.role('button', { name: 'Cancel import' });
 
-const estimate = { width: 99.96, height: 150 };
+const estimate = { width: 99.96, height: 150, basis: 'edge' };
 
 const offer =
   'KiCad cannot close the board outline. Its outer edge measures 100.0 × 150.0 mm. Use it for this preview? Some cutouts may be missing. Your file will stay unchanged.';
@@ -22,9 +22,11 @@ const otherOffer = offer.replace('100.0 × 150.0', '40.0 × 30.5');
 
 const layout = (text: string) => new File([text], 'board.kicad_pcb');
 const offered = async () => Response.json(estimate, { status: 409 });
-const otherOffered = async () => Response.json({ width: 40, height: 30.5 }, { status: 409 });
 
-const opened = async () => Response.json({ ...board, outlineEstimated: true });
+const otherOffered = async () =>
+  Response.json({ width: 40, height: 30.5, basis: 'edge' }, { status: 409 });
+
+const opened = async () => Response.json({ ...board, outlineEstimated: 'edge' });
 
 let answers: (() => Promise<Response>)[] = [];
 let sent: string[] = [];
@@ -155,9 +157,29 @@ it.effect('estimates an outline only after consent, and only for the bytes that 
       expect(sent).toEqual(['/api/preview first', '/api/preview/estimate-outline first']);
 
       expect(play.root.emitted).toMatchObject([
-        { _tag: 'Open', board: { outlineEstimated: true } },
+        { _tag: 'Open', board: { outlineEstimated: 'edge' } },
       ]);
     });
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('says that a layout has no board edge before it offers a rectangle', () =>
+  Effect.gen(function* () {
+    answers = [async () => Response.json({ ...estimate, basis: 'parts' }, { status: 409 })];
+    const play = yield* start;
+    yield* play.change(picker, { files: [layout('no edge')] });
+
+    yield* settled(() => {
+      expect(sent).toEqual(['/api/preview no edge']);
+    });
+
+    yield* play
+      .expect(status)
+      .toHaveText(
+        'This layout has no board edge. A rectangle around its parts measures 100.0 × 150.0 mm. Use it for this preview? The real board can have another size and shape. Your file will stay unchanged.',
+      );
+
+    yield* play.expect(accept).toExist();
   }).pipe(Effect.provide(TestHost.layer())),
 );
 

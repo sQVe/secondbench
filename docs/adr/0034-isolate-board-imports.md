@@ -37,10 +37,12 @@ drawing of a board near it.
 If KiCad can't close the outline of a private layout, offer an estimate and show its size. The
 estimate is what the outermost closed stroke encloses, less the closed cutouts inside it. A closed
 line around a numbered pad is no cutout. Refuse the layout if no single stroke encloses every pad.
-Use the estimate only for the bytes the user was asked about, and label the preview. Never raise
-KiCad's own joining distance, because that moves other corners. A measured import estimates an
-outline only if the owner names the exact bytes for that run. The first run of a blind trial and
-published boards never do.
+If no stroke lies on the edge layer, offer a rectangle around the footprints, tracks and copper
+areas, with 1 mm to spare, and say that the real board can have another size and shape. Many layouts
+are shared before their edge is drawn: 7 of 100 random public ones had none. Use the estimate only
+for the bytes the user was asked about, and label the preview. Never raise KiCad's own joining
+distance, because that moves other corners. A measured import estimates an outline only if the owner
+names the exact bytes for that run. The first run of a blind trial and published boards never do.
 
 ## Consequences
 

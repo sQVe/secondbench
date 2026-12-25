@@ -152,8 +152,15 @@ const omission = Schema.Literals(['files', 'images', 'fonts']);
 
 const length = Schema.Finite.check(Schema.isGreaterThan(0));
 
+/** What an estimated outline follows: the unclear edge in the file, or the parts if the file has no edge. */
+const outlineBasis = Schema.Literals(['edge', 'parts']);
+
 /** The size in millimetres of the outline that a preview may estimate. */
-export const outlineEstimate = Schema.Struct({ width: length, height: length });
+export const outlineEstimate = Schema.Struct({
+  width: length,
+  height: length,
+  basis: outlineBasis,
+});
 
 export type OutlineEstimate = typeof outlineEstimate.Type;
 
@@ -163,7 +170,7 @@ export const boardSchema = Schema.Struct({
   notice: Schema.NonEmptyString,
   credit: Schema.NonEmptyString,
   omitted: Schema.optionalKey(Schema.Array(omission)),
-  outlineEstimated: Schema.optionalKey(Schema.Literal(true)),
+  outlineEstimated: Schema.optionalKey(outlineBasis),
   width: Schema.Finite,
   height: Schema.Finite,
   outline,

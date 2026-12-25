@@ -1,10 +1,12 @@
-"""Estimate an unclear board outline from what its strokes enclose."""
+"""Estimate a missing or unclear board outline."""
 
 import pcbnew as k
 
 ERROR = 1_000
 # Every stroke gives at least one point, and a preview refuses an outline with more points than this.
 MOST = 10_000
+# Room between the parts and an edge that the file does not have, in nanometres.
+MARGIN = 1_000_000
 
 
 def start(shape):
@@ -24,10 +26,14 @@ def merged(shapes, width=None):
     return area
 
 
+def strokes(board):
+    items = [*board.GetDrawings(), *(item for fp in board.GetFootprints() for item in fp.GraphicalItems())]
+    return [i for i in items if isinstance(i, k.PCB_SHAPE) and i.GetLayer() == k.Edge_Cuts]
+
+
 def closed_lines(board):
     """Return what each closed line of touching strokes encloses, up to the middle of the stroke."""
-    items = [*board.GetDrawings(), *(item for fp in board.GetFootprints() for item in fp.GraphicalItems())]
-    shapes = [i for i in items if isinstance(i, k.PCB_SHAPE) and i.GetLayer() == k.Edge_Cuts]
+    shapes = strokes(board)
     if len(shapes) > MOST:
         return []
     area, lines = merged(shapes), []
@@ -75,3 +81,25 @@ def outer_edge(board):
         if not any(cutout.Contains(p) for p in contacts):
             edge.BooleanSubtract(cutout)
     return edge if edge.OutlineCount() == 1 else None
+
+
+def around_parts(board):
+    """Return a rectangle around the footprints, tracks and copper areas, or None without footprints.
+
+    Texts and rule areas do not count, because they can lie far outside the board.
+    """
+    parts = []
+    for fp in board.GetFootprints():
+        parts += [*fp.Pads(), *(item for item in fp.GraphicalItems() if isinstance(item, k.PCB_SHAPE))]
+    if not parts:
+        return None
+    zones = [*board.Zones(), *(zone for fp in board.GetFootprints() for zone in fp.Zones())]
+    areas = [zone for zone in zones if not zone.GetIsRuleArea() and zone.IsOnCopperLayer()]
+    boxes = [item.GetBoundingBox() for item in (*parts, *board.GetTracks(), *areas)]
+    left, top = min(b.GetLeft() for b in boxes) - MARGIN, min(b.GetTop() for b in boxes) - MARGIN
+    right, bottom = max(b.GetRight() for b in boxes) + MARGIN, max(b.GetBottom() for b in boxes) + MARGIN
+    area = k.SHAPE_POLY_SET()
+    area.NewOutline()
+    for x, y in ((left, top), (right, top), (right, bottom), (left, bottom)):
+        area.Append(x, y)
+    return area

@@ -174,8 +174,14 @@ const previewNotes = ({ omitted = [], outlineEstimated }: Board) => {
   const assets = [...files, ...images].join(' and ');
   const notes: string[] = [];
 
-  if (outlineEstimated) {
+  if (outlineEstimated === 'edge') {
     notes.push('Estimated outline. Some cutouts may be missing. Your file is unchanged.');
+  }
+
+  if (outlineEstimated === 'parts') {
+    notes.push(
+      'Your file has no board edge. This rectangle around the parts is an estimate. The real board can have another size and shape.',
+    );
   }
 
   if (assets) {

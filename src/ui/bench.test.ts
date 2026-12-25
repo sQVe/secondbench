@@ -189,18 +189,25 @@ it.effect('says that a private preview estimates its outline, and what it left o
   Effect.gen(function* () {
     const cases = [
       {
+        basis: 'parts',
+        omitted: [],
+        note: 'Your file has no board edge. This rectangle around the parts is an estimate. The real board can have another size and shape.',
+      },
+      {
+        basis: 'edge',
         omitted: [],
         note: 'Estimated outline. Some cutouts may be missing. Your file is unchanged.',
       },
       {
+        basis: 'edge',
         omitted: ['images'],
         note: 'Estimated outline. Some cutouts may be missing. Your file is unchanged. This preview leaves out the images in your layout.',
       },
     ] as const;
 
-    for (const { omitted, note } of cases) {
+    for (const { basis, omitted, note } of cases) {
       const scene = yield* HtmlScene.make(bench, {
-        board: { ...board, outlineEstimated: true, omitted },
+        board: { ...board, outlineEstimated: basis, omitted },
         choices: [],
         privateView: true,
       });

@@ -576,9 +576,31 @@ class PreviewTest(unittest.TestCase):
 
     def test_no_edge_cuts(self):
         layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
-        result = preview(layout.replace(b'"Edge.Cuts"', b'"Dwgs.User"'))
-        self.assertEqual(result.returncode, 11)
-        self.assertFalse(result.stdout)
+        bare = layout.replace(b'"Edge.Cuts"', b'"Dwgs.User"')
+        offer, estimate, empty = previews([(bare,), (bare, "estimate-outline"), (b"(kicad_pcb (version 20221018))",)])
+        self.assertEqual((offer.returncode, estimate.returncode), (16, 0), estimate.stderr)
+        board, plain = json.loads(estimate.stdout), json.loads(preview(layout).stdout)
+        self.assertEqual(json.loads(offer.stdout), dict(basis="parts", width=board["width"], height=board["height"]))
+        self.assertEqual(board["outlineEstimated"], "parts")
+        self.assertEqual([len(ring) for ring in board["outline"]], [4])
+        lands = [spot for face in (board, board["back"]) for part in face["parts"] for pad in part["pads"]
+                 for ring in pad["outline"] for spot in ring]
+        for axis, size in (("x", board["width"]), ("y", board["height"])):
+            places = [spot[axis] for spot in lands]
+            self.assertTrue(1 <= min(places) and max(places) <= size - 1, (axis, min(places), max(places), size))
+        area = b"""(zone (net 1) (net_name "K") (layer "F.Cu") (hatch edge 0.5) (connect_pads (clearance 0.2))
+          (min_thickness 0.2) (fill (thermal_gap 0.2) (thermal_bridge_width 0.3))
+          (polygon (pts (xy 0 0) (xy 60 0) (xy 60 50) (xy 0 50))))"""
+        wide = preview(bare.rstrip()[:-1] + area + b")")
+        self.assertEqual(json.loads(wide.stdout), dict(basis="parts", width=62, height=52), wide.stderr)
+        keepout = b"""(footprint "a:b" (layer "F.Cu") (at 25 15) (zone (net 0) (net_name "") (layer "F.Cu") (hatch edge 0.5)
+          (connect_pads (clearance 0)) (min_thickness 0.2) (fill (thermal_gap 0.2) (thermal_bridge_width 0.3))
+          (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed) (footprints allowed))
+          (polygon (pts (xy 0 0) (xy 90 0) (xy 90 80) (xy 0 80)))))"""
+        self.assertEqual(preview(bare.rstrip()[:-1] + keepout + b")").stdout, preview(bare).stdout)
+        names = [[p["reference"] for p in found["parts"]] for found in (board, plain)]
+        self.assertEqual(*names)
+        self.assertEqual((empty.returncode, empty.stdout), (11, b""))
 
     def test_drill_that_leaves_no_laminate(self):
         source = outlined(lines(rectangle(21.8, 11.8, 0.4, 0.4)))
@@ -739,8 +761,8 @@ class PreviewTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual((offer.returncode, estimate.returncode), (16, 0), estimate.stderr)
                 board = json.loads(estimate.stdout)
-                self.assertIs(board["outlineEstimated"], True)
-                self.assertEqual(json.loads(offer.stdout), {side: board[side] for side in ("width", "height")})
+                self.assertEqual(board["outlineEstimated"], "edge")
+                self.assertEqual(json.loads(offer.stdout), {side: board[side] for side in ("width", "height")} | dict(basis="edge"))
                 edge_, *cutouts = sorted(map(area, board["outline"]), reverse=True)
                 self.assertAlmostEqual(edge_ - sum(cutouts), expected, delta=0.1)
 
@@ -807,4 +829,4 @@ class PreviewTest(unittest.TestCase):
         for consent in ({}, dict(ESTIMATE_OUTLINE_SHA256=""), *(dict(ESTIMATE_OUTLINE_SHA256=hashlib.sha256(other).hexdigest()) for other in (source + b" ", source.strip()))):
             with self.subTest(consent):
                 self.assertEqual(measure(**consent), "KiCad cannot close the board outline.")
-        self.assertEqual(measure(ESTIMATE_OUTLINE_SHA256=named)["outlineEstimated"], True)
+        self.assertEqual(measure(ESTIMATE_OUTLINE_SHA256=named)["outlineEstimated"], "edge")

@@ -103,17 +103,19 @@ except (OSError, RuntimeError):
     board = None
 if preview and board is None:
     sys.exit(NEWER if saved_by_newer(source, k.GetMajorMinorVersion()) else 10)
+if preview:
+    check_counts(board)
 outline = k.SHAPE_POLY_SET()
-estimated = False
+estimated = None
 if not board.GetBoardPolygonOutlines(outline, False):
     if not preview:
         sys.exit("Board needs a closed outline.")
-    from outer_edge import outer_edge
+    from outer_edge import around_parts, outer_edge, strokes
 
-    outline = outer_edge(board)
+    estimated = "edge" if strokes(board) else "parts"
+    outline = outer_edge(board) if estimated == "edge" else around_parts(board)
     if not outline:
         sys.exit(11)
-    estimated = True
 bounds = outline.BBox()
 origin = bounds.GetOrigin()
 
@@ -163,7 +165,7 @@ def rings(polygons):
 if estimated and not estimating:
     size = dict(width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()))
     check_outline(rings(outline), **size)
-    print(json.dumps(size))
+    print(json.dumps(size | dict(basis=estimated)))
     sys.exit(16)
 
 
@@ -279,9 +281,7 @@ def contact(pad, copper, clip):
 
 
 footprints = board.GetFootprints()
-if preview:
-    check_counts(board)
-elif mode != "standalone" and len({fp.m_Uuid.AsString() for fp in footprints}) < len(footprints):
+if mode != "standalone" and len({fp.m_Uuid.AsString() for fp in footprints}) < len(footprints):
     # Models are assigned by this ID.
     sys.exit("Repeated footprint ID.")
 
@@ -875,7 +875,7 @@ if preview:
     if omitted:
         result["omitted"] = omitted
     if estimated:
-        result["outlineEstimated"] = True
+        result["outlineEstimated"] = estimated
     check_geometry(result)
 elif mode != "publish":
     result = dict(mode=mode, source=digest(source), kicad=k.GetBuildVersion(), board=result,
