@@ -208,6 +208,10 @@ both: if the front of a port hangs over its courtyard by more than 0.3 mm, if th
 target, or if the footprint draws the mask opening of a land. Coaxial connectors keep the strip
 hidden there too. From a slant a case can hide more, as the real part does.
 
+A numbered land is a contact of its part if the mask opens over it. The footprint can say so by a
+setting of the pad or by a drawing on the mask layer. A drawing outside the footprint says nothing
+about its contacts, so such copper is only bare.
+
 A lone bare land without a number or a net is a target for a camera and belongs to no part. A large
 part can stand over it, but only the fabrication layer shows that. Such a case leaves the target
 free through an opening. A small chip or crystal over a target gets no case, and neither does a part
@@ -221,12 +225,13 @@ other metal under it, as a real lead does.
 
 Draw none if the hole lies off a corner, if no case stands at that wall, or if the pad has no number
 or names a shield or a tab. S1 names a shield, but on a switch it is a contact. A contact with a
-second hole that the part may use instead gets none. Neither does a part that stands on one of its
-contacts, because the lead to another can come from its top, nor a surface package on lands with
-holes. A real lead can pass over other metal, but an estimate must not hide it. So a wire that would
-cross another pad, its hole or the body of another part is left out. A via is no contact that a
-probe can name, so a wire may cover one. The path of a wire is a guess, because real leads are bent
-by hand.
+second hole that the part may use instead gets none, nor does a surface package on lands with holes.
+A part that stands on one of its contacts gets none either, because the lead to another can come
+from its top. The exception is a part with two contacts and the middle of its case over one of them.
+It stands on end, so its other lead bends down into the other hole. A real lead can pass over other
+metal, but an estimate must not hide it. So a wire that would cross another pad, its hole or the
+body of another part is left out. A via is no contact that a probe can name, so a wire may cover
+one. The path of a wire is a guess, because real leads are bent by hand.
 
 A drilled part is soldered on the face away from it. So each numbered, plated hole of a part with a
 body gets the end of a lead and solder there. A probe on that lead reaches the contact of its hole.
@@ -245,6 +250,9 @@ place. KiCad has no such models for many flat cable sockets, upright wire housin
 board edge and some LEDs, so their feet are a guess from similar parts. A real lead often ends well
 before the end of its land and can be lower or higher than drawn. The models agree on neither, so
 the foot only shows that a lead is there.
+
+A notch around a contact does not take the wall away, so the foot still starts there. A land that
+ends beneath a chip only cools it, so it gets no lead.
 
 The case of a chip can come from a plain drawing that does not show its leads. Such a chip gets feet
 if every land that runs out past the case does so by at least 0.6 mm. The lands of a leadless chip

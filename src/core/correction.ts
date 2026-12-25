@@ -236,6 +236,9 @@ const upright = (part: Part, center: Point, { kind, width, height }: Fitted) => 
     : undefined;
 };
 
+// Vias under a chip have holes up to 0.3 mm, and the legs of parts start at 0.4 mm.
+const smallestLeg = 0.35;
+
 const shape = (part: Part, center: Point, change: Fitted) => {
   const { kind, width, height } = change;
   const header = upright(part, center, change);
@@ -244,7 +247,7 @@ const shape = (part: Part, center: Point, change: Fitted) => {
     return header;
   }
 
-  if (boardviewPads(part).some((pad) => pad.drill > 0)) {
+  if (boardviewPads(part).some((pad) => pad.drill >= smallestLeg)) {
     return { kind: 'through', type: kind, evidence: 'drilled-fab' };
   }
 

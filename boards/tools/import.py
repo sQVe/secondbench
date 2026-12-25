@@ -233,6 +233,29 @@ def drawn_mask(mask, openings):
     return shapes
 
 
+def drawn_opening(footprint, mask):
+    """Return the mask openings that a footprint draws itself."""
+    shapes = k.SHAPE_POLY_SET()
+    for item in footprint.GraphicalItems():
+        if isinstance(item, k.PCB_SHAPE) and item.GetLayer() == mask:
+            item.TransformShapeToPolygon(shapes, mask, 0, 3000, k.ERROR_INSIDE)
+    return shapes
+
+
+@cache
+def opened(i, mask):
+    """Name the numbered surface pads that a footprint opens by a drawing instead of by a setting of the pad."""
+    footprint = footprints[i]
+    closed = [
+        (j, pad) for j, pad in enumerate(footprint.Pads())
+        if pad.GetNumber() and pad.GetAttribute() == k.PAD_ATTRIB_SMD and not pad.IsOnLayer(mask)
+    ]
+    if not closed:
+        return frozenset()
+    shapes = drawn_opening(footprint, mask)
+    return frozenset(j for j, pad in closed if shapes.OutlineCount() and shapes.Contains(pad.GetPosition()))
+
+
 def contact(pad, copper, clip):
     polygons = k.SHAPE_POLY_SET()
     pad.TransformShapeToPolygon(polygons, copper, 0, 3000)
@@ -390,8 +413,9 @@ def fitted_contacts(copper, mask, where=k.PAD.GetPosition):
         for pad in fp.Pads():
             if pad.GetAttribute() == k.PAD_ATTRIB_SMD:
                 surface.setdefault(pad.GetNumber(), []).append(pad)
-        for pad in fp.Pads():
-            if pad.GetAttribute() == k.PAD_ATTRIB_NPTH or not (pad.IsOnLayer(copper) and pad.IsOnLayer(mask)):
+        for j, pad in enumerate(fp.Pads()):
+            bare = pad.IsOnLayer(mask) or j in opened(i, mask)
+            if pad.GetAttribute() == k.PAD_ATTRIB_NPTH or not (pad.IsOnLayer(copper) and bare):
                 continue
             if is_via(pad, surface.get(pad.GetNumber())):
                 continue
@@ -613,7 +637,7 @@ def face(copper, mask, legend):
                 lands = pads
                 clip = openings if pad.GetSolderMaskExpansion(mask) < 0 else None
             else:
-                lands = copper_only
+                lands = pads if j in opened(i, mask) else copper_only
                 clip = drawings_on_mask
             lands.append(contact(pad, copper, clip) | identities.get((i, j), {}))
         part = projected_footprint(i, copper, legend, pads, copper_only)

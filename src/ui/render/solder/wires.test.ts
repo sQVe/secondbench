@@ -187,8 +187,22 @@ it('draws no wire for a part that stands on one of its contacts', () => {
     { number: '2', x: 5, y: 0, drill: 0.8 },
   ];
 
-  expect(wired(axial({}, upright))).toEqual([]);
+  const beside = { offsetX: 0.5 };
+  const third = { number: '3', x: -5, y: 0, drill: 0.8 };
+
+  expect(wired(axial({}, upright, beside))).toEqual([]);
+  expect(wired(axial({}, [...upright, third]))).toEqual([]);
   expect(wired(axial({}, [{ number: 'MP', x: 0, y: 0, drill: 0.8 }, ...holes]))).toEqual(both);
+});
+
+it('bends the second wire of a part that stands on end down into its hole', () => {
+  const part = axial({ angle: 90 }, [
+    { number: '1', x: 0, y: 0, drill: 0.8 },
+    { number: '2', x: 5, y: 0, drill: 0.8 },
+  ]);
+
+  expect(wired(part)).toEqual(['2']);
+  expect(probed(bench([part]), false, [onBoard(part, { x: 4.4, y: 0 })])).toEqual(['R1.1']);
 });
 
 it('draws no wire to a wall that is not there', () => {

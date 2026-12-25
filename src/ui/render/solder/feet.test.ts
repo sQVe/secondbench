@@ -159,6 +159,19 @@ it('measures the legs of a chip on the metal that the mask leaves free', () => {
   expect(footed({ ...part, pads: covered })).toEqual([]);
 });
 
+it('counts no lead on a land that ends beneath the chip it cools', () => {
+  const [hidden, showing] = [3, 4.4].map((width) => {
+    const middle = { number: '3', x: 0, y: 0, width, height: 2 };
+    const legs = [-3, 3].map((x, index) => ({ number: String(index + 1), x, y: 0 }));
+    const fit = { kind: 'chip', evidence: 'fabrication', width: 4, height: 4 };
+
+    return footed(fitted({}, [...legs, middle], fit));
+  });
+
+  expect(hidden).toEqual(['1', '2']);
+  expect(showing).toEqual(['1', '2', '3']);
+});
+
 it('draws no foot for a small part or for a capacitor of an unknown type', () => {
   const pair = [
     { number: '1', x: -1.2, y: 0, ...size },
@@ -353,13 +366,8 @@ it('draws a foot only where a land runs far enough out from a wall that stands',
 
   const openings = [{ x: -3, y: -2, width: 1, height: 4 }];
 
-  expect(footed(button({}, lands, { openings }))).toEqual(['1', '2']);
-
-  const notch = (width: number) =>
-    footed(button({}, lands, { openings: [{ x: -3, y: -2, width, height: 4 }] }));
-
-  expect(notch(0.09)).toEqual(all);
-  expect(notch(0.11)).toEqual(['1', '2']);
+  // A notch keeps the contact free, but the lead still comes from the wall around it.
+  expect(footed(button({}, lands, { openings }))).toEqual(all);
   expect(footed(button({}, lands, { evidence: 'case-fab-round' }))).toEqual([]);
 });
 

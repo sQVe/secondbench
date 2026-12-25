@@ -232,5 +232,8 @@ export const footWall = (
   const inside = wall.start - wall.sign * seat;
   const root = wall.vertical ? { x: center.x, y: inside } : { x: inside, y: center.y };
 
-  return wall.past >= shortest && underCase(body, root) ? wall : undefined;
+  // A notch that keeps the contact free does not take the wall away.
+  const whole = { ...body, openings: [] };
+
+  return wall.past >= shortest && underCase(whole, root) ? wall : undefined;
 };

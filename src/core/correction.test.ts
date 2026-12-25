@@ -110,6 +110,16 @@ it('shows a drilled part as one with wires, and the rest as a case on the board'
   expect(unknown?.fit).toMatchObject({ kind: 'neutral', type: 'other', evidence: 'fabrication' });
 });
 
+it('takes the small vias that cool a chip for no legs', () => {
+  const kinds = [0.3, 0.4].map((drill) => {
+    const drilled = part({ pads: [pad(9, 20), pad(10, 20, drill)] });
+
+    return correct(boardOf([drilled]), [chip]).parts[0]?.fit?.kind;
+  });
+
+  expect(kinds).toEqual(['chip', 'through']);
+});
+
 it('takes the body off a part that is not fitted', () => {
   const fit = { kind: 'chip', evidence: 'fabrication', width: 1, height: 1, offsetX: 0, offset: 0 };
   const board = boardOf([part({ fit })]);
