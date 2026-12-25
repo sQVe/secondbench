@@ -555,12 +555,13 @@ the view as a real one does. Its legs give no contact, like all inferred pins.
 
 Both faces use one board coordinate system, and a through-hole contact keeps the same pad ID on both
 faces, unless other pads overlap it. Where pads of one part overlap, they are one terminal if they
-share a net and a number. A pad without a number joins the numbered pad on its net. The pick names
-one pad for the overlap: numbered before unnumbered, then plated before surface, then the smallest.
-So an unnumbered plated hole under a numbered surface pad takes that pad's ID on the face that has
-it, and its own ID on the other face. Both IDs are on one net, so a reading is the same. The pick
-names none if the overlapping pads can be different terminals, even on one net. Estimated package
-dimensions and lighting never change board data or electrical behavior.
+share a net and a number. If they have no net, the number is enough, because KiCad gives pads of one
+number in one footprint the same net. A pad without a number joins the numbered pad on its net. The
+pick names one pad for the overlap: numbered before unnumbered, then plated before surface, then the
+smallest. So an unnumbered plated hole under a numbered surface pad takes that pad's ID on the face
+that has it, and its own ID on the other face. Both IDs are on one net, so a reading is the same.
+The pick names none if the overlapping pads can be different terminals, even on one net. Estimated
+package dimensions and lighting never change board data or electrical behavior.
 
 Two workers paint the artwork of the two faces while the page builds geometry. They open while the
 board loads, so that their script does not add a second wait on a slow network. When a worker fails,

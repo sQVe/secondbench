@@ -46,14 +46,16 @@ export const onPad = (pad: Pad, point: Point): boolean =>
 
 /**
  * Overlapping pads with one net and one number are one piece of metal. A pad without a number names
- * no terminal, so it joins the numbered pad it overlaps.
+ * no terminal, so it joins the numbered pad on its net. Without a net, only the number can join them.
  */
 export const sharesTerminal = (pads: readonly Pad[]): boolean => {
   const nets = new Set(pads.map((pad) => pad.net));
   const numbered = pads.filter((pad) => pad.number !== '');
   const numbers = new Set(numbered.map((pad) => pad.number));
 
-  return nets.size === 1 && !nets.has('') && numbers.size <= 1;
+  const named = !nets.has('') || numbered.length === pads.length;
+
+  return named && nets.size === 1 && numbers.size <= 1;
 };
 
 const rank = (pad: Pad) => (pad.number === '' ? 2 : 0) + (pad.drill > 0 ? 0 : 1);

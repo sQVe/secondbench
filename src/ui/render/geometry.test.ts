@@ -27,7 +27,7 @@ const leadPad = (x: number, y: number) => ({
 
 it('withholds ambiguous contacts at the rounded boundary of overlapping pad identities', () => {
   const outer = leadPad(5, 6);
-  const tab = leadPad(5.15, 6);
+  const tab = { ...leadPad(5.15, 6), number: '2' };
   const candidates = [outer, tab];
 
   for (const pads of [candidates, candidates.toReversed()]) {
