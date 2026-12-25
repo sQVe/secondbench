@@ -223,15 +223,16 @@ into it. A case from a user layer or a courtyard is too rough for that. A probe 
 the contact in its hole, because the lead is soldered there wherever it bends. The wire hides all
 other metal under it, as a real lead does.
 
-Draw none if the hole lies off a corner, if no case stands at that wall, or if the pad has no number
-or names a shield or a tab. S1 names a shield, but on a switch it is a contact. A contact with a
-second hole that the part may use instead gets none, nor does a surface package on lands with holes.
-A part that stands on one of its contacts gets none either, because the lead to another can come
-from its top. The exception is a part with two contacts and the middle of its case over one of them.
-It stands on end, so its other lead bends down into the other hole. A real lead can pass over other
-metal, but an estimate must not hide it. So a wire that would cross another pad, its hole or the
-body of another part is left out. A via is no contact that a probe can name, so a wire may cover
-one. The path of a wire is a guess, because real leads are bent by hand.
+Draw none if the hole is smaller than 0.35 mm, as a via is, if it lies off a corner, if no case
+stands at that wall, or if the pad has no number or names a shield or a tab. S1 names a shield, but
+on a switch it is a contact. A contact with a second hole that the part may use instead gets none,
+nor does a surface package on lands with holes. A part that stands on one of its contacts gets none
+either, because the lead to another can come from its top. The exception is a part with two contacts
+and the middle of its case over one of them. It stands on end, so its other lead bends down into the
+other hole. A real lead can pass over other metal, but an estimate must not hide it. So a wire that
+would cross another pad, its hole or the body of another part is left out. A via is no contact that
+a probe can name, so a wire may cover one. The path of a wire is a guess, because real leads are
+bent by hand.
 
 A drilled part is soldered on the face away from it. So each numbered, plated hole of a part with a
 body gets the end of a lead and solder there. A probe on that lead reaches the contact of its hole.

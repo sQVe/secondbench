@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 
-import { boardviewPads, footprintKey } from './board.ts';
+import { boardviewPads, footprintKey, smallestLeg } from './board.ts';
 import type { Board, Part } from './board.ts';
 
 interface Point {
@@ -235,9 +235,6 @@ const upright = (part: Part, center: Point, { kind, width, height }: Fitted) => 
       }
     : undefined;
 };
-
-// Vias under a chip have holes up to 0.3 mm, and the legs of parts start at 0.4 mm.
-const smallestLeg = 0.35;
 
 const shape = (part: Part, center: Point, change: Fitted) => {
   const { kind, width, height } = change;

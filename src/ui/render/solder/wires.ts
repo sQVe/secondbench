@@ -1,3 +1,4 @@
+import { smallestLeg } from '../../../core/board.ts';
 import type { Pad, Part } from '../../../core/board.ts';
 import type { Point } from '../geometry.ts';
 import { holdsPart } from '../lands.ts';
@@ -137,7 +138,7 @@ const inferWires = (part: Part) => {
   }
 
   const contacts = part.pads.filter(
-    (pad) => pad.drill > 0 && pad.number !== '' && !holdsPart(pad, part),
+    (pad) => pad.drill >= smallestLeg && pad.number !== '' && !holdsPart(pad, part),
   );
 
   // A part that stands on one of its contacts can have leads to the others that come from its top.
