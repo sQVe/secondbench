@@ -164,6 +164,15 @@ it('fits a part that the file marks as not fitted if the user says so', () => {
   }
 });
 
+it('takes the mark off both faces of a part that the user fits on the other one', () => {
+  const { layout: _, ...bare } = part({ mounted: false });
+  const marked = part({ mounted: false, layout: { ...layout, dnp: true } });
+  const { parts, back } = correct(boardOf([marked], [bare]), [{ ...chip, opposite: true }]);
+
+  expect(parts[0]).toMatchObject({ mounted: false, layout: { dnp: false } });
+  expect(back.parts[0]).toMatchObject({ mounted: true });
+});
+
 it('puts the body of a part without pads in the middle of its outline', () => {
   const courtyard = [
     [

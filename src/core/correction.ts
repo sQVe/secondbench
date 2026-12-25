@@ -305,8 +305,19 @@ const named = (home: Part, other?: Part) => {
   return contacts.size === 2 ? lettered[letters(home.reference)] : undefined;
 };
 
+/** Take off the mark of the file that nothing is fitted here. */
+const present = ({ layout, ...part }: Part): Part => {
+  if (!layout) {
+    return part;
+  }
+
+  const { dnpEvidence: _evidence, ...drawing } = layout;
+
+  return { ...part, layout: { ...drawing, dnp: false } };
+};
+
 const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part => {
-  const { layout, ...rest } = bare(part);
+  const { layout, ...rest } = present(bare(part));
   const { width, height } = change;
 
   const fit = {
@@ -319,13 +330,12 @@ const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part 
     offset: center.y,
   };
 
-  if (!layout) {
-    return { ...rest, mounted: true, fit };
-  }
-
-  const { dnpEvidence: _evidence, ...drawing } = layout;
-
-  return { ...rest, mounted: true, fit, layout: { ...drawing, role: 'unknown', dnp: false } };
+  return {
+    ...rest,
+    mounted: true,
+    fit,
+    ...(layout ? { layout: { ...layout, role: 'unknown' } } : {}),
+  };
 };
 
 /** Tell whether the file already says that nothing is fitted here. */
@@ -383,7 +393,7 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
     const owner = wanted.opposite && other ? other : home;
 
     if (part !== owner) {
-      return bare(part);
+      return present(bare(part));
     }
 
     const decided = namesDecide(wanted.kind, references.get(part.package) ?? []);

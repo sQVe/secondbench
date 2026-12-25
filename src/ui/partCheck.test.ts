@@ -84,8 +84,10 @@ it('asks about a part without pads only if its outline is larger than that of a 
   const display = part('U2', 'Lab:Display', 0, { pads: [], layout: outlined(9) });
   const hole = part('H1', 'Lab:Hole', 0, { pads: [], layout: outlined(4) });
   const logo = part('G1', 'Lab:Logo', 0, { pads: [] });
+  const drawing = { ...layout, fabrication: [square(0, 0, 8)] };
+  const drawn = part('U3', 'Lab:Fab', 0, { pads: [], layout: drawing });
 
-  expect(order(boardOf(display, hole, logo))).toEqual(['Lab:Display']);
+  expect(order(boardOf(display, hole, logo, drawn))).toEqual(['Lab:Display', 'Lab:Fab']);
 });
 
 it('asks about a large part marked as not fitted, unless its footprint is fitted elsewhere', () => {
@@ -97,6 +99,14 @@ it('asks about a large part marked as not fitted, unless its footprint is fitted
 
   expect(found.map(({ references }) => references)).toEqual([['U2'], ['U4']]);
   expect(found.map(({ absent }) => absent)).toEqual([true, false]);
+});
+
+it('lists every part that an answer reaches, if one of them is large', () => {
+  const large = part('R1', 'Lab:Marked', 0.6, { layout: { ...outlined(8), dnp: true } });
+  const small = part('C2', 'Lab:Marked', 0.6, { layout: { ...outlined(3), dnp: true } });
+  const [found] = questions(boardOf(large, small));
+
+  expect(found?.references).toEqual(['C2', 'R1']);
 });
 
 it('does not ask about small parts that the file marks as not fitted', () => {

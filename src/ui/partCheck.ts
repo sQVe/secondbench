@@ -105,10 +105,13 @@ const weigh = ({ absent, body, pads, view }: Sight) => {
 };
 
 /** Tell whether the footprint can carry a part. A bare hole or a logo does not. */
-const carries = ({ layout }: Part, { absent, body, pads, view }: Sight) =>
-  absent
-    ? isLarge(view)
-    : body !== undefined || pads.length > 0 || isLarge(around((layout?.courtyard ?? []).flat()));
+const carries = ({ absent, body, lands, view }: Question) => {
+  if (absent) {
+    return isLarge(view);
+  }
+
+  return body !== undefined || lands.length > 0 || isLarge(view);
+};
 
 const inspect = (home: Part, other: Part | undefined): Question | undefined => {
   const [side, lands] = [home, other ?? home]
@@ -131,10 +134,6 @@ const inspect = (home: Part, other: Part | undefined): Question | undefined => {
 
   const absent = unpopulated(home);
   const sight = { absent, body, pads: lands, view };
-
-  if (!carries(home, sight)) {
-    return undefined;
-  }
 
   return {
     package: home.package,
@@ -177,7 +176,13 @@ export const questions = (board: Board): readonly Question[] => {
 
   const groups = new Map<string, Question & { references: string[]; weight: number }>();
 
+  const asked = new Set<string>();
+
   for (const found of homes(board)) {
+    if (found && carries(found)) {
+      asked.add(found.package);
+    }
+
     const group = found && groups.get(found.package);
 
     if (group) {
@@ -192,7 +197,10 @@ export const questions = (board: Board): readonly Question[] => {
     references.sort(inOrder);
   }
 
-  const result = [...groups.values()].toSorted((a, b) => b.weight - a.weight);
+  // One answer reaches the whole group, so one part that needs the question is enough.
+  const result = [...groups.values()]
+    .filter((group) => asked.has(group.package))
+    .toSorted((a, b) => b.weight - a.weight);
 
   ranked.set(board, result);
 
