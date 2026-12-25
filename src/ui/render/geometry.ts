@@ -257,6 +257,17 @@ const inferJoints = (part: Part, pads: readonly Pad[]): Joint[] => {
   return joints;
 };
 
+/** Tell whether a land ends beneath a chip, as one that only cools it does. */
+const beneathChip = (part: Part, pad: Pad) => {
+  const body = packageBody(part);
+  const angle = radians(part.angle);
+  const outline = exposedRings(pad).flat();
+
+  return (
+    body?.kind === 'chip' && outline.every((point) => underCase(body, local(point, part, angle)))
+  );
+};
+
 const placements = new WeakMap<Part, readonly Joint[]>();
 
 export const estimatedJoints = (part: Part): readonly Joint[] => {
@@ -274,7 +285,7 @@ export const estimatedJoints = (part: Part): readonly Joint[] => {
   const leads = [
     ...inferJoints(
       base,
-      pads.filter((pad) => !inset.includes(pad)),
+      pads.filter((pad) => !inset.includes(pad) && !beneathChip(base, pad)),
     ),
     ...toeJoints(base, inset),
   ];

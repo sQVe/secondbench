@@ -1,3 +1,4 @@
+import { smallestLeg } from '../../../core/board.ts';
 import type { Pad, Part } from '../../../core/board.ts';
 import type { Point } from '../geometry.ts';
 import { holdsPart } from '../lands.ts';
@@ -110,6 +111,24 @@ const drawnCase = /^drilled-(?:fab|silk)/u;
 const surfacePackage =
   /melf|do-?21[3-5]|(?<![a-z])sm[abc]f?(?![a-z])|(?<!\d)(?:0402|0603|0805|1206|1210|1812|2010|2512)(?!\d)/iu;
 
+const centered = 0.1;
+
+/**
+ * Tell whether a part with two wires stands on end, with the middle of its case over one hole. The
+ * other wire then bends from its top down into the other hole.
+ */
+const standsOnEnd = (part: Part, body: Body, contacts: readonly Pad[]): boolean => {
+  const slack = Math.min(body.width, body.height) * centered;
+
+  const middle = contacts.filter((pad) => {
+    const { x, y } = local(pad, part, radians(part.angle));
+
+    return Math.hypot(x - (body.offsetX ?? 0), y - body.offset) <= slack;
+  });
+
+  return contacts.length === 2 && middle.length === 1;
+};
+
 const inferWires = (part: Part) => {
   const body = packageBody(part);
   const wired = drawnCase.test(body?.evidence ?? '') && !surfacePackage.test(part.package);
@@ -119,11 +138,13 @@ const inferWires = (part: Part) => {
   }
 
   const contacts = part.pads.filter(
-    (pad) => pad.drill > 0 && pad.number !== '' && !holdsPart(pad, part),
+    (pad) => pad.drill >= smallestLeg && pad.number !== '' && !holdsPart(pad, part),
   );
 
-  // Then the part stands on that contact, and a lead to another one can come from its top.
-  if (contacts.some((pad) => underCase(body, local(pad, part, radians(part.angle))))) {
+  // A part that stands on one of its contacts can have leads to the others that come from its top.
+  const standing = contacts.some((pad) => underCase(body, local(pad, part, radians(part.angle))));
+
+  if (standing && !standsOnEnd(part, body, contacts)) {
     return [];
   }
 

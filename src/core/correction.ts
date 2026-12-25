@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 
-import { boardviewPads, footprintKey } from './board.ts';
+import { boardviewPads, footprintKey, smallestLeg } from './board.ts';
 import type { Board, Part } from './board.ts';
 
 interface Point {
@@ -244,7 +244,7 @@ const shape = (part: Part, center: Point, change: Fitted) => {
     return header;
   }
 
-  if (boardviewPads(part).some((pad) => pad.drill > 0)) {
+  if (boardviewPads(part).some((pad) => pad.drill >= smallestLeg)) {
     return { kind: 'through', type: kind, evidence: 'drilled-fab' };
   }
 

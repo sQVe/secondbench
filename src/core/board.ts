@@ -248,6 +248,9 @@ export const surfacePads = (placement: Part): readonly Pad[] => {
   return apertures && apertures.length > 0 ? [...placement.pads, ...apertures] : placement.pads;
 };
 
+/** Vias under a chip have holes up to 0.3 mm, and the legs of parts start at 0.4 mm. */
+export const smallestLeg = 0.35;
+
 export const exposedRings = (land: Pad): Pad['outline'] => land.exposed ?? land.outline;
 
 export const footprintKey = (placement: Part): string =>

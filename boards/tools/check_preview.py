@@ -459,6 +459,20 @@ class PreviewTest(unittest.TestCase):
         _, audit = measure(board, checks)
         self.assertEqual([ray["actual"] for ray in audit["rays"]], [land["id"], None, None])
 
+    def test_a_footprint_that_draws_its_own_mask_opening_keeps_its_contact(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = source.replace(b'"B.Cu" "B.Mask"', b'"B.Cu"', 1)
+        rest = b'(pad "1" smd rect (at -1 0.5 90)'
+        shape = b'(fp_rect (start %s) (end %s) (stroke (width 0.01) (type solid)) (fill solid) (layer "B.Mask"))'
+        over, beside = shape % (b"-1.2 0.2", b"-0.8 0.8"), shape % (b"0 0.2", b"0.2 0.8")
+        results = previews([(source.replace(rest, drawn + rest, 1),) for drawn in (over, beside)])
+        found = []
+        for result in results:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            part = next(p for p in json.loads(result.stdout)["back"]["parts"] if p["reference"] == "D1")
+            found.append(({p["number"]: "exposed" in p for p in part["pads"]}, len(part.get("copperOnly", ()))))
+        self.assertEqual(found, [({"1": True, "2": False}, 0), ({"2": False}, 1)])
+
     def test_mask_reduction_preserves_source_copper_but_hides_the_covered_rim(self):
         source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
         source = source.replace(b"Test:OffsetDiode", b"Lab:TestPoint")
