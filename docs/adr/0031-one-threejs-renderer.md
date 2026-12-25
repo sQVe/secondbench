@@ -228,6 +228,16 @@ cross another pad, its hole or the body of another part is left out. A via is no
 probe can name, so a wire may cover one. The path of a wire is a guess, because real leads are bent
 by hand.
 
+A drilled part is soldered on the face away from it. So each numbered, plated hole of a part with a
+body gets the end of a lead and solder there. A probe on that lead reaches the contact of its hole.
+The end stands 1 mm out of the board and fills most of its hole or slot. Both are estimates, because
+the file does not describe the lead.
+
+Leave a hole open if it shares its number with a land, because it can be a via or a second way to
+fit the part. The holes of a metal shell are the exception, but not if the land is on the far face.
+Leave a hole open too if it only holds the part and is round and wider than 2 mm, because it can
+take a screw, or if the lead would meet another contact or the body of another part.
+
 A land that runs out at least 0.2 mm past the case of a surface part gets an estimated foot from the
 wall to the end of the land. A probe on it reaches that land and no other pad. This holds for
 switches, connectors, capacitors and LEDs, where the 3D models that KiCad has show metal in that

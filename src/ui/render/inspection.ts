@@ -3,6 +3,7 @@ import type { Board, Part } from '../../core/board.ts';
 import { estimatedJoints } from './geometry.ts';
 import { resolvePlacement } from './parts/markings.ts';
 import { hasFeet } from './solder/feet.ts';
+import { estimatedTails } from './solder/tails.ts';
 import { estimatedWires } from './solder/wires.ts';
 
 const uncertain = (part: Part) =>
@@ -154,10 +155,13 @@ const assembled = (board: Board, part: Part, back: boolean) => {
 };
 
 const addsLeads = (board: Board, part: Part, back: boolean) => {
-  const wired = estimatedWires(part, boardFace(board, back).parts).length > 0;
+  const face = boardFace(board, back).parts;
+  const opposite = boardFace(board, !back).parts;
+  const wired = estimatedWires(part, face).length > 0;
+  const tailed = estimatedTails(face, opposite).some((tail) => tail.part === part);
   const footed = hasFeet(part) && estimatedJoints(part).length > 0;
 
-  return wired || footed;
+  return wired || footed || tailed;
 };
 
 const leadNotes = (info: ReturnType<typeof resolvePlacement>, leads: boolean) =>

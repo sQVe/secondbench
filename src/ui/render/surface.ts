@@ -11,7 +11,7 @@ import {
 } from 'three';
 
 import { boardFace } from '../../core/board.ts';
-import type { Board } from '../../core/board.ts';
+import type { Board, Part } from '../../core/board.ts';
 import type { Artwork } from './board/artwork.ts';
 import { substrate } from './board/substrate.ts';
 import { cameras } from './cameras.ts';
@@ -24,7 +24,7 @@ import { bodyContact, components } from './parts/assembly.ts';
 import { stepMeshes, stepContact } from './parts/step.ts';
 import { indexInstances } from './picking.ts';
 import { presentation } from './presentation.ts';
-import { depositMeshes, deposits, flushDeposits } from './solder/deposits.ts';
+import { depositMeshes, deposits, flushDeposits, tailDeposits } from './solder/deposits.ts';
 import { metalDetail } from './solder/detail.ts';
 import {
   solderContact,
@@ -33,6 +33,7 @@ import {
   solderMeshes,
   bareLands,
 } from './solder/solder.ts';
+import { estimatedTails } from './solder/tails.ts';
 
 export type Contact = PickPoint & {
   readonly back: boolean;
@@ -53,9 +54,11 @@ const circleSegments = 32;
 const flat = { turn: 0, tilt: 0 };
 const hitTolerance = 0.00001;
 
+/** Build one face. Name the parts of the other face to show the leads that come through from there. */
 export const populate = (
   board: Board,
   back: boolean,
+  opposite: readonly Part[] = [],
 ): {
   group: Group;
   parts: ReturnType<typeof components>;
@@ -66,11 +69,12 @@ export const populate = (
   dispose: () => void;
 } => {
   const models = stepMeshes(board, back);
-  const parts = [...components(board, back), ...models];
+  const tails = estimatedTails(board.parts, opposite);
+  const parts = [...components(board, back, tails), ...models];
   const joints = solderJoints(board, models);
   const detail = metalDetail();
   const solder = solderMeshes(board, models, joints, detail);
-  const inferred = deposits(board, joints);
+  const inferred = [...deposits(board, joints), ...tailDeposits(tails)];
   const pooled = depositMeshes([...inferred, ...flushDeposits(joints)], detail);
   const lands = bareLands(board, detail);
 
@@ -186,8 +190,8 @@ export const surface = (
   const scene = new Scene();
   const rig = cameras();
   const laminate = substrate(board, renderer.capabilities.maxTextureSize);
-  const front = populate(board, false);
-  const rear = populate(boardFace(board, true), true);
+  const front = populate(board, false, board.back.parts);
+  const rear = populate(boardFace(board, true), true, board.parts);
 
   const assembly = new Group();
   const root = new Group();

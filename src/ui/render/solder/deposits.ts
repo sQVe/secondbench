@@ -6,9 +6,10 @@ import type { Board, Pad, Part } from '../../../core/board.ts';
 import { estimatedJoints } from '../geometry.ts';
 import type { Joint } from '../geometry.ts';
 import { distance, hasRim, regions, solidLand } from '../lands.ts';
-import { pinSections } from '../parts/headers.ts';
+import { pinSections, tailSection } from '../parts/headers.ts';
 import { grounded, packageBody, shielded } from '../parts/packages.ts';
 import type { DetailLevel, metalDetail } from './detail.ts';
+import type { Tail } from './tails.ts';
 import { tessellate } from './tessellation.ts';
 import { insetLand } from './toes.ts';
 
@@ -139,6 +140,10 @@ export const deposits = (board: Board, joints: readonly Joint[]): Deposit[] => {
 
   return result;
 };
+
+/** Solder fills a hole around the lead that comes out of it. */
+export const tailDeposits = (tails: readonly Tail[]): Deposit[] =>
+  tails.map((tail) => ({ pad: tail.pad, profile: 'barrel', post: tailSection(tail) }));
 
 /** A flush contact stands in a pool of solder that covers its land. */
 export const flushDeposits = (joints: readonly Joint[]): Deposit[] =>

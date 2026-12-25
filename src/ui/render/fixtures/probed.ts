@@ -15,8 +15,8 @@ export const probed = (
   lean?: Point,
 ): (string | null)[] => {
   const root = new Group();
-  const front = populate(board, false);
-  const rear = populate(boardFace(board, true), true);
+  const front = populate(board, false, board.back.parts);
+  const rear = populate(boardFace(board, true), true, board.parts);
   const slab = new Mesh(laminate(board), new MeshBasicMaterial());
   const height = 20;
 

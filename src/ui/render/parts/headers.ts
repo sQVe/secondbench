@@ -1,10 +1,12 @@
 import type { BufferGeometry } from 'three';
-import { InstancedMesh, Matrix4, MeshStandardMaterial, Vector2 } from 'three';
+import { InstancedMesh, Matrix4, MeshStandardMaterial, Vector2, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { Pad, Part } from '../../../core/board.ts';
 import { placement, local, radians } from '../placement.ts';
+import { tailLength } from '../solder/tails.ts';
+import type { Tail } from '../solder/tails.ts';
 import { estimatedWires } from '../solder/wires.ts';
 import { bodyDepth, chipSocket, elevation, packageBody, shielded } from './packages.ts';
 
@@ -18,7 +20,7 @@ interface Pin {
   reach: number;
   row: number;
   tinned?: boolean;
-  /** The pin is a lead bent into its hole, clear of every other contact. */
+  /** The pin is a lead in its own hole, clear of every other contact. */
   wire?: boolean;
 }
 
@@ -243,39 +245,63 @@ const metalFor = (part: Part, neighbours: readonly Part[]) => {
     : headerPins(part, neighbours);
 };
 
-export const pinSections = (part: Part, neighbours: readonly Part[]): Map<Pad, Vector2[]> => {
-  const sections = new Map<Pad, Vector2[]>();
+/** Outline a pin where its solder meets it, around its own axis. */
+const sectionOf = ({ width, breadth = width, pose }: Pick<Pin, 'width' | 'breadth' | 'pose'>) => {
   const overlap = 0.03;
   const origin = new Vector2();
+  // Let the meniscus overlap the rounded shank slightly, even at its corners.
+  const x = width / 2 - overlap * width;
+  const y = breadth / 2 - overlap * width;
+  const r = width * bevelFraction;
+  const angle = Math.atan2(pose.elements[1], pose.elements[0]);
 
-  for (const { pad, width, breadth = width, pose } of metalFor(part, neighbours)) {
+  const loop = [
+    new Vector2(x, y - r),
+    new Vector2(x - r, y),
+    new Vector2(r - x, y),
+    new Vector2(-x, y - r),
+    new Vector2(-x, r - y),
+    new Vector2(r - x, -y),
+    new Vector2(x - r, -y),
+    new Vector2(x, r - y),
+  ];
+
+  return loop.map((p) => p.rotateAround(origin, angle));
+};
+
+const tailPin = ({ part, pad, width, breadth, turn }: Tail): Pin => {
+  const pose = new Matrix4()
+    .makeRotationZ(Math.PI / 2 - turn)
+    .setPosition(new Vector3(pad.x, -pad.y, 0));
+
+  return {
+    part,
+    pad,
+    pose,
+    width,
+    breadth,
+    rise: tailLength,
+    reach: 0,
+    row: 0,
+    tinned: true,
+    wire: true,
+  };
+};
+
+export const tailSection = (tail: Tail): Vector2[] => sectionOf(tailPin(tail));
+
+export const pinSections = (part: Part, neighbours: readonly Part[]): Map<Pad, Vector2[]> => {
+  const sections = new Map<Pad, Vector2[]>();
+
+  for (const pin of metalFor(part, neighbours)) {
+    const { pad, width } = pin;
     const simple = !pad.exposed && pad.outline.length === 1;
 
     if (pad.drill <= 0 || width <= 0 || !simple) {
       continue;
     }
 
-    // Let the meniscus overlap the rounded shank slightly, even at its corners.
-    const x = width / 2 - overlap * width;
-    const y = breadth / 2 - overlap * width;
-    const r = width * bevelFraction;
-    const angle = Math.atan2(pose.elements[1], pose.elements[0]);
-
-    const loop = [
-      new Vector2(x, y - r),
-      new Vector2(x - r, y),
-      new Vector2(r - x, y),
-      new Vector2(-x, y - r),
-      new Vector2(-x, r - y),
-      new Vector2(r - x, -y),
-      new Vector2(x - r, -y),
-      new Vector2(x, r - y),
-    ];
-
-    sections.set(
-      pad,
-      loop.map((p) => p.rotateAround(origin, angle)),
-    );
+    sections.set(pad, sectionOf(pin));
   }
 
   return sections;
@@ -283,17 +309,20 @@ export const pinSections = (part: Part, neighbours: readonly Part[]): Map<Pad, V
 
 export const headerMetal = (
   parts: readonly Part[],
+  tails: readonly Tail[] = [],
 ): {
   mesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
   parts: Part[];
   pads: (Pad | undefined)[];
 }[] => {
-  const metal = parts.flatMap((part) => {
+  const seatedMetal = parts.flatMap((part) => {
     const socket = chipSocket(part);
     const pins = socket ? metalFor(socket, parts).map((pin) => Object.assign(pin, { part })) : [];
 
     return [...metalFor(part, parts), ...pins];
   });
+
+  const metal = [...seatedMetal, ...tails.map(tailPin)];
 
   const groups = Map.groupBy(metal, ({ width, breadth, rise, reach, tinned }) =>
     JSON.stringify([width, breadth, rise, reach, tinned]),
