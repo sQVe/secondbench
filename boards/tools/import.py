@@ -542,6 +542,10 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             role=part_role(part),
             excludedFromBom=bool(footprint.GetAttributes() & k.FP_EXCLUDE_FROM_BOM),
         )
+        printed = [spot for line in drawings(footprint, angle, legend) for spot in line] if preview else []
+        if printed:
+            across, down = [spot["x"] for spot in printed], [spot["y"] for spot in printed]
+            part["layout"]["silkscreen"] = dict(left=min(across), top=min(down), right=max(across), bottom=max(down))
         if mounted:
             drawing = case_drawing(part, fab)
             ink = drawings(footprint, angle, legend) if not drawing and pads else []

@@ -44,6 +44,13 @@ export const partKinds = [
 
 export const partKind = Schema.Literals(partKinds);
 
+/** What the footprint draws around a part, first what shows the body best. */
+export const outlineKinds = ['fabrication', 'silkscreen', 'courtyard', 'contacts'] as const;
+
+export const outlineKind = Schema.Literals(outlineKinds);
+
+export type OutlineKind = typeof outlineKind.Type;
+
 const length = Schema.Finite.check(Schema.isBetween({ minimum: 0.1, maximum: 600 }));
 
 /** The body of every part with one footprint. Its size is in millimetres along the axes of the footprint. */
@@ -55,8 +62,8 @@ const fittedCorrection = Schema.Struct({
   height: length,
   /** Whether the body sits on the face opposite its footprint. */
   opposite: Schema.Boolean,
-  /** The body stands on its contacts, wherever the outline lies. */
-  onContacts: Schema.optionalKey(Schema.Literal(true)),
+  /** The outline that the body stands over, if the user picked one. */
+  over: Schema.optionalKey(outlineKind),
 });
 
 /** What the user says about every part with one footprint. */
@@ -111,6 +118,42 @@ export const around = (points: readonly Point[]): Box | undefined => {
 const lands = (part: Part) =>
   boardviewPads(part).flatMap((pad) => pad.outline.flat().map((place) => within(part, place)));
 
+const middleOf = ({ left, top, right, bottom }: Box): Point => ({
+  x: (left + right) / 2,
+  y: (top + bottom) / 2,
+});
+
+const contactsOf = (home: Part, other?: Part) => {
+  const behind = other ? lands(other).map((spot) => across(other, home, spot)) : [];
+
+  return around(lands(home)) ?? around(behind);
+};
+
+// An estimate of the space between a body and its courtyard. Connectors often keep twice as much.
+const clearance = 0.25;
+
+const inside = ({ left, top, right, bottom }: Box): Box => ({
+  left: left + clearance,
+  top: top + clearance,
+  right: right - clearance,
+  bottom: bottom - clearance,
+});
+
+/** Return the extent of one outline of a footprint, seen from its own face. */
+export const outlineOf = (over: OutlineKind, home: Part, other?: Part): Box | undefined => {
+  if (over === 'contacts') {
+    return contactsOf(home, other);
+  }
+
+  if (over === 'silkscreen') {
+    return home.layout?.silkscreen;
+  }
+
+  const box = around(home.layout?.[over].flat() ?? []);
+
+  return box && over === 'courtyard' ? inside(box) : box;
+};
+
 /** Return the middle of the estimated body, or else of the drawing or the pads, seen from the footprint's own face. */
 export const middle = (home: Part, other?: Part): Point => {
   const bodied = [home, other].find((part) => part?.mounted === true && part.fit !== undefined);
@@ -119,15 +162,10 @@ export const middle = (home: Part, other?: Part): Point => {
     return across(bodied, home, { x: bodied.fit.offsetX, y: bodied.fit.offset });
   }
 
-  const behind = other ? lands(other).map((place) => across(other, home, place)) : [];
-
   const box =
-    around(home.layout?.courtyard.flat() ?? []) ??
-    around(home.layout?.fabrication.flat() ?? []) ??
-    around(lands(home)) ??
-    around(behind);
+    outlineOf('courtyard', home) ?? outlineOf('fabrication', home) ?? contactsOf(home, other);
 
-  return box ? { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } : { x: 0, y: 0 };
+  return box ? middleOf(box) : { x: 0, y: 0 };
 };
 
 const decimals = 2;
@@ -187,7 +225,7 @@ export const headerOf = (holes: readonly Point[]): Header | undefined => {
  * around a part, so its middle can be far from the part. A case that would lie further from all
  * contacts than its own size goes over them.
  */
-const settled = (home: Part, center: Point, { width, height, onContacts }: Fitted): Point => {
+const settled = (home: Part, center: Point, { width, height }: Fitted): Point => {
   const places = boardviewPads(home).map((pad) => within(home, pad));
   const contacts = around(places);
 
@@ -201,7 +239,13 @@ const settled = (home: Part, center: Point, { width, height, onContacts }: Fitte
 
   const apart = aside > width || beyond > height;
 
-  return onContacts === true || apart ? { x: (left + right) / 2, y: (top + bottom) / 2 } : center;
+  return apart ? middleOf(contacts) : center;
+};
+
+const seatOf = (home: Part, other: Part | undefined, change: Fitted) => {
+  const picked = change.over && outlineOf(change.over, home, other);
+
+  return picked ? middleOf(picked) : settled(home, middle(home, other), change);
 };
 
 const looseness = 0.2;
@@ -251,9 +295,10 @@ const shape = (part: Part, center: Point, change: Fitted) => {
   if (part.mounted && part.fit?.kind === kind) {
     const { openings, ...fit } = part.fit;
     const resized = fit.width !== width || fit.height !== height;
+    const moved = Math.hypot(fit.offsetX - center.x, fit.offset - center.y) > slack;
 
-    // The openings were cut for a case of the estimated size.
-    return resized || !openings ? fit : { ...fit, openings };
+    // The openings were cut for a case of the estimated size and place.
+    return resized || moved || !openings ? fit : { ...fit, openings };
   }
 
   // The renderer has no shape of its own for the rest.
@@ -398,7 +443,7 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
 
     const decided = namesDecide(wanted.kind, references.get(part.package) ?? []);
     const kind = decided ? named(home, other) : undefined;
-    const center = across(home, part, settled(home, middle(home, other), wanted));
+    const center = across(home, part, seatOf(home, other, wanted));
 
     return bodied(part, center, { ...wanted, kind: kind ?? wanted.kind }, kind !== undefined);
   };

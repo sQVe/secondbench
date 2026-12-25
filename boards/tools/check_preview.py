@@ -69,6 +69,23 @@ class PreviewTest(unittest.TestCase):
         self.assertTrue(parts[0]["footprintId"])
         self.assertNotIn("G***", [p["reference"] for p in board["parts"]])
 
+    def test_a_part_tells_the_extent_of_its_printed_drawing_in_its_own_frame(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        parts = "".join(
+            f"""(footprint "Lab:Marked" (layer "{side}.Cu") (at 26 {y} 90) (property "Reference" "X{side}"
+              (at 9 9) (layer "{side}.SilkS"))
+              (fp_line (start -1 -2) (end 3 -2) (stroke (width 0.1) (type solid)) (layer "{side}.SilkS"))
+              (fp_line (start 3 -2) (end 3 1) (stroke (width 0.1) (type solid)) (layer "{side}.SilkS")))"""
+            for side, y in (("F", 13), ("B", 17))
+        )
+        board = json.loads(preview(source.replace(b"(gr_rect ", parts.encode() + b" (gr_rect ", 1)).stdout)
+        layouts = {p["reference"]: p["layout"] for face in (board, board["back"]) for p in face["parts"] if "layout" in p}
+        for name in ("XF", "XB"):
+            box = layouts[name]["silkscreen"]
+            self.assertEqual((round(box["right"] - box["left"], 6), round(box["bottom"] - box["top"], 6)), (4, 3), name)
+        self.assertEqual({key: round(value, 6) for key, value in layouts["XF"]["silkscreen"].items()},
+                         dict(left=-1, top=-2, right=3, bottom=1))
+
     def test_maskless_copper_is_preserved_without_changing_the_assembly(self):
         source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b"thru_hole oval" in line)

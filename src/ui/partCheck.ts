@@ -13,13 +13,16 @@ import {
   partKinds,
   headerOf,
   middle,
+  outlineOf,
+  outlineKind,
+  outlineKinds,
   namesDecide,
   reached,
   shortened,
   unpopulated,
   within,
 } from '../core/correction.ts';
-import type { Box, Correction, Header } from '../core/correction.ts';
+import type { Box, Correction, Header, OutlineKind } from '../core/correction.ts';
 import { packageBody } from './render/render.ts';
 
 type Point = Readonly<{ x: number; y: number }>;
@@ -28,6 +31,11 @@ interface Drawn {
   readonly kind: string;
   readonly box: Box;
   readonly opposite: boolean;
+}
+
+interface Outline {
+  readonly over: OutlineKind;
+  readonly box: Box;
 }
 
 /** One footprint to ask about, drawn from its first part. */
@@ -39,7 +47,8 @@ interface Question {
   readonly lines: readonly (readonly Point[])[];
   readonly view: Box;
   readonly body: Drawn | undefined;
-  /** The middle of a body that the user describes. */
+  readonly outlines: readonly Outline[];
+  /** The middle of a body that the user describes without picking an outline. */
   readonly center: Point;
   readonly twoFaced: boolean;
   /** The file says that nothing is fitted here. */
@@ -113,6 +122,13 @@ const carries = ({ absent, body, lands, view }: Question) => {
   return body !== undefined || lands.length > 0 || isLarge(view);
 };
 
+const outlinesOf = (home: Part, other: Part | undefined) =>
+  outlineKinds.flatMap((over) => {
+    const box = outlineOf(over, home, other);
+
+    return box ? [{ over, box }] : [];
+  });
+
 const inspect = (home: Part, other: Part | undefined): Question | undefined => {
   const [side, lands] = [home, other ?? home]
     .map((part) => [part, boardviewPads(part)] as const)
@@ -143,6 +159,7 @@ const inspect = (home: Part, other: Part | undefined): Question | undefined => {
     lines,
     view,
     body,
+    outlines: outlinesOf(home, other),
     center: middle(home, other),
     twoFaced: other !== undefined,
     absent,
@@ -215,7 +232,7 @@ const answer = Schema.Struct({
   width: Schema.String,
   height: Schema.String,
   opposite: Schema.Boolean,
-  onContacts: Schema.Boolean,
+  over: Schema.NullOr(outlineKind),
 });
 
 type Answer = typeof answer.Type;
@@ -231,14 +248,14 @@ const untouched = ({ body, lines }: Question): Answer => {
     width: box ? rounded(box.right - box.left) : '',
     height: box ? rounded(box.bottom - box.top) : '',
     opposite: body?.opposite ?? false,
-    onContacts: false,
+    over: null,
   };
 };
 
 const decode = Schema.decodeUnknownOption(correction);
 
 /** Turn an answer into a correction. Return the footprint itself if its size is unusable. */
-const settle = (footprint: string, { choice, width, height, opposite, onContacts }: Answer) => {
+const settle = (footprint: string, { choice, width, height, opposite, over }: Answer) => {
   if (choice === none) {
     return { package: footprint, fitted: false } as const;
   }
@@ -250,7 +267,7 @@ const settle = (footprint: string, { choice, width, height, opposite, onContacts
     width: Number(width.replace(',', '.')),
     height: Number(height.replace(',', '.')),
     opposite,
-    ...(onContacts && choice === 'header' ? { onContacts: true } : {}),
+    ...(over ? { over } : {}),
   });
 
   return found._tag === 'Some' ? found.value : footprint;
@@ -294,7 +311,7 @@ const path = (rings: readonly (readonly Point[])[], closed: boolean) =>
     .map((ring) => 'M' + ring.map(({ x, y }) => `${x},${y}`).join('L') + (closed ? 'Z' : ''))
     .join('');
 
-const bodyBox = ({ body, center, header }: Question, given: Answer): Box | undefined => {
+const bodyBox = ({ body, center, outlines }: Question, given: Answer): Box | undefined => {
   if (given.choice === none) {
     return undefined;
   }
@@ -303,8 +320,12 @@ const bodyBox = ({ body, center, header }: Question, given: Answer): Box | undef
     return body?.box;
   }
 
-  const seated = given.onContacts && given.choice === 'header';
-  const { x, y } = (seated ? header?.center : undefined) ?? center;
+  const picked = outlines.find(({ over }) => over === given.over)?.box;
+
+  const { x, y } = picked
+    ? { x: (picked.left + picked.right) / 2, y: (picked.top + picked.bottom) / 2 }
+    : center;
+
   const width = Number(given.width.replace(',', '.'));
   const height = Number(given.height.replace(',', '.'));
 
@@ -326,6 +347,63 @@ const corners = ({ left, top, right, bottom }: Box): readonly Point[] => [
   { x: right, y: bottom },
   { x: left, y: bottom },
 ];
+
+const outlineNames: Record<OutlineKind, string> = {
+  fabrication: 'Part drawing',
+  silkscreen: 'Printed outline',
+  courtyard: 'Outer limit',
+  contacts: 'Contacts',
+};
+
+const smallest = 0.1;
+const likeness = 0.05;
+
+const alike = (one: Box, two: Box) => {
+  const sideways = (two.right - two.left) * likeness;
+  const upright = (two.bottom - two.top) * likeness;
+
+  return (
+    Math.max(Math.abs(one.left - two.left), Math.abs(one.right - two.right)) <= sideways &&
+    Math.max(Math.abs(one.top - two.top), Math.abs(one.bottom - two.bottom)) <= upright
+  );
+};
+
+/** Leave out outlines that are too thin for a body or nearly the same as one before them. */
+const distinct = (outlines: readonly Outline[]) => {
+  const kept: Outline[] = [];
+
+  for (const outline of outlines) {
+    const { left, right, top, bottom } = outline.box;
+    const wide = Math.min(right - left, bottom - top) >= smallest;
+
+    if (wide && !kept.some(({ box }) => alike(outline.box, box))) {
+      kept.push(outline);
+    }
+  }
+
+  return kept;
+};
+
+const describes = ({ choice }: Answer) => choice !== keep && choice !== none;
+
+/** Only a header has to stand on the holes that the user ticked, so another kind leaves them. */
+const seatAfter = ({ header }: Question, { over }: Answer) =>
+  header && over === 'contacts' ? null : over;
+
+const offersOf = ({ outlines }: Question, given: Answer) =>
+  (describes(given) ? distinct(outlines) : []).map(({ over, box }) => {
+    const width = rounded(box.right - box.left);
+    const height = rounded(box.bottom - box.top);
+
+    return {
+      box,
+      area: (box.right - box.left) * (box.bottom - box.top),
+      picked: given.over === over && given.width === width && given.height === height,
+      name: outlineNames[over],
+      size: `${width} × ${height} mm`,
+      change: { over, width, height },
+    };
+  });
 
 const chosen = (value: string): Answer['choice'] =>
   value === none ? none : (partKinds.find((kind) => kind === value) ?? keep);
@@ -429,7 +507,9 @@ export const partCheck = Html.component({
         messages.Answer({ package: footprint, answer: { ...given, ...change } });
 
       const box = bodyBox(question, given);
-      const frame = around([question.view, box ?? question.view].flatMap(corners)) ?? question.view;
+      const offers = offersOf(question, given);
+      const shown = [question.view, box ?? question.view, ...offers.map((offer) => offer.box)];
+      const frame = around(shown.flatMap(corners)) ?? question.view;
       const margin = Math.max(frame.right - frame.left, frame.bottom - frame.top) * marginShare;
 
       const viewBox = [
@@ -444,11 +524,21 @@ export const partCheck = Html.component({
       const lands = h.path.class('lands').attr('d', path(question.lands, true));
       const lines = h.path.class('lines').attr('d', path(question.lines, false));
 
+      // The smallest outline lies on top, so a larger one around it does not take its clicks.
+      const targets = offers
+        .toSorted((a, b) => b.area - a.area)
+        .map((offer) =>
+          h.path
+            .class('pick')
+            .attr('d', path([corners(offer.box)], true))
+            .on('click', say(offer.change)),
+        );
+
       const drawing = h.svg
         .attr('viewBox', viewBox)
         .attr('role', 'img')
         .attr('aria-label', 'Pads and body of ' + footprint)
-        .children(lands, lines, ...outline);
+        .children(lands, lines, ...outline, ...targets);
 
       const option = (value: Answer['choice'], label: string) =>
         h.option
@@ -461,7 +551,9 @@ export const partCheck = Html.component({
 
       const choice = h.select
         .attr('aria-label', 'What is ' + footprint)
-        .on('change', ({ value }) => say({ choice: chosen(value) }))
+        .on('change', ({ value }) =>
+          say({ choice: chosen(value), over: seatAfter(question, given) }),
+        )
         .children(...settled, ...kinds);
 
       const size = (side: 'width' | 'height', label: string) => {
@@ -484,9 +576,22 @@ export const partCheck = Html.component({
       const sides = question.twoFaced ? [flipped] : [];
       const sizes = [size('width', 'Width'), size('height', 'Height')];
 
-      const described = given.choice !== keep && given.choice !== none;
+      const picks = offers.map(({ change, name, picked, size: extent }) => {
+        const pressed = picked ? 'true' : 'false';
 
-      const details = described ? [h.div.class('choice').children(...sizes, ...sides)] : [];
+        return h.button
+          .attr('aria-label', `${name} of ${footprint}, ${extent}`)
+          .attr('aria-pressed', pressed)
+          .on('click', say(change))
+          .children(`${name} ${extent}`);
+      });
+
+      const hint = h.p('Click the outline that fits the body, or type its size.');
+      const offered = picks.length > 0 ? [hint, h.div.class('choice').children(...picks)] : [];
+
+      const details = describes(given)
+        ? [...offered, h.div.class('choice').children(...sizes, ...sides)]
+        : [];
 
       const notes = keepsNames(given.choice, question) ? [h.p(namesNote)] : [];
 
@@ -509,14 +614,14 @@ export const partCheck = Html.component({
 
       const { columns, rows, width, height } = header;
       const given = Object.hasOwn(model.answers, footprint) ? model.answers[footprint] : undefined;
-      const ticked = given?.choice === 'header';
+      const ticked = given?.choice === 'header' && given.over === 'contacts';
 
       const wanted: Answer = {
         choice: ticked ? keep : 'header',
         width: rounded(width),
         height: rounded(height),
         opposite: false,
-        onContacts: !ticked,
+        over: ticked ? null : 'contacts',
       };
 
       const tick = h.input
