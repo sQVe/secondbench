@@ -397,6 +397,18 @@ kbd {
   stroke: #ffda99;
   stroke-width: 2;
 }
+.part-check .pick {
+  cursor: pointer;
+  stroke: #8fc7ff;
+  stroke-dasharray: 4 3;
+  pointer-events: all;
+}
+.part-check .pick:hover {
+  fill: rgb(143 199 255 / 25%);
+}
+.part-check button[aria-pressed='true'] {
+  border-color: #ffda99;
+}
 .part-check input[type='text'] {
   width: 72px;
   margin-left: 6px;

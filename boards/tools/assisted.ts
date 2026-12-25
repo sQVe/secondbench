@@ -38,7 +38,7 @@ const headers = (board: Board) =>
             width: header.width,
             height: header.height,
             opposite: false,
-            onContacts: true,
+            over: 'contacts',
           },
         ]
       : [],

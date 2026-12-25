@@ -36,6 +36,15 @@ const part = Schema.Struct({
     Schema.Struct({
       fabrication: outline,
       courtyard: outline,
+      /** The extent of the printed drawing, in the coordinates of the part. */
+      silkscreen: Schema.optionalKey(
+        Schema.Struct({
+          left: Schema.Finite,
+          top: Schema.Finite,
+          right: Schema.Finite,
+          bottom: Schema.Finite,
+        }),
+      ),
       role: Schema.String,
       /** KiCad's own flag. */
       dnp: Schema.Boolean,

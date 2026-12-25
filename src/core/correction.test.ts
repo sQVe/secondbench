@@ -214,12 +214,55 @@ it('puts a body on its contacts if the user says that it stands there', () => {
 
   const wanted = { ...chip, kind: 'header', height: 2 } as const;
   const kept = correct(boardOf([aside]), [wanted]).parts[0]?.fit;
-  const seated = correct(boardOf([aside]), [{ ...wanted, onContacts: true }]).parts[0]?.fit;
+  const seated = correct(boardOf([aside]), [{ ...wanted, over: 'contacts' }]).parts[0]?.fit;
 
   expect(kept?.offsetX).toBeCloseTo(0);
   expect(kept?.offset).toBeCloseTo(2);
   expect(seated?.offsetX).toBeCloseTo(2);
   expect(seated?.offset).toBeCloseTo(0);
+});
+
+const between = (left: number, top: number, right: number, bottom: number) => [
+  { x: left, y: top },
+  { x: right, y: bottom },
+];
+
+it('puts the body where the outline that the user picks lies, in the frame of each part', () => {
+  const drawn = {
+    ...layout,
+    fabrication: [between(-6, 1, -2, 3)],
+    silkscreen: { left: 4, top: -9, right: 8, bottom: -5 },
+    courtyard: [between(10, 10, 20, 30)],
+  };
+
+  const parts = [part({ layout: drawn }), part({ layout: drawn, angle: 90, footprintId: 'two' })];
+
+  const middles = (['fabrication', 'silkscreen', 'courtyard'] as const).map((over) =>
+    correct(boardOf(parts), [{ ...chip, over }]).parts.map(({ fit }) =>
+      [fit?.offsetX, fit?.offset].map((value) => Math.round(value ?? Number.NaN)),
+    ),
+  );
+
+  expect(middles).toEqual([
+    [
+      [-4, 2],
+      [-4, 2],
+    ],
+    [
+      [6, -7],
+      [6, -7],
+    ],
+    [
+      [15, 20],
+      [15, 20],
+    ],
+  ]);
+});
+
+it('keeps the usual middle of a part that lacks the picked outline', () => {
+  const [found] = correct(boardOf([part({})]), [{ ...chip, over: 'silkscreen' }]).parts;
+
+  expect(found?.fit).toMatchObject({ offsetX: 2, offset: 0 });
 });
 
 const outlined = (bottom: number) => {
@@ -250,7 +293,7 @@ const pins = (count: number, rows = 1) =>
     id: String(index),
   }));
 
-const header = { ...chip, kind: 'header', onContacts: true } as const;
+const header = { ...chip, kind: 'header', over: 'contacts' } as const;
 
 const fitOf = (change: Partial<Part>, size: { width: number; height: number }) =>
   correct(boardOf([part(change)]), [{ ...header, ...size }]).parts[0]?.fit;
@@ -273,7 +316,7 @@ it('keeps a header with a wider case, or one beside its holes, as a case with wi
   ];
 
   const bent = part({ pads: pins(4), layout: { ...layout, courtyard } });
-  const { onContacts: _onContacts, ...loose } = header;
+  const { over: _over, ...loose } = header;
 
   const shrouded = correct(boardOf([part({ pads: pins(4) })]), [
     { ...header, width: 14, height: 9 },

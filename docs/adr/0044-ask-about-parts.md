@@ -21,6 +21,12 @@ Ask about the footprints whose bodies matter most. Rank them by size, count and 
 found, and show three at first. The user can give the kind, size and side of a part, or say that it
 is not fitted. One answer covers every part with that footprint. The user can always skip.
 
+Let the user pick the body from the outlines that the file already holds: the fabrication drawing,
+the silkscreen, the courtyard less its usual clearance, and the box around the contacts. The body
+then lies where that outline lies. Offer them only once the user has said what the part is, and pick
+none beforehand, because an outline can show something else than the body. The user can still type a
+size.
+
 Also ask about a part that would otherwise be missing without a word: one without pads that has an
 outline, such as a display, and one that the file marks as not fitted. Ask only if it is 10 mm or
 longer. On 50 known boards, all smaller outlines without pads were empty, and three of 45 smaller

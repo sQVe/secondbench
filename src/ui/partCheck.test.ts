@@ -249,6 +249,45 @@ it.effect('opens the board with the corrected body, once its size is usable', ()
   }).pipe(Effect.provide(TestHost.layer())),
 );
 
+it.effect('takes the size and the place of an outline that the user picks', () =>
+  Effect.gen(function* () {
+    const drawing = {
+      ...layout,
+      fabrication: [square(4, 0, 2)],
+      silkscreen: { left: 1.95, top: -2.05, right: 6.05, bottom: 2.05 },
+      courtyard: [square(0, 0, 8)],
+    };
+
+    const board = boardOf(part('U1', 'Lab:Drawn', 3, { fit, layout: drawing }));
+    const play = yield* HtmlPlay.make(partCheck, { board });
+    const pick = HtmlLocator.role('button', { name: 'Part drawing of Lab:Drawn, 4 × 4 mm' });
+    yield* play.click(check);
+
+    yield* play.expect(pick).toBeAbsent();
+    yield* play.change(kind, { value: 'module' });
+
+    yield* play
+      .expect(HtmlLocator.role('button', { name: 'Printed outline of Lab:Drawn, 4.1 × 4.1 mm' }))
+      .toBeAbsent();
+
+    yield* play
+      .expect(HtmlLocator.role('button', { name: 'Outer limit of Lab:Drawn, 15.5 × 15.5 mm' }))
+      .toExist();
+
+    yield* play.click(pick);
+    yield* play.expect(width).toHaveValue('4');
+    yield* play.click(open);
+
+    expect(play.root.emitted).toMatchObject([
+      {
+        board: {
+          parts: [{ fit: { kind: 'module', width: 4, height: 4, offsetX: 4, offset: 0 } }],
+        },
+      },
+    ]);
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
 it.effect('takes a part off the board that is not fitted', () =>
   Effect.gen(function* () {
     const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body) });
