@@ -24,9 +24,6 @@ _COVERS_UPRIGHT = _STANDS | {"d-sub"}
 # A lying one of these shows its leads, and its name does not always say that it lies. An upright one stands over the
 # middle of them. A D-sub in a housing can do so too, so only its name tells.
 _CENTRED = {"box", "led"}
-# A contact at a wall is covered as well in the models of these, and in those of any part whose name says that it stands
-# upright. For other families it often shows.
-_COVERS_WALL = {"terminal", "relay", "potentiometer", "battery", "module", "crystal", "led"}
 _UPRIGHT = re.compile(r"(?<![a-z])(?:vertical|upright)(?![a-z])")
 # The models of these cover a surface contact that reaches in under a wall. Those of a port or a card holder often
 # leave it open.
@@ -80,11 +77,6 @@ _HEADER = 1.5
 # The widest pitch of a pin header, with room for a rounded one, and the most pins of one with uneven rows.
 _PITCH = 2.65
 _PINS = 80
-# The fewest rows and columns of a grid whose inner lands no probe reaches.
-_DEEP_GRID = 4
-# The share of its places that hold a land, and how much wider than the smallest step between its rows another may be.
-_GRID_FILLED = 0.6
-_GRID_STEP = 2.5
 # How many times their pitch two rows of pins lie apart, if they are sockets of their own.
 _ROWS_APART = 1.5
 # How far a part that stands over others may pass its own contacts, unless it holds a battery.
@@ -93,8 +85,8 @@ _HOLDER = re.compile(r"(?<![a-z])battery[-_ ]?holder")
 # The most lands of a small part.
 _FEW = 8
 # Millimetres and shares. Chosen, not measured: how far two outlines may differ over a contact and still agree, how
-# far a contact may lie from its case, how far a case may pass the courtyard before the courtyard cuts it off, the
-# room around an open contact, and the smallest side of a case and of a converter.
+# far a contact may lie from its case, how far a case may pass the courtyard before the courtyard cuts it off, and the
+# smallest side of a case and of a converter.
 _AGREES = 0.1
 _NEAR = 1
 _SLACK = 0.3
@@ -110,18 +102,14 @@ _WIDE = _PORTS | {"terminal", "card", "fpc", "jst", "battery", "box", "d-sub", "
 _CLEAR = 1
 # How far such a line may reach past the lands, as a share of their longer span.
 _REACH = 2
-_ROOM = 0.15
 _SMALLEST = 1.5
 # The smallest side of a small part.
 _THIN = 0.5
 # How far a contact may lie from a small case of stated size.
 _LEAD = 0.5
 _CONVERTER = 6
-# How far inside a wall a drilled contact must lie to be covered, and the most of a case that openings may take.
-_DEEP = 0.3
 # How far the middle of the contacts may lie from that of an upright case, as a share of its side.
 _MIDDLE = 0.15
-_OPEN = 0.75
 # The shortest wall, the share of it that must be drawn at least, the part of it that counts as its end, and the widest
 # gap in a drawing as seen from its middle.
 _WALL = 0.3
@@ -130,9 +118,6 @@ _END = 0.15
 _GAP = pi / 6
 # How much a drawn case must differ from a guessed one to replace it.
 _DIFFERS = 0.1
-# The most openings, and how much larger than two openings the one that joins them may be.
-_WINDOWS = 40
-_ROW = 1.15
 
 
 # How much work the drawings of one board may take here, and how many shapes on user layers it may read.
@@ -248,13 +233,12 @@ class Contacts:
     def __init__(self, part, families):
         name = part["package"].lower().rpartition(":")[2]
         lying = bool(_LYING.search(name))
-        # KiCad's models support hiding by position. Whatever only bounds the part leaves the copper itself open.
+        # KiCad's models show by position which contacts they hide. The copper can lie beside it.
         self.pads = pad_geometry(part)
         self.copper = land_boxes(part)
         self.lands = part["pads"]
         self.families = families
         self.holes = all(f in _COVERS_HOLES or f in _COVERS_UPRIGHT and not lying for f in families)
-        self.deep = 0 if families <= _COVERS_WALL or _UPRIGHT.search(name) else _DEEP
         self.upright = bool(_UPRIGHT.search(name))
         self.feet = all(f in _COVERS_FEET for f in families)
 
@@ -273,23 +257,10 @@ class Contacts:
             result.append(out if proven and not recessed else None)
         return result
 
-    def open(self, box, hidden):
-        """Return the contacts that a case must leave free."""
-        return [
-            pad
-            for pad, land, out in zip(self.pads, self.lands, hidden)
-            if touches(pad, box)
-            and (out is None or land["drill"] and self.deep and max(beyond(edges(pad), box)) > -self.deep)
-        ]
-
     def reached(self, box):
         """Count the lands whose copper a box touches."""
         spend(len(self.copper))
         return sum(touches(p, box) for p in self.copper)
-
-    def beside(self, box, shown):
-        """Return the copper under a case of each open contact, and of each one whose position lies past the case."""
-        return [c for p, c in zip(self.pads, self.copper) if touches(c, box) and (p in shown or not touches(p, box))]
 
 
 def centred(pads, box):
@@ -319,9 +290,9 @@ def crossed(box, pads):
 
 
 def outline(lines, contacts, layer):
-    """Return the drawn outline of a case and its open contacts, or None if two outlines hide other metal."""
+    """Return the drawn outline of a case and whether it is round, or None if two outlines hide other metal."""
     if layer != "user" and (box := holder(lines, contacts)):
-        return box, False, contacts.open(box, contacts.hidden(box, contacts.bare([])))
+        return box, False
     pieces, framed = sketch(lines, contacts.pads)
     closed = [p["box"] for p in pieces if "loop" in p or "disc" in p]
     discs = [p["box"] for p in pieces if "disc" in p]
@@ -356,11 +327,9 @@ def outline(lines, contacts, layer):
         # A shell beside a disc would make a box of it, whose corners hide more than either.
         box = case if case in discs else joined(case, closed, contacts.pads)
         if layer == "user":
-            # The outline can go around the tips of the leads, so it does not show which contacts lie under the case.
             return bounding(box, contacts)
-        return box, case in discs, contacts.open(case, hidden)
+        return box, case in discs
     if layer == "silk":
-        # The lands that break such an outline show beside the part, so none of them counts as covered.
         return bounding(whole(printed(lines, contacts.copper)), contacts)
     return None
 
@@ -375,10 +344,8 @@ def holder(lines, contacts):
 
 
 def bounding(box, contacts):
-    """Return an outline that only bounds the part, so that each of its contacts stays open."""
-    if not box or not near_contacts([box], contacts):
-        return None
-    return box, False, [p for p in contacts.copper if touches(p, box)]
+    """Return an outline that only bounds the part, if its contacts lie near it."""
+    return (box, False) if box and near_contacts([box], contacts) else None
 
 
 def notches(ring, box, inset):
@@ -448,42 +415,6 @@ def mated(case, lines, pads):
     # A case grows only in the direction in which none of its contacts leave it.
     sides = [i for i in range(4) if abs(box[i] - case[i]) > _AGREES]
     return box if len(sides) == 1 and close(reach[sides[0]], case[sides[0]]) else case
-
-
-def openings(shown, case):
-    """Return the windows of a case that leave its open contacts free, or None if they would take most of it."""
-    windows = []
-    for pad in sorted(shown):
-        x, y, u, v = edges(pad)
-        box = [x - _ROOM, y - _ROOM, u + _ROOM, v + _ROOM]
-        # A sliver of case beyond a contact would only hide it from the side.
-        for i in (0, 1):
-            box[i] = case[i] if box[i] < case[i] + _WALL else box[i]
-            box[i + 2] = case[i + 2] if box[i + 2] > case[i + 2] - _WALL else box[i + 2]
-        spend(len(windows))
-        for other in list(windows):
-            both = around([box, other])
-            # Contacts of one row share a window. Others would bare the case between them.
-            near = all(max(box[i], other[i]) - min(box[i + 2], other[i + 2]) <= _WALL for i in (0, 1))
-            if near and area(both) <= (area(box) + area(other)) * _ROW:
-                windows.remove(other)
-                box = list(both)
-        windows.append(box)
-    if len(windows) > _WINDOWS or sum(map(area, windows)) > area(case) * _OPEN:
-        return None
-    return windows
-
-
-def opened(case, windows):
-    """Add the openings to a case, or return None if they would take most of it."""
-    if windows is None:
-        return None
-    if windows:
-        case["openings"] = [
-            *case.get("openings", []),
-            *(dict(x=round(a, 5), y=round(b, 5), width=round(c - a, 5), height=round(d - b, 5)) for a, b, c, d in windows),
-        ]
-    return case
 
 
 def boxes_of(lines):
@@ -564,9 +495,7 @@ def small_case(part, families, fab, silk, user):
                 wider = [other for other in found if box and area(other) > area(box)]
                 if not box or not agreed([box, *wider], feet):
                     return None
-                case = fit("neutral", f"case-{name}", box)
-                # As for a large part, a user layer does not show which contacts lie under the case.
-                return case if name != "user" else opened(case, openings([p for p in land_boxes(part) if touches(p, box)], box))
+                return fit("neutral", f"case-{name}", box)
         return None
 
     def sized_case(evidence, size):
@@ -635,8 +564,7 @@ def named_case(part, said, fab, silk, court, blocked, user=lambda: (), targets=l
 def unnamed_case(part, texts, fab, silk, court, neighbours, user=lambda: (), targets=lambda: (), files=()):
     """Return the drawn case of a part whose words name no known family.
 
-    Nothing proves which contacts such a case covers, so each of them stays free through an opening. The same goes for
-    the lands of other parts beneath it. The function that finds those gives them for each part.
+    The function that finds the lands of other parts beneath the case gives them for each part.
     """
     if not part["mounted"] or part["layout"]["role"] != "unknown" or not land_boxes(part):
         return None
@@ -648,8 +576,7 @@ def unnamed_case(part, texts, fab, silk, court, neighbours, user=lambda: (), tar
         case = large_case(part, {"unknown"}, fab, silk, [], room, user, targets)
         if not case or room and max(beyond(box_of(case), room)) > 0.01 or not shows_walls(part, case):
             return None
-        under, held = beneath(part, case, neighbours(case))
-        return None if held and not spans(part, texts, case) else over_others(case, under)
+        return None if covers(part, case, neighbours(case)) and not spans(part, texts, case) else case
     return None
 
 
@@ -665,16 +592,14 @@ def own_work():
         allowance["left"], steps["left"] = steps["left"], shared
 
 
-def beneath(part, case, neighbours):
-    """Return the copper of other parts that a case reaches, and the parts with a land whose middle it holds."""
-    box, under, held = box_of(case), [], []
+def covers(part, case, neighbours):
+    """Return the other parts with a land whose middle a case holds."""
+    box, held = box_of(case), []
     for owner, lands in neighbours.items():
         spend(sum(len(ring) for land in lands for ring in land["outline"]) + len(lands))
-        found = touched(part, box, lands)
-        under += found
-        if any(within(p, box) for p in found):
+        if any(within(p, box) for p in touched(part, box, lands)):
             held.append(owner)
-    return under, held
+    return held
 
 
 def shows_walls(part, case):
@@ -707,38 +632,11 @@ def spans(part, texts, case):
     return max(beyond(box_of(case), reach)) <= _SPANS or bool(_HOLDER.search(" | ".join(texts.names)))
 
 
-def over_others(case, under):
-    """Return a case that stands over the lands of other parts with an opening for each, or None for too many."""
-    if not under:
-        return case
-    box = box_of(case)
-    windows = [(w["x"], w["y"], w["x"] + w["width"], w["y"] + w["height"]) for w in case.get("openings", ())]
-    more = openings(under, box)
-    if more is None or len(windows + more) > _WINDOWS or sum(map(area, windows + more)) > area(box) * _OPEN:
-        return None
-    return opened(case, more)
-
-
 def key_over_others(part, case, neighbours, is_key):
     """Return the housing of a key switch over a lamp or another small part, but not over a second place for a key."""
     with own_work():
-        under, held = beneath(part, case, neighbours())
-        return None if any(map(is_key, held)) else over_others(case, under)
+        return None if any(map(is_key, covers(part, case, neighbours()))) else case
     return None
-
-
-def gridded(part):
-    """Tell whether most places of a grid that is several rows deep both ways hold a surface land, inside it as well."""
-    lands = zip(pad_geometry(part), part["pads"])
-    held = {(round(p[0], 1), round(p[1], 1)) for p, land in lands if land["number"] and not land["drill"]}
-    places = [sorted({p[i] for p in held}) for i in (0, 1)]
-    columns, rows = map(len, places)
-    if min(columns, rows) < _DEEP_GRID:
-        return False
-    gaps = [b - a for side in places for a, b in zip(side, side[1:])]
-    inner = sum(all(side[0] < p[i] < side[-1] for i, side in enumerate(places)) for p in held)
-    filled = len(held) >= _GRID_FILLED * columns * rows and inner >= _GRID_FILLED * (columns - 2) * (rows - 2)
-    return filled and max(gaps) <= _GRID_STEP * min(gaps)
 
 
 def awaits_board(part, texts, files):
@@ -786,7 +684,7 @@ def fitted(box, disc, room, fronted, pads):
 
 
 def large_case(part, families, fab, silk, court, room, user, targets):
-    """Fit a case to the outline that explains the contacts, with an opening over each that may show."""
+    """Fit a case to the outline that explains the contacts. It covers every contact beneath it."""
     contacts = Contacts(part, families)
     for name, lines in (("fab", fab), ("silk", silk)):
         if found := lines and outline(lines, contacts, name):
@@ -801,37 +699,27 @@ def large_case(part, families, fab, silk, court, room, user, targets):
             name, found = "court", courtyard_case(court, [*fab, *silk], contacts)
     if not found:
         return None
-    box, disc, shown, *cut = found
+    box, disc, *cut = found
     if name == "silk" and not disc and families <= _FRONTED:
         box = mated(box, [*fab, *silk], contacts.pads)
-    hangs = room and max(beyond(box, room)) > _SLACK
     # A frame on the silkscreen can go around more than the part, and it would hide contacts here.
     box = fitted(box, disc, room, name != "silk" and families <= _PORTS, contacts.pads)
     if not box:
         return None
     if "module" in families and min(box[2] - box[0], box[3] - box[1]) < _CONVERTER:
         return None
-    under = touched(part, box, targets())
     # Only the fabrication layer shows that a part covers a mark on the board.
-    if under and name != "fab":
+    if name != "fab" and touched(part, box, targets()):
         return None
-    # KiCad's models cover copper beside the position of a contact only in coaxial connectors.
-    if (hangs or under or any(land.get("exposed") for land in part["pads"])) and not families <= {"coax"}:
-        shown = [*shown, *contacts.beside(box, shown)]
-    if families == {"unknown"} and gridded(part):
-        # No probe gets between the balls of a part that lies on a grid of them.
-        balls = {c for c, land in zip(contacts.copper, part["pads"]) if not land["drill"] and max(past(c, box)) < _AGREES}
-        shown = [p for p in shown if p not in balls]
-    windows = openings(shown, box)
-    marks = openings(under, box)
-    if windows is None or marks is None:
-        return None
-    windows += marks
-    # An opening cannot reach out of its case.
-    windows += [[*(max(p, q) for p, q in zip(w[:2], box)), *(min(p, q) for p, q in zip(w[2:], box[2:]))] for c in cut for w in c]
     drilled = all(d["drill"] for d in part["pads"])
     case = fit("through" if drilled else "neutral", f"{'drilled' if drilled else 'case'}-{name}" + "-round" * disc, box)
-    return opened(case, windows)
+    # A free corner cannot reach out of the case.
+    corners = [[*(max(p, q) for p, q in zip(w[:2], box)), *(min(p, q) for p, q in zip(w[2:], box[2:]))] for c in cut for w in c]
+    if corners:
+        case["openings"] = [
+            dict(x=round(a, 5), y=round(b, 5), width=round(c - a, 5), height=round(d - b, 5)) for a, b, c, d in corners
+        ]
+    return case
 
 
 def redrawn(part, estimate, said, fab, court, blocked):

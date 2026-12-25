@@ -438,7 +438,7 @@ bare = {i for i in range(len(footprints)) if is_target(i)}
 contacts = {k.F_Cu: fitted_contacts(k.F_Cu, k.F_Mask), k.B_Cu: fitted_contacts(k.B_Cu, k.B_Mask)}
 
 
-# Such a target can lie under a part, so it does not prevent a case. It stays free through an opening instead.
+# Such a target can lie under a part, so it does not prevent a case.
 # The copper of a contact can also lie beside its position.
 firm = {
     copper: sorted({c for c in (*contacts[copper], *fitted_contacts(copper, mask, middle)) if c[2] not in bare})

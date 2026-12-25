@@ -88,10 +88,8 @@ differs from that of a socket. The name is only a hint, so the case stays an est
 of a layout left the wrong model in place, the type is wrong too.
 
 A part whose words name no known family can still have a clear outline. After all other rules, it
-gets that outline as its case, with an opening over every contact, because nothing proves which ones
-the part covers. So such a case never hides a contact that showed before. Only the lands of a grid
-at least four rows deep both ways stay covered, because no probe gets between the balls of a part.
-The same limits apply as for the named parts below, and there are six more:
+gets that outline as its case. The same limits apply as for the named parts below, and there are six
+more:
 
 - Two rows of pins with words for sockets or headers wait for a board, so their outline can show the
   absent board. They get no case.
@@ -101,15 +99,15 @@ The same limits apply as for the named parts below, and there are six more:
   The case must reach at least 1.5 mm past the pins. This distance is chosen, not measured.
 - Silkscreen gives none if it goes around all of the few lands of a small part or runs between them.
   Nor does it if it lies off the middle of two lands, as the bar of a diode does.
-- A contact of another part under the case gets an opening too, because a display or a plug-in board
-  stands over smaller parts. The outline may then reach at most 4 mm past the part's own contacts,
-  unless the part is a battery holder. Otherwise it can show a cartridge that lies beside the part.
+- The case may stand over a contact of another part, because a display or a plug-in board stands
+  over smaller parts. The outline may then reach at most 4 mm past the part's own contacts, unless
+  the part is a battery holder. Otherwise it can show a cartridge that lies beside the part.
 - A case that runs into a board plugged in above gives none, because one of the two must be wrong.
 
 The outline can include the leads or the room for a plug, so the case can be too large. Its type can
 rest on weaker signs than for other parts: a word in the name that does not fit the designator, a
 row of pins under a board, or the usual meaning of designators such as J, L and Y. A wrong type only
-changes the look of the case, because it covers no contact.
+changes the look of the case.
 
 A drilled socket for a chip in a PLCC gets its drawn case, if its name says so and its pins are
 those of such a socket. Its two rings of pins must have the size that the maker states for that
@@ -120,9 +118,9 @@ An outline can also frame a part together with its lands. It is no case if the l
 another outline inside it, as bent leads do. A name alone never proves such a frame, because flat TO
 packages and many with SOT or SO names cover their lands.
 
-A case may newly cover the part's own contacts only if its reference and a whole word of its
-footprint name both state a family that KiCad's 3D models show resting on the board. Here an upright
-LED, transistor or header stands over its holes. A transistor whose case is deeper across its row of
+A drilled part gets a case by its family only if its reference and a whole word of its footprint
+name both state a family that KiCad's 3D models show resting on the board. Here an upright LED,
+transistor or header stands over its holes. A transistor whose case is deeper across its row of
 leads than along it lies down, so it gets no case. The drawn case must hold every hole, or stand on
 its mounting tabs with every contact in front of one wall. A surface switch must show a toe of each
 contact. A closed outline goes before a frame of broken lines, because two drawings can share such a
@@ -155,14 +153,17 @@ A part that no other rule fits can still get a case if its words name a family t
 board and a drawn outline explains its contacts. The outline goes around the part, and every contact
 lies on it or right beside it. The fabrication layer goes before the silkscreen. A generic pin
 header or pin socket is no such family. Neither is a lying switch or crystal, a full row of pins
-under a module, or a footprint that takes the part on either face. The case may hide a contact only
-if KiCad's 3D models of that family hide it in the same place. Every other contact, such as one in a
-card holder or at the wall of a jack, stays free through an opening in the case. A name does not
-always say that a part lies down. So a D-sub hides its pins only if its name says that it stands
-upright, and a box header or an LED also if its case stands over the middle of them. An empty
-battery holder shows its middle contact. If the openings would take most of the case, draw none.
-KiCad has no model of a round DIN socket or an encoder, so their hidden pins are a guess from other
-jacks and switches. The case is an estimate, and so are its openings.
+under a module, or a footprint that takes the part on either face. If two outlines disagree about
+the contacts that KiCad's 3D models of that family hide, draw no case. A name does not always say
+that a part lies down. So a D-sub hides its pins for sure only if its name says that it stands
+upright, and a box header or an LED also if its case stands over the middle of them.
+
+An estimated case covers every contact beneath it. The real part may show one, as a card holder or
+an empty battery holder does, and then the probe cannot reach it. An opening over each contact
+without proof would be worse: on 50 known boards, about 11 of 15 probe points in such openings were
+really covered, so the probe read a contact that it could not have touched. Only a free area of
+known shape stays open, such as a corner beside the steps of a courtyard or the recess of a lying
+button.
 
 A tactile switch at a right angle covers its two contacts and stands on two metal tabs behind them.
 KiCad's 3D models of the C&K PTS645V show this. The importer follows the drawn case, which must show
@@ -178,9 +179,9 @@ outline that more than half of the lands run out past. If another closed outline
 lands, the first is only a detail such as a shaft, and it gives none. If the larger outline is not
 closed, the detail is still taken for the part, as for some lying potentiometers whose silkscreen
 lies on a user layer. A circle gives none, because the coin in a holder and the mark of a hole cross
-lands as well. Outlines that disagree about hidden metal give no case. The outline can go around the
-tips of the leads, so every contact stays open. The fabrication layer and the silkscreen go first,
-and a user layer never settles a doubt in them. A knob drawn beside loose lines gives none.
+lands as well. Outlines that disagree about hidden metal give no case. The fabrication layer and the
+silkscreen go first, and a user layer never settles a doubt in them. A knob drawn beside loose lines
+gives none.
 
 A courtyard comes last, because most only show the room around the lands. It shows the part in two
 cases. The first is a line that more than half of the lands cross. The second is a line with steps
@@ -188,34 +189,25 @@ that passes every land by at least 1 mm on three sides. In KiCad's own library s
 the drawn part, 0.5 mm outside a connector or crystal and 0.25 mm outside other parts, so the case
 ends that far inside the line. A plain rectangle, a second line or a drawing past the line gives no
 case. Neither does a line that reaches more than twice the span of the lands past them, because it
-can hold the room for a cable. Shorter cable room would still be taken for the part. Every contact
-stays open under a courtyard case, and so does each free corner beside the steps.
+can hold the room for a cable. Shorter cable room would still be taken for the part. Each free
+corner beside the steps stays open.
 
 Silkscreen stops where a land crosses it. If only such gaps break an outline, it still goes around
-the part, but then every contact stays open. For a switch or an encoder, a closed outline that is
-much smaller than the whole drawing and touches no contact is only the knob. The case is then the
-whole drawing, which can include the leads, so every contact stays open.
+the part. For a switch or an encoder, a closed outline that is much smaller than the whole drawing
+and touches no contact is only the knob. The case is then the whole drawing, which can include the
+leads.
 
 The front of a port may pass its courtyard by up to 1 mm on one side, where it hangs over the edge
 of the board, unless only the silkscreen shows it. The case ends at the courtyard. A round case
 shrinks on its center instead, because it is drawn whole.
-
-The copper of a contact can lie beside the position of its pad. Where every contact stays open, an
-opening goes around the copper, so seen from above all of it is free. Any other opening goes around
-the position, and the case can hide a strip of such copper. KiCad's models of coaxial connectors
-cover that strip. Other parts have no such proof, so in three situations an opening goes around
-both: if the front of a port hangs over its courtyard by more than 0.3 mm, if the part covers a
-target, or if the footprint draws the mask opening of a land. Coaxial connectors keep the strip
-hidden there too. From a slant a case can hide more, as the real part does.
 
 A numbered land is a contact of its part if the mask opens over it. The footprint can say so by a
 setting of the pad or by a drawing on the mask layer. A drawing outside the footprint says nothing
 about its contacts, so such copper is only bare.
 
 A lone bare land without a number or a net is a target for a camera and belongs to no part. A large
-part can stand over it, but only the fabrication layer shows that. Such a case leaves the target
-free through an opening. A small chip or crystal over a target gets no case, and neither does a part
-that any other layer outlines there.
+part can stand over it, but only the fabrication layer shows that. A small chip or crystal over a
+target gets no case, and neither does a part that any other layer outlines there.
 
 If the case of a drilled part comes from its fabrication layer or its silkscreen, a hole beside it
 can only be reached by a lead. So an estimated wire runs from the wall in front of the hole down
@@ -403,12 +395,12 @@ own mirror image, so the switch goes in from one face only, and these holes prov
 footprint with contacts for both faces fits a switch from either, so it gets no case. Nothing else
 in such a layout settles the side: one board can serve as the left or the right half of a keyboard.
 Holes for an LED also prevent a case, because without the LED its contacts show through the opening
-in the housing. A contact of another part under the housing, such as a separate lamp, stays free
-through an opening, unless that part is a key switch too. Keyboards often offer two places for one
-key. Housings that would run into each other show that, and none of them is drawn, because the file
-does not say which place is used. A drawing of the switch goes first. Switches of other types have
-other holes. The case may pass the courtyard, because some libraries draw only the cutout of the
-switch there. The case is a square block, although a real housing is narrower near the board.
+in the housing. The housing may stand over another part, such as a separate lamp, unless that part
+is a key switch too. Keyboards often offer two places for one key. Housings that would run into each
+other show that, and none of them is drawn, because the file does not say which place is used. A
+drawing of the switch goes first. Switches of other types have other holes. The case may pass the
+courtyard, because some libraries draw only the cutout of the switch there. The case is a square
+block, although a real housing is narrower near the board.
 
 A switch can also plug into a socket on the other face. The importer draws the base of the common
 one, the CPG151101S11 from Kailh, from the maker's drawing. Its footprint has the same middle hole,

@@ -9,7 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from cases import steps
 from check_leadless import (
-    leaves_open,
     ANGLES,
     box,
     dot,
@@ -426,7 +425,7 @@ class KicadTest(unittest.TestCase):
         self.assertEqual(sorted(parts), ["J0", "J1", "J2", "J3"])
         self.assertFalse(any("fit" in part for part, _ in parts.values()))
 
-    def test_only_a_fitted_neighbour_with_a_contact_on_this_face_blocks_a_new_case(self):
+    def test_only_a_fitted_neighbour_with_a_contact_on_this_face_blocks_a_wire_housing(self):
         fab = rectangle(*CASE)
         chip = [land(1, 0, 0, 0.6, 0.6), land(2, 1.2, 0, 0.6, 0.6)]
         inside, outside = (2, 2.4), (2, 6)
@@ -451,9 +450,8 @@ class KicadTest(unittest.TestCase):
             self.assertNotIn("J5", parts)
             self.assertIn("fit", parts["J6"][0])
             for ref, (*_, fitted) in cases.items():
-                part, near = parts[ref][0], parts.get(ref.replace("J", "X").translate(str.maketrans("1234", "0123")), [None])[0]
-                self.assertEqual("fit" in part and "openings" not in part["fit"], fitted, ref)
-                self.assertTrue(fitted or leaves_open(part, [near]), ref)
+                # The drawing alone still gives a plain case.
+                self.assertEqual(parts[ref][0]["fit"]["evidence"], "top-entry" if fitted else "drilled-fab", ref)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from cases import steps
-from check_leadless import box, corner_marks, dot, imported, land, leaves_open, placed, points, quad, rectangle, written
+from check_leadless import box, corner_marks, dot, imported, land, placed, points, quad, rectangle, written
 from families import family, texts
 import named_cases
 from named_cases import named_case, redrawn
@@ -67,6 +67,9 @@ class NamedCaseTest(unittest.TestCase):
         self.assertIsNone(drawn("J4", "TerminalBlock_Zed", PINS, [*FRAME, *narrow]))
         inner = rectangle(-5, -4.5, 5, 4.5)
         self.assertEqual(drawn("J4", "TerminalBlock_Zed", PINS, [*FRAME, *inner])["width"], 12)
+        # Only the name of a D-sub tells that it stands over its pins.
+        self.assertIsNone(drawn("J4", "DSUB-9_Male_Vertical", PINS, [*FRAME, *narrow]))
+        self.assertEqual(drawn("J4", "DSUB-9_Male_Horizontal", PINS, [*FRAME, *narrow])["width"], 12)
         # A knob is less than half as large as the part below it.
         knob = drawn("SW3", "SW_Zed", PINS, [*FRAME, dot(0, 0, 2.5)])
         self.assertEqual(knob["width"], 12)
@@ -78,18 +81,11 @@ class NamedCaseTest(unittest.TestCase):
         ragged = [line for line in FRAME if line[0] != (6, -5)] + [[(6, -5), (6, -3)], [(6, 3), (6, 5)]]
         self.assertEqual(drawn("J4", "TerminalBlock_Zed", PINS, ragged)["width"], 12)
 
-    def test_contact_without_proof_stays_open(self):
-        jack = drawn("J4", "Jack_Zed", JACK, FRAME)
-        self.assertEqual([free(jack, *p["at"]) for p in JACK], [False, False, True])
-        # The opening runs out through the wall that the contact crosses.
-        (opening,) = jack["openings"]
-        self.assertAlmostEqual(opening["x"] + opening["width"], 6)
-        self.assertNotIn("openings", drawn("J4", "Jack_Zed_Vertical", JACK, FRAME))
-        self.assertNotIn("openings", drawn("K2", "Relay_Zed", JACK, FRAME))
-
+    def test_case_covers_every_contact_beneath_it(self):
+        for reference, name in (("J4", "Jack_Zed"), ("J4", "Jack_Zed_Vertical"), ("K2", "Relay_Zed"), ("J4", "DE9_Plug"), ("D4", "LED_5mm_RA")):
+            self.assertNotIn("openings", drawn(reference, name, JACK, FRAME), name)
         card = drawn("J4", "SD_Card_Holder_Zed", CARD, FRAME)
-        self.assertTrue(all(free(card, *p["at"]) for p in CARD))
-        self.assertEqual((card["kind"], len(card["openings"])), ("neutral", 2))
+        self.assertEqual((card["kind"], card.get("openings")), ("neutral", None))
 
     def test_card_drawn_in_its_slot_is_no_part_of_the_holder(self):
         walls = [[(-2, -5), (-6, -5), (-6, 5), (6, 5), (6, -5), (2, -5)]]
@@ -99,7 +95,6 @@ class NamedCaseTest(unittest.TestCase):
         for layers in (([*walls, *card], []), ([], [*walls, *card])):
             case = drawn("J4", name, CARD, *layers)
             self.assertEqual(box(case), (0, 0, 12, 10))
-            self.assertTrue(all(free(case, *p["at"]) for p in CARD))
         # Another port reaches as far as its drawing, and so does a holder without three square corners.
         self.assertEqual(box(drawn("J4", "Jack_Zed", CARD, [], [*walls, *card]))[3], 14.1)
         slanted = [[(-2, -5), (-6, -5), (-6, 4), (-5, 5), (5, 5), (6, 4), (6, -5), (2, -5)]]
@@ -109,13 +104,12 @@ class NamedCaseTest(unittest.TestCase):
         self.assertEqual(box(detail), (0, 0, 12, 10))
         # The user layers can frame more than the part.
         self.assertIsNone(drawn("J4", name, CARD, user=walls))
-        # Drilled contacts under the holder stay covered, with and without a card in the slot.
+        # The same goes for a holder with drilled contacts.
         pins = [land(i + 1, 2.54 * i - 3.81, 2, 1.6, 1.6, 0.9) for i in range(4)]
         for lines in ([*walls, *card], rectangle(-6, -5, 6, 5)):
             for reference in ("J4", "U4"):
                 case = drawn(reference, name, pins, lines)
                 self.assertEqual(box(case), (0, 0, 12, 10), reference)
-                self.assertFalse(any(free(case, *p["at"]) for p in pins), reference)
         # The square detail lies inside a holder that has round corners itself.
         ring = [(-5, -5), (5, -5), (6, -4), (6, 4), (5, 5), (-5, 5), (-6, 4), (-6, -4), (-5, -5)]
         inner = drawn("J4", name, CARD[:7], [ring, *rectangle(-5, -4, 5, 4)])
@@ -123,36 +117,21 @@ class NamedCaseTest(unittest.TestCase):
         # A contact far outside these corners belongs to a larger part.
         self.assertIsNone(drawn("J4", name, [*CARD, land(9, 0, 9, 1, 1)], [], walls))
 
-    def test_lying_part_shows_its_pins_even_if_its_name_does_not_say_that_it_lies(self):
-        behind = rectangle(-6, -2, 6, 9)
-        for reference, name, frame in (
-            ("J4", "DSUB-9_Male_Horizontal", FRAME), ("J4", "DE9_Plug", FRAME), ("J4", "DB25_Male", behind),
-            ("J4", "IDC-Header_2x05_RA", behind), ("D4", "LED_5mm_RA", behind),
-        ):  # fmt: skip
-            case = drawn(reference, name, PINS, frame)
-            self.assertTrue(all(free(case, *p["at"]) for p in PINS), name)
-        for reference, name, frame in (
-            ("J4", "DSUB-9_Male_Vertical", FRAME), ("J4", "IDC-Header_2x05", FRAME), ("D4", "LED_5mm", FRAME),
-            ("J4", "IDC-Header_2x05_Vertical", behind),
-        ):  # fmt: skip
-            self.assertNotIn("openings", drawn(reference, name, PINS, frame), name)
-
-    def test_battery_lands_stay_open(self):
+    def test_outline_of_a_battery_holder_is_its_case(self):
         lands = [land(1, -6.5, 0, 2, 4), land(1, 6.5, 0, 2, 4), land(2, 0, 0, 8, 8)]
         case = drawn("BT1", "BatteryHolder_Zed", lands, FRAME)
-        self.assertTrue(all(free(case, *at) for at in ((-5.8, 0), (5.8, 0), (0, 0), (3.9, 3.9))))
-        self.assertIsNone(drawn("BT1", "BatteryHolder_Zed", [*lands[:2], land(2, 0, 0, 11, 9.5)], FRAME))
+        self.assertEqual((box(case), case.get("openings")), ((0, 0, 12, 10), None))
         self.assertIsNone(drawn("BT1", "BatteryClip_Zed", [dict(p, number="1") for p in PINS], FRAME))
 
-    def test_contact_in_a_recess_stays_open(self):
+    def test_recess_of_an_outline_belongs_to_its_case(self):
         corners = [(-6, -5), (6, -5), (6, 5), (-6, 5), (-6, 2), (-1, 2), (-1, -2), (-6, -2), (-6, -5)]
         notched = [list(edge) for edge in zip(corners, corners[1:])]
         case = drawn("K2", "Relay_Zed", PINS, notched)
-        self.assertTrue(case is None or free(case, -3, 0))
+        self.assertEqual(box(case), (0, 0, 12, 10))
         corners[4:8] = [(-6, 1.4), (-1.6, 1.4), (-1.6, -1.4), (-6, -1.4)]
         shallow = [list(edge) for edge in zip(corners, corners[1:])]
         case = drawn("K2", "Relay_Zed", PINS, shallow)
-        self.assertEqual([free(case, *p["at"]) for p in PINS], [True, False])
+        self.assertEqual(box(case), (0, 0, 12, 10))
 
     def test_shell_that_adjoins_the_case_belongs_to_it(self):
         flange = rectangle(-7, 5, 7, 6)
@@ -246,7 +225,7 @@ class UserLayerTest(unittest.TestCase):
         self.assertEqual(drawn("SW3", "SW_Zed", lands, user=knob)["width"], 4)
         self.assertIsNone(drawn("SW3", "SW_Zed", lands, user=[*knob, *loose]))
 
-    def test_contacts_stay_open_because_the_outline_can_go_around_the_tips_of_the_leads(self):
+    def test_outline_around_the_tips_of_the_leads_is_the_case(self):
         feet = [land(i + 1, x, y, 1.55, 1.3) for i, (x, y) in enumerate(((-3.1, -1.85), (3.1, -1.85), (-3.1, 1.85), (3.1, 1.85)))]
         wide = [land(i + 1, -3.15, y, 2, 1.5) for i, y in enumerate((-2.3, 0, 2.3))] + [land(4, 3.15, 0, 2, 3.8)]
         for reference, name, lands, lines in (
@@ -254,11 +233,7 @@ class UserLayerTest(unittest.TestCase):
             ("SW1", "SW_Push_Zed", feet, rectangle(-3.3, -2.6, 3.3, 2.6)), ("U1", "SOT-223_Zed", wide, rectangle(-3.5, -3.25, 3.5, 3.25)),
         ):  # fmt: skip
             case = drawn(reference, name, lands, user=lines)
-            for p in lands:
-                (x, y), (w, h) = p["at"], p["size"]
-                for u, v in ((x + i * w / 2.1, y + j * h / 2.1) for i in (-1, 0, 1) for j in (-1, 0, 1)):
-                    beside = abs(u) > case["width"] / 2 or abs(v) > case["height"] / 2
-                    self.assertTrue(beside or free(case, u, v), (name, p["number"]))
+            self.assertNotIn("openings", case, name)
 
     def test_only_a_few_shapes_are_read(self):
         named_cases.allowance.update(ALLOWED)
@@ -271,7 +246,6 @@ class CourtyardTest(unittest.TestCase):
     def test_line_that_most_lands_cross_is_the_case(self):
         case = drawn("J4", "TerminalBlock_Zed", PINS, court=TIGHT)
         self.assertEqual((case["evidence"], box(case)), ("drilled-court", (0, 0, 7, 10)))
-        self.assertTrue(all(free(case, *p["at"]) for p in PINS))
 
     def test_line_that_steps_along_the_part_is_its_case_and_its_clearance(self):
         case = drawn("J4", "Coaxial_Zed", PINS, court=STEPPED)
@@ -286,7 +260,6 @@ class CourtyardTest(unittest.TestCase):
         self.assertEqual(box(drawn("BT1", "BatteryHolder_Zed", lands, court=STEPPED)), (0, 2.5, 13, 12))
         # The clearance of a part that is no connector is half as wide.
         self.assertEqual(box(drawn("K2", "Relay_Zed", lands, court=STEPPED)), (0, 2.5, 13.5, 12.5))
-        self.assertTrue(all(free(case, *p["at"]) for p in lands))
         # The box around the line also spans the two notches beside the lands.
         self.assertEqual([free(case, x, y) for x, y in ((-5.5, -1), (5.5, -1), (-5.5, 5), (0, 7))], [True, True, False, False])
 
@@ -386,15 +359,12 @@ class CopperTest(unittest.TestCase):
         fab, silk, court, user = (points(drawing.get(key, ())) for key in ("fab", "silk", "court", "user"))
         return named_case(part, family(texts("J1", part["package"], "", "", "", [], [])), fab, silk, court, lambda case: False, lambda: user, lambda: placed("", targets)["pads"])
 
-    def test_contact_whose_copper_lies_beside_its_pad_stays_open(self):
+    def test_outline_may_end_over_the_copper_beside_a_pad(self):
         def broken(half):
             return [[(-half, y), (half, y)] for y in (-5, 5)] + [[(x, y), (x, y * 0.9)] for x in (-half, half) for y in (-5, 5)]
 
         for height, drawing in ((2, dict(user=rectangle(-4.5, -4, 4.5, 4))), (2, dict(court=rectangle(-4.5, -4, 4.5, 4))), (8.6, dict(silk=broken(4.5)))):
-            case = self.sided(3, height, **drawing)
-            self.assertIsNotNone(case, drawing)
-            for x in (1.85, 3.3, 4.4):
-                self.assertTrue(free(case, x, 0) and free(case, -x, 0), (drawing, x))
+            self.assertIsNotNone(self.sided(3, height, **drawing), drawing)
 
         # This outline ends past the copper, though a land of that size around the position would cross it.
         self.assertIsNone(self.sided(3, 2, user=rectangle(-5.2, -4, 5.2, 4)))
@@ -410,38 +380,21 @@ class CopperTest(unittest.TestCase):
         lines = points([*rectangle(-6, -3, 1.5, 13), *rectangle(1.5, 1.5, 6.5, 8.5), *rectangle(6.5, 3, 16.5, 7)])
         self.assertIsNone(named_case(part, said, [], [], [], lambda case: False, lambda: lines, lambda: []))
 
-    def test_opening_that_other_rules_give_goes_around_the_position_of_the_pad(self):
-        case = self.sided(3, 2, fab=rectangle(-6.5, -4, 6.5, 4))
-        self.assertEqual([free(case, x, 0) for x in (1.85, 4.8, 6)], [False, True, True])
-
-    def test_port_past_its_courtyard_part_over_a_target_or_drawn_mask_opening_opens_around_both(self):
-        hangs, over, bare = dict(court=rectangle(-7, -4.2, 7, 3.5)), dict(targets=[MARK]), dict(exposed=True)
-        for name, options, copper in (
-            ("Jack_Zed", {}, False), ("Jack_Zed", hangs, True), ("Jack_Zed", over, True), ("USB_A_Zed", hangs, True),
-            ("BNC_Zed", hangs, False), ("BNC_Zed", over, False), ("Jack_Zed", bare, True), ("BNC_Zed", bare, False),
-        ):  # fmt: skip
-            case = self.sided(3, 2, name, 0, fab=rectangle(-6.5, -4, 6.5, 4), **options)
-            self.assertEqual([free(case, x, 0) for x in (1.85, 4.8, 6)], [copper, True, True], (name, options))
-            # The position of the pad lies past this case, but its copper reaches under it.
-            case = self.sided(3, 2, name, 0, fab=rectangle(-3, -4, 3, 4), **options)
-            self.assertEqual(free(case, 2.5, 0), copper, (name, options))
-
-    def test_copper_beside_a_pad_opens_but_does_not_move_a_small_case(self):
-        def chip(name, pads, reach, user=()):
+    def test_copper_beside_a_pad_does_not_move_a_small_case(self):
+        def chip(name, pads, reach):
             """Move the right end of the copper of the first land, but not the position of its pad."""
             named_cases.allowance.update(left=1_000_000, shapes=5_000)
             part = placed(f"Lab:{name}", pads)
             for corner in part["pads"][0]["outline"][0][1:3]:
                 corner["x"] += reach
             part["layout"] = dict(role="unknown")
-            return named_case(part, family(texts("U3", part["package"], "", "", "", [], [])), [], [], [], lambda case: False, lambda: points(user))
+            return named_case(part, family(texts("U3", part["package"], "", "", "", [], [])), [], [], [], lambda case: False)
 
         # The size in the name goes around the middle of the pads, so longer copper hardly moves it.
         lands = quad(4.6, 8, 0.5, 1.2, 0)
         right = max(range(len(lands)), key=lambda i: lands[i]["at"][0])
         lands.insert(0, lands.pop(right))
         self.assertLessEqual(chip("LQFP-32_7x7mm_P0.5mm", lands, 0.4)["offsetX"], 0.1)
-        self.assertTrue(free(chip("SOT-223", WINGS, 0.4, rectangle(-1.7, -1.5, 1.7, 1.5)), -1.15, -1))
 
 
 class DrawingTest(unittest.TestCase):
@@ -451,7 +404,6 @@ class DrawingTest(unittest.TestCase):
         broken += [[(x, y), (x, y * 0.9)] for x in (-6, 6) for y in (-5, 5)]
         case = drawn("SW3", "SW_Zed", lands, silk=broken)
         self.assertEqual((case["evidence"], box(case)), ("case-silk", (0, 0, 12, 10)))
-        self.assertTrue(all(free(case, *at) for at in ((-5.4, 0), (5.4, 0))))
         # A strip of land past the end of the lines is no wall that anybody drew.
         self.assertIsNone(drawn("SW3", "SW_Zed", lands, silk=[*broken[:2], [(-6, 0), (-6, 0.1)], [(6, 0), (6, 0.1)]]))
         # Without lands in the gaps, the outline is open.
@@ -465,7 +417,6 @@ class DrawingTest(unittest.TestCase):
             for layer in ("fab", "silk"):
                 case = drawn(reference, name, lands, **{layer: drawing})
                 self.assertEqual(box(case), (0, 0, 8, 8), (name, layer))
-                self.assertTrue(all(free(case, *p["at"]) for p in lands), (name, layer))
         # The body of a lying part holds the contacts, and its shaft is only a line.
         shaft = [[(-4, 3.3), (-4, 12)], [(4, 3.3), (4, 12)], [(-4, 12), (4, 12)]]
         lying = drawn("ENC1", "Encoder_Zed", [land(1, -2, 0, 2, 2, 1.2), land(2, 2, 0, 2, 2, 1.2)], [*rectangle(-4, -3, 4, 3), *shaft])
@@ -478,28 +429,22 @@ class DrawingTest(unittest.TestCase):
         # The pin of a socket is no knob.
         self.assertEqual(drawn("J4", "BNC_Zed", lands, drawing)["evidence"], "case-fab-round")
 
-    def test_button_with_lead_tabs_leaves_its_lands_open(self):
+    def test_case_of_a_button_reaches_to_its_lead_tabs(self):
         lands = [land(i + 1, x, y, 1, 0.75) for i, (x, y) in enumerate(((-3, -1.9), (3, -1.9), (-3, 1.9), (3, 1.9)))]
         eight = [(0.85, -1.85), (1.85, -0.85), (1.85, 0.85), (0.85, 1.85), (-0.85, 1.85), (-1.85, 0.85), (-1.85, -0.85), (-0.85, -1.85)]
         tabs = [line for x in (-3.25, 2.2) for y in (-2.1, 1.6) for line in rectangle(x, y, x + 1.05, y + 0.5)]
         sides = [[(-1.25, y), (1.25, y)] for y in (-2.55, 2.55)] + [[(x, -1.25), (x, 1.25)] for x in (-2.55, 2.55)]
         case = drawn("SW1", "SW_Push_Zed", lands, [*ringed(*eight), *tabs, *sides])
-        for p in lands:
-            for i in range(9):
-                for j in range(9):
-                    x, y = (at + (k - 4) / 9 * size for at, k, size in zip(p["at"], (i, j), p["size"]))
-                    covered = case and abs(x) < case["width"] / 2 and abs(y) < case["height"] / 2 and not free(case, x, y)
-                    self.assertFalse(covered, (p["number"], i, j))
+        self.assertEqual(box(case), (0, 0, 6.5, 5.1))
 
     def test_frame_of_a_usb_port_hides_the_same_contacts_on_both_layers(self):
         lands = [land(1, -3, 0, 2, 2, 1), land(2, 1, 2, 2, 2, 1)]
         for layer in ("fab", "silk"):
             self.assertNotIn("openings", drawn("J4", "USB_B_Zed", lands, **{layer: FRAME}), layer)
 
-    def test_target_under_a_case_stays_open(self):
+    def test_only_the_fabrication_layer_shows_that_a_case_covers_a_target(self):
         case = drawn("J4", "TerminalBlock_Zed", PINS, FRAME, targets=[MARK, land("", 20, 20, 1, 1)])
-        self.assertEqual(len(case["openings"]), 1)
-        self.assertTrue(free(case, 0, 3))
+        self.assertEqual((box(case), case.get("openings")), ((0, 0, 12, 10), None))
         # A frame on the silkscreen does not show that the part covers a mark.
         self.assertIsNone(drawn("J4", "TerminalBlock_Zed", PINS, silk=FRAME, targets=[MARK]))
         self.assertIsNotNone(drawn("J4", "TerminalBlock_Zed", PINS, silk=FRAME, targets=[land("", 20, 20, 1, 1)]))
@@ -639,7 +584,6 @@ class GuessTest(unittest.TestCase):
     def test_drawn_outline_replaces_a_size_guessed_from_contacts(self):
         case = self.redraw(self.ROW, FRAME)
         self.assertEqual((case["evidence"], box(case)), ("case-fab", (0, 0, 12, 10)))
-        self.assertTrue(all(free(case, *p["at"]) for p in CARD))
 
     def test_courtyard_does_not_replace_a_guess(self):
         part = placed("Lab:FPC_Zed", PINS, ref="J4")
@@ -670,9 +614,6 @@ class CostTest(unittest.TestCase):
         self.assertLess(process_time() - start, 20)
         self.assertEqual(steps["left"], shared)
 
-    def test_openings_are_few(self):
-        scattered = [land(i, i % 9 * 3 - 12, i // 9 * 3 - 12, 0.6, 0.6) for i in range(81)]
-        self.assertIsNone(drawn("J4", "USB_Zed", scattered, rectangle(-14, -14, 14, 14)))
 
 
 USER_LAYERS = """(17 "Dwgs.User" user) (19 "Cmts.User" user) (21 "Eco1.User" user) (23 "Eco2.User" user)
@@ -695,18 +636,17 @@ class KicadTest(unittest.TestCase):
                 for actual, expected in zip(box(part["fit"]), (-0.4 if back else 0.4, 0, *size)):
                     self.assertAlmostEqual(actual, expected, delta=0.02, msg=(letter, i))
 
-    def test_import_draws_a_named_case_unless_it_hides_a_neighbour(self):
+    def test_import_draws_a_case_over_a_neighbour(self):
         def card(reference, name, x):
             return written(f"Lab:{name}", reference, CARD, FRAME, [], (x, 20), 90, False)
 
         chip = [land(1, -0.8, 0, 0.8, 0.9), land(2, 0.8, 0, 0.8, 0.9)]
         near = written("Lab:R_0603", "R1", chip, rectangle(-0.8, -0.4, 0.8, 0.4), [], (70, 22), 0, False)
         parts = imported([card("J1", "SD_Card_Zed", 20), card("J2", "Zed", 45), card("J3", "SD_Card_Zed", 70), near])
-        case = parts["J1"][0]["fit"]
-        self.assertEqual((case["kind"], case["type"], case["evidence"]), ("neutral", "socket", "case-fab"))
-        self.assertTrue(all(free(case, *p["at"]) for p in CARD))
-        for reference in ("J2", "J3"):
-            self.assertTrue(leaves_open(parts[reference][0], [parts["R1"][0]]), reference)
+        for reference in ("J1", "J2", "J3"):
+            case = parts[reference][0]["fit"]
+            self.assertEqual((case["kind"], case["type"], case["evidence"]), ("neutral", "socket", "case-fab"), reference)
+            self.assertNotIn("openings", case, reference)
 
     def test_import_draws_a_terminal_block_that_only_its_part_number_names(self):
         pins = [land(i + 1, 3.81 * i - 5.715, 0, 2.1, 2.1, 1.4) for i in range(4)]
@@ -721,13 +661,13 @@ class KicadTest(unittest.TestCase):
             block("J1", 12), block("J2", 27, 90), block("J3", 45), near, block("J4", 67, 30, True), block("J5", 89, 0, True),
             block("J6", 105, 90, number="691361300004"), block("J7", 120, 90, pads=short), block("J8", 135, 90, lines=[]),
         ])  # fmt: skip
-        for reference in ("J1", "J2", "J4", "J5"):
+        # The third stands over a neighbour. A number or a pitch that states no terminal block leaves only the drawing.
+        for reference in ("J1", "J2", "J3", "J4", "J5", "J6", "J7"):
             case = parts[reference][0]["fit"]
             self.assertEqual((case["kind"], case["type"], case["evidence"]), ("through", "socket", "drilled-fab"), reference)
             self.assertEqual((case["width"], case["height"]), (16.4, 7.2), reference)
             self.assertNotIn("openings", case, reference)
-        for reference in ("J3", "J6", "J7", "J8"):
-            self.assertTrue(leaves_open(parts[reference][0], [parts["R1"][0]]), reference)
+        self.assertNotIn("fit", parts["J8"][0])
 
     def test_import_reads_user_layers_targets_and_drawn_mask_openings(self):
         def block(reference, x, lines, layer, pads=PINS, back=False, extra=""):
@@ -758,10 +698,10 @@ class KicadTest(unittest.TestCase):
             bare[:-1] + mask + ")", block("J4", 110, frame, "F.Fab"), under("FID2", 110, "", '(net 1 "GND")'),
             block("J5", 135, frame, "F.Fab"), under("FID3", 135, ""),
         ], USER_LAYERS)  # fmt: skip
-        self.assertTrue(free(parts["J1"][0]["fit"], 0, 0))
+        self.assertIn("fit", parts["J1"][0])
         self.assertNotIn("fit", parts["J2"][0])
         self.assertNotIn("fit", parts["J4"][0])
-        self.assertTrue(free(parts["J5"][0]["fit"], 0, 0))
+        self.assertIn("fit", parts["J5"][0])
         self.assertEqual(parts["J3"][0]["fit"]["evidence"], "case-fab")
         chip = written("Lab:SOT-223", "U3", WINGS, rectangle(-1.7, -1.5, 1.7, 1.5), [], (20, 20), 0, False)
         openings = "".join(
@@ -778,16 +718,16 @@ class KicadTest(unittest.TestCase):
         # Most of this neighbour's copper lies under the case, beside the position of its pad.
         beside = '(pad "1" smd custom (at 0 0) (size .5 .5) (layers "F.Cu" "F.Mask") (options (clearance outline) (anchor rect)) (primitives (gr_poly (pts (xy 0 -.5) (xy -3 -.5) (xy -3 .5) (xy 0 .5)) (width 0) (fill yes))))'
         # The pad of the second lies under the case, but the middle of its copper does not.
-        for x, copper in ((25.5, beside), (24.8, beside.replace("-3", "3"))):
+        for x, copper, cased in ((25.5, beside, False), (24.8, beside.replace("-3", "3"), True)):
             near = written("Lab:Zed", "X1", [], [], [], (x, 20), 0, False)[:-1] + copper + ")"
             parts = imported([block("J1", 20, frame, "F.Fab"), near], USER_LAYERS)
-            self.assertTrue(leaves_open(parts["J1"][0], [parts["X1"][0]]), x)
+            self.assertEqual("fit" in parts["J1"][0], cased, x)
         # A plated hole and a pair of lands are parts of their own.
         pair = written("Lab:Zed", "X1", [land("", -0.8, 0, 1, 1), land("", 0.8, 0, 1, 1)], [], [], (50, 20), 0, False)
         hole = written("Lab:Zed", "X2", [land("", 0, 0, 1.6, 1.6, 0.8)], [], [], (20, 20), 0, False)
         parts = imported([block("J1", 20, frame, "F.Fab"), hole, block("J2", 50, frame, "F.Fab"), pair], USER_LAYERS)
-        for reference, other in (("J1", "X2"), ("J2", "X1")):
-            self.assertTrue(leaves_open(parts[reference][0], [parts[other][0]]), reference)
+        for reference in ("J1", "J2"):
+            self.assertNotIn("fit", parts[reference][0], reference)
 
 
 if __name__ == "__main__":
