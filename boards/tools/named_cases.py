@@ -233,7 +233,7 @@ class Contacts:
     def __init__(self, part, families):
         name = part["package"].lower().rpartition(":")[2]
         lying = bool(_LYING.search(name))
-        # KiCad's models support hiding by position. Whatever only bounds the part leaves the copper itself open.
+        # KiCad's models show by position which contacts they hide. The copper can lie beside it.
         self.pads = pad_geometry(part)
         self.copper = land_boxes(part)
         self.lands = part["pads"]

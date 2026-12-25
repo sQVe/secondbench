@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from cases import steps
 from check_leadless import box, dot, imported, land, placed, points, rectangle, written
-from check_named_cases import CARD, FRAME, PINS, free
+from check_named_cases import CARD, FRAME, PINS
 from families import texts
 import named_cases
 from named_cases import unnamed_case

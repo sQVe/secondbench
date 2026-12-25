@@ -13,7 +13,6 @@ tools = Path(__file__).resolve().parent
 sys.path.insert(0, str(tools))
 sys.dont_write_bytecode = True
 from leadless_sweep import crooked, excuse, harm, joined, lands, rounded, sweep
-from placement import local
 from reconstruct import reconstruct
 
 ANGLES = (0, 90, 180, 270)

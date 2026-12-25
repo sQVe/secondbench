@@ -67,6 +67,9 @@ class NamedCaseTest(unittest.TestCase):
         self.assertIsNone(drawn("J4", "TerminalBlock_Zed", PINS, [*FRAME, *narrow]))
         inner = rectangle(-5, -4.5, 5, 4.5)
         self.assertEqual(drawn("J4", "TerminalBlock_Zed", PINS, [*FRAME, *inner])["width"], 12)
+        # Only the name of a D-sub tells that it stands over its pins.
+        self.assertIsNone(drawn("J4", "DSUB-9_Male_Vertical", PINS, [*FRAME, *narrow]))
+        self.assertEqual(drawn("J4", "DSUB-9_Male_Horizontal", PINS, [*FRAME, *narrow])["width"], 12)
         # A knob is less than half as large as the part below it.
         knob = drawn("SW3", "SW_Zed", PINS, [*FRAME, dot(0, 0, 2.5)])
         self.assertEqual(knob["width"], 12)

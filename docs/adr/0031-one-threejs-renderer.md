@@ -118,9 +118,9 @@ An outline can also frame a part together with its lands. It is no case if the l
 another outline inside it, as bent leads do. A name alone never proves such a frame, because flat TO
 packages and many with SOT or SO names cover their lands.
 
-A case may newly cover the part's own contacts only if its reference and a whole word of its
-footprint name both state a family that KiCad's 3D models show resting on the board. Here an upright
-LED, transistor or header stands over its holes. A transistor whose case is deeper across its row of
+A drilled part gets a case by its family only if its reference and a whole word of its footprint
+name both state a family that KiCad's 3D models show resting on the board. Here an upright LED,
+transistor or header stands over its holes. A transistor whose case is deeper across its row of
 leads than along it lies down, so it gets no case. The drawn case must hold every hole, or stand on
 its mounting tabs with every contact in front of one wall. A surface switch must show a toe of each
 contact. A closed outline goes before a frame of broken lines, because two drawings can share such a
