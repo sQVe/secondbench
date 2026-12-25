@@ -6,6 +6,7 @@ import json
 from math import cos, radians, sin
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -142,6 +143,63 @@ class PreviewTest(unittest.TestCase):
         ):
             with self.subTest(data=data[:40]):
                 self.refuses(data, code)
+
+    def test_a_bar_is_a_letter_in_old_layouts_and_reaches_kicad_in_quotes(self):
+        from preview import read_layout
+
+        def layout(version, *more):
+            return b"(kicad_pcb (version %d) %s)" % (version, b" ".join(more))
+
+        for word, given in (
+            (b"Red|White||", b'"Red|White||"'),
+            (b"|", b'"|"'),
+            (b'a|"b', b'"a|\\"b"'),
+            (b"a\\|", b'"a\\\\|"'),
+        ):
+            with self.subTest(word=word):
+                kept, omitted = read_layout(layout(20240705, b"(gr_text " + word + b" (at 1 1))", b'(net 1 "a|b")'))
+                expected = layout(20240705, b"(gr_text " + given + b" (at 1 1))", b'(net 1 "a|b")')
+                self.assertEqual((kept.split(), omitted), (expected.split(), []))
+        note = b"(net 1\n# a|b\n c)"
+        self.assertIn(b"(net 1\nc)", read_layout(layout(20171130, note))[0])
+        text = b"(gr_text a|b)"
+        for source in (layout(20240706, text), b"(kicad_pcb " + text + b")", layout(20171130, b"(gr_text|a b)")):
+            with self.subTest(source=source):
+                self.refuses(source, 10)
+
+    def test_no_asset_hides_behind_a_bar_that_only_some_parsers_split_at(self):
+        from preview import read_layout
+
+        image = b'(image (at 1 1) (data iVBORw0))'
+        plot = b'(setup (pcbplotparams (foo a|" " )))' + image + b'(setup (pcbplotparams (foo z" )))'
+        for source in (
+            plot,
+            b"(embedded_files (file (data |AAAA|)))" + image,
+            b'(footprint "a:b" (version 20240706) (descr a|b))' + image,
+        ):
+            with self.subTest(source=source):
+                layout = read_layout(b"(kicad_pcb (version 20221018) " + source + b")")[0]
+                bare = re.sub(rb'"(?:[^"\\\n]|\\[^\n])*+"', b"", layout)
+                self.assertNotIn(b"|", bare)
+                self.assertNotIn(b"image", bare)
+                self.assertNotIn(b"embedded_files", bare)
+
+    def test_words_with_a_bar_are_limited(self):
+        from preview import QUOTED_LIMIT, TOKENS, read_layout
+
+        full, over = (b"(kicad_pcb (version 20221018) (a" + b" |" * n + b"))" for n in (QUOTED_LIMIT, QUOTED_LIMIT + 1))
+        self.assertEqual(read_layout(full)[0].count(b'"|"'), QUOTED_LIMIT)
+        with self.assertRaises(SystemExit) as error:
+            read_layout(over)
+        self.assertEqual(error.exception.code, TOKENS)
+
+    def test_old_unquoted_text_with_a_bar_opens(self):
+        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        text = b"(gr_text Red|White (at 25 15) (layer F.SilkS) (effects (font (size 1 1) (thickness 0.1))))"
+        source = source.replace(b'(44 "Edge.Cuts" user)', b'(37 "F.SilkS" user) (44 "Edge.Cuts" user)')
+        job = preview(source.replace(b"(gr_rect ", text + b" (gr_rect ", 1))
+        self.assertEqual(job.returncode, 0, job.stderr)
+        self.assertTrue(json.loads(job.stdout)["silk"])
 
     def test_assets_cannot_hide_from_the_scanner(self):
         from preview import read_layout

@@ -28,6 +28,10 @@ because a missing case never hides a contact. Never cut copper, mask, silkscreen
 fabrication drawings to make a layout fit. The scan must split text exactly as KiCad does, because
 an asset it misses would load.
 
+KiCad's parsers disagree about a bare "|" in layouts from before version 20240706: most read it as a
+letter, but some split the word there. So put quotes around such a word before KiCad reads it, and
+refuse the layout if the word names an entry.
+
 A preview has at most 2,000 footprints, 12,000 pads and 64,000 points around drilled holes, and 32
 MiB of output. It may use 50 seconds of processor time and 1 GiB of memory. Count footprints before
 KiCad reads the layout, because each empty one takes it several kilobytes. Every limit is fixed, and
