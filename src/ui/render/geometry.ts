@@ -542,10 +542,15 @@ const onMetal = (board: Board, { meshRef, metalPadId }: PickPoint) => {
     return undefined;
   }
 
-  const part = board.parts.find((candidate) => footprintKey(candidate) === meshRef);
-  const pad = part?.pads.find(({ id }) => id === metalPadId);
+  for (const part of board.parts.filter((candidate) => footprintKey(candidate) === meshRef)) {
+    const pad = part.pads.find(({ id }) => id === metalPadId);
 
-  return part && pad ? { part, pad } : undefined;
+    if (pad) {
+      return { part, pad };
+    }
+  }
+
+  return undefined;
 };
 
 const pickSurface = (

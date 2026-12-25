@@ -50,7 +50,7 @@ it('chooses the largest placement, reuses both levels and releases them without 
 });
 
 it('keeps the original hit triangle and height while switching the visible solder grid', () => {
-  const front = populate(board, false);
+  const front = populate(board, false, []);
   const joint = front.joints.find((candidate) => candidate.profile === 'termination');
 
   if (!joint) {

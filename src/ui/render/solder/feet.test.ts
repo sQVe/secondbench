@@ -66,7 +66,7 @@ it('lets a probe reach the same contact on a foot and on its land, but none on t
 it('picks a foot as the metal of its own pad', () => {
   const part = button();
   const board = bench([part]);
-  const scene = populate(board, false);
+  const scene = populate(board, false, []);
 
   scene.group.updateMatrixWorld(true);
 

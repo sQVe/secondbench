@@ -343,7 +343,7 @@ it('cannot send a hit on an inferred tail to the copper underneath it', () => {
   };
 
   const scene = { ...board, parts: [other, terminal] };
-  const assembly = populate(scene, false);
+  const assembly = populate(scene, false, []);
   const root = new Group();
   root.add(assembly.group);
   root.updateMatrixWorld(true);
@@ -428,7 +428,7 @@ it('only accepts metal above a closed rim on the raised lead that belongs to the
   };
 
   const scene = { ...board, parts: [chip], mounts: [] };
-  const assembly = populate(scene, false);
+  const assembly = populate(scene, false, []);
   const root = new Group();
   root.add(assembly.group);
   root.updateMatrixWorld(true);

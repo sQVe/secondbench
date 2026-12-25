@@ -17,6 +17,7 @@ import type { Board, Pad, Part } from '../../../core/board.ts';
 import { packagePrint } from '../board/finish.ts';
 import { openCase } from '../openings.ts';
 import { placement, local, radians } from '../placement.ts';
+import type { Tail } from '../solder/tails.ts';
 import { edgeMetal } from './edges.ts';
 import { formedCase } from './formed.ts';
 import { headerMetal } from './headers.ts';
@@ -272,6 +273,7 @@ const batchKey = (part: Part, body: Body, mark: Mark | undefined, back: boolean)
 export const components = (
   board: Board,
   back: boolean,
+  tails: readonly Tail[] = [],
 ): InstancedMesh<BufferGeometry, MeshStandardMaterial>[] => {
   const groups = new Map<string, Batch>();
 
@@ -311,7 +313,9 @@ export const components = (
 
   const meshes = Array.from(groups.values(), (batch) => build(batch, back, board.thickness));
 
-  for (const { mesh, parts, pads } of [...headerMetal(board.parts), ...edgeMetal(board.parts)]) {
+  const metal = [...headerMetal(board.parts, tails), ...edgeMetal(board.parts)];
+
+  for (const { mesh, parts, pads } of metal) {
     owners.set(mesh, parts);
     leads.set(mesh, pads);
     meshes.push(mesh);

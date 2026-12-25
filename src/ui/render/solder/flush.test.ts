@@ -85,7 +85,7 @@ it('leaves a module with known solder lands to the contacts in its own edge', ()
 const touch = (part: Part, back: boolean) => {
   const board = bench([part], back);
   const scene = back ? { ...board, ...board.back } : board;
-  const { group, dispose } = populate(scene, false);
+  const { group, dispose } = populate(scene, false, []);
 
   group.updateMatrixWorld(true);
 

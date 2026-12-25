@@ -34,7 +34,7 @@ const insideSocket = ({ part, pose, width }: Pin) => {
 
 const resolve = (board: Board, back: boolean) => {
   const face = boardFace(board, back);
-  const assembly = populate(face, back);
+  const assembly = populate(face, back, boardFace(board, !back).parts);
   const plan = assembly.joints;
   const visual = new Set(assembly.inferred.map((d) => d.pad.id));
   const joints = new Map(plan.map((joint) => [joint.pad.id, joint]));

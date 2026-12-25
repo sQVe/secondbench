@@ -1,10 +1,20 @@
 import type { BufferGeometry } from 'three';
-import { InstancedMesh, Matrix4, MeshStandardMaterial, Vector2 } from 'three';
+import {
+  ExtrudeGeometry,
+  InstancedMesh,
+  Matrix4,
+  MeshStandardMaterial,
+  Shape,
+  Vector2,
+  Vector3,
+} from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { Pad, Part } from '../../../core/board.ts';
 import { placement, local, radians } from '../placement.ts';
+import { tailLength } from '../solder/tails.ts';
+import type { Tail } from '../solder/tails.ts';
 import { estimatedWires } from '../solder/wires.ts';
 import { bodyDepth, chipSocket, elevation, packageBody, shielded } from './packages.ts';
 
@@ -18,8 +28,10 @@ interface Pin {
   reach: number;
   row: number;
   tinned?: boolean;
-  /** The pin is a lead bent into its hole, clear of every other contact. */
+  /** The pin is a lead in its own hole, clear of every other contact. */
   wire?: boolean;
+  /** The hole that solder fills around the pin, across and along. */
+  bore?: Tail['bore'];
 }
 
 const rowOffset = 0.5;
@@ -243,39 +255,84 @@ const metalFor = (part: Part, neighbours: readonly Part[]) => {
     : headerPins(part, neighbours);
 };
 
-export const pinSections = (part: Part, neighbours: readonly Part[]): Map<Pad, Vector2[]> => {
-  const sections = new Map<Pad, Vector2[]>();
+/** Outline a pin where its solder meets it, around its own axis. */
+const sectionOf = ({ width, breadth = width, pose }: Pick<Pin, 'width' | 'breadth' | 'pose'>) => {
   const overlap = 0.03;
   const origin = new Vector2();
+  // Let the meniscus overlap the rounded shank slightly, even at its corners.
+  const x = width / 2 - overlap * width;
+  const y = breadth / 2 - overlap * width;
+  const r = width * bevelFraction;
+  const angle = Math.atan2(pose.elements[1], pose.elements[0]);
 
-  for (const { pad, width, breadth = width, pose } of metalFor(part, neighbours)) {
+  const loop = [
+    new Vector2(x, y - r),
+    new Vector2(x - r, y),
+    new Vector2(r - x, y),
+    new Vector2(-x, y - r),
+    new Vector2(-x, r - y),
+    new Vector2(r - x, -y),
+    new Vector2(x - r, -y),
+    new Vector2(x, r - y),
+  ];
+
+  return loop.map((p) => p.rotateAround(origin, angle));
+};
+
+const tailPin = ({ part, pad, center, bore, width, breadth, turn }: Tail): Pin => {
+  const pose = new Matrix4()
+    .makeRotationZ(Math.PI / 2 - turn)
+    .setPosition(new Vector3(center.x, -center.y, 0));
+
+  return {
+    part,
+    pad,
+    pose,
+    width,
+    breadth,
+    rise: tailLength,
+    reach: 0,
+    row: 0,
+    tinned: true,
+    bore,
+    wire: true,
+  };
+};
+
+/** Outline a tail where its solder meets it, around the origin of its pad. */
+export const tailSection = (tail: Tail): Vector2[] => {
+  const { center, pad } = tail;
+  const shift = new Vector2(center.x - pad.x, pad.y - center.y);
+
+  return sectionOf(tailPin(tail)).map((point) => point.add(shift));
+};
+
+// The rounded solder above takes no probe, so this plug names the contact between lead and ring.
+const plug = ({ width, length }: Tail['bore']) => {
+  const radius = width / 2;
+  const reach = Math.max(0, length / 2 - radius);
+  const depth = 0.01;
+  const shape = new Shape();
+
+  shape.absarc(0, reach, radius, 0, Math.PI, false);
+  shape.absarc(0, -reach, radius, Math.PI, 2 * Math.PI, false);
+  shape.closePath();
+
+  return new ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+};
+
+export const pinSections = (part: Part, neighbours: readonly Part[]): Map<Pad, Vector2[]> => {
+  const sections = new Map<Pad, Vector2[]>();
+
+  for (const pin of metalFor(part, neighbours)) {
+    const { pad, width } = pin;
     const simple = !pad.exposed && pad.outline.length === 1;
 
     if (pad.drill <= 0 || width <= 0 || !simple) {
       continue;
     }
 
-    // Let the meniscus overlap the rounded shank slightly, even at its corners.
-    const x = width / 2 - overlap * width;
-    const y = breadth / 2 - overlap * width;
-    const r = width * bevelFraction;
-    const angle = Math.atan2(pose.elements[1], pose.elements[0]);
-
-    const loop = [
-      new Vector2(x, y - r),
-      new Vector2(x - r, y),
-      new Vector2(r - x, y),
-      new Vector2(-x, y - r),
-      new Vector2(-x, r - y),
-      new Vector2(r - x, -y),
-      new Vector2(x - r, -y),
-      new Vector2(x, r - y),
-    ];
-
-    sections.set(
-      pad,
-      loop.map((p) => p.rotateAround(origin, angle)),
-    );
+    sections.set(pad, sectionOf(pin));
   }
 
   return sections;
@@ -283,20 +340,23 @@ export const pinSections = (part: Part, neighbours: readonly Part[]): Map<Pad, V
 
 export const headerMetal = (
   parts: readonly Part[],
+  tails: readonly Tail[] = [],
 ): {
   mesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
   parts: Part[];
   pads: (Pad | undefined)[];
 }[] => {
-  const metal = parts.flatMap((part) => {
+  const seatedMetal = parts.flatMap((part) => {
     const socket = chipSocket(part);
     const pins = socket ? metalFor(socket, parts).map((pin) => Object.assign(pin, { part })) : [];
 
     return [...metalFor(part, parts), ...pins];
   });
 
-  const groups = Map.groupBy(metal, ({ width, breadth, rise, reach, tinned }) =>
-    JSON.stringify([width, breadth, rise, reach, tinned]),
+  const metal = [...seatedMetal, ...tails.map(tailPin)];
+
+  const groups = Map.groupBy(metal, ({ width, breadth, rise, reach, tinned, bore }) =>
+    JSON.stringify([width, breadth, rise, reach, tinned, bore]),
   );
 
   const batches = [];
@@ -323,7 +383,8 @@ export const headerMetal = (
       rise,
     );
 
-    const geometry = reach === 0 ? upright : mergeGeometries([upright, arm]);
+    const post = reach === 0 ? upright : mergeGeometries([upright, arm]);
+    const geometry = first.bore ? mergeGeometries([post, plug(first.bore)]) : post;
 
     const color = first.tinned === true ? '#b8b9b8' : '#c6b789';
 
