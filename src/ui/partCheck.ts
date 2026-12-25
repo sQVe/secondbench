@@ -614,7 +614,7 @@ export const partCheck = Html.component({
 
       const { columns, rows, width, height } = header;
       const given = Object.hasOwn(model.answers, footprint) ? model.answers[footprint] : undefined;
-      const ticked = given?.choice === 'header';
+      const ticked = given?.choice === 'header' && given.over === 'contacts';
 
       const wanted: Answer = {
         choice: ticked ? keep : 'header',

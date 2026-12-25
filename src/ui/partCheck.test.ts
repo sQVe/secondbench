@@ -391,8 +391,14 @@ it.effect('leaves the holes of a ticked row once the user says that it is someth
     const board = boardOf(holed('Lab:Row', row(4, 2.54), { layout: { ...layout, courtyard } }));
     const play = yield* HtmlPlay.make(partCheck, { board });
     yield* play.click(check);
-    yield* play.click(HtmlLocator.role('checkbox', { name: 'Lab:Row: Row, 4 × 1 holes' }));
-    yield* play.change(HtmlLocator.label('What is Lab:Row'), { value: 'module' });
+    const tick = HtmlLocator.role('checkbox', { name: 'Lab:Row: Row, 4 × 1 holes' });
+    const described = HtmlLocator.label('What is Lab:Row');
+    yield* play.click(tick);
+    yield* play.expect(tick).toBeChecked();
+    yield* play.change(described, { value: 'module' });
+    yield* play.change(described, { value: 'header' });
+    yield* play.expect(tick).toBeChecked(false);
+    yield* play.change(described, { value: 'module' });
     yield* play.click(open);
 
     expect(play.root.emitted).toMatchObject([
