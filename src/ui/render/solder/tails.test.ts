@@ -35,6 +35,8 @@ it('brings a lead through each hole on the face away from its part', () => {
 it('reads its own contact on the lead and on the solder around it', () => {
   const spots = [
     { x: -2, y: 0 },
+    { x: -1.58, y: 0 },
+    { x: -2, y: 0.45 },
     { x: -1.4, y: 0 },
   ];
 
@@ -43,7 +45,7 @@ it('reads its own contact on the lead and on the solder around it', () => {
       const part = jack({ angle });
       const points = spots.map((spot) => onBoard(part, spot));
 
-      expect(probed(bench([part], back), !back, points)).toEqual(['J1.0', 'J1.0']);
+      expect(probed(bench([part], back), !back, points)).toEqual(spots.map(() => 'J1.0'));
     }
   }
 });
@@ -77,8 +79,8 @@ it('turns a flat lead along its slot', () => {
   const [tail] = tailed(bench([slotted]), true);
 
   expect(tail?.width).toBeCloseTo(0.6 * Math.SQRT1_2);
-  expect(tail?.breadth).toBeGreaterThan(1.5);
-  expect(Math.abs(Math.sin(tail?.turn ?? 0))).toBeGreaterThan(0.9);
+  expect(tail?.breadth).toBeCloseTo(1.4 + 0.6 * Math.SQRT1_2);
+  expect(Math.abs(Math.sin(tail?.turn ?? 0))).toBeCloseTo(1);
 });
 
 it('leaves a hole open if nothing shows that a lead fills it', () => {
@@ -120,4 +122,58 @@ it('calls the leads an estimate on the face where they come out', () => {
   const [part] = board.back.parts;
 
   expect(part && evidence(board, part, true)).toContain('Estimated leads');
+});
+
+it('sets a lead in the middle of a slot that lies beside the middle of its pad', () => {
+  const slot = [
+    { x: 30, y: 29.7 },
+    { x: 32, y: 29.7 },
+    { x: 32, y: 30.3 },
+    { x: 30, y: 30.3 },
+  ];
+
+  const lands = [{ number: '1', x: 0, y: 0, drill: 0.6, width: 5, height: 2 }];
+  const part = jack({ x: 30, y: 30 }, lands);
+  const pads = part.pads.map((pad) => Object.assign({}, pad, { slot }));
+  const board = bench([{ ...part, pads }]);
+
+  expect(tailed(board, true)[0]?.center.x).toBeCloseTo(31);
+  expect(probed(board, true, [{ x: 31.7, y: 30 }])).toEqual(['J1.0']);
+});
+
+it('leaves a hole open if its land is under the mask', () => {
+  const part = jack();
+  const [first] = part.pads;
+  const copperOnly = first ? [{ ...first, id: 'masked', drill: 0, exposed: [] }] : [];
+
+  expect(numbers(bench([{ ...part, copperOnly }]))).toEqual(['2']);
+});
+
+it('leaves out a lead that would enter the header under a raised module', () => {
+  const board = bench([jack()]);
+  const at = onBoard(jack(), { x: -2, y: 0 });
+  const seat = { kind: 'header', evidence: 'vertical-grid', offset: 0, offsetX: 0, axis: 0 };
+
+  const raised = fitted({ reference: 'A1', ...at }, [], {
+    kind: 'through',
+    evidence: 'raised-board',
+    rise: 8,
+    width: 20,
+    height: 20,
+    seat: { ...seat, width: 2, height: 2, depth: 2.54, rows: 1, pitch: 2.54 },
+  });
+
+  const parts = [...board.back.parts, raised];
+
+  expect(numbers({ ...board, back: { ...board.back, parts } })).toEqual(['2']);
+});
+
+it('reads each of two parts that share a reference', () => {
+  const near = jack({ x: 20 });
+  const far = jack({ x: 40 });
+  const pads = far.pads.map((pad) => Object.assign({}, pad, { id: 'far ' + pad.id }));
+  const board = bench([near, { ...far, pads }]);
+  const points = [near, far].map((part) => onBoard(part, { x: -2, y: 0 }));
+
+  expect(probed(board, true, points)).toEqual(['J1.0', 'far J1.0']);
 });

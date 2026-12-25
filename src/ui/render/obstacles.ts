@@ -3,7 +3,7 @@ import type { Pad, Part } from '../../core/board.ts';
 import type { Point } from './geometry.ts';
 import { contains } from './lands.ts';
 import { underCase } from './openings.ts';
-import { packageBody, roomBeneath } from './parts/packages.ts';
+import { packageBody, roomBeneath, seated } from './parts/packages.ts';
 import { local, radians, rotate } from './placement.ts';
 
 interface Box {
@@ -113,9 +113,10 @@ const bodyObstacle = (part: Part): Obstacle | undefined => {
 export const obstaclesOf = (parts: readonly Part[]): Obstacle[] =>
   parts.flatMap((part) => {
     const pads = surfacePads(part).map(padObstacle);
-    const body = bodyObstacle(part);
+    const seat = seated(part);
+    const bodies = [bodyObstacle(part), seat && bodyObstacle(seat)];
 
-    return body ? [...pads, body] : pads;
+    return [...pads, ...bodies.filter((body) => body !== undefined)];
   });
 
 const cornersOf = ({ from, along, reach, width }: Strip) =>

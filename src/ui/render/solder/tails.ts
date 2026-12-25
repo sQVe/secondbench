@@ -1,6 +1,7 @@
 import { footprintKey } from '../../../core/board.ts';
 import type { Pad, Part } from '../../../core/board.ts';
-import { distance, hasRim, holdsPart } from '../lands.ts';
+import type { Point } from '../geometry.ts';
+import { hasRim, holdsPart } from '../lands.ts';
 import { clearOf, obstaclesOf } from '../obstacles.ts';
 import { packageBody, shielded } from '../parts/packages.ts';
 
@@ -9,6 +10,9 @@ export interface Tail {
   /** The part and its pad as this face lists them. */
   readonly part: Part;
   readonly pad: Pad;
+  readonly center: Point;
+  /** The hole or slot, across and along. */
+  readonly bore: { readonly width: number; readonly length: number };
   readonly width: number;
   readonly breadth: number;
   /** The direction of its broad side on the board, in radians. */
@@ -26,7 +30,9 @@ const drilled = (part: Part) => part.pads.filter((pad) => pad.drill > 0 && pad.n
 
 /** A hole that shares its number with a land can be a via, or a second way to fit the part. */
 const spareHole = (part: Part, pad: Pad) =>
-  part.pads.some((other) => other.drill === 0 && other.number === pad.number);
+  [...part.pads, ...(part.copperOnly ?? [])].some(
+    (other) => other.drill === 0 && other.number === pad.number,
+  );
 
 /** A wide round hole that only holds the part can take a screw. */
 const screwHole = (part: Part, pad: Pad) =>
@@ -48,22 +54,65 @@ const filledHoles = (part: Part) => {
   });
 };
 
-const tailIn = (part: Part, pad: Pad): Tail => {
-  const slot = pad.slot ?? [];
-  const reach = (point: { x: number; y: number }) => Math.hypot(point.x - pad.x, point.y - pad.y);
-  const end = slot.reduce((far, point) => (reach(point) > reach(far) ? point : far), pad);
-  const across = slot.length > 0 ? 2 * distance(pad, slot) : pad.drill;
-  const width = across * Math.SQRT1_2;
-  // The same clearance all around the lead.
-  const breadth = width + Math.max(0, 2 * reach(end) - across);
+const span = (values: readonly number[]) => {
+  const low = values.reduce((a, b) => Math.min(a, b), Infinity);
+  const high = values.reduce((a, b) => Math.max(a, b), -Infinity);
 
-  return { part, pad, width, breadth, turn: Math.atan2(end.y - pad.y, end.x - pad.x) };
+  return { size: high - low, middle: (high + low) / 2 };
+};
+
+/** Box a slot along one direction, in radians. */
+const boxAlong = (slot: readonly Point[], turn: number) => {
+  const cosine = Math.cos(turn);
+  const sine = Math.sin(turn);
+  const along = span(slot.map(({ x, y }) => x * cosine + y * sine));
+  const across = span(slot.map(({ x, y }) => y * cosine - x * sine));
+
+  return {
+    turn,
+    bore: { width: across.size, length: along.size },
+    center: {
+      x: along.middle * cosine - across.middle * sine,
+      y: along.middle * sine + across.middle * cosine,
+    },
+  };
+};
+
+/** The narrowest box around a hole. One of its sides lies on a side of the slot. */
+const boreOf = (pad: Pad) => {
+  const { slot = [], drill } = pad;
+
+  const round = {
+    turn: 0,
+    bore: { width: drill, length: drill },
+    center: { x: pad.x, y: pad.y },
+  };
+
+  const boxes = slot.flatMap((point, index) => {
+    const last = slot.at(index - 1) ?? point;
+    const step = { x: point.x - last.x, y: point.y - last.y };
+
+    return Math.hypot(step.x, step.y) > 0 ? [boxAlong(slot, Math.atan2(step.y, step.x))] : [];
+  });
+
+  const [first = round, ...others] = boxes;
+
+  return others.reduce((best, box) => (box.bore.width < best.bore.width ? box : best), first);
+};
+
+const tailIn = (part: Part, pad: Pad): Tail => {
+  const { turn, bore, center } = boreOf(pad);
+  const width = bore.width * Math.SQRT1_2;
+  // The same clearance all around the lead.
+  const breadth = bore.length - bore.width + width;
+
+  return { part, pad, center, bore, width, breadth, turn };
 };
 
 const stripOf = (tail: Tail) => {
   const along = { x: Math.cos(tail.turn), y: Math.sin(tail.turn) };
   const half = tail.breadth / 2;
-  const from = { x: tail.pad.x - along.x * half, y: tail.pad.y - along.y * half };
+  const from = { x: tail.center.x - along.x * half, y: tail.center.y - along.y * half };
 
   return {
     tail,
