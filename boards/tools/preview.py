@@ -26,17 +26,21 @@ STRING = rb'"(?:[^"\\\n]|\\[^\n])*+"'
 SPLIT = rb"\((?:%s)*+(%s)?|(\))|((?:%s|%s|%s)++)|\|"
 TOKEN = re.compile(SPLIT % (GAP, WORD, GAP, WORD, STRING))
 FIELD = re.compile(rb"%s|%s" % (WORD, STRING))
+WORDS = rb"%s|(%s)|%s"
+TEXT = re.compile(WORDS % (GAP, WORD, STRING))
 
 # In layouts from before this version, "|" is a letter like any other. Some of KiCad's own parsers still split a word
 # there, so KiCad must get such a word in quotes, which all of them read alike.
 BAR = 20240706
 OLD_WORD = WORD.replace(b"|", b"")
 OLD_TOKEN = re.compile(SPLIT % (GAP, OLD_WORD, GAP, OLD_WORD, STRING))
-OLD_FIELD = re.compile(rb"%s|(%s)|%s" % (GAP, OLD_WORD, STRING))
+OLD_TEXT = re.compile(WORDS % (GAP, OLD_WORD, STRING))
 HEADER = re.compile(rb"\(kicad_pcb[ \t\r\n]+\(version (\d{8}|\d)\)")
 
 # KiCad saves the shapes of text in a custom font, but reads them only if it has the font. The container has none.
 ASSETS = {b"embedded_files": "files", b"image": "images", b"render_cache": "fonts"}
+# KiCad also reads an asset whose name lacks its bracket. In quotes, the name is only text.
+UNSAFE = re.compile(rb"\||%s" % b"|".join(ASSETS))
 SHAPES = {b"%s_%s" % (owner, shape) for owner in (b"fp", b"gr") for shape in b"line arc circle rect poly curve".split()}
 COMMENT = re.compile(rb"[ \t\r]*+#")
 INDENT = re.compile(rb"(?:\n[ \t\r]*+(?:#[^\n]*+)?)++")
@@ -106,9 +110,9 @@ def scan(source):
         head, close, fields = token.groups()
         if old and b"|" in (head or b""):
             sys.exit(10)
-        if old and b"|" in (fields or b""):
-            for word in OLD_FIELD.finditer(source, token.start(), token.end()):
-                if b"|" in (word[1] or b""):
+        if fields and UNSAFE.search(fields):
+            for word in (OLD_TEXT if old else TEXT).finditer(source, token.start(), token.end()):
+                if word[1] in ASSETS or b"|" in (word[1] or b""):
                     if len(words) == QUOTED_LIMIT:
                         sys.exit(TOKENS)
                     words.append(word.span())
@@ -136,7 +140,7 @@ def scan(source):
             stack.append(Item(head, token.start()))
             if len(stack) > DEPTH_LIMIT:
                 sys.exit(DEPTH)
-            if len(stack) == 2 and head in (b"footprint", b"module"):
+            if head in (b"footprint", b"module"):
                 footprints += 1
                 if footprints > FOOTPRINT_LIMIT:
                     sys.exit(FOOTPRINTS)

@@ -32,6 +32,10 @@ KiCad's parsers disagree about a bare "|" in layouts from before version 2024070
 letter, but some split the word there. So put quotes around such a word before KiCad reads it, and
 refuse the layout if the word names an entry.
 
+KiCad skips some brackets that it does not expect, so it can read an entry at another depth than the
+scan does, or without its bracket. So also put quotes around a bare word that names an embedded
+file, image or saved text shape, and count footprints at every depth.
+
 A preview has at most 2,000 footprints, 12,000 pads and 64,000 points around drilled holes, and 32
 MiB of output. It may use 50 seconds of processor time and 1 GiB of memory. Count footprints before
 KiCad reads the layout, because each empty one takes it several kilobytes. Every limit is fixed, and

@@ -124,6 +124,7 @@ class PreviewTest(unittest.TestCase):
             (net 1 #PWR) (generator embedded_files))"""
         kept = text.replace(b"""
             # A note ending in (embedded_files ("file"))""", b"").replace(b"\n            ", b"\n")
+        kept = kept.replace(b"(generator embedded_files)", b'(generator  "embedded_files" )')
         self.assertEqual(read_layout(text), (kept, []))
         self.assertEqual(read_layout(b"(kicad_pcb (embedded_files) (net 0))")[1], [])
 
@@ -183,6 +184,23 @@ class PreviewTest(unittest.TestCase):
                 self.assertNotIn(b"|", bare)
                 self.assertNotIn(b"image", bare)
                 self.assertNotIn(b"embedded_files", bare)
+
+    def test_no_asset_reaches_kicad_without_its_bracket(self):
+        board = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        board = board.replace(b'(44 "Edge.Cuts" user)', b'(37 "F.SilkS" user) (44 "Edge.Cuts" user)')
+        # KiCad skips the bracket before "left", so what follows belongs to the footprint and not to its text.
+        footprint = b"""(footprint a:b (layer F.Cu) (at 25 15)
+          (fp_text user %s (at 0 0) (layer F.SilkS) (effects (justify %s) (gr_rect """
+        picture = b"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+        shapes = b"render_cache y 0 (polygon (pts (xy 0 0) (xy 1 0) (xy 1 1))))"
+        sources = [board.replace(b"(gr_rect ", footprint % (name, rest), 1) for name, rest in (
+            (b"x", b"left)))"),
+            (b"image", b"left)))"),
+            (b"x", b"(left))) image (at 25 15) (layer F.SilkS) (scale 1) (data %s))" % picture),
+            (b"x", b"(left))) embedded_files (file (name x) (type other)))"),
+            (b"x", b"(left))) (fp_text user y (at 0 0) (layer F.SilkS) %s)" % shapes),
+        )]
+        self.assertEqual([job.returncode for job in previews([(source,) for source in sources])], [0, 0, 10, 10, 10])
 
     def test_words_with_a_bar_are_limited(self):
         from preview import QUOTED_LIMIT, TOKENS, read_layout
@@ -395,6 +413,7 @@ class PreviewTest(unittest.TestCase):
             "many tiny entries": (b"(kicad_pcb " + b"()" * (size // 2) + b")", 19),
             "many tiny footprints": (b"(kicad_pcb " + b"(footprint)" * (size // 11) + b")", 20),
             "old footprints": (b"(kicad_pcb " + b"(module)" * (FOOTPRINT_LIMIT + 1) + b")", 20),
+            "nested footprints": (b"(kicad_pcb (a " + b"(footprint)" * (FOOTPRINT_LIMIT + 1) + b"))", 20),
         }
         results = previews([(source,) for source, _ in cases.values()])
         for (name, (_, code)), result in zip(cases.items(), results, strict=True):
