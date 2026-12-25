@@ -48,6 +48,8 @@ class AssistedTest(unittest.TestCase):
         names = {(p["reference"], p["footprintId"]): p["reference"] for p in parts}
         groups, homes = footprints_of(dict(parts=parts, back=dict(parts=[])), names)
         self.assertEqual((groups, set(homes)), ({"Lab:Part": {"R1"}}, {"R1", "R2", "R3"}))
+        groups, _ = footprints_of(dict(parts=parts[1:], back=dict(parts=[])), names)
+        self.assertEqual(groups, {"Lab:Part": {"R2", "R3"}})
 
     def test_kinds_that_the_page_does_not_offer_become_other(self):
         self.assertEqual(self.given({"J1": target("contact")}, wrong=["J1"])["kind"], "other")

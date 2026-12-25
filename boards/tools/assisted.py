@@ -39,17 +39,17 @@ def ask(**request):
 def footprints_of(board, names):
     """Group the layout's footprints as the page does, and tell which face each one belongs to.
 
-    The page neither asks about a part that the file marks as not fitted nor changes it.
+    The page leaves a part that the file marks as not fitted, unless all parts with that footprint are so marked.
     """
-    groups, homes = defaultdict(set), {}
+    groups, marked, homes = defaultdict(set), defaultdict(set), {}
     for back, face in ((False, board), (True, board["back"])):
         for part in face["parts"]:
             name = names[part["reference"], part["footprintId"]]
             if part.get("layout"):
                 homes[name] = back
-                if not part["layout"]["dnp"] and "dnpEvidence" not in part["layout"]:
-                    groups[part["package"]].add(name)
-    return groups, homes
+                absent = part["layout"]["dnp"] or "dnpEvidence" in part["layout"]
+                (marked if absent else groups)[part["package"]].add(name)
+    return marked | groups, homes
 
 
 def fits(given, target):

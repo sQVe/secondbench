@@ -21,6 +21,12 @@ Ask about the footprints whose bodies matter most. Rank them by size, count and 
 found, and show three at first. The user can give the kind, size and side of a part, or say that it
 is not fitted. One answer covers every part with that footprint. The user can always skip.
 
+Also ask about a part that would otherwise be missing without a word: one without pads that has an
+outline, such as a display, and one that the file marks as not fitted. Ask only if it is 10 mm or
+longer. On 50 known boards, all smaller outlines without pads were empty, and three of 45 smaller
+marked parts were fitted. If a marked part shares its footprint with fitted ones, an answer leaves
+it as it is, because one answer can't hold for both.
+
 Resistors, capacitors and inductors can share one footprint. There, a part with two contacts named
 R, C, L or FB keeps the kind of its name, and the answer gives its size and side. An answer that it
 is a part with wires still holds, because that is a shape and not a kind. Do not ask for each kind,
@@ -63,6 +69,10 @@ The known boards still had 12 wrong probe contacts with three corrections. Ticks
 one fix to a body leave six. In three of those the reference itself is wrong. The other three lie in
 the openings of estimated cases. An opening showed a contact that is really covered in four probes
 of eight, so closing them all would only hide as many real contacts.
+
+On a second set of ten new boards, six passed, one fewer than the test needed. Right bodies rose
+from 89% to 97%, but body area only to 78%, because a few large parts were missing or had no known
+size. That led to the questions about missing parts.
 
 Nobody has watched a user answer these questions yet.
 

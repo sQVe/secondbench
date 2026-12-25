@@ -305,8 +305,19 @@ const named = (home: Part, other?: Part) => {
   return contacts.size === 2 ? lettered[letters(home.reference)] : undefined;
 };
 
+/** Take off the mark of the file that nothing is fitted here. */
+const present = ({ layout, ...part }: Part): Part => {
+  if (!layout) {
+    return part;
+  }
+
+  const { dnpEvidence: _evidence, ...drawing } = layout;
+
+  return { ...part, layout: { ...drawing, dnp: false } };
+};
+
 const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part => {
-  const { layout, ...rest } = bare(part);
+  const { layout, ...rest } = present(bare(part));
   const { width, height } = change;
 
   const fit = {
@@ -332,6 +343,17 @@ export const unpopulated = ({ layout }: Part): boolean =>
   layout?.dnp === true || layout?.dnpEvidence !== undefined;
 
 /**
+ * Return the parts that an answer reaches. One that the file marks as not fitted stays out if another
+ * part has the same footprint, because one answer cannot hold for both.
+ */
+export const reached = (parts: readonly Part[]): readonly Part[] => {
+  const fitted = parts.filter((part) => !unpopulated(part)).map((part) => part.package);
+  const populated = new Set(fitted);
+
+  return parts.filter((part) => !unpopulated(part) || !populated.has(part.package));
+};
+
+/**
  * Apply what the user says to every part with that footprint, on both faces. Where the footprint
  * holds several kinds, a resistor, capacitor or inductor keeps the kind that its name gives.
  */
@@ -346,9 +368,9 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
 
   const references = new Map<string, string[]>();
 
-  const fitted = [...homes.values()].filter((part) => !unpopulated(part));
+  const answerable = new Set(reached([...homes.values()]));
 
-  for (const { package: footprint, reference } of fitted) {
+  for (const { package: footprint, reference } of answerable) {
     const group = references.get(footprint) ?? [];
 
     group.push(reference);
@@ -359,7 +381,7 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
     const wanted = changes.get(part.package);
     const home = homes.get(footprintKey(part));
 
-    if (!wanted || !home || unpopulated(home)) {
+    if (!wanted || !home || !answerable.has(home)) {
       return part;
     }
 
@@ -371,7 +393,7 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
     const owner = wanted.opposite && other ? other : home;
 
     if (part !== owner) {
-      return bare(part);
+      return present(bare(part));
     }
 
     const decided = namesDecide(wanted.kind, references.get(part.package) ?? []);

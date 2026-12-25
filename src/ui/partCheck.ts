@@ -14,6 +14,7 @@ import {
   headerOf,
   middle,
   namesDecide,
+  reached,
   shortened,
   unpopulated,
   within,
@@ -41,15 +42,23 @@ interface Question {
   /** The middle of a body that the user describes. */
   readonly center: Point;
   readonly twoFaced: boolean;
+  /** The file says that nothing is fitted here. */
+  readonly absent: boolean;
   /** The pin header that its bare holes could take. */
   readonly header: Header | undefined;
 }
+
+type Sight = Pick<Question, 'absent' | 'body' | 'view'> & { readonly pads: readonly Pad[] };
 
 const batch = 3;
 
 // A drawn body is right more often than not, and a single land seldom carries one. Chosen, not measured.
 const drawnShare = 0.3;
 const singleShare = 0.15;
+
+// A smaller outline without pads is nearly always a mounting hole, and a smaller part that the file
+// marks as not fitted is nearly always missing.
+const large = 10;
 
 const vague = new Set(['neutral', 'flex']);
 
@@ -81,15 +90,27 @@ const bareRow = (home: Part, side: Part, lands: readonly Pad[]) => {
   return lands.every((pad) => pad.drill > 0) ? headerOf(holes) : undefined;
 };
 
-const weigh = (view: Box, body: Drawn | undefined, numbers: number) => {
+const isLarge = (box: Box | undefined) =>
+  box !== undefined && Math.max(box.right - box.left, box.bottom - box.top) >= large;
+
+const weigh = ({ absent, body, pads, view }: Sight) => {
   const area = (view.right - view.left) * (view.bottom - view.top);
-  const known = body !== undefined && !vague.has(body.kind);
-  const single = !body && numbers <= 1;
+  const recognised = body !== undefined && !vague.has(body.kind);
+  const single = !body && new Set(pads.map((pad) => pad.number)).size <= 1;
 
   const counted = single ? area * singleShare : area;
-  const doubt = known ? drawnShare : 1;
+  const doubt = absent || recognised ? drawnShare : 1;
 
   return (Math.sqrt(counted) + 1) * doubt;
+};
+
+/** Tell whether the footprint can carry a part. A bare hole or a logo does not. */
+const carries = ({ absent, body, lands, view }: Question) => {
+  if (absent) {
+    return isLarge(view);
+  }
+
+  return body !== undefined || lands.length > 0 || isLarge(view);
 };
 
 const inspect = (home: Part, other: Part | undefined): Question | undefined => {
@@ -111,36 +132,37 @@ const inspect = (home: Part, other: Part | undefined): Question | undefined => {
 
   const body = drawnBody(home, home) ?? (other && drawnBody(other, home));
 
-  // A bare hole or a logo carries no part.
-  if (!body && lands.length === 0) {
-    return undefined;
-  }
-
-  const numbers = new Set(lands.map((pad) => pad.number)).size;
+  const absent = unpopulated(home);
+  const sight = { absent, body, pads: lands, view };
 
   return {
     package: home.package,
     references: [home.reference],
-    weight: weigh(view, body, numbers),
+    weight: weigh(sight),
     lands: rings,
     lines,
     view,
     body,
     center: middle(home, other),
     twoFaced: other !== undefined,
-    header: body ? undefined : bareRow(home, side, lands),
+    absent,
+    header: body || absent ? undefined : bareRow(home, side, lands),
   };
 };
 
-const homes = (board: Board) =>
-  [false, true].flatMap((back) => {
+const homes = (board: Board) => {
+  const drawn = [...board.parts, ...board.back.parts].filter((part) => part.layout !== undefined);
+  const asked = new Set(reached(drawn));
+
+  return [false, true].flatMap((back) => {
     const far = boardFace(board, !back).parts.filter((part) => !part.layout);
     const others = new Map(far.map((part) => [footprintKey(part), part]));
 
     return boardFace(board, back)
-      .parts.filter((part) => part.layout !== undefined && !unpopulated(part))
+      .parts.filter((part) => asked.has(part))
       .map((part) => inspect(part, others.get(footprintKey(part))));
   });
+};
 
 const ranked = new WeakMap<Board, readonly Question[]>();
 
@@ -154,7 +176,13 @@ export const questions = (board: Board): readonly Question[] => {
 
   const groups = new Map<string, Question & { references: string[]; weight: number }>();
 
+  const asked = new Set<string>();
+
   for (const found of homes(board)) {
+    if (found && carries(found)) {
+      asked.add(found.package);
+    }
+
     const group = found && groups.get(found.package);
 
     if (group) {
@@ -169,7 +197,10 @@ export const questions = (board: Board): readonly Question[] => {
     references.sort(inOrder);
   }
 
-  const result = [...groups.values()].toSorted((a, b) => b.weight - a.weight);
+  // One answer reaches the whole group, so one part that needs the question is enough.
+  const result = [...groups.values()]
+    .filter((group) => asked.has(group.package))
+    .toSorted((a, b) => b.weight - a.weight);
 
   ranked.set(board, result);
 
@@ -299,9 +330,13 @@ const corners = ({ left, top, right, bottom }: Box): readonly Point[] => [
 const chosen = (value: string): Answer['choice'] =>
   value === none ? none : (partKinds.find((kind) => kind === value) ?? keep);
 
-const estimate = ({ body }: Question) => {
+const estimate = ({ absent, body, lands }: Question) => {
+  if (absent) {
+    return 'The file marks this part as not fitted.';
+  }
+
   if (!body) {
-    return 'No body found. Only its pads show.';
+    return `No body found. Only its ${lands.length > 0 ? 'pads show' : 'outline is known'}.`;
   }
 
   const width = rounded(body.box.right - body.box.left);
@@ -309,6 +344,15 @@ const estimate = ({ body }: Question) => {
 
   return `Estimated: ${nameOf(body.kind)}, ${width} × ${height} mm.`;
 };
+
+/** Return the choices that give no size. */
+const standing = ({ absent, body }: Question) =>
+  absent
+    ? ([[keep, 'Not fitted']] as const)
+    : ([
+        [keep, body ? 'Keep estimate' : "I don't know"],
+        [none, 'Not fitted'],
+      ] as const);
 
 const heading = Html.ref('CheckHeading', 'h1');
 
@@ -412,16 +456,13 @@ export const partCheck = Html.component({
           .selected(given.choice === value)
           .children(label);
 
-      const kept = question.body ? 'Keep estimate' : "I don't know";
+      const settled = standing(question).map(([value, label]) => option(value, label));
+      const kinds = partKinds.map((kind) => option(kind, nameOf(kind)));
 
       const choice = h.select
         .attr('aria-label', 'What is ' + footprint)
         .on('change', ({ value }) => say({ choice: chosen(value) }))
-        .children(
-          option(keep, kept),
-          option(none, 'Not fitted'),
-          ...partKinds.map((kind) => option(kind, nameOf(kind))),
-        );
+        .children(...settled, ...kinds);
 
       const size = (side: 'width' | 'height', label: string) => {
         const field = h.input
