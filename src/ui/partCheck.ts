@@ -384,6 +384,27 @@ const distinct = (outlines: readonly Outline[]) => {
   return kept;
 };
 
+const describes = ({ choice }: Answer) => choice !== keep && choice !== none;
+
+/** Only a header has to stand on the holes that the user ticked, so another kind leaves them. */
+const seatAfter = ({ header }: Question, { over }: Answer) =>
+  header && over === 'contacts' ? null : over;
+
+const offersOf = ({ outlines }: Question, given: Answer) =>
+  (describes(given) ? distinct(outlines) : []).map(({ over, box }) => {
+    const width = rounded(box.right - box.left);
+    const height = rounded(box.bottom - box.top);
+
+    return {
+      box,
+      area: (box.right - box.left) * (box.bottom - box.top),
+      picked: given.over === over && given.width === width && given.height === height,
+      name: outlineNames[over],
+      size: `${width} × ${height} mm`,
+      change: { over, width, height },
+    };
+  });
+
 const chosen = (value: string): Answer['choice'] =>
   value === none ? none : (partKinds.find((kind) => kind === value) ?? keep);
 
@@ -486,7 +507,9 @@ export const partCheck = Html.component({
         messages.Answer({ package: footprint, answer: { ...given, ...change } });
 
       const box = bodyBox(question, given);
-      const frame = around([question.view, box ?? question.view].flatMap(corners)) ?? question.view;
+      const offers = offersOf(question, given);
+      const shown = [question.view, box ?? question.view, ...offers.map((offer) => offer.box)];
+      const frame = around(shown.flatMap(corners)) ?? question.view;
       const margin = Math.max(frame.right - frame.left, frame.bottom - frame.top) * marginShare;
 
       const viewBox = [
@@ -501,30 +524,14 @@ export const partCheck = Html.component({
       const lands = h.path.class('lands').attr('d', path(question.lands, true));
       const lines = h.path.class('lines').attr('d', path(question.lines, false));
 
-      const described = given.choice !== keep && given.choice !== none;
-
-      const offers = (described ? distinct(question.outlines) : []).map(({ over, box: edges }) => {
-        const wide = rounded(edges.right - edges.left);
-        const high = rounded(edges.bottom - edges.top);
-
-        return {
-          edges,
-          area: (edges.right - edges.left) * (edges.bottom - edges.top),
-          picked: given.over === over && given.width === wide && given.height === high,
-          name: outlineNames[over],
-          size: `${wide} × ${high} mm`,
-          pick: say({ over, width: wide, height: high }),
-        };
-      });
-
       // The smallest outline lies on top, so a larger one around it does not take its clicks.
       const targets = offers
         .toSorted((a, b) => b.area - a.area)
-        .map(({ edges, pick }) =>
+        .map((offer) =>
           h.path
             .class('pick')
-            .attr('d', path([corners(edges)], true))
-            .on('click', pick),
+            .attr('d', path([corners(offer.box)], true))
+            .on('click', say(offer.change)),
         );
 
       const drawing = h.svg
@@ -544,7 +551,9 @@ export const partCheck = Html.component({
 
       const choice = h.select
         .attr('aria-label', 'What is ' + footprint)
-        .on('change', ({ value }) => say({ choice: chosen(value) }))
+        .on('change', ({ value }) =>
+          say({ choice: chosen(value), over: seatAfter(question, given) }),
+        )
         .children(...settled, ...kinds);
 
       const size = (side: 'width' | 'height', label: string) => {
@@ -567,20 +576,20 @@ export const partCheck = Html.component({
       const sides = question.twoFaced ? [flipped] : [];
       const sizes = [size('width', 'Width'), size('height', 'Height')];
 
-      const picks = offers.map(({ name, picked, pick, size: extent }) => {
+      const picks = offers.map(({ change, name, picked, size: extent }) => {
         const pressed = picked ? 'true' : 'false';
 
         return h.button
           .attr('aria-label', `${name} of ${footprint}, ${extent}`)
           .attr('aria-pressed', pressed)
-          .on('click', pick)
+          .on('click', say(change))
           .children(`${name} ${extent}`);
       });
 
       const hint = h.p('Click the outline that fits the body, or type its size.');
       const offered = picks.length > 0 ? [hint, h.div.class('choice').children(...picks)] : [];
 
-      const details = described
+      const details = describes(given)
         ? [...offered, h.div.class('choice').children(...sizes, ...sides)]
         : [];
 

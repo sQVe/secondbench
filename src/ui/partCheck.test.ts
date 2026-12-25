@@ -288,6 +288,20 @@ it.effect('takes the size and the place of an outline that the user picks', () =
   }).pipe(Effect.provide(TestHost.layer())),
 );
 
+it.effect('shows a whole outline that reaches past the rest of the footprint', () =>
+  Effect.gen(function* () {
+    const silkscreen = { left: -10, top: -2, right: 10, bottom: 18 };
+    const board = boardOf(part('U1', 'Lab:Drawn', 3, { layout: { ...layout, silkscreen } }));
+    const play = yield* HtmlPlay.make(partCheck, { board });
+    yield* play.click(check);
+    yield* play.change(kind, { value: 'module' });
+
+    yield* play
+      .expect(HtmlLocator.role('img', { name: 'Pads and body of Lab:Drawn' }))
+      .toHaveAttribute('viewBox', '-12 -4 24 24');
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
 it.effect('takes a part off the board that is not fitted', () =>
   Effect.gen(function* () {
     const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body) });
@@ -368,5 +382,21 @@ it.effect('fits a header where the user ticks a bare row, and takes it back', ()
     yield* play.click(open);
 
     expect(play.root.emitted[1]).toMatchObject({ board });
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('leaves the holes of a ticked row once the user says that it is something else', () =>
+  Effect.gen(function* () {
+    const courtyard = [square(1, 3, 6)];
+    const board = boardOf(holed('Lab:Row', row(4, 2.54), { layout: { ...layout, courtyard } }));
+    const play = yield* HtmlPlay.make(partCheck, { board });
+    yield* play.click(check);
+    yield* play.click(HtmlLocator.role('checkbox', { name: 'Lab:Row: Row, 4 × 1 holes' }));
+    yield* play.change(HtmlLocator.label('What is Lab:Row'), { value: 'module' });
+    yield* play.click(open);
+
+    expect(play.root.emitted).toMatchObject([
+      { board: { parts: [{ fit: { type: 'module', offsetX: 1, offset: 3 } }] } },
+    ]);
   }).pipe(Effect.provide(TestHost.layer())),
 );

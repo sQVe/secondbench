@@ -259,6 +259,31 @@ it('puts the body where the outline that the user picks lies, in the frame of ea
   ]);
 });
 
+it('closes the openings of a case that the user moves without a new size', () => {
+  const openings = [{ x: -2, y: 0, width: 1, height: 1 }];
+
+  const fit = {
+    kind: 'chip',
+    evidence: 'fabrication',
+    width: 4,
+    height: 3,
+    offsetX: 0,
+    offset: 0,
+    openings,
+  };
+
+  const silkscreen = { left: 1, top: -1.5, right: 5, bottom: 1.5 };
+  const board = boardOf([part({ fit, layout: { ...layout, silkscreen } })]);
+
+  const [kept, moved] = [chip, { ...chip, over: 'silkscreen' as const }].map(
+    (change) => correct(board, [change]).parts[0]?.fit,
+  );
+
+  expect(kept?.openings).toEqual(openings);
+  expect(moved).toMatchObject({ offsetX: 3 });
+  expect(moved?.openings).toBeUndefined();
+});
+
 it('keeps the usual middle of a part that lacks the picked outline', () => {
   const [found] = correct(boardOf([part({})]), [{ ...chip, over: 'silkscreen' }]).parts;
 

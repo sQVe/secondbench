@@ -129,7 +129,7 @@ const contactsOf = (home: Part, other?: Part) => {
   return around(lands(home)) ?? around(behind);
 };
 
-// KiCad's own footprints keep this distance between a body and its courtyard.
+// An estimate of the space between a body and its courtyard. Connectors often keep twice as much.
 const clearance = 0.25;
 
 const inside = ({ left, top, right, bottom }: Box): Box => ({
@@ -295,9 +295,10 @@ const shape = (part: Part, center: Point, change: Fitted) => {
   if (part.mounted && part.fit?.kind === kind) {
     const { openings, ...fit } = part.fit;
     const resized = fit.width !== width || fit.height !== height;
+    const moved = Math.hypot(fit.offsetX - center.x, fit.offset - center.y) > slack;
 
-    // The openings were cut for a case of the estimated size.
-    return resized || !openings ? fit : { ...fit, openings };
+    // The openings were cut for a case of the estimated size and place.
+    return resized || moved || !openings ? fit : { ...fit, openings };
   }
 
   // The renderer has no shape of its own for the rest.
