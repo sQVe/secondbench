@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { Config, Context, Duration, Effect, Layer, Option, Redacted, Schema } from 'effect';
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http';
 
@@ -17,6 +19,7 @@ const model = 'claude-opus-5-6';
 
 /** The answer is short, but the model thinks first and that counts too. */
 const outputTokens = 4000;
+const effort = 'high';
 
 // Millionths of a dollar for one token. Writing to the cache is the dearest way to send one.
 const price = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 };
@@ -38,6 +41,12 @@ const answerSchema = {
   required: ['what', 'fitted', 'kind', 'w', 'h', 'opposite', 'conf'],
   additionalProperties: false,
 };
+
+const question = createHash('sha256').update(JSON.stringify([instructions, answerSchema, effort]));
+const shortened = 12;
+
+/** Names what gave an answer: the model and a short hash of what it was asked. */
+export const modelVersion = `${model} ${question.digest('hex').slice(0, shortened)}`;
 
 const answer = Schema.fromJsonString(
   Schema.Struct({
@@ -189,7 +198,7 @@ export class PartModel extends Context.Service<
                 max_tokens: outputTokens,
                 system: instructions,
                 output_config: {
-                  effort: 'high',
+                  effort,
                   format: { type: 'json_schema', schema: answerSchema },
                 },
                 messages: [{ role: 'user', content: part }],

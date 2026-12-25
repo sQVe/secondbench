@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlLocator, HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
-import { TestHost } from 'effect/ui/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
 
 import board from '../../boards/gm702b/board.json';
 import { layoutLimit } from '../core/board.ts';
@@ -59,6 +59,7 @@ const start = Effect.gen(function* () {
   return play;
 });
 
+const known = HtmlLocator.role('button', { name: 'No, use only the saved answers' });
 const agree = HtmlLocator.role('button', { name: 'Yes, use AI' });
 const refuse = HtmlLocator.role('button', { name: 'No, open without AI' });
 const halt = HtmlLocator.role('button', { name: 'Stop' });
@@ -66,6 +67,7 @@ const proposed = { ...board, estimable: 23 };
 
 const estimated = {
   asked: 23,
+  sent: 23,
   estimates: [{ package: 'Lab:Part', fitted: false, confidence: 0.7 }],
 };
 
@@ -287,14 +289,24 @@ it.effect('opens the board without the AI, also after it was stopped or failed',
     const slow = Promise.withResolvers<Response>();
     const play = yield* start;
 
-    answers = [async () => Response.json(proposed), () => slow.promise];
+    answers = [
+      async () => Response.json(proposed),
+      () => slow.promise,
+      async () => new Response('An import is running.', { status: 429 }),
+    ];
+
     yield* play.change(picker, { files: [layout('first')] });
     yield* play.click(agree);
     yield* play.expect(status).toHaveText('Asking about 23 kinds of parts…');
     yield* play.expect(agree).toBeDisabled();
     yield* play.click(halt);
     slow.resolve(Response.json(estimated));
-    yield* play.expect(status).toHaveText('Stopped asking the AI.');
+
+    yield* play
+      .expect(status)
+      .toHaveText('Stopped asking the AI. The answers so far could not be read.');
+
+    expect(sent.at(-1)).toBe('/api/preview first');
 
     answers = [async () => new Response('An import is running.', { status: 429 })];
     yield* play.click(agree);
@@ -324,5 +336,64 @@ it.effect('says why the board is gone when the session ends before the AI is ask
     yield* play.expect(agree).toBeAbsent();
     // The page does not check the session again, because that would clear the reason.
     expect(sent).toHaveLength(2);
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('keeps the answers that came before the user stopped the AI', () =>
+  Effect.gen(function* () {
+    const slow = Promise.withResolvers<Response>();
+    const saved = { ...estimated, sent: 0 };
+    const play = yield* start;
+
+    answers = [
+      async () => Response.json(proposed),
+      () => slow.promise,
+      async () => Response.json({ ...board, estimable: 22, saved }),
+    ];
+
+    yield* play.change(picker, { files: [layout('first')] });
+    yield* play.click(agree);
+    yield* play.click(halt);
+    yield* play.expect(status).toHaveText('Stopped asking the AI.');
+    yield* play.click(known);
+
+    yield* settled(() => {
+      expect(play.root.emitted).toMatchObject([{ board: { estimable: 22 }, found: saved }]);
+    });
+  }).pipe(Effect.provide(TestHost.layer())),
+);
+
+it.effect('uses saved answers without a question, and asks only about the parts without one', () =>
+  Effect.gen(function* () {
+    const saved = { ...estimated, sent: 0 };
+    const play = yield* start;
+
+    answers = [async () => Response.json({ ...board, saved })];
+    yield* play.change(picker, { files: [layout('known')] });
+
+    yield* settled(() => {
+      expect(play.root.emitted).toMatchObject([{ _tag: 'Open', found: saved }]);
+    });
+
+    const second = yield* start;
+
+    answers = [async () => Response.json({ ...board, estimable: 4, saved })];
+    yield* second.change(picker, { files: [layout('changed')] });
+
+    yield* second
+      .expect(
+        Locator.text(
+          'We have saved answers about 1 kinds of parts, and none about 4. We would send only those without an answer.',
+        ),
+      )
+      .toExist();
+
+    yield* second.click(known);
+
+    yield* settled(() => {
+      expect(second.root.emitted).toMatchObject([{ _tag: 'Open', found: saved }]);
+    });
+
+    expect(sent).toEqual(['/api/preview known', '/api/preview changed']);
   }).pipe(Effect.provide(TestHost.layer())),
 );

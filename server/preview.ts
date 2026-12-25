@@ -25,6 +25,9 @@ interface Consent {
   readonly parts: boolean;
 }
 
+/** A board, with the answers of the AI that this server saved before. */
+type BoardReply = Board & { readonly saved?: PartEstimates };
+
 const status = {
   ok: 200,
   invalid: 400,
@@ -83,7 +86,7 @@ const reply = (response: ServerResponse, code: number, message: string) => {
 const send = (
   response: ServerResponse,
   code: number,
-  body: Board | OutlineEstimate | PartEstimates,
+  body: BoardReply | OutlineEstimate | PartEstimates,
 ) => {
   response.writeHead(code, { 'Content-Type': 'application/json' });
   response.end(JSON.stringify(body));
@@ -135,9 +138,10 @@ const receive = async (
 
 const uploader = (run: typeof importPreview, estimator: Estimator, uploadTimeout: number) => {
   let reading = 0;
-  let active = false;
+  let active: { readonly left: AbortSignal; readonly ended: Promise<undefined> } | undefined;
   const busy = 'An import is running. Try again shortly.';
-  const full = () => reading >= maxUploads || active;
+  const running = () => active !== undefined && !active.left.aborted;
+  const full = () => reading >= maxUploads || running();
 
   return async (request: IncomingMessage, response: ServerResponse, consent: Consent) => {
     if (full()) {
@@ -148,11 +152,20 @@ const uploader = (run: typeof importPreview, estimator: Estimator, uploadTimeout
 
     reading++;
 
-    const source = await receive(request, response, uploadTimeout).finally(() => {
-      reading--;
-    });
+    const source = await receive(request, response, uploadTimeout)
+      .then(async (bytes) => {
+        // Whoever stops an import can start the next one before the first has ended.
+        if (bytes && !running()) {
+          await active?.ended;
+        }
 
-    if (!source) {
+        return bytes;
+      })
+      .finally(() => {
+        reading--;
+      });
+
+    if (!source || response.writableEnded || response.destroyed) {
       return;
     }
 
@@ -168,7 +181,9 @@ const uploader = (run: typeof importPreview, estimator: Estimator, uploadTimeout
       controller.abort();
     });
 
-    active = true;
+    const { promise: ended, resolve: end } = Promise.withResolvers<undefined>();
+
+    active = { left: controller.signal, ended };
 
     try {
       const { signal } = controller;
@@ -196,13 +211,21 @@ const uploader = (run: typeof importPreview, estimator: Estimator, uploadTimeout
         return;
       }
 
-      const offered = descriptions.length > 0 && (await estimator.ready());
+      const known = await estimator.look(descriptions);
 
-      const body = offered ? { ...board, estimable: descriptions.length } : board;
+      if (!known) {
+        send(response, status.ok, board);
 
-      send(response, status.ok, body);
+        return;
+      }
+
+      const { estimates, left } = known;
+      const saved = { asked: descriptions.length, sent: 0, estimates };
+
+      send(response, status.ok, { ...board, ...(left > 0 ? { estimable: left } : {}), saved });
     } finally {
-      active = false;
+      active = undefined;
+      end(undefined);
     }
   };
 };

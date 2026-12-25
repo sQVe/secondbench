@@ -2,6 +2,8 @@ import { expect, it } from '@effect/vitest';
 import { Effect, Fiber, Layer } from 'effect';
 import { TestClock } from 'effect/testing';
 
+import { Answers } from './answers.ts';
+import type { SavedAnswer } from './answers.ts';
 import { estimateParts } from './estimates.ts';
 import type { Description } from './estimates.ts';
 import { ModelUnavailable, PartModel, PartRefused, worstCost } from './model.ts';
@@ -26,6 +28,15 @@ const fake = (
   limit = 1e9,
 ) => {
   const account = { spent: 0, asked: 0 };
+  const saved = new Map<string, SavedAnswer>();
+
+  const answers = Layer.succeed(Answers, {
+    find: (part) => Effect.sync(() => saved.get(part)),
+    keep: (part, answer) =>
+      Effect.sync(() => {
+        saved.set(part, answer);
+      }),
+  });
 
   const model = Layer.succeed(PartModel, {
     ask: (part) =>
@@ -54,7 +65,7 @@ const fake = (
   });
 
   const estimate = (descriptions: readonly Description[]) =>
-    estimateParts(descriptions).pipe(Effect.provide(Layer.merge(model, spending)));
+    estimateParts(descriptions).pipe(Effect.provide(Layer.mergeAll(answers, model, spending)));
 
   return { account, estimate };
 };
@@ -139,9 +150,50 @@ it.effect('leaves out a text that is far too long', () =>
     const { account, estimate } = fake(() => answered);
 
     expect(yield* estimate([{ package: 'Huge', part: 'x'.repeat(20_001) }])).toEqual({
+      sent: 0,
       estimates: [],
     });
 
     expect(account.asked).toBe(0);
+  }),
+);
+
+it.effect('never asks twice about the same part, even if its answer made no sense', () =>
+  Effect.gen(function* () {
+    const { account, estimate } = fake((part) =>
+      part === '1' ? Effect.succeed({ estimate: undefined, cost: 1 }) : answered,
+    );
+
+    expect(yield* estimate(parts(3))).toMatchObject({ sent: 3 });
+
+    const again = yield* estimate(parts(4));
+    const names = again.estimates.map((found) => found.package).toSorted();
+
+    expect(again.sent).toBe(1);
+    expect(names).toEqual(['P0', 'P2', 'P3']);
+    expect(account).toEqual({ spent: 4, asked: 4 });
+  }),
+);
+
+it.effect('asks once about two footprints with the same text', () =>
+  Effect.gen(function* () {
+    const { account, estimate } = fake(() => answered);
+    const twins = ['One', 'Two'].map((name) => ({ package: name, part: 'same' }));
+    const { estimates, sent } = yield* estimate(twins);
+
+    expect(sent).toBe(1);
+    expect(estimates.map((found) => found.package)).toEqual(['One', 'Two']);
+    expect(account.asked).toBe(1);
+  }),
+);
+
+it.effect('asks again about a part that got no answer', () =>
+  Effect.gen(function* () {
+    let isDown = true;
+    const { estimate } = fake(() => (isDown ? down(false) : answered));
+
+    expect(yield* estimate(parts(1))).toMatchObject({ sent: 1, estimates: [] });
+    isDown = false;
+    expect((yield* estimate(parts(1))).estimates).toHaveLength(1);
   }),
 );

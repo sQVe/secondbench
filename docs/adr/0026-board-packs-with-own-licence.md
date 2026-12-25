@@ -15,8 +15,9 @@ its source revision, assets, parameter derivations and terms. The importer refus
 not on an allow-list. Published data never moves out of its pack.
 
 A private preview grants no publication rights. The worker takes one layout on stdin, writes it only
-inside its temporary filesystem and returns geometry to the requesting tab. We keep no server copy,
-import history or shared cache.
+inside its temporary filesystem and returns geometry to the requesting tab. We keep no server copy
+or import history. The only thing we keep is AI estimates of parts, as
+[ADR 0046](./0046-keep-ai-part-estimates.md) describes.
 
 ## Consequences
 

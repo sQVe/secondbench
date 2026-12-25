@@ -23,10 +23,6 @@ export interface Box {
   readonly bottom: number;
 }
 
-type Unnamed<T> = T extends unknown ? Omit<T, 'package'> : never;
-
-export type PartEstimate = Unnamed<Estimate>;
-
 export const partKinds = [
   'array',
   'capacitor',
@@ -83,25 +79,35 @@ export type Fitted = typeof fittedCorrection.Type;
 /** How sure a model is of its own answer, from 0 to 1. */
 const certainty = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
 
+const missing = { fitted: Schema.Literal(false), confidence: certainty };
+
+const seen = {
+  fitted: Schema.Literal(true),
+  kind: partKind,
+  width: length,
+  height: length,
+  opposite: Schema.Boolean,
+  confidence: certainty,
+};
+
 /** What a model says about one footprint. */
+export const partEstimate = Schema.Union([Schema.Struct(missing), Schema.Struct(seen)]);
+
+export type PartEstimate = typeof partEstimate.Type;
+
 const estimate = Schema.Union([
-  Schema.Struct({ package: Schema.String, fitted: Schema.Literal(false), confidence: certainty }),
-  Schema.Struct({
-    package: Schema.String,
-    fitted: Schema.Literal(true),
-    kind: partKind,
-    width: length,
-    height: length,
-    opposite: Schema.Boolean,
-    confidence: certainty,
-  }),
+  Schema.Struct({ package: Schema.String, ...missing }),
+  Schema.Struct({ package: Schema.String, ...seen }),
 ]);
 
 export type Estimate = typeof estimate.Type;
 
 /** What the AI says about a board, and why it stopped before the last footprint. */
 export const partEstimates = Schema.Struct({
+  /** The footprints on the board, also those with a saved answer. */
   asked: Schema.Int,
+  /** How many of them went to the AI now. */
+  sent: Schema.Int,
   estimates: Schema.Array(estimate),
   stopped: Schema.optionalKey(Schema.Literals(['limit', 'time', 'unavailable'])),
 });

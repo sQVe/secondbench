@@ -47,6 +47,9 @@ start the server with a key for the Anthropic API in `SECONDBENCH_AI_KEY`. It sp
 day, in UTC. Set `SECONDBENCH_AI_DAILY_LIMIT` to another number of dollars. The server counts what
 it spent in `secondbench/spending.sqlite` in your state folder, usually `~/.local/state`.
 
+It keeps the answers in `secondbench/estimates.sqlite` there, so nobody pays twice for the same
+part. To ask again about every part, stop the server and delete that file.
+
 ## Update a branch
 
 Run `git fetch origin` and `git rebase origin/main` to bring a branch up to date. During a merge,

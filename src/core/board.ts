@@ -173,7 +173,7 @@ export const boardSchema = Schema.Struct({
   credit: Schema.NonEmptyString,
   omitted: Schema.optionalKey(Schema.Array(omission)),
   outlineEstimated: Schema.optionalKey(outlineBasis),
-  /** How many footprints the AI could estimate if the user agrees. Without this, the AI is off. */
+  /** How many footprints would go to the AI if the user agrees. Without this, there is nothing to ask. */
   estimable: Schema.optionalKey(Schema.Int),
   width: Schema.Finite,
   height: Schema.Finite,

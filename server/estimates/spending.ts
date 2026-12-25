@@ -1,9 +1,6 @@
-import { mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-
 import { Config, Context, DateTime, Effect, Layer, Schema } from 'effect';
+
+import { openStateFile } from './stateFile.ts';
 
 export interface Reservation {
   readonly day: string;
@@ -11,7 +8,6 @@ export interface Reservation {
   readonly amount: number;
 }
 
-const version = 1;
 const usualLimit = 5;
 const micros = 1_000_000;
 
@@ -20,25 +16,6 @@ export class LimitReached extends Schema.TaggedError<
   LimitReached,
   { readonly brand: unique symbol }
 >()('LimitReached', {}) {}
-
-const open = (folder: string) => {
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-
-  const database = new DatabaseSync(join(folder, 'spending.sqlite'), { timeout: 5000 });
-  const saved = database.prepare('PRAGMA user_version').get()?.['user_version'];
-
-  if (saved !== 0 && saved !== version) {
-    database.close();
-    throw new Error(`${folder}/spending.sqlite has version ${String(saved)}. Update secondbench.`);
-  }
-
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS spending (day TEXT PRIMARY KEY, amount INTEGER NOT NULL) STRICT;
-    PRAGMA user_version = ${version};
-  `);
-
-  return database;
-};
 
 /**
  * What the AI may cost in one day, in UTC. Take the most that a request can cost before it goes out
@@ -54,23 +31,18 @@ export class Spending extends Context.Service<
   static readonly layer: Layer.Layer<Spending, Config.ConfigError> = Layer.effect(
     Spending,
     Effect.gen(function* () {
-      const state = yield* Config.String('XDG_STATE_HOME').pipe(
-        Config.withDefault(join(homedir(), '.local/state')),
-      );
-
       const dollars = yield* Config.Finite('SECONDBENCH_AI_DAILY_LIMIT').pipe(
         Config.withDefault(usualLimit),
       );
 
       const limit = Math.floor(dollars * micros);
 
-      const database = yield* Effect.acquireRelease(
-        Effect.sync(() => open(join(state, 'secondbench'))),
-        (opened) =>
-          Effect.sync(() => {
-            opened.close();
-          }),
-      );
+      const database = yield* openStateFile({
+        name: 'spending.sqlite',
+        version: 1,
+        tables:
+          'CREATE TABLE IF NOT EXISTS spending (day TEXT PRIMARY KEY, amount INTEGER NOT NULL) STRICT',
+      });
 
       const add = database.prepare(`
         INSERT INTO spending SELECT :day, :amount WHERE :amount <= :limit

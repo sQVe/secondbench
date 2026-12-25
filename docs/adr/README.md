@@ -33,6 +33,7 @@ module structure, file names, results, tests and compatibility; project ADRs do 
 - [0034: Import third-party boards in an isolated container](./0034-isolate-board-imports.md)
 - [0044: Ask the user about parts instead of adding rules](./0044-ask-about-parts.md)
 - [0045: Estimate private parts with a hosted language model](./0045-estimate-private-parts-with-a-hosted-model.md)
+- [0046: Ask the AI about a footprint once and keep the answer](./0046-keep-ai-part-estimates.md)
 - [0005: Choose AI cases from simulator-enumerated faults](./0005-ai-cases-from-enumerated-faults.md)
 
 ### Bench session

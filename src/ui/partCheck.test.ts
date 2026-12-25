@@ -471,7 +471,7 @@ const guess = { ...chip, opposite: false, confidence: 0.7 };
 
 it.effect('opens the board with the answers of the AI, and says how far it came', () =>
   Effect.gen(function* () {
-    const found = { asked: 23, estimates: [guess], stopped: 'limit' } as const;
+    const found = { asked: 23, sent: 1, estimates: [guess], stopped: 'limit' } as const;
     const play = yield* HtmlPlay.make(partCheck, { board: boardOf(body), found });
 
     const note = Locator.text(
@@ -493,6 +493,7 @@ it.effect('says when the AI left out a part, and lets the user bring it back', (
 
     const found = {
       asked: 1,
+      sent: 1,
       estimates: [{ package: 'Lab:Drawn', fitted: false, confidence: 0.7 }],
     } as const;
 
@@ -514,9 +515,14 @@ it.effect('says when the AI left out a part, and lets the user bring it back', (
 it.effect('puts the answer of the user in place of that of the AI', () =>
   Effect.gen(function* () {
     const board = boardOf(body);
-    const found = { asked: 1, estimates: [guess] };
+    const found = { asked: 1, sent: 0, estimates: [guess] };
     const play = yield* HtmlPlay.make(partCheck, { board, found });
 
+    const note = Locator.text(
+      'The AI recognised 1 of 1 kinds of parts. These answers were saved before, so nothing was sent.',
+    );
+
+    yield* play.expect(note).toExist();
     yield* play.click(check);
     yield* play.expect(Locator.text('Estimated: Chip, 3 × 2 mm.')).toExist();
     yield* play.change(kind, { value: 'sensor' });

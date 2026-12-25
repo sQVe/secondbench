@@ -79,13 +79,13 @@ const replies = async (estimator: Estimator, paths: readonly string[]) => {
   return { texts, outlines };
 };
 
-const fake = (ready: boolean) => ({
-  ready: async () => ready,
-  estimate: vi.fn<Estimator['estimate']>(async () => ({ estimates: [estimate] })),
+const fake = (known: Awaited<ReturnType<Estimator['look']>>) => ({
+  look: async () => known,
+  estimate: vi.fn<Estimator['estimate']>(async () => ({ sent: 1, estimates: [estimate] })),
 });
 
 it('asks the AI only after consent, and never sends its texts to the browser', async () => {
-  const estimator = fake(true);
+  const estimator = fake({ estimates: [], left: 1 });
   const { texts, outlines } = await replies(estimator, ['', '/estimate-outline']);
 
   expect(estimator.estimate).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ it('asks the AI only after consent, and never sends its texts to the browser', a
   }
 
   for (const text of agreed.texts) {
-    expect(JSON.parse(text)).toEqual({ asked: 1, estimates: [estimate] });
+    expect(JSON.parse(text)).toEqual({ asked: 1, sent: 1, estimates: [estimate] });
   }
 
   expect([...outlines, ...agreed.outlines]).toEqual([false, true, false, true]);
@@ -108,10 +108,20 @@ it('asks the AI only after consent, and never sends its texts to the browser', a
   expect([...texts, ...agreed.texts].join('')).not.toContain('only for the model');
 });
 
-it('offers nothing while the AI is off', async () => {
-  const { texts } = await replies(fake(false), ['']);
+it('sends the saved answers at once, and offers only the parts without one', async () => {
+  const all = await replies(fake({ estimates: [estimate], left: 0 }), ['']);
+  const some = await replies(fake({ estimates: [], left: 1 }), ['']);
+  const [known, unknown] = [all, some].map(({ texts }): unknown => JSON.parse(texts[0] ?? ''));
 
-  expect(JSON.parse(texts[0] ?? '')).not.toHaveProperty('estimable');
+  expect(known).toMatchObject({ saved: { asked: 1, sent: 0, estimates: [estimate] } });
+  expect(known).not.toHaveProperty('estimable');
+  expect(unknown).toMatchObject({ estimable: 1, saved: { estimates: [] } });
+});
+
+it('offers nothing while the AI is off', async () => {
+  const { texts } = await replies(fake(undefined), ['']);
+
+  expect(JSON.parse(texts[0] ?? '')).not.toHaveProperty('saved');
 });
 
 it('is off without a key', async () => {
@@ -120,6 +130,6 @@ it('is off without a key', async () => {
   const [plain, asked] = texts.map((text): unknown => JSON.parse(text));
 
   expect(plain).not.toHaveProperty('estimable');
-  expect(asked).toEqual({ asked: 1, estimates: [], stopped: 'unavailable' });
+  expect(asked).toEqual({ asked: 1, sent: 0, estimates: [], stopped: 'unavailable' });
   vi.unstubAllEnvs();
 });

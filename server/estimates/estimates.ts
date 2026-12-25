@@ -1,6 +1,7 @@
 import { Effect, Option } from 'effect';
 
-import type { Estimate } from '../../src/core/correction.ts';
+import type { Estimate, PartEstimate } from '../../src/core/correction.ts';
+import { Answers } from './answers.ts';
 import { PartModel, worstCost } from './model.ts';
 import type { ModelUnavailable, PartRefused } from './model.ts';
 import { Spending } from './spending.ts';
@@ -13,9 +14,17 @@ export interface Description {
 }
 
 export interface Estimates {
+  /** How many questions were not answered before. */
+  readonly sent: number;
   readonly estimates: readonly Estimate[];
   /** Why the questions stopped before the last footprint. */
   readonly stopped?: 'limit' | 'time' | 'unavailable';
+}
+
+interface Known {
+  readonly estimates: readonly Estimate[];
+  /** The footprints without an answer. */
+  readonly left: readonly Description[];
 }
 
 const atOnce = 8;
@@ -27,14 +36,14 @@ const deadline = '90 seconds';
 // The longest texts of known boards have about 6,000 characters.
 const longest = 20_000;
 
-const askOne = Effect.fn('Estimates.askOne')(function* ({
-  package: footprint,
-  part,
-}: Description): Effect.fn.Return<
-  Estimate | undefined,
+const askOne = Effect.fn('Estimates.askOne')(function* (
+  part: string,
+): Effect.fn.Return<
+  PartEstimate | undefined,
   LimitReached | PartRefused | ModelUnavailable,
-  PartModel | Spending
+  Answers | PartModel | Spending
 > {
+  const answers = yield* Answers;
   const model = yield* PartModel;
   const spending = yield* Spending;
   const reservation = yield* spending.reserve(worstCost(part));
@@ -46,33 +55,72 @@ const askOne = Effect.fn('Estimates.askOne')(function* ({
     );
 
   yield* spending.settle(reservation, cost);
+  yield* answers.keep(part, { estimate });
 
-  return estimate && { package: footprint, ...estimate };
+  return estimate;
+});
+
+/** Read the answers that the model gave before. This sends nothing. */
+export const savedEstimates = Effect.fn('savedEstimates')(function* (
+  descriptions: readonly Description[],
+): Effect.fn.Return<Known, never, Answers> {
+  const answers = yield* Answers;
+  const estimates: Estimate[] = [];
+  const left: Description[] = [];
+
+  for (const description of descriptions) {
+    const { package: footprint, part } = description;
+    const found = yield* answers.find(part);
+
+    if (found?.estimate) {
+      estimates.push({ package: footprint, ...found.estimate });
+    } else if (!found && part.length <= longest) {
+      left.push(description);
+    }
+  }
+
+  return { estimates, left };
 });
 
 /**
- * Ask the model about each footprint on its own. An outage stops the questions that are not yet sent,
+ * Ask the model about each footprint without an answer, on its own. An outage stops the questions that are not yet sent,
  * and the answers so far still count.
  */
 export const estimateParts = Effect.fn('estimateParts')(function* (
   descriptions: readonly Description[],
-): Effect.fn.Return<Estimates, never, PartModel | Spending> {
-  const estimates: Estimate[] = [];
+): Effect.fn.Return<Estimates, never, Answers | PartModel | Spending> {
+  const known = yield* savedEstimates(descriptions);
+  const estimates = [...known.estimates];
   let stopped: Estimates['stopped'];
   let refusals = 0;
+  let sent = 0;
 
-  const step = (description: Description) =>
-    Effect.suspend(() => (stopped ? Effect.undefined : askOne(description))).pipe(
-      Effect.tap((estimate) =>
-        Effect.sync(() => {
-          if (estimate) {
-            estimates.push(estimate);
-          }
-        }),
-      ),
+  // Two footprints can have the same text, and one answer holds for both.
+  const groups = Map.groupBy(known.left, ({ part }) => part);
+
+  const step = ([part, same]: [string, readonly Description[]]) =>
+    Effect.suspend(() => {
+      if (stopped) {
+        return Effect.undefined;
+      }
+
+      sent++;
+
+      return askOne(part);
+    }).pipe(
+      Effect.tap((estimate) => {
+        const named = estimate
+          ? same.map(({ package: name }) => ({ package: name, ...estimate }))
+          : [];
+
+        return Effect.sync(() => {
+          estimates.push(...named);
+        });
+      }),
       Effect.catchTags({
         LimitReached: () =>
           Effect.sync(() => {
+            sent--;
             stopped = 'limit';
           }),
         PartRefused: ({ reason }) =>
@@ -95,9 +143,7 @@ export const estimateParts = Effect.fn('estimateParts')(function* (
       }),
     );
 
-  const readable = descriptions.filter(({ part }) => part.length <= longest);
-
-  const finished = yield* Effect.forEach(readable, step, {
+  const finished = yield* Effect.forEach(groups, step, {
     concurrency: atOnce,
     discard: true,
   }).pipe(Effect.timeoutOption(deadline));
@@ -106,5 +152,5 @@ export const estimateParts = Effect.fn('estimateParts')(function* (
     stopped ??= 'time';
   }
 
-  return { estimates, ...(stopped ? { stopped } : {}) };
+  return { sent, estimates, ...(stopped ? { stopped } : {}) };
 });

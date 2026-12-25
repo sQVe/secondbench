@@ -529,8 +529,12 @@ const halts = {
 };
 
 /** Say how far the AI came. */
-const estimatesNote = ({ asked, estimates, stopped }: PartEstimates) =>
-  `The AI recognised ${estimates.length} of ${asked} kinds of parts.${stopped ? halts[stopped] : ''}`;
+const estimatesNote = ({ asked, sent, estimates, stopped }: PartEstimates) => {
+  const source = sent === 0 ? ' These answers were saved before, so nothing was sent.' : '';
+  const halt = stopped ? halts[stopped] : source;
+
+  return `The AI recognised ${estimates.length} of ${asked} kinds of parts.${halt}`;
+};
 
 const heading = Html.ref('CheckHeading', 'h1');
 

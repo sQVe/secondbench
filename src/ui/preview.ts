@@ -22,6 +22,8 @@ const imported = {
   board: boardSchema,
   layout: bytesType,
   estimateOutline: Schema.Boolean,
+  /** What the AI said about these parts before. */
+  saved: Schema.NullOr(partEstimates),
 };
 
 const messages = UiSchema.TaggedEnum({
@@ -78,6 +80,8 @@ const failed = (status: string) => messages.Session({ signedIn: true, status });
 
 const decode = Schema.decodeUnknownSync(boardSchema);
 const decodeParts = Schema.decodeUnknownSync(partEstimates);
+const savedAnswers = Schema.Struct({ saved: Schema.optionalKey(partEstimates) });
+const decodeSaved = Schema.decodeUnknownSync(savedAnswers);
 const decodeEstimate = Schema.decodeUnknownSync(outlineEstimate);
 
 const offerText = ({ width, height, basis }: OutlineEstimate) => {
@@ -110,9 +114,16 @@ const receive = async (
       return messages.Offer({ layout: bytes, estimate: decodeEstimate(await response.json()) });
     }
 
-    const board = decode(await response.json());
+    const reply: unknown = await response.json();
+    const { saved } = decodeSaved(reply);
+    const known = saved && saved.estimates.length > 0 ? saved : null;
 
-    return messages.Loaded({ board, layout: bytes, estimateOutline });
+    return messages.Loaded({
+      board: decode(reply),
+      layout: bytes,
+      estimateOutline,
+      saved: known,
+    });
   } catch (error) {
     // A broken connection is not a bad answer.
     if (error instanceof SyntaxError || Schema.isSchemaError(error)) {
@@ -167,6 +178,8 @@ const upload = Command.make(
     ),
 );
 
+const stoppedText = 'Stopped asking the AI.';
+const unreadText = stoppedText + ' The answers so far could not be read.';
 const heading = Html.ref('ConsentHeading', 'h1');
 
 // A screen reader loses its place when the control that had focus goes away.
@@ -182,6 +195,8 @@ export const preview = Html.component({
     offered: Schema.NullOr(bytesType),
     /** A board that can open now, or after the AI has looked at its parts. */
     ready: Schema.NullOr(Schema.Struct(imported)),
+    /** The user stopped the AI, and the page reads the answers that came before. */
+    stopped: Schema.Boolean,
   }),
   message: messages,
   events: UiSchema.TaggedEnum({
@@ -194,25 +209,51 @@ export const preview = Html.component({
     busy: true,
     offered: null,
     ready: null,
+    stopped: false,
   }),
   update: {
     Session: (step, { signedIn, status }) => {
       const stale = !signedIn && status === '' && step.props.staleLink === true;
-      const text = stale ? staleLink : status;
-
       const ready = signedIn ? step.model.ready : null;
+      const told = step.model.stopped && ready ? unreadText : status;
+      const text = stale ? staleLink : told;
 
-      return step.set({ signedIn, status: text, busy: false, offered: null, ready });
+      return step.set({
+        signedIn,
+        status: text,
+        busy: false,
+        offered: null,
+        ready,
+        stopped: false,
+      });
     },
     Login: (step) => step.evolve({ busy: true }).run(login.make()),
     Cancel: (step) => {
-      const status = step.model.ready ? 'Stopped asking the AI.' : 'Import cancelled.';
+      const { ready, stopped } = step.model;
 
-      const stopped = step
-        .evolve({ status, busy: false, offered: null })
+      if (ready && !stopped) {
+        const { layout, estimateOutline } = ready;
+        const status = 'Stopped asking the AI. Reading the answers so far…';
+
+        // The new upload interrupts the one that asks the AI.
+        return step
+          .evolve({ status, stopped: true })
+          .run(focusHeading)
+          .run(upload.make({ layout, estimateOutline, estimateParts: false }));
+      }
+
+      const status = ready ? stoppedText : 'Import cancelled.';
+
+      const halted = step
+        .evolve({
+          status,
+          busy: false,
+          offered: null,
+          stopped: false,
+        })
         .run(Command.interrupt(upload));
 
-      return step.model.ready ? stopped.run(focusHeading) : stopped;
+      return ready ? halted.run(focusHeading) : halted;
     },
     Offer: (step, { layout, estimate }) =>
       step.evolve({ status: offerText(estimate), busy: false, offered: layout }),
@@ -231,13 +272,20 @@ export const preview = Html.component({
         })
         .run(upload.make({ layout, estimateOutline: true, estimateParts: false }));
     },
-    Loaded: (step, { board, layout, estimateOutline }) => {
+    Loaded: (step, { board, layout, estimateOutline, saved }) => {
       if (board.estimable === undefined) {
-        return step.emit({ _tag: 'Open', board, found: null });
+        return step.emit({ _tag: 'Open', board, found: saved });
       }
 
+      const status = step.model.stopped ? stoppedText : '';
+
       return step
-        .evolve({ status: '', busy: false, ready: { board, layout, estimateOutline } })
+        .evolve({
+          status,
+          busy: false,
+          ready: { board, layout, estimateOutline, saved },
+          stopped: false,
+        })
         .run(focusHeading);
     },
     EstimateParts: (step) => {
@@ -260,7 +308,7 @@ export const preview = Html.component({
         : step.model,
     SkipParts: (step) =>
       step.model.ready
-        ? step.emit({ _tag: 'Open', board: step.model.ready.board, found: null })
+        ? step.emit({ _tag: 'Open', board: step.model.ready.board, found: step.model.ready.saved })
         : step.model,
     Choose: (step, { files }) => {
       const file = files[0];
@@ -297,7 +345,11 @@ export const preview = Html.component({
         .on('click', messages.EstimateParts())
         .children('Yes, use AI');
 
-      const refuse = h.button.on('click', messages.SkipParts()).children('No, open without AI');
+      const { board, saved } = model.ready;
+      const no = saved ? 'No, use only the saved answers' : 'No, open without AI';
+      const refuse = h.button.on('click', messages.SkipParts()).children(no);
+      const count = `We have saved answers about ${saved?.estimates.length ?? 0} kinds of parts, and none about ${board.estimable ?? 0}. We would send only those without an answer.`;
+      const news = saved ? [h.p(count)] : [];
       const halt = h.button.on('click', messages.Cancel()).children('Stop');
       const other = model.busy ? halt : refuse;
       const actions = h.div.class('choice').children(yes, other);
@@ -307,10 +359,13 @@ export const preview = Html.component({
         h.p(
           'Your board is ready. AI can tell what many of its parts are and how big they are. It can be wrong, and you can correct it.',
         ),
+        ...news,
         h.p(
           'If you say yes, we send each kind of part to the company Anthropic: its name, values and notes, its contacts, its drawing and the names of its 3D models. We never send your file, its connections or your account.',
         ),
-        h.p('Notes go as they are written in the file, so say no if they are secret.'),
+        h.p(
+          'Notes go as they are written in the file, so say no if they are secret. We save the answers without the text, so the same part is not sent again.',
+        ),
         progress,
         actions,
       );

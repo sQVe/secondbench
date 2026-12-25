@@ -177,6 +177,79 @@ it('cancels the worker on disconnect and never serves a previous upload', async 
   }
 });
 
+/** Serve an import that ends only when told to, and return once its visitor has left. */
+const abandoned = async () => {
+  const started = Promise.withResolvers<undefined>();
+  const left = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  const inputs: string[] = [];
+
+  const server = await fixture(async (body, signal) => {
+    inputs.push(body.toString());
+
+    if (body.toString() === 'alpha') {
+      signal.addEventListener('abort', () => {
+        left.resolve(undefined);
+      });
+
+      started.resolve(undefined);
+      await release.promise;
+    }
+
+    return 'Result for ' + body.toString();
+  });
+
+  const { cookie } = await server.login();
+  const headers = { cookie, origin: server.origin, 'content-type': 'application/octet-stream' };
+
+  const upload = (body: string, signal?: AbortSignal) =>
+    fetch(server.url, { method: 'POST', headers, body, ...(signal ? { signal } : {}) });
+
+  const stop = new AbortController();
+  const pending = upload('alpha', stop.signal);
+
+  await started.promise;
+  stop.abort();
+  await expect(pending).rejects.toThrow('aborted');
+  await left.promise;
+
+  return { server, inputs, upload, release };
+};
+
+it('starts the next import once the one that the user stopped has ended', async () => {
+  const { server, inputs, upload, release } = await abandoned();
+
+  try {
+    const next = upload('beta');
+
+    await delay(50);
+    expect(inputs).toEqual(['alpha']);
+    release.resolve(undefined);
+    expect(await (await next).text()).toBe('Result for beta');
+  } finally {
+    await server.close();
+  }
+});
+
+it('starts no import for a visitor who left while waiting for a stopped one', async () => {
+  const { server, inputs, upload, release } = await abandoned();
+
+  try {
+    const leave = new AbortController();
+    const waiting = upload('beta', leave.signal);
+
+    await delay(50);
+    leave.abort();
+    await expect(waiting).rejects.toThrow('aborted');
+    await delay(50);
+    release.resolve(undefined);
+    expect(await (await upload('gamma')).text()).toBe('Result for gamma');
+    expect(inputs).toEqual(['alpha', 'gamma']);
+  } finally {
+    await server.close();
+  }
+});
+
 it('answers each of two tenants with only their own layout', async () => {
   const release = Promise.withResolvers<undefined>();
   const started = Promise.withResolvers<undefined>();
