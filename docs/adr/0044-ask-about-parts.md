@@ -17,9 +17,14 @@ Anyone may open a private board, and nobody has to answer a question first. Only
 board or knows its parts can correct them. So offer to open the board with estimates first, and to
 check the parts second. Say that a wrong body can make the probe name the wrong contact.
 
-Ask about the footprints whose bodies matter most. Rank them by size, count and whether a body was
-found, and show three at first. The user can give the kind, size and side of a part, or say that it
-is not fitted. One answer covers every part with that footprint. The user can always skip.
+Ask about the footprints whose bodies matter most, and show three at first. Rank them by size, count
+and how often that kind of estimate is wrong. The user can give the kind, size and side of a part,
+or say that it is not fitted. One answer covers every part with that footprint. The user can always
+skip.
+
+Take the risk of each kind of estimate from the known boards, not from a guess. A body of unknown
+kind is wrong most often, then a part with two contacts or more and no body. A drilled part, or a
+body whose size differs from the fabrication drawing, comes next. Other bodies are rarely wrong.
 
 Also ask about a part that would otherwise be missing without a word: one without pads that has an
 outline, such as a display, and one that the file marks as not fitted. Ask only if it is 10 mm or
@@ -64,6 +69,12 @@ On ten new boards, chosen after the code was fixed, seven reached 90% of bodies 
 with at most three perfect corrections. Two did without any. Right bodies rose from 83% to 96%.
 Leads stayed at 89%, and nine of 164 probe points were still wrong or missed. Seven was the lowest
 number that counted as a success, so the gain is real but the margin is thin.
+
+With measured risks, 31 of the 50 known boards pass after perfect answers to the first three
+questions shown, instead of 26, and 35 instead of 32 after five. The risks come from the same
+boards. A simpler count that took them only from other groups of boards also gained, by four boards
+and two. In exchange, boards where the user answers only the first three wrong estimates went from
+36 to 35.
 
 The known boards still had 12 wrong probe contacts with three corrections. Ticks for the headers and
 one fix to a body leave six. In three of those the reference itself is wrong. The other three lay in

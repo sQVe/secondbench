@@ -48,13 +48,24 @@ interface Question {
   readonly header: Header | undefined;
 }
 
-type Sight = Pick<Question, 'absent' | 'body' | 'view'> & { readonly pads: readonly Pad[] };
+type Sight = Pick<Question, 'absent' | 'body' | 'view'> & {
+  readonly pads: readonly Pad[];
+  readonly home: Part;
+};
 
 const batch = 3;
 
-// A drawn body is right more often than not, and a single land seldom carries one. Chosen, not measured.
-const drawnShare = 0.3;
-const singleShare = 0.15;
+// How often a perfect answer changed the estimate, measured on 50 known boards and rounded.
+const risks = {
+  vague: 0.85,
+  missing: 0.75,
+  absent: 0.45,
+  loose: 0.25,
+  single: 0.1,
+  plain: 0.05,
+};
+
+const agreement = 0.2;
 
 // A smaller outline without pads is nearly always a mounting hole, and a smaller part that the file
 // marks as not fitted is nearly always missing.
@@ -93,15 +104,40 @@ const bareRow = (home: Part, side: Part, lands: readonly Pad[]) => {
 const isLarge = (box: Box | undefined) =>
   box !== undefined && Math.max(box.right - box.left, box.bottom - box.top) >= large;
 
-const weigh = ({ absent, body, pads, view }: Sight) => {
-  const area = (view.right - view.left) * (view.bottom - view.top);
-  const recognised = body !== undefined && !vague.has(body.kind);
-  const single = !body && new Set(pads.map((pad) => pad.number)).size <= 1;
+const agrees = (body: Box, drawing: Box) => {
+  const width = drawing.right - drawing.left;
+  const height = drawing.bottom - drawing.top;
 
-  const counted = single ? area * singleShare : area;
-  const doubt = absent || recognised ? drawnShare : 1;
+  return (
+    Math.abs(body.right - body.left - width) <= agreement * width &&
+    Math.abs(body.bottom - body.top - height) <= agreement * height
+  );
+};
 
-  return (Math.sqrt(counted) + 1) * doubt;
+const riskOf = ({ absent, body, home, pads }: Sight) => {
+  if (absent) {
+    return risks.absent;
+  }
+
+  if (!body) {
+    return new Set(pads.map((pad) => pad.number)).size <= 1 ? risks.single : risks.missing;
+  }
+
+  if (vague.has(body.kind)) {
+    return risks.vague;
+  }
+
+  const drilled = pads.some((pad) => pad.drill > 0);
+  const drawing = around(home.layout?.fabrication.flat() ?? []);
+  const differs = drawing !== undefined && !agrees(body.box, drawing);
+
+  return drilled || differs ? risks.loose : risks.plain;
+};
+
+const weigh = (sight: Sight) => {
+  const { left, right, top, bottom } = sight.view;
+
+  return (Math.sqrt((right - left) * (bottom - top)) + 1) * riskOf(sight);
 };
 
 /** Tell whether the footprint can carry a part. A bare hole or a logo does not. */
@@ -133,7 +169,7 @@ const inspect = (home: Part, other: Part | undefined): Question | undefined => {
   const body = drawnBody(home, home) ?? (other && drawnBody(other, home));
 
   const absent = unpopulated(home);
-  const sight = { absent, body, pads: lands, view };
+  const sight = { absent, body, home, pads: lands, view };
 
   return {
     package: home.package,
@@ -166,7 +202,7 @@ const homes = (board: Board) => {
 
 const ranked = new WeakMap<Board, readonly Question[]>();
 
-/** List the footprints of a board, first those whose bodies matter most if they are wrong. */
+/** List the footprints of a board, first those that are large, frequent and most likely to be wrong. */
 export const questions = (board: Board): readonly Question[] => {
   const saved = ranked.get(board);
 

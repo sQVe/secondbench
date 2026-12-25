@@ -78,6 +78,30 @@ it('asks first about large, frequent and missing bodies', () => {
   ]);
 });
 
+it('asks first about bodies of the kinds that are most often wrong', () => {
+  const box = { ...fit, width: 6, height: 6 };
+  const agreeing = { ...layout, fabrication: [square(0, 0, 3)] };
+  const differing = { ...layout, fabrication: [square(0, 0, 4)] };
+  const [land] = part('J2', 'Lab:Drilled', 3).pads;
+  const drilled = land ? [{ ...land, drill: 1 }] : [];
+
+  const board = boardOf(
+    part('U1', 'Lab:Agrees', 4, { fit: box, layout: agreeing }),
+    part('U2', 'Lab:Vague', 3, { fit: { ...box, kind: 'neutral' }, layout: agreeing }),
+    part('U3', 'Lab:Differs', 3, { fit: box, layout: differing }),
+    part('J2', 'Lab:Drilled', 2, { fit: box, layout: agreeing, pads: drilled }),
+    part('J3', 'Lab:Missing', 3),
+  );
+
+  expect(order(board)).toEqual([
+    'Lab:Vague',
+    'Lab:Missing',
+    'Lab:Differs',
+    'Lab:Drilled',
+    'Lab:Agrees',
+  ]);
+});
+
 const outlined = (half: number) => ({ ...layout, courtyard: [square(0, 0, half)] });
 
 it('asks about a part without pads only if its outline is larger than that of a hole', () => {
