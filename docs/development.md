@@ -42,6 +42,11 @@ after 30 minutes. The development server accepts only localhost. Run `check.py`,
 `check_carrier_socket.py`, `check_mini_fit.py` and `check_lying_button.py` in `boards/tools` with
 `python3 -I` for the offline importer tests.
 
+An AI can estimate the parts, but only after the person at the page agrees. It is off until you
+start the server with a key for the Anthropic API in `SECONDBENCH_AI_KEY`. It spends at most $5 a
+day, in UTC. Set `SECONDBENCH_AI_DAILY_LIMIT` to another number of dollars. The server counts what
+it spent in `secondbench/spending.sqlite` in your state folder, usually `~/.local/state`.
+
 ## Update a branch
 
 Run `git fetch origin` and `git rebase origin/main` to bring a branch up to date. During a merge,

@@ -2,7 +2,7 @@ import { expect, it } from '@effect/vitest';
 
 import raw from '../../boards/gm702b/board.json' with { type: 'json' };
 import type { Board, Part } from './board.ts';
-import { correct } from './correction.ts';
+import { correct, unpopulated } from './correction.ts';
 
 const pad = (x: number, y: number, drill = 0) => ({
   x,
@@ -400,4 +400,30 @@ it('counts the contacts of a part on both faces to trust its name', () => {
   const front = [named('R1'), named('C1', { pads: [] })];
 
   expect(correct(boardOf(front, [behind]), [resistor]).parts[1]?.fit?.kind).toBe('capacitor');
+});
+
+it('marks what the AI says', () => {
+  const guess = { ...chip, confidence: 0.6 };
+  const board = boardOf([part({ reference: 'C1' }), part({ footprintId: 'two' })]);
+  const [capacitor, found] = correct(board, [guess]).parts;
+
+  expect(capacitor?.fit).toMatchObject({ kind: 'capacitor', named: true, confidence: 0.6 });
+  expect(found?.fit).toMatchObject({ kind: 'chip', width: 4, confidence: 0.6 });
+
+  const [left] = correct(board, [{ ...guess, fitted: false }]).parts;
+
+  expect(left).toMatchObject({ mounted: false, layout: { dnpEvidence: 'ai' } });
+  // The user may still answer for this part.
+  expect(left && unpopulated(left)).toBe(false);
+});
+
+it('lets the user replace the answer of the AI as if it had never been there', () => {
+  const fit = { kind: 'chip', evidence: 'rows', width: 9, height: 9, offsetX: 1, offset: -2 };
+  const board = boardOf([part({ fit })]);
+  const wrong = { ...chip, kind: 'socket', width: 30, confidence: 0.6 } as const;
+  const missing = { package: 'Lab:Part', fitted: false, confidence: 0.6 } as const;
+
+  for (const guess of [wrong, missing]) {
+    expect(correct(board, [guess, chip])).toEqual(correct(board, [chip]));
+  }
 });

@@ -38,6 +38,7 @@ it('tells a part KiCad flags from one that only its value or field marks', () =>
   expect(describePart({ dnpEvidence: 'value' })).toBe(' · Not populated, estimated from its value');
   expect(describePart({ dnpEvidence: 'field' })).toBe(' · Not populated, estimated from its field');
   expect(describePart({ dnpEvidence: 'user' })).toBe(' · Not populated, as you said');
+  expect(describePart({ dnpEvidence: 'ai' })).toBe(' · Not populated, estimated by AI');
   expect(describePart({ dnp: true, dnpEvidence: 'value' })).toBe(' · Not populated');
   expect(describePart({})).not.toContain('Not populated');
 });
@@ -92,7 +93,7 @@ it('calls the finish of a fuse by its own name', () => {
 const describeTyped = (
   kind: string,
   type: string,
-  change: { corrected?: true; named?: true } = {},
+  change: { corrected?: true; confidence?: number; named?: true } = {},
 ) => {
   const size = { width: 1.6, height: 2.8, offset: 0, offsetX: 0 };
   const fit = { kind, type, evidence: 'case-frame', ...size, ...change };
@@ -120,6 +121,14 @@ it('says when the kind of a corrected part comes from its name', () => {
   const note = describeTyped('capacitor', 'capacitor', { corrected: true, named: true });
 
   expect(note).toContain("Size from you, kind from the part's name");
+});
+
+it('says when the kind and size come from the AI', () => {
+  const guess = { corrected: true, confidence: 0.7 } as const;
+  const named = describeTyped('capacitor', 'capacitor', { ...guess, named: true });
+
+  expect(describeTyped('chip', 'chip', guess)).toContain('Kind and size estimated by AI');
+  expect(named).toContain("Size estimated by AI, kind from the part's name");
 });
 
 const socket = {

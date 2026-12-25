@@ -23,13 +23,9 @@ export interface Box {
   readonly bottom: number;
 }
 
-/** What a model says about one footprint. `confidence` is its own estimate that this is right, from 0 to 1. */
-export type PartEstimate = { readonly confidence: number } & (
-  | { readonly fitted: false }
-  | Omit<Fitted, 'package' | 'over'>
-);
+type Unnamed<T> = T extends unknown ? Omit<T, 'package'> : never;
 
-export type Estimate = PartEstimate & { readonly package: string };
+export type PartEstimate = Unnamed<Estimate>;
 
 export const partKinds = [
   'array',
@@ -83,6 +79,34 @@ export const correction = Schema.Union([
 export type Correction = typeof correction.Type;
 
 export type Fitted = typeof fittedCorrection.Type;
+
+/** How sure a model is of its own answer, from 0 to 1. */
+const certainty = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
+
+/** What a model says about one footprint. */
+const estimate = Schema.Union([
+  Schema.Struct({ package: Schema.String, fitted: Schema.Literal(false), confidence: certainty }),
+  Schema.Struct({
+    package: Schema.String,
+    fitted: Schema.Literal(true),
+    kind: partKind,
+    width: length,
+    height: length,
+    opposite: Schema.Boolean,
+    confidence: certainty,
+  }),
+]);
+
+export type Estimate = typeof estimate.Type;
+
+/** What the AI says about a board, and why it stopped before the last footprint. */
+const partEstimates = Schema.Struct({
+  asked: Schema.Int,
+  estimates: Schema.Array(estimate),
+  stopped: Schema.optionalKey(Schema.Literals(['limit', 'time', 'unavailable'])),
+});
+
+export type PartEstimates = typeof partEstimates.Type;
 
 const halfTurn = 180;
 
@@ -320,10 +344,10 @@ const bare = ({ fit: _fit, estimatedSide: _side, estimatedTail: _tail, ...part }
   mounted: false,
 });
 
-const absent = (part: Part): Part => {
+const absent = (part: Part, dnpEvidence: 'user' | 'ai'): Part => {
   const { layout, ...rest } = bare(part);
 
-  return layout ? { ...rest, layout: { ...layout, dnpEvidence: 'user' } } : rest;
+  return layout ? { ...rest, layout: { ...layout, dnpEvidence } } : rest;
 };
 
 const letters = (reference: string) => /^[A-Z]+/iu.exec(reference)?.[0].toUpperCase() ?? '';
@@ -369,13 +393,18 @@ const present = ({ layout, ...part }: Part): Part => {
   return { ...part, layout: { ...drawing, dnp: false } };
 };
 
+const confidenceOf = (change: Correction | Estimate) =>
+  'confidence' in change ? change.confidence : undefined;
+
 const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part => {
   const { layout, ...rest } = present(bare(part));
   const { width, height } = change;
+  const confidence = confidenceOf(change);
 
   const fit = {
     ...shape(part, center, change),
     corrected: true as const,
+    ...(confidence === undefined ? {} : { confidence }),
     ...(told ? { named: true as const } : {}),
     width,
     height,
@@ -391,9 +420,9 @@ const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part 
   };
 };
 
-/** Tell whether the file already says that nothing is fitted here. */
+/** Tell whether the file or the user already says that nothing is fitted here. The AI only estimates that. */
 export const unpopulated = ({ layout }: Part): boolean =>
-  layout?.dnp === true || layout?.dnpEvidence !== undefined;
+  layout?.dnp === true || (layout?.dnpEvidence ?? 'ai') !== 'ai';
 
 /**
  * Return the parts that an answer reaches. One that the file marks as not fitted stays out if another
@@ -407,10 +436,11 @@ export const reached = (parts: readonly Part[]): readonly Part[] => {
 };
 
 /**
- * Apply what the user says to every part with that footprint, on both faces. Where the footprint
+ * Apply what the user or the AI says to every part with that footprint, on both faces. Of two answers
+ * about one footprint, the last one counts, so pass the board as imported and the user's answers last. Where the footprint
  * holds several kinds, a resistor, capacitor or inductor keeps the kind that its name gives.
  */
-export const correct = (board: Board, corrections: readonly Correction[]): Board => {
+export const correct = (board: Board, corrections: readonly (Correction | Estimate)[]): Board => {
   const changes = new Map(corrections.map((change) => [change.package, change]));
   const homes = new Map<string, Part>();
   const others = new Map<string, Part>();
@@ -439,7 +469,9 @@ export const correct = (board: Board, corrections: readonly Correction[]): Board
     }
 
     if (!wanted.fitted) {
-      return absent(part);
+      const evidence = confidenceOf(wanted) === undefined ? 'user' : 'ai';
+
+      return absent(part, evidence);
     }
 
     const other = others.get(footprintKey(part));

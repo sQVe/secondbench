@@ -386,6 +386,18 @@ it('gives both contacts of a key socket a foot, though their lands differ', () =
 const answered = (kind: string, fit = {}, pads = lands) =>
   footed(fitted({}, pads, { kind, corrected: true, width: 6, height: 4, ...fit }));
 
+it('trusts the kind from the user more than the kind from the AI', () => {
+  const unequal = [
+    { number: '1', x: -7.36, y: 0, width: 2.55, height: 2.5 },
+    { number: '2', x: 6.09, y: 0, width: 2.1, height: 2.2 },
+  ];
+
+  const frame = { width: 10.9, height: 5.9 };
+
+  expect(answered('socket', frame, unequal)).toEqual(['1', '2']);
+  expect(answered('socket', { ...frame, confidence: 0.6 }, unequal)).toEqual([]);
+});
+
 it('draws the feet of a part that the user named, but none where the kind has no leads', () => {
   for (const kind of ['socket', 'plug', 'switch', 'array']) {
     expect(answered(kind)).toEqual(all);

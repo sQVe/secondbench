@@ -116,20 +116,21 @@ const populationNotes = (part: Part, owner: Part, info: ReturnType<typeof resolv
   return notes;
 };
 
+const absences = {
+  user: 'as you said',
+  ai: 'estimated by AI',
+  value: 'estimated from its value',
+  field: 'estimated from its field',
+};
+
 const absence = (part: Part | undefined) => {
   if (part?.layout?.dnp === true) {
     return ' · Not populated';
   }
 
-  if (part?.layout?.dnpEvidence === 'user') {
-    return ' · Not populated, as you said';
-  }
+  const said = part?.layout?.dnpEvidence;
 
-  if (part?.layout?.dnpEvidence !== undefined) {
-    return ' · Not populated, estimated from its ' + part.layout.dnpEvidence;
-  }
-
-  return undefined;
+  return said && ' · Not populated, ' + absences[said];
 };
 
 const samePlacement = (a: Part, b: Part) => {
@@ -167,8 +168,11 @@ const addsLeads = (board: Board, part: Part, back: boolean) => {
 const leadNotes = (info: ReturnType<typeof resolvePlacement>, leads: boolean) =>
   info.terminals === 'geometry' || leads ? ['Estimated leads'] : [];
 
-const answerNote = ({ named }: NonNullable<Part['fit']>) =>
-  named === true ? "Size from you, kind from the part's name" : 'Kind and size from you';
+const answerNote = ({ confidence, named }: NonNullable<Part['fit']>) => {
+  const source = confidence === undefined ? 'from you' : 'estimated by AI';
+
+  return named === true ? `Size ${source}, kind from the part's name` : 'Kind and size ' + source;
+};
 
 /** Describe a part on one face. Pass the whole board, not one of its faces. */
 export const evidence = (board: Board, part: Part, back: boolean): string => {

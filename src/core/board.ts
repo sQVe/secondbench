@@ -48,8 +48,8 @@ const part = Schema.Struct({
       role: Schema.String,
       /** KiCad's own flag. */
       dnp: Schema.Boolean,
-      /** Where an explicit marker says so without the flag, or that the user did. The markers are estimates. */
-      dnpEvidence: Schema.optionalKey(Schema.Literals(['value', 'field', 'user'])),
+      /** Where an explicit marker says so without the flag, or that the user or the AI did. The markers are estimates. */
+      dnpEvidence: Schema.optionalKey(Schema.Literals(['value', 'field', 'user', 'ai'])),
       excludedFromBom: Schema.Boolean,
       bodySizeMm: Schema.optionalKey(
         Schema.Struct({ width: Schema.Finite, height: Schema.Finite, depth: Schema.Finite }),
@@ -63,9 +63,11 @@ const part = Schema.Struct({
       /** What the footprint names the part, if a plain shape shows that better than the shape of its type. */
       type: Schema.optionalKey(Schema.NonEmptyString),
       evidence: Schema.NonEmptyString,
-      /** The body follows an answer from the user, so no rule may drop it. */
+      /** The body follows an answer from the user or the AI, so no rule may drop it. */
       corrected: Schema.optionalKey(Schema.Literal(true)),
-      /** The kind of a corrected body comes from the name of the part, not from the user. */
+      /** How sure the AI is of its answer, from 0 to 1. Without this, a corrected body comes from the user. */
+      confidence: Schema.optionalKey(Schema.Finite),
+      /** The kind of a corrected body comes from the name of the part, not from the answer. */
       named: Schema.optionalKey(Schema.Literal(true)),
       width: Schema.Finite,
       height: Schema.Finite,
@@ -171,6 +173,8 @@ export const boardSchema = Schema.Struct({
   credit: Schema.NonEmptyString,
   omitted: Schema.optionalKey(Schema.Array(omission)),
   outlineEstimated: Schema.optionalKey(outlineBasis),
+  /** How many footprints the AI could estimate if the user agrees. Without this, the AI is off. */
+  estimable: Schema.optionalKey(Schema.Int),
   width: Schema.Finite,
   height: Schema.Finite,
   outline,

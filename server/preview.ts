@@ -1,7 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { layoutLimit, layoutMebibytes } from '../src/core/board.ts';
+import type { Board, OutlineEstimate } from '../src/core/board.ts';
+import type { PartEstimates } from '../src/core/correction.ts';
 import { localAuth } from './previewAuth.ts';
+import { localEstimator } from './previewEstimates.ts';
+import type { Estimator } from './previewEstimates.ts';
 import { MissingKicadError, importPreview } from './previewWorker.ts';
 
 interface PreviewServer {
@@ -11,7 +15,14 @@ interface PreviewServer {
 
 interface PreviewOptions {
   readonly authenticate?: typeof localAuth;
+  readonly estimator?: Estimator;
   readonly uploadTimeout?: number;
+}
+
+/** What the user agreed to for these exact bytes. */
+interface Consent {
+  readonly outline: boolean;
+  readonly parts: boolean;
 }
 
 const status = {
@@ -32,7 +43,14 @@ const status = {
 const timeout = 15_000;
 const maxUploads = 2;
 const prefix = '/api/preview';
-const estimating = prefix + '/estimate-outline';
+
+const imports = new Map<string, Consent>([
+  [prefix, { outline: false, parts: false }],
+  [prefix + '/estimate-outline', { outline: true, parts: false }],
+  [prefix + '/estimate-parts', { outline: false, parts: true }],
+  [prefix + '/estimate-outline-and-parts', { outline: true, parts: true }],
+]);
+
 const verify = '/api/auth/magic-link/verify?';
 const loopback = new Set(['::1', '127.0.0.1', '::ffff:127.0.0.1']);
 
@@ -60,6 +78,15 @@ const read = async (request: IncomingMessage, length: number) => {
 const reply = (response: ServerResponse, code: number, message: string) => {
   response.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
   response.end(message);
+};
+
+const send = (
+  response: ServerResponse,
+  code: number,
+  body: Board | OutlineEstimate | PartEstimates,
+) => {
+  response.writeHead(code, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(body));
 };
 
 const receive = async (
@@ -106,13 +133,13 @@ const receive = async (
   return source;
 };
 
-const uploader = (run: typeof importPreview, uploadTimeout: number) => {
+const uploader = (run: typeof importPreview, estimator: Estimator, uploadTimeout: number) => {
   let reading = 0;
   let active = false;
   const busy = 'An import is running. Try again shortly.';
   const full = () => reading >= maxUploads || active;
 
-  return async (request: IncomingMessage, response: ServerResponse, estimateOutline: boolean) => {
+  return async (request: IncomingMessage, response: ServerResponse, consent: Consent) => {
     if (full()) {
       reply(response, status.busy, busy);
 
@@ -144,7 +171,8 @@ const uploader = (run: typeof importPreview, uploadTimeout: number) => {
     active = true;
 
     try {
-      const result = await run(source, controller.signal, estimateOutline);
+      const { signal } = controller;
+      const result = await run(source, signal, consent.outline);
 
       if (typeof result === 'string') {
         reply(response, status.layout, result);
@@ -152,12 +180,27 @@ const uploader = (run: typeof importPreview, uploadTimeout: number) => {
         return;
       }
 
-      const offered = 'estimate' in result;
-      const code = offered ? status.estimate : status.ok;
-      const body = offered ? result.estimate : result.board;
+      if ('estimate' in result) {
+        send(response, status.estimate, result.estimate);
 
-      response.writeHead(code, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify(body));
+        return;
+      }
+
+      const { board, descriptions } = result;
+
+      if (consent.parts) {
+        const found = await estimator.estimate(descriptions, signal);
+
+        send(response, status.ok, { asked: descriptions.length, ...found });
+
+        return;
+      }
+
+      const offered = descriptions.length > 0 && (await estimator.ready());
+
+      const body = offered ? { ...board, estimable: descriptions.length } : board;
+
+      send(response, status.ok, body);
     } finally {
       active = false;
     }
@@ -184,7 +227,8 @@ export const previewServer = (
   options: PreviewOptions = {},
 ): PreviewServer => {
   const authenticate = options.authenticate ?? localAuth;
-  const upload = uploader(run, options.uploadTimeout ?? timeout);
+  const estimator = options.estimator ?? localEstimator;
+  const upload = uploader(run, estimator, options.uploadTimeout ?? timeout);
   let login: ReturnType<typeof localAuth> | undefined;
 
   const handle = async (request: IncomingMessage, response: ServerResponse) => {
@@ -232,13 +276,15 @@ export const previewServer = (
       return;
     }
 
-    if (path !== prefix && path !== estimating) {
+    const consent = imports.get(path);
+
+    if (!consent) {
       reply(response, status.missing, 'Unknown preview.');
 
       return;
     }
 
-    await upload(request, response, path === estimating);
+    await upload(request, response, consent);
   };
 
   return {

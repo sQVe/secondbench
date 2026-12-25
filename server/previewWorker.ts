@@ -6,6 +6,7 @@ import { Schema } from 'effect';
 
 import type { Board, OutlineEstimate } from '../src/core/board.ts';
 import { boardSchema, layoutMebibytes, outlineEstimate } from '../src/core/board.ts';
+import type { Description } from './estimates/estimates.ts';
 
 interface ImportedBoard {
   readonly board: Board;
@@ -18,8 +19,6 @@ type Preview = string | { readonly estimate: OutlineEstimate } | ImportedBoard;
 
 /** What identifies the parts with one footprint, as text for a model that names parts. */
 const description = Schema.Struct({ package: Schema.String, part: Schema.NonEmptyString });
-
-type Description = typeof description.Type;
 
 const outputLimit = 33_554_432;
 const deadline = 60_000;

@@ -75,9 +75,12 @@ const twins = (part: Part) => {
 // A key switch socket stands on pegs in the board, so its two lands are contacts at any size.
 const onPegs = (part: Part) => packageBody(part)?.evidence === 'standard-holes';
 
+/** An answer from the user settles the kind. The AI can be wrong, so its answer is only an estimate. */
+const isAnswered = ({ fit }: Part) => fit?.corrected === true && fit.confidence === undefined;
+
 /** A tab that only holds the part has a land of its own size. A lead has the land of a contact. */
 const isContact = (part: Part, pad: Pad) => {
-  if (part.fit?.corrected === true) {
+  if (isAnswered(part)) {
     return namesContact(part, pad);
   }
 
@@ -200,7 +203,7 @@ export const hasFeet = (part: Part): boolean => {
 
   const type = part.fit?.type ?? body.kind;
 
-  if (part.fit?.corrected === true) {
+  if (isAnswered(part)) {
     return body.evidence !== 'vertical-grid' && answeredFeet(part, body, type);
   }
 
