@@ -39,8 +39,8 @@ if preview:
 
 try:
     import pcbnew as k
-except ModuleNotFoundError:
-    if preview:
+except ModuleNotFoundError as error:
+    if preview and error.name == "pcbnew":
         sys.exit(NO_KICAD)
     raise
 
