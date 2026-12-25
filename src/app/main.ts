@@ -3,13 +3,23 @@ import { BrowserHost } from 'effect/ui/html';
 
 import { boardSchema } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
-import type { PartEstimates } from '../core/correction.ts';
+import { correct } from '../core/correction.ts';
+import type { PartAnswer, PartEstimates } from '../core/correction.ts';
 import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
 
 interface Imported {
   readonly board: Board;
   readonly found: PartEstimates | null;
+}
+
+interface Looked {
+  readonly answers: readonly PartAnswer[];
+  readonly advanced: boolean;
+}
+
+interface Checked extends Imported {
+  readonly looked: readonly PartAnswer[] | null;
 }
 
 const root = document.querySelector('#root');
@@ -65,17 +75,40 @@ const chooseFile = Effect.gen(function* () {
   return yield* Deferred.await(selectedBoard);
 }).pipe(Effect.scoped);
 
-const checkParts = ({ board, found }: Imported) =>
+const correctParts = ({ board, found, looked }: Checked) =>
   Effect.gen(function* () {
     const { partCheck } = yield* Effect.promise(() => import('../ui/partCheck.ts'));
     const checked = yield* Deferred.make<Board>();
 
-    yield* BrowserHost.mountEffect(partCheck, { board, found }, root, {
+    yield* BrowserHost.mountEffect(partCheck, { board, found, looked }, root, {
       onEmit: (event) => Deferred.doneUnsafe(checked, Effect.succeed(event.board)),
     });
 
     return yield* Deferred.await(checked);
   }).pipe(Effect.scoped);
+
+const checkParts = ({ board, found }: Imported) =>
+  Effect.gen(function* () {
+    const { looks, partLook } = yield* Effect.promise(() => import('../ui/partLook.ts'));
+
+    if (!found || looks(board, found).length === 0) {
+      return yield* correctParts({ board, found, looked: null });
+    }
+
+    const looked = yield* Deferred.make<Looked>();
+
+    const { advanced, answers } = yield* Effect.gen(function* () {
+      yield* BrowserHost.mountEffect(partLook, { board, found }, root, {
+        onEmit: (event) => Deferred.doneUnsafe(looked, Effect.succeed(event)),
+      });
+
+      return yield* Deferred.await(looked);
+    }).pipe(Effect.scoped);
+
+    return advanced
+      ? yield* correctParts({ board, found, looked: answers })
+      : correct(board, answers);
+  });
 
 const choices = catalog
   .filter((entry) => privateView || entry !== selected)

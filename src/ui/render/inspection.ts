@@ -168,8 +168,12 @@ const addsLeads = (board: Board, part: Part, back: boolean) => {
 const leadNotes = (info: ReturnType<typeof resolvePlacement>, leads: boolean) =>
   info.terminals === 'geometry' || leads ? ['Estimated leads'] : [];
 
-const answerNote = ({ confidence, named }: NonNullable<Part['fit']>) => {
+const answerNote = ({ confidence, kindSeen, named }: NonNullable<Part['fit']>) => {
   const source = confidence === undefined ? 'from you' : 'estimated by AI';
+
+  if (kindSeen === true && named !== true) {
+    return 'Kind from you, size estimated by AI';
+  }
 
   return named === true ? `Size ${source}, kind from the part's name` : 'Kind and size ' + source;
 };

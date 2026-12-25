@@ -67,6 +67,8 @@ const part = Schema.Struct({
       corrected: Schema.optionalKey(Schema.Literal(true)),
       /** How sure the AI is of its answer, from 0 to 1. Without this, a corrected body comes from the user. */
       confidence: Schema.optionalKey(Schema.Finite),
+      /** The user told the kind by looking at the board, so the AI estimated only the size. */
+      kindSeen: Schema.optionalKey(Schema.Literal(true)),
       /** The kind of a corrected body comes from the name of the part, not from the answer. */
       named: Schema.optionalKey(Schema.Literal(true)),
       width: Schema.Finite,

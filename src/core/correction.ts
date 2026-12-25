@@ -23,6 +23,8 @@ export interface Box {
   readonly bottom: number;
 }
 
+type Placement = Pick<Part, 'x' | 'y' | 'angle'>;
+
 export const partKinds = [
   'array',
   'capacitor',
@@ -97,10 +99,19 @@ export type PartEstimate = typeof partEstimate.Type;
 
 const estimate = Schema.Union([
   Schema.Struct({ package: Schema.String, ...missing }),
-  Schema.Struct({ package: Schema.String, ...seen }),
+  Schema.Struct({
+    package: Schema.String,
+    ...seen,
+    /** The user told the kind by looking, so only the size is an estimate. */
+    kindSeen: Schema.optionalKey(Schema.Literal(true)),
+  }),
 ]);
 
 export type Estimate = typeof estimate.Type;
+
+export const partAnswer = Schema.Union([estimate, correction]);
+
+export type PartAnswer = typeof partAnswer.Type;
 
 /** What the AI says about a board, and why it stopped before the last footprint. */
 export const partEstimates = Schema.Struct({
@@ -126,11 +137,11 @@ const turned = ({ x, y }: Point, degrees: number): Point => {
 };
 
 /** Return a place on the board in the coordinates of a part. */
-export const within = (part: Part, { x, y }: Point): Point =>
+export const within = (part: Placement, { x, y }: Point): Point =>
   turned({ x: x - part.x, y: y - part.y }, part.angle);
 
 /** Return a place in the coordinates of one part in those of another, such as the same footprint seen from behind. */
-export const across = (from: Part, to: Part, place: Point): Point => {
+export const across = (from: Placement, to: Placement, place: Point): Point => {
   const { x, y } = turned(place, -from.angle);
 
   return within(to, { x: x + from.x, y: y + from.y });
@@ -399,7 +410,7 @@ const present = ({ layout, ...part }: Part): Part => {
   return { ...part, layout: { ...drawing, dnp: false } };
 };
 
-const confidenceOf = (change: Correction | Estimate) =>
+const confidenceOf = (change: PartAnswer) =>
   'confidence' in change ? change.confidence : undefined;
 
 const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part => {
@@ -411,6 +422,7 @@ const bodied = (part: Part, center: Point, change: Fitted, told: boolean): Part 
     ...shape(part, center, change),
     corrected: true as const,
     ...(confidence === undefined ? {} : { confidence }),
+    ...('kindSeen' in change ? { kindSeen: true as const } : {}),
     ...(told ? { named: true as const } : {}),
     width,
     height,
@@ -446,7 +458,7 @@ export const reached = (parts: readonly Part[]): readonly Part[] => {
  * about one footprint, the last one counts, so pass the board as imported and the user's answers last. Where the footprint
  * holds several kinds, a resistor, capacitor or inductor keeps the kind that its name gives.
  */
-export const correct = (board: Board, corrections: readonly (Correction | Estimate)[]): Board => {
+export const correct = (board: Board, corrections: readonly PartAnswer[]): Board => {
   const changes = new Map(corrections.map((change) => [change.package, change]));
   const homes = new Map<string, Part>();
   const others = new Map<string, Part>();

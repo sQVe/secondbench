@@ -350,6 +350,9 @@ kbd {
 }
 .part-check h2 {
   font-size: 15px;
+  color: inherit;
+  letter-spacing: normal;
+  text-transform: none;
 }
 .part-check ul {
   display: grid;
@@ -408,6 +411,30 @@ kbd {
 }
 .part-check button[aria-pressed='true'] {
   border-color: #ffda99;
+}
+.part-check .edge {
+  stroke: #7d8790;
+}
+.part-check .mark {
+  fill: rgb(255 218 153 / 25%);
+  stroke: #ffda99;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.part-check .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+.part-check .tiles svg {
+  display: block;
+  width: 56px;
+  height: 48px;
+  margin: 0 auto 4px;
+}
+.part-check .tiles path {
+  stroke: currentColor;
+  stroke-width: 2;
 }
 .part-check input[type='text'] {
   width: 72px;

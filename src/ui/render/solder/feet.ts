@@ -76,7 +76,11 @@ const twins = (part: Part) => {
 const onPegs = (part: Part) => packageBody(part)?.evidence === 'standard-holes';
 
 /** An answer from the user settles the kind. The AI can be wrong, so its answer is only an estimate. */
-const isAnswered = ({ fit }: Part) => fit?.corrected === true && fit.confidence === undefined;
+const isAnswered = ({ fit }: Part) => {
+  const told = fit?.confidence === undefined || fit.kindSeen === true;
+
+  return fit?.corrected === true && told;
+};
 
 /** A tab that only holds the part has a land of its own size. A lead has the land of a contact. */
 const isContact = (part: Part, pad: Pad) => {

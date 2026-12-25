@@ -93,7 +93,7 @@ it('calls the finish of a fuse by its own name', () => {
 const describeTyped = (
   kind: string,
   type: string,
-  change: { corrected?: true; confidence?: number; named?: true } = {},
+  change: { corrected?: true; confidence?: number; kindSeen?: true; named?: true } = {},
 ) => {
   const size = { width: 1.6, height: 2.8, offset: 0, offsetX: 0 };
   const fit = { kind, type, evidence: 'case-frame', ...size, ...change };
@@ -129,6 +129,10 @@ it('says when the kind and size come from the AI', () => {
 
   expect(describeTyped('chip', 'chip', guess)).toContain('Kind and size estimated by AI');
   expect(named).toContain("Size estimated by AI, kind from the part's name");
+
+  expect(describeTyped('header', 'header', { ...guess, kindSeen: true })).toContain(
+    'Kind from you, size estimated by AI',
+  );
 });
 
 const socket = {

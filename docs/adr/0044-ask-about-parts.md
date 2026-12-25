@@ -22,6 +22,18 @@ and how often that kind of estimate is wrong. The user can give the kind, size a
 or say that it is not fitted. One answer covers every part with that footprint. The user can always
 skip.
 
+After an AI has looked at the parts, as
+[ADR 0045](0045-estimate-private-parts-with-a-hosted-model.md) allows, ask in another way. Show at
+most three questions, only about parts that the AI is less than 90% sure of, and only what anyone
+can see on the board. Mark the places on a picture of the board. Ask whether a part is fitted there.
+Where the AI sees a header, a plug or a socket, ask instead which of them it is, with a picture of
+each. Every question has "I can't tell". Pins in a frame count as a socket, because that is how
+connectors for a cable look and what the AI most often gets wrong. Leave out a footprint that sits
+on both faces, because one answer would also cover parts that the picture does not show. Leave out a
+part that the AI removed and that has no body in the file, because "Yes" could not bring it back.
+Never ask for a size here. A kind from the user keeps the size that the AI estimated, and the
+inspector says so. Offer the questions about kinds and sizes under "Advanced".
+
 Take the risk of each kind of estimate from the known boards, not from a guess. A body of unknown
 kind is wrong most often. Then come parts with no body that have two contacts or more, or are 10 mm
 or longer without a drilled contact, and then parts marked as not fitted. A drilled part, or a body
@@ -96,7 +108,17 @@ On a second set of ten new boards, six passed, one fewer than the test needed. R
 from 89% to 97%, but body area only to 78%, because a few large parts were missing or had no known
 size. That led to the questions about missing parts.
 
-Nobody has watched a user answer these questions yet.
+Nobody has watched a user answer these questions yet. The owner tried them and could not tell which
+kinds and sizes to give, which led to the questions about what anyone can see.
+
+On the 50 known boards with answers from an AI, it was less than 90% sure of 31% of the footprints,
+and they held 80% of its mistakes. Among the first three such footprints per board, the mistake that
+a user can see was most often a part that is not there. Header and socket were the kinds that it
+mixed up most.
+
+Right answers to these questions gain little. On the 47 boards that could be measured, no more of
+them pass, still 31. Missed contacts fall from 23 to 16, and wrong ones from 7 to 6. The other
+mistakes are sizes, which most people cannot see, or lie in footprints that the AI was sure of.
 
 ## Alternatives considered
 

@@ -395,7 +395,10 @@ it('trusts the kind from the user more than the kind from the AI', () => {
   const frame = { width: 10.9, height: 5.9 };
 
   expect(answered('socket', frame, unequal)).toEqual(['1', '2']);
-  expect(answered('socket', { ...frame, confidence: 0.6 }, unequal)).toEqual([]);
+  const guess = { ...frame, confidence: 0.6 };
+
+  expect(answered('socket', guess, unequal)).toEqual([]);
+  expect(answered('socket', { ...guess, kindSeen: true }, unequal)).toEqual(['1', '2']);
 });
 
 it('draws the feet of a part that the user named, but none where the kind has no leads', () => {

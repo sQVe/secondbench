@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 import { Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 
@@ -17,13 +17,15 @@ import {
   outlineOf,
   outlineKind,
   outlineKinds,
+  partAnswer,
   namesDecide,
   reached,
   shortened,
   unpopulated,
   within,
 } from '../core/correction.ts';
-import type { Box, Correction, Header, OutlineKind, PartEstimates } from '../core/correction.ts';
+import type { Box, Correction, Header, OutlineKind, PartAnswer } from '../core/correction.ts';
+import { arrive, estimatesNote, nameOf, partList } from './partPage.ts';
 import { packageBody } from './render/render.ts';
 
 type Point = Readonly<{ x: number; y: number }>;
@@ -52,8 +54,8 @@ interface Question {
   /** The middle of a body that the user describes without picking an outline. */
   readonly center: Point;
   readonly twoFaced: boolean;
-  /** The file or the AI says that nothing is fitted here. */
-  readonly absent: 'file' | 'ai' | undefined;
+  /** Who says that nothing is fitted here. */
+  readonly absent: 'file' | 'ai' | 'user' | undefined;
   /** The pin header that its bare holes could take. */
   readonly header: Header | undefined;
 }
@@ -62,11 +64,6 @@ type Sight = Pick<Question, 'absent' | 'body' | 'view'> & {
   readonly pads: readonly Pad[];
   readonly home: Part;
 };
-
-interface Imported {
-  readonly board: Board;
-  readonly found: PartEstimates | null;
-}
 
 const batch = 3;
 
@@ -165,7 +162,7 @@ const weigh = (sight: Sight) => {
 /** Tell whether the footprint can carry a part. A bare hole or a logo does not. */
 const carries = ({ absent, body, lands, view }: Question) => {
   if (absent) {
-    return isLarge(view);
+    return absent === 'user' || isLarge(view);
   }
 
   return body !== undefined || lands.length > 0 || isLarge(view);
@@ -179,11 +176,13 @@ const outlinesOf = (home: Part, other: Part | undefined) =>
   });
 
 const absenceOf = (part: Part): Question['absent'] => {
-  if (unpopulated(part)) {
-    return 'file';
+  const said = part.layout?.dnpEvidence;
+
+  if (said === 'user' || said === 'ai') {
+    return said;
   }
 
-  return part.layout?.dnpEvidence === 'ai' ? 'ai' : undefined;
+  return unpopulated(part) ? 'file' : undefined;
 };
 
 const inspect = (home: Part, other: Part | undefined): Question | undefined => {
@@ -281,20 +280,20 @@ export const questions = (board: Board): readonly Question[] => {
   return result;
 };
 
-const estimated = new WeakMap<PartEstimates, readonly Question[]>();
+const estimated = new WeakMap<readonly PartAnswer[], readonly Question[]>();
 
 const centered = (asked: Question, center = asked.center): Question => ({ ...asked, center });
 
 /**
- * List the footprints of a board as they look with the answers of the AI. A correction replaces such
- * an answer, so its body stands where the file alone would put it.
+ * List the footprints of a board as they look with earlier answers. A correction replaces such an
+ * answer, so its body stands where the file alone would put it.
  */
-const asking = ({ board, found }: Imported) => {
-  if (!found) {
+const asking = (board: Board, answers: readonly PartAnswer[] | undefined) => {
+  if (!answers) {
     return questions(board);
   }
 
-  const saved = estimated.get(found);
+  const saved = estimated.get(answers);
 
   if (saved) {
     return saved;
@@ -303,10 +302,10 @@ const asking = ({ board, found }: Imported) => {
   const imported = questions(board);
   const centers = new Map(imported.map((asked) => [asked.package, asked.center]));
 
-  const shown = questions(correct(board, found.estimates));
+  const shown = questions(correct(board, answers));
   const result = shown.map((asked) => centered(asked, centers.get(asked.package)));
 
-  estimated.set(found, result);
+  estimated.set(answers, result);
 
   return result;
 };
@@ -368,30 +367,11 @@ const messages = UiSchema.TaggedEnum({
   Open: {},
 });
 
-const names: Partial<Record<string, string>> = {
-  led: 'LED',
-  leadless: 'Leadless chip',
-  through: 'Other part with wires',
-  array: 'Resistor or capacitor array',
-  neutral: 'unknown part',
-  other: 'Something else',
-};
-
-const nameOf = (kind: string) => names[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
-
-const listed = 4;
-
 const namesNote =
   'These names show several kinds. Parts named R, C, L or FB with two contacts keep the kind of their name. Your answer gives their size.';
 
 const keepsNames = (choice: Answer['choice'], { references }: Question) =>
   choice !== keep && choice !== none && namesDecide(choice, references);
-
-const partList = (references: readonly string[]) => {
-  const rest = references.length - listed;
-
-  return references.slice(0, listed).join(', ') + (rest > 0 ? ` and ${rest} more` : '');
-};
 
 const path = (rings: readonly (readonly Point[])[], closed: boolean) =>
   rings
@@ -496,11 +476,15 @@ const offersOf = ({ outlines }: Question, given: Answer) =>
 const chosen = (value: string): Answer['choice'] =>
   value === none ? none : (partKinds.find((kind) => kind === value) ?? keep);
 
+const absences = {
+  file: 'The file marks this part as not fitted.',
+  ai: 'The AI says that nothing is fitted here.',
+  user: 'You said that nothing is fitted here.',
+};
+
 const estimate = ({ absent, body, lands }: Question) => {
   if (absent) {
-    return absent === 'ai'
-      ? 'The AI says that nothing is fitted here.'
-      : 'The file marks this part as not fitted.';
+    return absences[absent];
   }
 
   if (!body) {
@@ -522,30 +506,7 @@ const standing = ({ absent, body }: Question) =>
         [none, 'Not fitted'],
       ] as const);
 
-const halts = {
-  limit: ' The daily limit for AI was reached.',
-  time: ' It took too long, so the AI stopped.',
-  unavailable: ' The AI stopped answering.',
-};
-
-/** Say how far the AI came. */
-const estimatesNote = ({ asked, sent, estimates, stopped }: PartEstimates) => {
-  const source = sent === 0 ? ' These answers were saved before, so nothing was sent.' : '';
-  const halt = stopped ? halts[stopped] : source;
-
-  return `The AI recognised ${estimates.length} of ${asked} kinds of parts.${halt}`;
-};
-
 const heading = Html.ref('CheckHeading', 'h1');
-
-/** The page before this one is gone, so a screen reader would lose its place. */
-const arrive = Mount.make('FocusIntro', {}, (node: HTMLElement) =>
-  Effect.sync(() => {
-    node.focus();
-
-    return messages.Arrived();
-  }),
-);
 
 /** Offer to correct the parts that matter most before a private board opens. The user need not answer. */
 export const partCheck = Html.component({
@@ -554,6 +515,8 @@ export const partCheck = Html.component({
     board: boardSchema,
     /** What the AI says, if it was asked. */
     found: Schema.NullOr(partEstimates),
+    /** The answers of the AI with what the user saw, once the user asks to correct more. */
+    looked: Schema.NullOr(Schema.Array(partAnswer)),
   }),
   model: Schema.Struct({
     checking: Schema.Boolean,
@@ -564,7 +527,12 @@ export const partCheck = Html.component({
   message: messages,
   events: UiSchema.TaggedEnum({ Open: { board: boardSchema } }),
 }).make({
-  init: () => ({ checking: false, shown: batch, answers: {}, problem: null }),
+  init: ({ props }) => ({
+    checking: props.looked !== null,
+    shown: batch,
+    answers: {},
+    problem: null,
+  }),
   update: {
     Answer: (step, message) =>
       step.evolve({
@@ -589,26 +557,30 @@ export const partCheck = Html.component({
 
       const changes = settled.filter((found): found is Correction => typeof found !== 'string');
 
-      const { board, found } = step.props;
-      const answers = [...(found?.estimates ?? []), ...changes];
+      const { board, found, looked } = step.props;
+      const answers = [...(looked ?? found?.estimates ?? []), ...changes];
 
       return step.emit({ _tag: 'Open', board: correct(board, answers) });
     },
   },
   view: (h, model) => {
-    const asked = asking(h.props);
+    const { board, found, looked } = h.props;
+    const asked = asking(board, looked ?? found?.estimates);
+    const focus = arrive().pipe(Mount.map(() => messages.Arrived()));
 
     if (!model.checking) {
       const open = h.button.class('primary').on('click', messages.Open());
       const skip = open.children('Open with estimates');
-      const check = h.button.on('click', messages.Check()).children('Check parts');
+
+      const check = h.button
+        .on('click', messages.Check())
+        .children('Advanced: correct kinds and sizes');
+
       const hint = h.p('If you have the board or know its parts, you can correct them first.');
       const advice = asked.length > 0 ? [hint] : [];
-      const { found } = h.props;
       const news = found ? [h.p(estimatesNote(found))] : [];
       const buttons = asked.length > 0 ? [skip, check] : [skip];
       const actions = h.div.class('choice').children(...buttons);
-      const focus = arrive().pipe(Mount.map((message) => message));
       const title = h.h1.attr('tabindex', '-1').onMount(focus);
 
       return h.section
@@ -779,7 +751,12 @@ export const partCheck = Html.component({
     const buttons = asked.length > model.shown ? [open, more] : [open];
     const actions = h.div.class('choice').children(...buttons);
 
-    const title = h.h1.ref(heading).attr('tabindex', '-1').children('Check these parts');
+    const title = h.h1
+      .ref(heading)
+      .attr('tabindex', '-1')
+      .onMount(focus)
+      .children('Check these parts');
+
     const alert = h.p.attr('role', 'alert').children(model.problem ?? '');
 
     return h.section
