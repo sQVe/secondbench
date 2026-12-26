@@ -120,7 +120,7 @@ const lying = <T extends { readonly width: number; readonly height: number }>(fi
 });
 
 const scene = (part: ReturnType<typeof placed>): Board => {
-  const plain = { vias: [], copper: [], silk: [], openings: [] };
+  const plain = { vias: [], copper: [], nets: [], silk: [], openings: [] };
   const { fit: _fit, layout: _layout, ...bare } = part;
   const rear = { ...bare, mounted: false };
   const drilled = part.pads.filter((pad) => pad.drill > 0);

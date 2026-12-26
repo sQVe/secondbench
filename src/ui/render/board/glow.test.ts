@@ -1,7 +1,12 @@
 import { expect, it } from '@effect/vitest';
-import { Mesh, Raycaster, Vector3 } from 'three';
+import type { Object3D } from 'three';
+import { Mesh, Raycaster, ShapeUtils, Triangle, Vector2, Vector3 } from 'three';
 
+import acs37800 from '../../../../boards/acs37800/board.json';
 import board from '../../../../boards/ap3012k/board.json';
+import bme280 from '../../../../boards/bme280/board.json';
+import bmv080 from '../../../../boards/bmv080/board.json';
+import gm702b from '../../../../boards/gm702b/board.json';
 import { glow } from './glow.ts';
 
 const drilled = board.parts.find(({ reference }) => reference === 'J3')?.pads[1];
@@ -48,6 +53,83 @@ it('lights the pads of one net on the faces that have them', () => {
   expect(isLit(light, { ...flat, back: false })).toBe(false);
   expect(isLit(light, { ...nextToHole, back: false })).toBe(true);
   expect(isLit(light, { ...nextToHole, back: true })).toBe(true);
+  light.dispose();
+});
+
+it('lights the copper between the pads, but not that of another net', () => {
+  const light = glow(board);
+  const switchPin = board.parts.find(({ reference }) => reference === 'U5')?.pads[0];
+  const between = { x: (flat.x + (switchPin?.x ?? 0)) / 2, y: (flat.y + (switchPin?.y ?? 0)) / 2 };
+
+  light.show('Net-(D2-A)', true);
+  expect(isLit(light, { ...between, back: false })).toBe(true);
+  expect(isLit(light, { ...between, back: true })).toBe(false);
+  light.show('5V', true);
+  expect(isLit(light, { ...between, back: false })).toBe(false);
+  light.dispose();
+});
+
+const ringArea = (ring: string) => {
+  const corners = ring.replace('Z', '').split(' ');
+
+  const points = corners.map((corner) => {
+    const [x, y] = corner.split(',').map(Number);
+
+    return new Vector2(x, y);
+  });
+
+  return Math.abs(ShapeUtils.area(points));
+};
+
+const pathArea = (path: string) => {
+  const [outline = 0, ...holes] = path.split('M').slice(1).map(ringArea);
+
+  return holes.reduce((rest, hole) => rest - hole, outline);
+};
+
+const isMesh = (child: Object3D | undefined): child is Mesh => child instanceof Mesh;
+
+const litArea = (mesh: Object3D | undefined) => {
+  if (!isMesh(mesh)) {
+    throw new TypeError('Expected a mesh');
+  }
+
+  const position = mesh.geometry.getAttribute('position');
+  const triangle = new Triangle();
+  let area = 0;
+
+  for (let i = 0; i < position.count; i += 3) {
+    triangle.setFromAttributeAndIndices(position, i, i + 1, i + 2);
+    area += triangle.getArea();
+  }
+
+  return area;
+};
+
+it.each([
+  { name: 'acs37800', pack: acs37800 },
+  { name: 'ap3012k', pack: board },
+  { name: 'bme280', pack: bme280 },
+  { name: 'bmv080', pack: bmv080 },
+  { name: 'gm702b', pack: gm702b },
+])('fills the copper of every net of $name except its holes', ({ pack }) => {
+  const light = glow(pack);
+
+  const bores = pack.mounts.map(({ radius }) => Math.PI * radius ** 2);
+  const largest = bores.reduce((sum, area) => sum + area, 0);
+
+  for (const [index, face] of [pack, pack.back].entries()) {
+    for (const { net, copper } of face.nets) {
+      light.show(net, true);
+      const whole = copper.reduce((sum, path) => sum + pathArea(path), 0);
+      const lit = litArea(light.group.children[index * 2]);
+
+      expect(lit).toBeLessThanOrEqual(whole + 0.001);
+      expect(lit).toBeGreaterThan(whole - largest - 0.001);
+      expect(lit).toBeGreaterThan(0);
+    }
+  }
+
   light.dispose();
 });
 

@@ -85,7 +85,7 @@ export const fitted = (
 
 /** Lay parts on an empty board, on the front or on the back. A drilled pad shows on both faces. */
 export const bench = (parts: readonly Part[], back = false): Board => {
-  const plain = { vias: [], copper: [], silk: [], openings: [] };
+  const plain = { vias: [], copper: [], nets: [], silk: [], openings: [] };
 
   const bare = parts.map(({ fit: _fit, ...part }) => ({
     ...part,

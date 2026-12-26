@@ -10,26 +10,69 @@ import {
 
 import { boardFace, boardviewPads } from '../../../core/board.ts';
 import type { Board, Pad } from '../../../core/board.ts';
-import { hasRim, landFaces } from '../lands.ts';
+import { contains, distance, hasRim, landFaces, triangulate } from '../lands.ts';
 import { diagramInk } from './finish.ts';
 
 type Triangles = ReturnType<typeof landFaces>[number];
 
-const segments = 32;
-const opacity = 0.62;
+type Rings = Board['outline'];
 
-const bore = ({ x, y, drill, slot }: Pad): Pad['outline'] => {
-  if (slot) {
-    return [slot];
+interface Bore {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly slot?: Rings[number] | undefined;
+}
+
+const segments = 32;
+const padOpacity = 0.72;
+const copperOpacity = 0.7;
+
+const boreRing = ({ x, y, radius, slot }: Bore): Rings[number] =>
+  slot ?? new Path().absarc(x, y, radius, 0, 2 * Math.PI, false).getPoints(segments);
+
+const ringOf = (pad: Pad): Pad => {
+  if (pad.drill === 0 || !hasRim(pad)) {
+    return pad;
   }
 
-  const circle = new Path().absarc(x, y, drill / 2, 0, 2 * Math.PI, false);
-
-  return [circle.getPoints(segments)];
+  return { ...pad, outline: [...pad.outline, boreRing({ ...pad, radius: pad.drill / 2 })] };
 };
 
-const ringOf = (pad: Pad): Pad =>
-  pad.drill > 0 && hasRim(pad) ? { ...pad, outline: [...pad.outline, ...bore(pad)] } : pad;
+/** Read a path of the importer, such as `M0,0 1,0 1,1Z`: an outline, and then its holes. */
+const ringsOf = (path: string): Rings =>
+  path
+    .split('M')
+    .slice(1)
+    .map((ring) =>
+      ring
+        .replace('Z', '')
+        .split(' ')
+        .map((corner) => {
+          const [x = 0, y = 0] = corner.split(',').map(Number);
+
+          return { x, y };
+        }),
+    );
+
+const isInside = (rings: Rings, bore: Bore) =>
+  boreRing(bore).every((point) => contains(rings, point)) &&
+  rings.every((ring) => distance(bore, ring) > bore.radius);
+
+const upward = (ring: Rings[number]) => ring.map(({ x, y }) => new Vector2(x, -y));
+
+const copperFaces = (path: string, mounts: Board['mounts']): readonly Triangles[] => {
+  const rings = ringsOf(path);
+  const [outline, ...gaps] = rings;
+
+  if (!outline) {
+    return [];
+  }
+
+  const bores = mounts.filter((mount) => isInside(rings, mount)).map(boreRing);
+
+  return [triangulate({ shape: upward(outline), holes: [...gaps, ...bores].map(upward) })];
+};
 
 const geometryOf = (areas: readonly Triangles[]) => {
   const vertices: number[] = [];
@@ -57,7 +100,28 @@ const geometryOf = (areas: readonly Triangles[]) => {
 const padsOn = (face: Board, net: string) =>
   face.parts.flatMap(boardviewPads).filter((pad) => pad.net === net);
 
-/** Light the pads of one net on the realistic board. Each face shows only its own pads. */
+const copperOn = (face: Board, net: string) =>
+  face.nets.filter((item) => item.net === net).flatMap((item) => item.copper);
+
+const lightMaterial = (opacity: number, depthTest: boolean) =>
+  new MeshBasicMaterial({
+    color: diagramInk.selected,
+    transparent: true,
+    opacity,
+    depthTest,
+    depthWrite: false,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+  });
+
+const fill = (mesh: Mesh, areas: readonly Triangles[]) => {
+  mesh.geometry.dispose();
+  mesh.geometry = geometryOf(areas);
+};
+
+/** Light the copper of one net on the realistic board. Each face shows only its own copper. */
 export const glow = (
   board: Board,
 ): {
@@ -68,29 +132,27 @@ export const glow = (
 } => {
   const group = new Group();
 
-  // Solder and legs cover most of a pad, so its light goes through them.
-  const material = new MeshBasicMaterial({
-    color: diagramInk.selected,
-    transparent: true,
-    opacity,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
+  // Parts cover the copper under them. Solder and legs cover most of a pad, so its light goes through.
+  const copperLight = lightMaterial(copperOpacity, true);
+  const padLight = lightMaterial(padOpacity, false);
 
   const sides = [false, true].map((back) => {
-    const mesh = new Mesh(new BufferGeometry(), material);
+    const face = boardFace(board, back);
+    const copper = new Mesh(new BufferGeometry(), copperLight);
+    const pads = new Mesh(new BufferGeometry(), padLight);
 
-    mesh.raycast = () => undefined;
+    for (const mesh of [copper, pads]) {
+      mesh.raycast = () => undefined;
 
-    if (back) {
-      mesh.position.z = -board.thickness;
-      mesh.scale.z = -1;
+      if (back) {
+        mesh.position.z = -board.thickness;
+        mesh.scale.z = -1;
+      }
+
+      group.add(mesh);
     }
 
-    group.add(mesh);
-
-    return { mesh, face: boardFace(board, back) };
+    return { face, copper, pads };
   });
 
   let shown = '';
@@ -108,18 +170,21 @@ export const glow = (
 
       shown = net;
 
-      for (const { mesh, face } of sides) {
-        const areas = padsOn(face, net).flatMap((pad) => landFaces(ringOf(pad)));
+      for (const { face, copper, pads } of sides) {
+        const areas = copperOn(face, net).flatMap((path) => copperFaces(path, board.mounts));
+        const lands = padsOn(face, net).flatMap((pad) => landFaces(ringOf(pad)));
 
-        mesh.geometry.dispose();
-        mesh.geometry = geometryOf(areas);
+        fill(copper, areas);
+        fill(pads, lands);
       }
     },
     dispose() {
-      material.dispose();
+      copperLight.dispose();
+      padLight.dispose();
 
-      for (const { mesh } of sides) {
-        mesh.geometry.dispose();
+      for (const { copper, pads } of sides) {
+        copper.geometry.dispose();
+        pads.geometry.dispose();
       }
     },
   };

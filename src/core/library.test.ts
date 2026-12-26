@@ -46,7 +46,7 @@ const back = [
   partOf('JP1', 'Jumper', ['EXTRA', '3.3V']),
 ];
 
-const face = { copper: [], silk: [], vias: [], openings: [] };
+const face = { copper: [], nets: [], silk: [], vias: [], openings: [] };
 
 const board: Board = {
   title: 'Test board',

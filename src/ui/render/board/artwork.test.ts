@@ -64,7 +64,7 @@ afterEach(() => {
 });
 
 it.each([3, 4])('returns %i rows from the bottom up at the size of each budget', (rows) => {
-  const marked = { ...face, copper: [], silk: [drawn(box(0, 0, 2, 2 / rows))] };
+  const marked = { ...face, copper: [], nets: [], silk: [drawn(box(0, 0, 2, 2 / rows))] };
   const { finish, relief } = paint(marked, rows, flatBrush);
 
   expect([finish.width, finish.height]).toEqual([rows, rows]);

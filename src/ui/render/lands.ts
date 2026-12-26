@@ -160,7 +160,13 @@ export const regions = (rings: Vector2[][]): Shape[] => {
   return paths.toShapes();
 };
 
-const triangulate = ({ shape, holes }: { shape: Vector2[]; holes: Vector2[][] }) => {
+export const triangulate = ({
+  shape,
+  holes,
+}: {
+  shape: Vector2[];
+  holes: Vector2[][];
+}): { faces: number[][]; points: Vector2[] } => {
   const faces = ShapeUtils.triangulateShape(shape, holes);
   const points = holes.length === 0 ? shape : shape.concat(holes.flat());
 

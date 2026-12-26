@@ -123,7 +123,10 @@ const face = {
       metal: Schema.optionalKey(Schema.String),
     }),
   ),
+  /** What the board shows. One shape can hold several nets that a solder bridge joins. */
   copper: Schema.Array(Schema.String),
+  /** The copper of each net by itself, bridges left out. */
+  nets: Schema.Array(Schema.Struct({ net: Schema.String, copper: Schema.Array(Schema.String) })),
   silk: Schema.Array(Schema.String),
   parts: Schema.Array(part),
   vias: Schema.Array(Schema.Struct({ ...point, drill: Schema.Finite, tented: Schema.Boolean })),

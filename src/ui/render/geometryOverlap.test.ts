@@ -83,11 +83,12 @@ const scene = (parts: readonly Part[], back = parts): Board => ({
   meshes: {},
   markings: [],
   copper: [],
+  nets: [],
   silk: [],
   openings: [],
   vias: [],
   parts,
-  back: { copper: [], silk: [], openings: [], vias: [], parts: back },
+  back: { copper: [], nets: [], silk: [], openings: [], vias: [], parts: back },
   mounts: parts.flatMap((part) =>
     part.pads
       .filter((pad) => pad.drill > 0)
