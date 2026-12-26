@@ -255,18 +255,25 @@ const connectionButtons = <Message>(
   leads: Leads,
   show: (lead: keyof Leads) => Message,
 ) => {
-  const choice = (lead: keyof Leads, label: string) =>
+  const choice = (lead: keyof Leads) =>
     h.button
-      .attr('aria-label', `${label}: show connections`)
       .disabled(leads[lead] === null)
       .on('click', show(lead))
-      .children(h.span.class('dot ' + lead), label);
+      .children(h.span.class('dot ' + lead), `Show ${lead} connections`);
+
+  const both = leads.red === null && leads.black === null;
+  const missing = leads.red === null ? 'the red lead' : 'the black lead';
+
+  const target = both ? 'each lead' : missing;
+
+  const hint =
+    leads.red === null || leads.black === null ? h.p(`Place ${target} on exposed metal.`) : null;
 
   return h.div
     .class('show-connections')
     .attr('role', 'group')
     .attr('aria-label', 'Show connections')
-    .children(h.span('Show connections'), choice('red', 'Red'), choice('black', 'Black'));
+    .children(choice('red'), choice('black'), hint);
 };
 
 /** What stands in the way of the bench or of the last action, if anything. */

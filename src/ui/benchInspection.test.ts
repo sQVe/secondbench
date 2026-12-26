@@ -1,6 +1,7 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { Component } from 'effect/ui';
+import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 
 import board from '../../boards/ap3012k/board.json';
@@ -81,6 +82,7 @@ it.effect('inspecting a pad explains its part and lights what shares its copper'
 
     scene
       .mounted(drawBoard, { ...padOf('D2', '2'), inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expectNone()
       .expectMount(drawBoard({ ...settings, net: coilSide }))
       .expect(HtmlLocator.role('heading', { name: 'D2 · diode (marked CE)' }))
@@ -105,7 +107,7 @@ it.effect('placing a lead lights nothing until its connections are asked for', (
     const scene = yield* openBoost(settled({}));
     const red = padOf('D2', '2');
     const placed = { ...lifted, red };
-    const redConnections = HtmlLocator.role('button', { name: 'Red: show connections' });
+    const redConnections = HtmlLocator.role('button', { name: 'Show red connections' });
 
     scene
       .expect(redConnections)
@@ -116,6 +118,7 @@ it.effect('placing a lead lights nothing until its connections are asked for', (
       .expect(connections)
       .toBeAbsent()
       .click(redConnections)
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expectNone()
       .expectMount(drawBoard({ ...settings, net: coilSide, leads: placed }))
       .expect(connections)
@@ -131,6 +134,7 @@ it.effect('the state of a repair changes nothing about its connections', () =>
 
     scene
       .mounted(drawBoard, { ...padOf('D2', '2'), inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expect(HtmlLocator.role('button', { name: /^Pad 2/u }))
       .toHaveText(text)
       .loaded('repair', changed)
@@ -145,10 +149,36 @@ it.effect('shows the working voltage to ground for the selected connection', () 
 
     scene
       .mounted(drawBoard, { ...padOf('D2', '2'), inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expect(connections)
-      .toHaveText(/Working board · 3[.]30 V to ground \(estimated\)/u)
+      .toHaveText(/^Working board · Pad 2\s*3[.]30 V to ground \(estimated\)/u)
       .click(HtmlLocator.role('button', { name: /^Pad 1/u }))
       .expect(connections)
-      .toHaveText(/Working board · 5[.]04 V to ground \(estimated\)/u);
+      .toHaveText(/^Working board · Pad 1\s*5[.]04 V to ground \(estimated\)/u);
+  }),
+);
+
+it.effect('explains why a lead on the body cannot show connections', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBoost(settled({}));
+    const red = HtmlLocator.role('button', { name: 'Show red connections' });
+    const black = HtmlLocator.role('button', { name: 'Show black connections' });
+    const actions = HtmlLocator.role('group', { name: 'Show connections' });
+    const body = { ...padOf('D2', '2'), padId: null };
+
+    scene
+      .mounted(drawBoard, { ...body, inspect: false, lift: null })
+      .expect(red)
+      .toBeDisabled()
+      .expect(black)
+      .toBeDisabled()
+      .expect(actions)
+      .toHaveText(/Place each lead on exposed metal/u)
+      .mounted(drawBoard, { ...padOf('D2', '2'), inspect: false, lift: null })
+      .resolve(SendAction, Component.noop)
+      .expect(actions)
+      .toHaveText(/Place the black lead on exposed metal/u)
+      .expect(black)
+      .toBeDisabled();
   }),
 );
