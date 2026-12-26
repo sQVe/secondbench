@@ -67,7 +67,7 @@ export const inspected = (pack: Board, location: Place): Hit | null => {
     : resolvePad(board, location.padId, true);
 };
 
-const describe = (pack: Board, location: Place) => {
+const describe = (pack: Board, location: Place, net: string) => {
   const hit = inspected(pack, location);
 
   if (!hit?.part) {
@@ -84,7 +84,7 @@ const describe = (pack: Board, location: Place) => {
     hit.part.value +
     evidence(pack, hit.part, location.back);
 
-  if (location.padId === null || !hit.pad) {
+  if (location.padId === null || !hit.pad || hit.pad.net !== net) {
     return part;
   }
 
@@ -174,7 +174,7 @@ export const inspector = <Message>(
   }
 
   const part = inspected(pack, location)?.part;
-  const technical = h.p.class('technical').children(describe(pack, location));
+  const technical = h.p.class('technical').children(describe(pack, location, selected.net));
 
   if (!part) {
     return [technical];

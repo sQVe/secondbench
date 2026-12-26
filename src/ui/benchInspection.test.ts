@@ -88,7 +88,9 @@ it.effect('inspecting a pad explains its part and lights what shares its copper'
       .click(outputPads)
       .expectMount(drawBoard({ ...settings, net: '5V' }))
       .expect(coilPads)
-      .toHaveAttribute('aria-pressed', 'false');
+      .toHaveAttribute('aria-pressed', 'false')
+      .expect(HtmlLocator.role('complementary'))
+      .toHaveText(/^(?!.*Net-\(D2-A\)).*$/u);
   }),
 );
 
