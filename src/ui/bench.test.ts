@@ -605,7 +605,14 @@ it.effect('a resumed repair opens on the bench and lifts the leads it had placed
 it.effect('a measurement sends the pads under the leads and shows the reading', () =>
   Effect.gen(function* () {
     const scene = yield* openBench(settled({}));
-    const powered = settled({ sequence: 3, isPowered: true, leads, reading: { _tag: 'volts', volts: 2.8337 } });
+
+    const powered = settled({
+      sequence: 3,
+      isPowered: true,
+      leads,
+      reading: { _tag: 'volts', volts: 2.8337 },
+    });
+
     const powerOn = { id: 'a', action: { _tag: 'switchPower', on: true } } as const;
 
     scene
@@ -817,6 +824,7 @@ it.effect('finishing without a proof says why each reading falls short', () =>
   Effect.gen(function* () {
     const scene = yield* openBench(settled({ sequence: 1 }));
     const finish = { id: 'a', action: { _tag: 'finish' } } as const;
+
     const shortfalls = [
       'notVolts',
       'powerOff',
@@ -824,6 +832,7 @@ it.effect('finishing without a proof says why each reading falls short', () =>
       'otherContacts',
       'outsideGoal',
     ] as const;
+
     const volts = { _tag: 'volts', volts: 2.83 } as const;
     const empty = { _tag: 'ohms', ohms: null } as const;
 
@@ -926,7 +935,10 @@ it.effect.each([
       .resolve(SendAction, Component.noop)
       .mounted(drawBoard, { ...ring, inspect: false, lift: null })
       .resolve(SendAction, Component.noop)
-      .loaded('repair', settled({ sequence: 3, meterMode: 'ohms', leads: { ...leads, black: null } }))
+      .loaded(
+        'repair',
+        settled({ sequence: 3, meterMode: 'ohms', leads: { ...leads, black: null } }),
+      )
       .expect(ohmsChoice)
       .toHaveAttribute('aria-pressed', 'true')
       .expect(meter)

@@ -13,6 +13,7 @@ const working: BenchState = {
     complaint: 'It is dead.',
     sequence: 1,
     isPowered: false,
+    meterMode: 'volts',
     leads,
     removedParts: [],
     fittedParts: [],
