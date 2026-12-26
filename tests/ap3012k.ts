@@ -52,7 +52,12 @@ export const ap3012kOhms = Effect.fnUntraced(function* (
   models?: ReadonlyMap<string, PartModel>,
 ) {
   const board = yield* ap3012kUnpowered(openParts, leads.black, models);
-  const red = board.nodeOf(leads.red) ?? `no node for ${leads.red}`;
+  const red = board.nodeOf(leads.red);
+
+  // A meter on a missing net reads open, which is also what an open coil reads.
+  if (red === undefined) {
+    return yield* Effect.die(new Error(`The board has no net ${leads.red}.`));
+  }
 
   return yield* measureOhms(board, red, solve);
 });

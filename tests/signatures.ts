@@ -83,12 +83,20 @@ export const ohmsBindings: Readonly<Record<string, OhmsBinding>> = {
 };
 
 /** The roles and states that a signature may name. */
-export const boundNames = (
-  id: string,
-): { readonly roles: readonly string[]; readonly states: readonly string[] } => ({
-  roles: Object.keys({ ...bindings[id]?.nets, ...ohmsBindings[id]?.nets }),
-  states: Object.keys({ ...bindings[id]?.circuits, ...ohmsBindings[id]?.openParts }),
-});
+export const boundNames = ({
+  id,
+  instrument,
+}: Signature): { readonly roles: readonly string[]; readonly states: readonly string[] } => {
+  if (instrument === 'ohmmeter') {
+    const { nets = {}, openParts = {} } = ohmsBindings[id] ?? {};
+
+    return { roles: Object.keys(nets), states: Object.keys(openParts) };
+  }
+
+  const { nets = {}, circuits = {} } = bindings[id] ?? {};
+
+  return { roles: Object.keys(nets), states: Object.keys(circuits) };
+};
 
 export const bound = <A>(record: Readonly<Record<string, A>>, key: string): A => {
   const value = record[key];

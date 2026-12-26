@@ -32,7 +32,7 @@ const ohmsCases = ohmsSignatures.flatMap(({ file, signature }) =>
 
 const unboundNames = (items: typeof cases) =>
   items.flatMap(({ file, signature, item }) => {
-    const bindingNames = boundNames(signature.id);
+    const bindingNames = boundNames(signature);
     const roles = [signature.leads.red, signature.leads.black];
     const missingRoles = roles.filter((role) => !bindingNames.roles.includes(role));
     const isStateBound = bindingNames.states.includes(item.state);
@@ -52,7 +52,7 @@ describe('behavior signatures', () => {
   it('gives every signature a case for each state its binding names', () => {
     const missing = signatures.flatMap(({ file, signature }) => {
       const states = new Set<string>(signature.cases.map((item) => item.state));
-      const { states: boundStates } = boundNames(signature.id);
+      const { states: boundStates } = boundNames(signature);
 
       return boundStates.filter((state) => !states.has(state)).map((state) => `${file}: ${state}`);
     });
