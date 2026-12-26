@@ -21,6 +21,7 @@ const bench: PlayerBench = {
 };
 
 const powerOn = { _tag: 'switchPower', on: true } as const;
+const liftRed = { _tag: 'placeLead', lead: 'red', pad: null } as const;
 
 const deskOver = (
   send: Bench['Service']['send'],
@@ -167,11 +168,40 @@ it.effect('a problem stays until the next action', () => {
       );
 
     yield* act(powerOn);
-    yield* act({ _tag: 'finish' });
+    yield* act(liftRed);
     expect(yield* at(2)).toMatchObject({ problem: 'unavailable' });
-    yield* act({ _tag: 'finish' });
+    yield* act(liftRed);
     expect(yield* at(3)).toMatchObject({ problem: null });
   }).pipe(Effect.provide(deskOver(send)));
+});
+
+it.effect('the result of a check replaces an earlier problem', () => {
+  const checked = {
+    ...bench,
+    sequence: 1,
+    finish: { _tag: 'needsEvidence', readings: [] },
+  } as const;
+
+  return Effect.gen(function* () {
+    const { act, states } = yield* Desk;
+
+    yield* act(liftRed);
+    yield* act({ _tag: 'finish' });
+
+    const last = yield* states.pipe(
+      Stream.filter(({ confirmed }) => confirmed.finish !== null),
+      Stream.runHead,
+      Effect.flatMap(Effect.fromOption),
+    );
+
+    expect(last).toMatchObject({ problem: null, confirmed: checked });
+  }).pipe(
+    Effect.provide(
+      deskOver((_, { action }) =>
+        action._tag === 'finish' ? Effect.succeed(checked) : Effect.fail(new BenchUnavailable()),
+      ),
+    ),
+  );
 });
 
 it.effect('the state follows the link', () =>

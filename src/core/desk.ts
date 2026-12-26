@@ -52,14 +52,15 @@ export class Desk extends Context.Service<
         });
 
         const settle = (
-          { id }: Command,
+          { id, action }: Command,
           { problem, bench: answer }: Pick<BenchState, 'problem'> & { bench?: PlayerBench },
         ) =>
           SubscriptionRef.update(state, (current) => ({
             ...current,
             confirmed: newerBench(current.confirmed, answer ?? current.confirmed),
             pending: current.pending.filter((command) => command.id !== id),
-            problem: problem ?? current.problem,
+            // The result of a check matters more than a lead that failed just before it.
+            problem: action._tag === 'finish' ? problem : (problem ?? current.problem),
           }));
 
         const close = SubscriptionRef.update(state, (current) => ({
