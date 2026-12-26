@@ -306,6 +306,7 @@ export const bench = Html.component({
   name: 'Bench',
   props: Schema.Struct({
     board: boardSchema,
+    estimatedVolts: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
     choices: Schema.Array(Schema.Struct({ title: Schema.String, href: Schema.String })),
     /** The repairs to choose from, on a page without one. */
     repairs: Schema.optionalKey(Schema.Array(caseEntry)),
@@ -631,6 +632,7 @@ export const bench = Html.component({
       html.h2('Inspector'),
       ...inspector(html, board, {
         location: model.selection,
+        volts: html.props.estimatedVolts?.[model.litNet],
         net: model.litNet,
         light: (net) => benchMessage.Light({ net }),
       }),

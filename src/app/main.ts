@@ -24,6 +24,7 @@ const loaders = import.meta.glob('../../boards/*/board.json', { import: 'default
 
 const manifest = Schema.Struct({
   title: Schema.String,
+  estimatedVolts: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
   default: Schema.optionalKey(Schema.Boolean),
 });
 
@@ -36,7 +37,13 @@ const catalog = Object.entries(manifests).map(([path, data]) => {
     throw new Error('Incomplete board pack ' + path);
   }
 
-  return { title: entry.title, default: entry.default, id, load };
+  return {
+    title: entry.title,
+    default: entry.default,
+    estimatedVolts: entry.estimatedVolts,
+    id,
+    load,
+  };
 });
 
 const query = new URLSearchParams(location.search);
@@ -103,7 +110,14 @@ const showBoard = Effect.fnUntraced(function* (
   const repair = Layer.merge(RepairState.layer, SendAction.layer).pipe(Layer.provide(desk));
   const services = Layer.merge(Renderer.layer(board, painters), repair);
 
-  const props = { board, choices, repairs, isRepair: requestedCase !== null };
+  const props = {
+    board,
+    choices,
+    repairs,
+    estimatedVolts: selected.estimatedVolts ?? {},
+    isRepair: requestedCase !== null,
+  };
+
   const application = BrowserHost.mount(bench, props, root).pipe(Layer.provide(services));
 
   return yield* Layer.launch(application);
