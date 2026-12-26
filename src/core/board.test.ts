@@ -21,16 +21,19 @@ it('takes a part off both faces and keeps its pads', () => {
 
 const decode = (value: unknown) => Effect.runSync(parseBoard(value));
 
-it('explains how to replace an old board or open a newer board', () => {
+const problem = (input: unknown) => boardProblem(Effect.runSync(Effect.flip(parseBoard(input))));
+
+it('distinguishes retired and newer board formats from malformed data', () => {
   const fields = Object.entries(board).filter(([key]) => key !== 'version');
   const old = Object.fromEntries(fields);
 
-  expect(() => decode(old)).toThrow('Import the KiCad layout again');
-  expect(() => decode({ ...board, version: 2 })).toThrow('Update secondbench');
+  expect(problem(old)).toBe('outdated');
+  expect(problem({ ...board, version: 0 })).toBe('outdated');
+  expect(problem({ ...board, version: 2 })).toBe('newer');
+  expect(problem({ ...board, version: 1.5 })).toBe('malformed');
+  expect(problem([])).toBe('malformed');
+  expect(problem({ ...board, extra: 1 })).toBe('malformed');
   expect(() => decode({ ...board, extra: 1 })).toThrow('extra');
-  expect(boardProblem(old)).toContain('Import the KiCad layout again');
-  expect(boardProblem({ ...board, version: 2 })).toContain('Update secondbench');
-  expect(boardProblem({ ...board, extra: 1 })).toContain('malformed');
   expect(decode(board).version).toBe(1);
 });
 

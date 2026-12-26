@@ -10,90 +10,39 @@ import {
 
 import { boardFace, boardviewPads, copperAreas } from '../../../core/board.ts';
 import type { Board, Pad } from '../../../core/board.ts';
-import type { Point } from '../geometry.ts';
-import { contains, distance, hasRim, landFaces, triangulate } from '../lands.ts';
+import { hasRim, landFaces, triangulate } from '../lands.ts';
 import { diagramInk } from './finish.ts';
 
 type Triangles = ReturnType<typeof landFaces>[number];
 
 type Rings = Board['outline'];
 
-interface Bore {
-  readonly x: number;
-  readonly y: number;
-  readonly radius: number;
-  readonly slot?: Rings[number] | undefined;
-}
-
 const segments = 32;
 const padOpacity = 0.72;
 const copperOpacity = 0.7;
-
-const boreRing = ({ x, y, radius, slot }: Bore): Rings[number] =>
-  slot ?? new Path().absarc(x, y, radius, 0, 2 * Math.PI, false).getPoints(segments);
 
 const ringOf = (pad: Pad): Pad => {
   if (pad.drill === 0 || !hasRim(pad)) {
     return pad;
   }
 
-  return { ...pad, outline: [...pad.outline, boreRing({ ...pad, radius: pad.drill / 2 })] };
-};
+  const hole =
+    pad.slot ??
+    new Path().absarc(pad.x, pad.y, pad.drill / 2, 0, 2 * Math.PI, false).getPoints(segments);
 
-const side = (a: Point, b: Point, p: Point) =>
-  (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-
-const overlaps = (a: number, b: number, c: number, d: number) =>
-  Math.max(a, b) >= Math.min(c, d) && Math.max(c, d) >= Math.min(a, b);
-
-const crossesSlot = (ring: Rings[number], slot: Rings[number]) =>
-  ring.some((a, i) => {
-    const b = ring.at(i - 1) ?? a;
-
-    if (contains([slot], a)) {
-      return true;
-    }
-
-    return slot.some((c, j) => {
-      const d = slot.at(j - 1) ?? c;
-
-      if (!overlaps(a.x, b.x, c.x, d.x) || !overlaps(a.y, b.y, c.y, d.y)) {
-        return false;
-      }
-
-      return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
-    });
-  });
-
-const isInside = (rings: Rings, bore: Bore) => {
-  if (!contains(rings, bore)) {
-    return false;
-  }
-
-  const { slot } = bore;
-
-  if (slot) {
-    return (
-      slot.every((point) => contains(rings, point)) &&
-      !rings.some((ring) => crossesSlot(ring, slot))
-    );
-  }
-
-  return rings.every((ring) => distance(bore, ring) > bore.radius);
+  return { ...pad, outline: [...pad.outline, hole] };
 };
 
 const upward = (ring: Rings[number]) => ring.map(({ x, y }) => new Vector2(x, -y));
 
-const copperFaces = (rings: Rings, mounts: Board['mounts']): readonly Triangles[] => {
+const copperFaces = (rings: Rings): readonly Triangles[] => {
   const [outline, ...gaps] = rings;
 
   if (!outline) {
     return [];
   }
 
-  const bores = mounts.filter((mount) => isInside(rings, mount)).map(boreRing);
-
-  return [triangulate({ shape: upward(outline), holes: [...gaps, ...bores].map(upward) })];
+  return [triangulate({ shape: upward(outline), holes: gaps.map(upward) })];
 };
 
 const geometryOf = (areas: readonly Triangles[]) => {
@@ -153,9 +102,9 @@ export const glow = (
   dispose: () => void;
 } => {
   const group = new Group();
-  const drills = board.milling ? [] : board.mounts;
 
   // Parts cover the copper under them. Solder and legs cover most of a pad, so its light goes through.
+  // The two layers deliberately add up on bare pads so contact points stand out from tracks.
   const copperLight = lightMaterial(copperOpacity, true);
   const padLight = lightMaterial(padOpacity, false);
 
@@ -196,7 +145,7 @@ export const glow = (
       shown = '';
 
       for (const { face, copper, pads } of sides) {
-        const areas = copperOn(face, net).flatMap((rings) => copperFaces(rings, drills));
+        const areas = copperOn(face, net).flatMap(copperFaces);
         const lands = padsOn(face, net).flatMap((pad) => landFaces(ringOf(pad)));
 
         fill(copper, areas);

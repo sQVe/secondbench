@@ -177,9 +177,9 @@ def net_copper(copper):
             item.TransformShapeToPolygon(shapes, copper, 0, error, k.ERROR_INSIDE)
     for shapes in nets.values():
         shapes.Simplify()
-        # A milling plan can join several drills into one opening.
-        if milled_cuts is not None:
-            shapes.BooleanSubtract(milled_cuts)
+        # A hole can cross the edge of a track or overlap another drill.
+        if drill_cuts is not None:
+            shapes.BooleanSubtract(drill_cuts)
     return [dict(net=net, copper=paths(nets[net])) for net in sorted(nets)]
 
 
@@ -376,11 +376,11 @@ def tooling():
         return mounts, {}, None
     cuts.Simplify()
     if len(mounts) <= 300 and cuts.OutlineCount() == len(mounts):
-        return mounts, {}, None
+        return mounts, {}, cuts
     return mounts, machining_plan(cuts), cuts
 
 
-mounts, milling, milled_cuts = tooling()
+mounts, milling, drill_cuts = tooling()
 
 
 if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():

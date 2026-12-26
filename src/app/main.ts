@@ -1,4 +1,4 @@
-import { Cause, Effect, Layer, Schema, Stream, SubscriptionRef } from 'effect';
+import { Cause, Effect, Layer, Result, Schema, Stream, SubscriptionRef } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { BrowserHost } from 'effect/ui/html';
@@ -75,14 +75,25 @@ const showBoard = Effect.fnUntraced(function* (
 
   const data = yield* Effect.promise(selected.load);
 
-  const board = yield* parseBoard(data).pipe(
-    Effect.catch((error) => Effect.as(Effect.logError('Invalid board pack', error), null)),
-  );
+  const loaded = yield* Effect.result(parseBoard(data));
 
-  if (!board) {
-    return yield* showNotice(boardProblem(data));
+  if (Result.isFailure(loaded)) {
+    const problem = boardProblem(loaded.failure);
+
+    if (problem === 'outdated') {
+      return yield* showNotice('This board format is out of date. Import the KiCad layout again.');
+    }
+
+    if (problem === 'newer') {
+      return yield* showNotice('Update secondbench to read this newer board format.');
+    }
+
+    yield* Effect.logError('Invalid board pack', loaded.failure);
+
+    return yield* showNotice('This board pack is malformed. Import the KiCad layout again.');
   }
 
+  const board = loaded.success;
   const painters = yield* openPainters;
 
   yield* Effect.sync(() => {

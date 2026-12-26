@@ -9,7 +9,7 @@ import bmv080 from '../../../../boards/bmv080/board.json';
 import gm702b from '../../../../boards/gm702b/board.json';
 import { copperRings } from '../../../core/board.ts';
 import type { Board } from '../../../core/board.ts';
-import { contains } from '../lands.ts';
+import { contains, hasRim } from '../lands.ts';
 import { glow } from './glow.ts';
 
 const drilled = board.parts.find(({ reference }) => reference === 'J3')?.pads[1];
@@ -88,10 +88,6 @@ it.each([
 const ringArea = (ring: Board['outline'][number]) =>
   Math.abs(ShapeUtils.area(ring.map(({ x, y }) => new Vector2(x, y))));
 
-// A round drill is drawn as a regular polygon with 64 sides.
-const sides = 64;
-const unitArea = (sides * Math.sin((2 * Math.PI) / sides)) / 2;
-
 const pathArea = (path: string, mounts: Board['mounts']) => {
   const rings = copperRings(path);
   const [outline, ...holes] = rings;
@@ -100,13 +96,11 @@ const pathArea = (path: string, mounts: Board['mounts']) => {
     throw new Error('Missing copper outline');
   }
 
-  const copper = holes.reduce((rest, hole) => rest - ringArea(hole), ringArea(outline));
-  const drills = mounts.filter((mount) => contains(rings, mount));
+  for (const mount of mounts) {
+    expect(contains(rings, mount)).toBe(false);
+  }
 
-  return drills.reduce(
-    (rest, { radius, slot }) => rest - (slot ? ringArea(slot) : unitArea * radius ** 2),
-    copper,
-  );
+  return holes.reduce((rest, hole) => rest - ringArea(hole), ringArea(outline));
 };
 
 const isMesh = (child: Object3D | undefined): child is Mesh => child instanceof Mesh;
@@ -204,10 +198,8 @@ it('does not cut a slot across a notch in the copper boundary', () => {
     { x: 1, y: 4 },
   ];
 
-  const mount = { x: 5, y: 3, radius: 1, slot };
-  const copper = ['M0,0 7,0 7,5 8,5 8,0 10,0 10,6 0,6Z'];
-  const light = glow({ ...board, mounts: [mount], nets: [{ net: 'notched', copper }] });
-  light.show('notched', true);
-  expect(litArea(light.group.children[0])).toBeCloseTo(55);
-  light.dispose();
+  const outline = copperRings('M0,0 7,0 7,5 8,5 8,0 10,0 10,6 0,6Z');
+  const pad = { ...flat, x: 5, y: 3, slot, drill: 2, outline };
+  expect(hasRim(pad)).toBe(false);
+  expect(hasRim({ ...pad, outline: copperRings('M0,0 10,0 10,6 0,6Z') })).toBe(true);
 });
