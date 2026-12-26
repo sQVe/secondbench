@@ -7,6 +7,13 @@ import type { ApiOutdated, BenchesFull, OpenedBench } from '../core/api.ts';
 
 const keyOf = (caseId: string) => `secondbench.session.${caseId}`;
 
+/** Let the next opening of the case start a new bench. */
+export const forgetRepair = Effect.fn('forgetRepair')(function* (caseId: string) {
+  const store = yield* KeyValueStore.KeyValueStore;
+
+  yield* store.remove(keyOf(caseId));
+});
+
 /** Go on with the bench that this tab had open for the case, or open a new one. */
 export const openRepair: (
   caseId: string,

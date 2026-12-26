@@ -65,6 +65,10 @@ imports = ["api", "board", "desk", "projection"]
 path = "src/app/repairSession.ts"
 imports = ["api"]
 
+[modules.review]
+path = "src/ui/review.ts"
+imports = ["api", "projection", "repair"]
+
 [modules.server]
 path = "server/server.ts"
 imports = ["api"]
@@ -83,7 +87,7 @@ imports = ["circuit"]
 
 [modules.ui]
 path = "src/ui/bench.ts"
-imports = ["api", "board", "projection", "render", "repair"]
+imports = ["api", "board", "projection", "render", "repair", "review"]
 
 [modules.voltmeter]
 path = "src/core/voltmeter.ts"

@@ -4,7 +4,7 @@ import { KeyValueStore } from 'effect/persistence';
 
 import { Bench, SessionMissing } from '../core/api.ts';
 import type { PlayerBench } from '../core/api.ts';
-import { openRepair } from './repairSession.ts';
+import { forgetRepair, openRepair } from './repairSession.ts';
 
 const caseId = 'board/case';
 
@@ -70,13 +70,15 @@ it.effect('a reload goes on with the same bench, and a restarted server gives a 
     });
 
     expect(yield* openRepair('board/other')).toMatchObject({ session: 'session-2' });
+    yield* forgetRepair('board/other');
+    expect(yield* openRepair('board/other')).toMatchObject({ session: 'session-3' });
     restart();
 
     expect(yield* openRepair(caseId)).toMatchObject({
-      session: 'session-3',
+      session: 'session-4',
       bench: { sequence: 0 },
     });
 
-    expect(yield* openRepair(caseId)).toMatchObject({ session: 'session-3' });
+    expect(yield* openRepair(caseId)).toMatchObject({ session: 'session-4' });
   }).pipe(Effect.provide(Layer.merge(bench, KeyValueStore.layerMemory)));
 });

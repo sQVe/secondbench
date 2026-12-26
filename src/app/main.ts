@@ -10,7 +10,7 @@ import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
 import { RepairState, SendAction } from '../ui/repair.ts';
 import { remoteBench } from './remoteBench.ts';
-import { openRepair } from './repairSession.ts';
+import { forgetRepair, openRepair } from './repairSession.ts';
 
 const root = document.querySelector('#root');
 
@@ -103,6 +103,12 @@ const showConnecting = Effect.gen(function* () {
 
 const showRepair = Effect.fnUntraced(
   function* (caseId: string) {
+    if (query.has('again')) {
+      yield* forgetRepair(caseId);
+      // A reload must go on with the new bench.
+      history.replaceState(null, '', `?case=${encodeURIComponent(caseId)}`);
+    }
+
     const opened = yield* Effect.raceFirst(openRepair(caseId), showConnecting);
     const { board } = opened.bench;
 
