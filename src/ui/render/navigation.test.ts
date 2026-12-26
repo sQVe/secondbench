@@ -14,7 +14,7 @@ const initialDisplay: Display = {
   net: '',
   leads: { red: null, black: null },
   removedParts: [],
-  lighting: { diffused: true, brightness: 100, reflection: 80, angle: 0 },
+  lighting: { brightness: 100, reflection: 80, angle: 0 },
   mode: 'Microscope',
 };
 

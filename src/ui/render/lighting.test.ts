@@ -17,7 +17,6 @@ import { fakeContext } from './fixtures/fakeContext.ts';
 import { lightingChanges, microscope, reflections } from './lighting.ts';
 
 const front = {
-  diffused: true,
   angle: 0,
   rotation: 0,
   populated: true,
@@ -34,7 +33,6 @@ it.each([
   ['camera movement', front, { ...front }, idle],
   ['brightness', front, { ...front, brightness: 120 }, { ...idle, exposure: true }],
   ['reflection', front, { ...front, reflection: 0 }, { ...idle, reflection: true }],
-  ['diffuser', front, { ...front, diffused: false }, { ...all, exposure: false }],
   ['lamp angle', front, { ...front, angle: 90 }, { ...all, exposure: false }],
   ['flip', front, { ...front, rotation: Math.PI }, { ...idle, shadow: true }],
   ['interrupted flip', { ...front, rotation: 1.5 }, front, { ...idle, shadow: true }],
@@ -98,7 +96,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('switches the source and glare independently without changing metal finishes', () => {
+it('keeps soft lighting and metal finishes when lowering glare', () => {
   const { canvas, context } = fakeContext();
   const renderer = new WebGLRenderer({ canvas, context });
   const scene = new Scene();
@@ -111,12 +109,8 @@ it('switches the source and glare independently without changing metal finishes'
 
   light.adjust(front);
   const soft = scene.environment;
-  const radius = lamp?.shadow.radius ?? 0;
 
-  light.adjust({ ...front, diffused: false });
-  expect(lamp?.shadow.radius).toBeLessThan(radius);
-  expect(scene.environment).not.toBe(soft);
-  expect(finish.envMap).toBe(scene.environment);
+  expect(lamp?.shadow.radius).toBeGreaterThan(1);
   light.adjust({ ...front, reflection: 0 });
   expect(light.glare.value).toBe(0);
   expect(finish.metalness).toBe(0.8);

@@ -18,7 +18,6 @@ import type { Board } from '../../core/board.ts';
 import { radians } from './placement.ts';
 
 export interface Lighting {
-  readonly diffused: boolean;
   readonly brightness: number;
   readonly reflection: number;
   readonly angle: number;
@@ -39,7 +38,7 @@ export const lightingChanges = (
     return { lamp: true, shadow: true, exposure: true, reflection: true };
   }
 
-  const lamp = previous.angle !== next.angle || previous.diffused !== next.diffused;
+  const lamp = previous.angle !== next.angle;
   const parts = previous.removed !== next.removed;
   const turned = previous.rotation !== next.rotation;
   const swapped = parts || previous.populated !== next.populated;
@@ -62,7 +61,6 @@ const margin = 0.8;
 
 const pitch = -0.1;
 const diffused = { lamp: 1.55, fill: 0.42, contact: 0.88, blur: 7, panel: 1.2, intensity: 3.2 };
-const direct = { lamp: 2.85, fill: 0.12, contact: 0.36, blur: 1.5, panel: 0.38, intensity: 12 };
 const heightFactor = 1.65;
 const coneDegrees = 30;
 const baseRotation = 0.25;
@@ -92,7 +90,7 @@ export const reflections = (scene: Scene): void => {
   });
 };
 
-const studio = (renderer: WebGLRenderer, source: typeof diffused) => {
+const studio = (renderer: WebGLRenderer) => {
   const room = new RoomEnvironment();
 
   const panels = [
@@ -103,8 +101,8 @@ const studio = (renderer: WebGLRenderer, source: typeof diffused) => {
   for (const { x, y, width, height, color } of panels) {
     const softbox = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ color }));
 
-    softbox.material.color.multiplyScalar(source.intensity);
-    softbox.scale.setScalar(source.panel);
+    softbox.material.color.multiplyScalar(diffused.intensity);
+    softbox.scale.setScalar(diffused.panel);
     softbox.position.set(x, y, 2);
     softbox.lookAt(0, 0, 0);
     room.add(softbox);
@@ -165,11 +163,10 @@ export const microscope = (
   adjust: (frame: LightFrame) => void;
   dispose: () => void;
 } => {
-  let soft = studio(renderer, diffused);
-  let hard = studio(renderer, direct);
+  let { environment, reflectance } = studio(renderer);
   const glare = { value: 1 };
 
-  scene.environment = soft.environment.texture;
+  scene.environment = environment.texture;
   scene.environmentIntensity = roomFill;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -197,23 +194,21 @@ export const microscope = (
   let previous: LightFrame | undefined;
 
   const release = () => {
-    soft.environment.dispose();
-    hard.environment.dispose();
+    environment.dispose();
     lamp.shadow.dispose();
     contact.shadow.dispose();
 
     // Every renderer shares this table. On restore three.js forgets that the old context used it,
     // so its listener would keep the renderer alive after the board closes.
-    if (soft.reflectance instanceof Texture) {
-      soft.reflectance.dispose();
+    if (reflectance instanceof Texture) {
+      reflectance.dispose();
     }
   };
 
   const restore = () => {
     // The environment was rendered into a GPU target and has no source image to upload again.
-    soft = studio(renderer, diffused);
-    hard = studio(renderer, direct);
-    scene.environment = soft.environment.texture;
+    ({ environment, reflectance } = studio(renderer));
+    scene.environment = environment.texture;
     previous = undefined;
   };
 
@@ -233,14 +228,7 @@ export const microscope = (
       }
 
       if (changes.lamp) {
-        const source = settings.diffused ? diffused : direct;
         const angle = radians(settings.angle - offset);
-
-        scene.environment = (settings.diffused ? soft : hard).environment.texture;
-        lamp.intensity = source.lamp * distanceSquared;
-        lamp.shadow.radius = source.blur;
-        fill.intensity = source.fill;
-        contact.intensity = source.contact;
 
         scene.environmentRotation.set(pitch, baseRotation, angle);
         lamp.position.copy(lamp.target.position);
