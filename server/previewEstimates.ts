@@ -1,7 +1,8 @@
-import { Config, Effect, Layer, ManagedRuntime, Option, Redacted } from 'effect';
+import { Config, Effect, Layer, ManagedRuntime } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 
 import { Answers } from './estimates/answers.ts';
+import { commandModel } from './estimates/command.ts';
 import { estimateParts, savedEstimates } from './estimates/estimates.ts';
 import type { Description, Estimates } from './estimates/estimates.ts';
 import { PartModel } from './estimates/model.ts';
@@ -26,16 +27,24 @@ interface Job<A, R, E> {
   readonly otherwise: A;
 }
 
-const keyed = Config.Redacted('SECONDBENCH_AI_KEY').pipe(
-  Config.option,
-  Effect.map((key) => Option.isSome(key) && Redacted.value(key.value) !== ''),
-);
+const given = (name: string) =>
+  Config.String(name).pipe(
+    Config.withDefault(''),
+    Effect.map((value) => value !== ''),
+  );
+
+const keyedModel = PartModel.layer.pipe(Layer.provide(FetchHttpClient.layer));
+
+/** Return the model that the settings name, or nothing if the AI is off. */
+const chosenModel = Effect.gen(function* () {
+  if (yield* given('SECONDBENCH_AI_COMMAND')) {
+    return commandModel;
+  }
+
+  return (yield* given('SECONDBENCH_AI_KEY')) ? keyedModel : undefined;
+});
 
 const failed: Estimates = { sent: 0, estimates: [], stopped: 'unavailable' };
-
-const asking = Layer.mergeAll(Answers.layer, PartModel.layer, Spending.layer).pipe(
-  Layer.provide(FetchHttpClient.layer),
-);
 
 const serve = async <A, R, E>({ services, run, otherwise }: Job<A, R, E>, signal?: AbortSignal) => {
   // A runtime keeps a failed start for good, so each board gets its own.
@@ -59,10 +68,10 @@ const serve = async <A, R, E>({ services, run, otherwise }: Job<A, R, E>, signal
   }
 };
 
-/** Ask the hosted model with the key in the environment. Without a key it is off. */
+/** Ask the hosted model with the command or the key in the environment. Without either it is off. */
 export const localEstimator: Estimator = {
   async look(descriptions) {
-    if (!(await Effect.runPromise(keyed))) {
+    if (!(await Effect.runPromise(chosenModel))) {
       return undefined;
     }
 
@@ -75,8 +84,14 @@ export const localEstimator: Estimator = {
     return { estimates, left: left.length };
   },
   async estimate(descriptions, signal) {
-    const job = { services: asking, run: estimateParts(descriptions), otherwise: failed };
+    const model = await Effect.runPromise(chosenModel);
 
-    return (await Effect.runPromise(keyed)) ? serve(job, signal) : failed;
+    if (!model) {
+      return failed;
+    }
+
+    const services = Layer.mergeAll(Answers.layer, model, Spending.layer);
+
+    return serve({ services, run: estimateParts(descriptions), otherwise: failed }, signal);
   },
 };

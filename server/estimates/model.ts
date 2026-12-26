@@ -15,11 +15,12 @@ export interface ModelAnswer {
 }
 
 const address = 'https://api.anthropic.com/v1/messages';
-const model = 'claude-opus-5-6';
+
+export const model = 'claude-opus-5-6';
 
 /** The answer is short, but the model thinks first and that counts too. */
-const outputTokens = 4000;
-const effort = 'high';
+export const outputTokens = 4000;
+export const effort = 'high';
 
 // Millionths of a dollar for one token. Writing to the cache is the dearest way to send one.
 const price = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 };
@@ -27,7 +28,7 @@ const price = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 };
 const smallest = 0.1;
 const largest = 200;
 
-const answerSchema = {
+export const answerSchema = {
   type: 'object',
   properties: {
     what: { type: 'string' },
@@ -48,16 +49,16 @@ const shortened = 12;
 /** Names what gave an answer: the model and a short hash of what it was asked. */
 export const modelVersion = `${model} ${question.digest('hex').slice(0, shortened)}`;
 
-const answer = Schema.fromJsonString(
-  Schema.Struct({
-    fitted: Schema.Boolean,
-    kind: Schema.Literals([...partKinds, 'contact']),
-    w: Schema.Finite,
-    h: Schema.Finite,
-    opposite: Schema.Boolean,
-    conf: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
-  }),
-);
+const answer = Schema.Struct({
+  fitted: Schema.Boolean,
+  kind: Schema.Literals([...partKinds, 'contact']),
+  w: Schema.Finite,
+  h: Schema.Finite,
+  opposite: Schema.Boolean,
+  conf: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+});
+
+const answerText = Schema.fromJsonString(answer);
 
 const count = Schema.optionalKey(Schema.NullOr(Schema.Finite));
 
@@ -115,12 +116,12 @@ const costOf = ({ usage }: Message) =>
       usage.output_tokens * price.output,
   );
 
-const readAnswer = ({ stop_reason: stopped, content }: Message): PartEstimate | undefined => {
-  const text = content.find((block) => block.type === 'text')?.text ?? '';
-  const decoded = Schema.decodeOption(answer)(text);
+/** Return what an answer says, or nothing if it makes no sense. */
+export const readEstimate = (said: unknown): PartEstimate | undefined => {
+  const decoded = Schema.decodeUnknownOption(answer)(said);
   const found = Option.getOrUndefined(decoded);
 
-  if (stopped !== 'end_turn' || !found) {
+  if (!found) {
     return undefined;
   }
 
@@ -144,6 +145,13 @@ const readAnswer = ({ stop_reason: stopped, content }: Message): PartEstimate | 
   };
 };
 
+const readAnswer = ({ stop_reason: stopped, content }: Message): PartEstimate | undefined => {
+  const text = content.find((block) => block.type === 'text')?.text ?? '';
+  const said = Schema.decodeOption(answerText)(text);
+
+  return stopped === 'end_turn' ? readEstimate(Option.getOrUndefined(said)) : undefined;
+};
+
 const status = {
   ok: 200,
   invalid: 400,
@@ -155,7 +163,9 @@ const status = {
 };
 
 const unsure = new Set([status.timeout, status.conflict]);
-const ofThisPart = new Set([status.invalid, status.large, ...unsure]);
+
+/** These HTTP statuses say nothing about the next part. */
+export const ofThisPart: ReadonlySet<number> = new Set([status.invalid, status.large, ...unsure]);
 
 const retries = 3;
 /** In seconds. */

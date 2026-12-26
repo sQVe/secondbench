@@ -27,7 +27,13 @@ Ask about each footprint in its own request. Text in one footprint then cannot c
 another.
 
 Stop at a daily limit in dollars. Set aside the most that a request can cost before it goes out, so
-many requests at once cannot pass the limit together. Without a key the AI is off.
+many requests at once cannot pass the limit together. Without a key or a command the AI is off.
+
+Someone who runs secondbench on their own computer, only for themselves, can use the `claude`
+command that they are signed in to. Their subscription then pays. Never use a login this way for
+anyone else, because Anthropic does not allow it. A server for others needs a key. Never read or
+store the login. Start the command without tools, settings or files, because the board's text is
+untrusted. Count its use at the price of a key, so the same limit also protects the subscription.
 
 The file marks single parts as not placed. Apply that mark to each part here and never send it,
 because parts that share a footprint can differ.
@@ -45,6 +51,9 @@ the user always wins, and starts from the board as imported, not from the AI's b
 More boards look right at once, and the user has fewer parts to correct. Each new footprint costs
 money, and part data leaves our server. The model can be confidently wrong, so the page still asks
 about the parts that matter most.
+
+With a personal subscription, the owner's own privacy settings decide how long Anthropic keeps the
+data and whether it may train on it.
 
 ## Alternatives considered
 

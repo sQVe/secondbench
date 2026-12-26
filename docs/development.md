@@ -47,6 +47,12 @@ start the server with a key for the Anthropic API in `SECONDBENCH_AI_KEY`. It sp
 day, in UTC. Set `SECONDBENCH_AI_DAILY_LIMIT` to another number of dollars. The server counts what
 it spent in `secondbench/spending.sqlite` in your state folder, usually `~/.local/state`.
 
+To use your own Claude subscription instead, set `SECONDBENCH_AI_COMMAND` to `claude` after you sign
+in to that command. Use this only on your own computer and only for yourself. The daily limit then
+counts what the same use would cost with a key. The command replaces the key if you set both. Your
+[privacy settings](https://claude.ai/settings/data-privacy-controls) decide whether Anthropic may
+train on what you send.
+
 It keeps the answers in `secondbench/estimates.sqlite` there, so nobody pays twice for the same
 part. To ask again about every part, stop the server and delete that file.
 
