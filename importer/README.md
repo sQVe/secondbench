@@ -111,6 +111,9 @@ The worker combines dense or overlapping bores into a milling plan. It allows up
 64,000 points around drilled holes. On the keyboard layout, `checkBores` checks that every drill
 center stays open and that probes make no contact there on either face.
 
+If KiCad can't close the outline of a layout, its import fails. To measure it anyway with an
+estimated outline, set `ESTIMATE_OUTLINE_SHA256` to the SHA-256 of that unzipped layout for one run.
+
 Read each pack's reports/trial.json alongside its trial.json. A body match requires the annotated
 family and both dimensions within 20% of their estimates. Neutral envelopes earn no credit, unless
 the importer states their type. The view then draws a plain box with that label. Area weights

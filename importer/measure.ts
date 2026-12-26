@@ -68,7 +68,6 @@ const resolve = (board: Board, back: boolean) => {
       size: body ? [body.width, body.height] : null,
       directions,
       bends: pins.filter((pin) => !insideSocket(pin)).map((pin) => pin.row),
-      bendsWithSocketPins: pins.map((pin) => pin.row),
       finish: info.finish,
       terminals: info.terminals,
       conflict: info.conflict,

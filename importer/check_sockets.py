@@ -309,11 +309,11 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(self.measured(axial)["bends"], [1, 0])
         self.assertEqual(self.measured(axial, self.part("b", [(1, -3.8, 0)], x=-3.8))["bends"], [0])
 
-    def test_pins_inside_an_upward_socket_are_counted_apart(self):
+    def test_pins_inside_an_upward_socket_are_not_counted(self):
         grid = dict(kind="socket", evidence="vertical-grid", axis=0, rows=1, pitch=2.54, spacing=0, depth=8)
         pins = [(1, 0, -1.27, 1), (2, 0, 1.27, 1)]
         found = self.measured(self.part("a", pins, grid | dict(width=2.54, height=5.08)))
-        self.assertEqual((found["bends"], found["bendsWithSocketPins"]), ([], [0, 0]))
+        self.assertEqual(found["bends"], [])
 
 
 if __name__ == "__main__":
