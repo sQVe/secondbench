@@ -305,7 +305,7 @@ export const surface = (
 
   const render = (camera: ReturnType<typeof rig.frame>, lighting: Lighting) => {
     light.adjust({ ...lighting, rotation: root.rotation.y, populated: assembly.visible, removed });
-    screen.draw(camera);
+    screen.draw(camera, assembly.visible);
   };
 
   const showLead = (name: Lead, display: Display, camera: ReturnType<typeof rig.frame>) => {

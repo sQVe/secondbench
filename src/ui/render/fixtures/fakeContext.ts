@@ -1,5 +1,5 @@
 const sampler = 0x8b_5e;
-const maps = ['dfgLUT', 'map', 'bumpMap', 'envMap', 'tDiffuse'];
+const maps = ['dfgLUT', 'map', 'bumpMap', 'envMap', 'tDiffuse', 'depthMap'];
 
 /**
  * Runs the real three.js resource tracking without a GPU. Like a browser, it ignores deletes while

@@ -81,7 +81,7 @@ canvas {
   cursor: crosshair;
 }
 canvas {
-  filter: drop-shadow(0 10px 12px #0007);
+  filter: drop-shadow(-6px 16px 27px #0006);
 }
 aside {
   display: flex;

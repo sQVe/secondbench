@@ -126,19 +126,36 @@ const coated = () => {
   const mask = new MeshPhysicalMaterial({
     roughness: 1,
     metalness: 1,
-    bumpScale: 2.2,
-    clearcoat: 0.58,
-    clearcoatRoughness: 0.21,
+    bumpScale: 1.65,
+    specularIntensity: 0.68,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.4,
   });
 
   // Only the mask lies between metal and ink in roughness. The reflection slider changes metalness.
   mask.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <normal_fragment_maps>',
+        `// Sample both sides of each ridge and soften the profile at close range.
+        vec2 stepX = dFdx(vBumpMapUv);
+        vec2 stepY = dFdy(vBumpMapUv);
+        vec2 slope = vec2(
+          texture2D(bumpMap, vBumpMapUv + stepX, 0.85).r - texture2D(bumpMap, vBumpMapUv - stepX, 0.85).r,
+          texture2D(bumpMap, vBumpMapUv + stepY, 0.85).r - texture2D(bumpMap, vBumpMapUv - stepY, 0.85).r
+        );
+        normal = perturbNormalArb(-vViewPosition, normal, slope * bumpScale, faceDirection);`,
+      )
       .replace('#include <clearcoat_normal_fragment_maps>', 'clearcoatNormal = normal;')
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
-       material.clearcoat *= smoothstep(0.3, 0.46, roughnessFactor) * (1.0 - smoothstep(0.56, 0.73, roughnessFactor));`,
+        float varnish = smoothstep(0.3, 0.46, roughnessFactor) * (1.0 - smoothstep(0.56, 0.73, roughnessFactor));
+        material.clearcoat *= varnish;
+        vec2 cell = floor(vBumpMapUv * vec2(textureSize(bumpMap, 0)));
+        float grain = fract(52.982 * fract(dot(cell, vec2(0.06711, 0.00584)))) - 0.5;
+        float coverage = 1.0 - smoothstep(1.0, 4.0, length(fwidth(vBumpMapUv) * vec2(textureSize(bumpMap, 0))));
+        material.diffuseContribution *= 1.0 + grain * 0.072 * varnish * coverage;`,
       );
   };
 

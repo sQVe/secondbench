@@ -7,7 +7,7 @@ import { packageBody, shielded } from './packages.ts';
 import type { StepData } from './stepData.ts';
 
 const finishes = {
-  metal: { metalness: 0.78, roughness: 0.32 },
+  metal: { metalness: 0.78, roughness: 0.41 },
   epoxy: { metalness: 0.02, roughness: 0.69 },
   ceramic: { metalness: 0.03, roughness: 0.4 },
   resin: { metalness: 0.02, roughness: 0.22 },

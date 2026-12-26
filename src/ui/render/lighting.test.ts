@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from '@effect/vitest';
 import {
   DirectionalLight,
+  SpotLight,
   EventDispatcher,
   Mesh,
   MeshStandardMaterial,
@@ -104,9 +105,11 @@ it('keeps a soft contact shadow under parts as the lamp turns', () => {
 
   light.adjust(front);
 
-  const shadows = scene.children.filter(
-    (source): source is DirectionalLight => source instanceof DirectionalLight && source.castShadow,
-  );
+  const shadows = scene.children.filter((source): source is DirectionalLight | SpotLight => {
+    const lamp = source instanceof DirectionalLight || source instanceof SpotLight;
+
+    return lamp && source.castShadow;
+  });
 
   const initial = shadows.map((source) => source.position.clone());
 
@@ -117,6 +120,7 @@ it('keeps a soft contact shadow under parts as the lamp turns', () => {
   expect(fixed).toHaveLength(1);
   expect(fixed[0]?.shadow.radius).toBeGreaterThan(1);
   expect(shadows).toHaveLength(2);
+  expect(shadows.find((source) => source instanceof SpotLight)?.penumbra).toBeGreaterThan(0);
   light.dispose();
   renderer.dispose();
 });

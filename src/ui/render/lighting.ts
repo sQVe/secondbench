@@ -4,6 +4,7 @@ import {
   MeshBasicMaterial,
   PlaneGeometry,
   DirectionalLight,
+  SpotLight,
   MeshStandardMaterial,
   ACESFilmicToneMapping,
   PCFShadowMap,
@@ -52,16 +53,18 @@ export const lightingChanges = (
 
 const percent = 100;
 const metallicThreshold = 0.5;
-const studioStrength = 0.56;
-const roomFill = 0.22;
+const studioStrength = 0.37;
+const roomFill = 0.18;
 const defaultReflection = 80;
 const shadowSize = 2048;
 const margin = 0.8;
-const ambientStrength = 0.38;
+const ambientStrength = 0.24;
 const pitch = -0.1;
-const lampStrength = 1.95;
+const lampStrength = 1.85;
+const heightFactor = 1.65;
+const coneDegrees = 30;
 const baseRotation = 0.25;
-const slope = 1.16;
+const slope = 0.96;
 const farFactor = 4;
 
 export const reflections = (scene: Scene): ((strength: number) => void) => {
@@ -151,7 +154,7 @@ const studio = (renderer: WebGLRenderer) => {
   return { environment, reflectance: table?.value };
 };
 
-const cast = (lamp: DirectionalLight, board: Board, size: number, blur: number) => {
+const cast = (lamp: DirectionalLight | SpotLight, board: Board, size: number, blur: number) => {
   const extent = Math.max(board.width, board.height);
   const radius = extent * margin;
 
@@ -162,13 +165,18 @@ const cast = (lamp: DirectionalLight, board: Board, size: number, blur: number) 
   lamp.shadow.normalBias = 0.015;
   lamp.shadow.bias = -0.00015;
 
-  Object.assign(lamp.shadow.camera, {
-    left: -radius,
-    right: radius,
-    bottom: -radius,
-    top: radius,
-    far: extent * farFactor,
-  });
+  lamp.shadow.camera.far = extent * farFactor;
+
+  if (lamp instanceof SpotLight) {
+    lamp.shadow.camera.near = extent / farFactor;
+  } else {
+    Object.assign(lamp.shadow.camera, {
+      left: -radius,
+      right: radius,
+      bottom: -radius,
+      top: radius,
+    });
+  }
 
   lamp.shadow.camera.updateProjectionMatrix();
 };
@@ -189,13 +197,18 @@ export const microscope = (
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = PCFShadowMap;
   const fill = new AmbientLight('#ffffff', ambientStrength);
-  const lamp = new DirectionalLight('#fffaf0', lampStrength);
   const extent = Math.max(board.width, board.height);
-  const overhead = { strength: 0.72, slope: 0.43, blur: 7 };
-  const lampBlur = 4;
+  // Scale the lamp distance with the board and compensate for inverse-square falloff.
+  const height = extent * heightFactor;
+  const distanceSquared = height * height * (1 + slope * slope);
+  const lamp = new SpotLight('#fffaf0', lampStrength * distanceSquared);
+  const overhead = { strength: 0.82, slope: 0.48, blur: 6 };
+  const lampBlur = 6;
   const offset = 40;
   const contact = new DirectionalLight('#fffaff', overhead.strength);
 
+  lamp.angle = radians(coneDegrees);
+  lamp.penumbra = 0.7;
   cast(lamp, board, shadowSize, lampBlur);
   cast(contact, board, shadowSize / 2, overhead.blur);
   contact.position.copy(contact.target.position);
@@ -244,9 +257,9 @@ export const microscope = (
 
         scene.environmentRotation.set(pitch, baseRotation, angle);
         lamp.position.copy(lamp.target.position);
-        lamp.position.x += Math.sin(angle) * extent * slope;
-        lamp.position.y += Math.cos(angle) * extent * slope;
-        lamp.position.z = extent;
+        lamp.position.x += Math.sin(angle) * height * slope;
+        lamp.position.y += Math.cos(angle) * height * slope;
+        lamp.position.z = height;
       }
 
       if (changes.reflection) {
