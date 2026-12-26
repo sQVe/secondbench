@@ -433,6 +433,14 @@ export const benchSessions = <Requirements>(
         return yield* answerCommand(session, command).pipe(Semaphore.withPermits(session.lock, 1));
       });
 
-      return { openCase, resume, send };
+      const entries = Array.from(cases.values(), ({ id, repair: { title, complaint } }) => ({
+        caseId: id,
+        title,
+        complaint,
+      }));
+
+      const listed = entries.toSorted((one, other) => one.caseId.localeCompare(other.caseId));
+
+      return { listCases: Effect.succeed(listed), openCase, resume, send };
     }),
   );

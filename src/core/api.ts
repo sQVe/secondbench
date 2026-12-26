@@ -155,9 +155,23 @@ const openedBench = Schema.Struct({ session: shortText, bench: playerBench });
 
 export type OpenedBench = typeof openedBench.Type;
 
+/** A repair to choose. The complaint is all that anyone may know before the work starts. */
+export const caseEntry = Schema.Struct({
+  caseId: Schema.String,
+  title: Schema.String,
+  complaint: Schema.String,
+});
+
+export type CaseEntry = typeof caseEntry.Type;
+
 const sendError = Schema.Union([CommandRefused, SessionMissing, BenchUnavailable]);
 
 export class BenchRpcs extends RpcGroup.make(
+  Rpc.make('listCases', {
+    payload: { api: Schema.Int },
+    success: Schema.Array(caseEntry),
+    error: ApiOutdated,
+  }),
   Rpc.make('openCase', {
     /** A repeated opening ID gets the bench that it opened, so a lost answer leaves no extra bench. */
     payload: { api: Schema.Int, caseId: shortText, opening: shortText },
@@ -181,6 +195,7 @@ export class BenchRpcs extends RpcGroup.make(
 export class Bench extends Context.Service<
   Bench,
   {
+    readonly listCases: Effect.Effect<readonly CaseEntry[], ApiOutdated>;
     readonly openCase: (
       caseId: string,
       opening?: string,

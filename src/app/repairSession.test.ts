@@ -29,6 +29,7 @@ const server = () => {
   let count = 0;
 
   const bench = Layer.succeed(Bench, {
+    listCases: Effect.never,
     openCase: () =>
       Effect.sync(() => {
         count += 1;

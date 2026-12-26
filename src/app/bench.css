@@ -173,6 +173,26 @@ aside .rack .segments button {
 .notice:empty {
   display: none;
 }
+.repairs a {
+  margin-bottom: 6px;
+  padding: 9px 12px;
+  border: 1px solid #464d54;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+.repairs a:hover {
+  background: #30353a;
+}
+.repairs strong,
+.repairs span {
+  display: block;
+}
+.repairs span {
+  margin-top: 2px;
+  color: #adb7bf;
+  font-size: 12px;
+}
 .rework {
   display: flex;
   flex-wrap: wrap;

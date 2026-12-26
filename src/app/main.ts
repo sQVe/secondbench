@@ -3,7 +3,8 @@ import { FetchHttpClient } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { BrowserHost } from 'effect/ui/html';
 
-import type { Bench } from '../core/api.ts';
+import { Bench } from '../core/api.ts';
+import type { CaseEntry } from '../core/api.ts';
 import { boardSchema } from '../core/board.ts';
 import { Desk, Link } from '../core/desk.ts';
 import { bench } from '../ui/bench.ts';
@@ -55,7 +56,11 @@ const entryOf = (id: string | null) =>
   catalog.find((entry) => entry.default === true) ??
   catalog[0];
 
-const showBoard = Effect.fnUntraced(function* (id: string | null, desk: Layer.Layer<Desk>) {
+const showBoard = Effect.fnUntraced(function* (
+  id: string | null,
+  desk: Layer.Layer<Desk>,
+  repairs: readonly CaseEntry[],
+) {
   const selected = entryOf(id);
 
   if (!selected) {
@@ -80,7 +85,7 @@ const showBoard = Effect.fnUntraced(function* (id: string | null, desk: Layer.La
   const repair = Layer.merge(RepairState.layer, SendAction.layer).pipe(Layer.provide(desk));
   const services = Layer.merge(Renderer.layer(board, painters), repair);
 
-  const props = { board, choices, isRepair: requestedCase !== null };
+  const props = { board, choices, repairs, isRepair: requestedCase !== null };
   const application = BrowserHost.mount(bench, props, root).pipe(Layer.provide(services));
 
   return yield* Layer.launch(application);
@@ -120,7 +125,7 @@ const showRepair = Effect.fnUntraced(
     const link = Layer.succeedContext(yield* Effect.context<Bench | Link>());
     const desk = Desk.layer(opened).pipe(Layer.provide(link));
 
-    return yield* showBoard(board, desk);
+    return yield* showBoard(board, desk, []);
   },
   Effect.catchTags({
     ApiOutdated: () => showNotice('This page is older than the server. Reload it.'),
@@ -129,17 +134,30 @@ const showRepair = Effect.fnUntraced(
   }),
 );
 
-const connect = Effect.fnUntraced(function* (caseId: string) {
-  const connection = remoteBench(new URL('/rpc', location.href).href).pipe(
-    Layer.provide(FetchHttpClient.layer),
-    Layer.merge(KeyValueStore.layerStorage(() => sessionStorage)),
-  );
+const connection = Layer.suspend(() => remoteBench(new URL('/rpc', location.href).href)).pipe(
+  Layer.provide(FetchHttpClient.layer),
+);
 
-  return yield* showRepair(caseId).pipe(Effect.provide(connection));
+const connect = Effect.fnUntraced(function* (caseId: string) {
+  const storage = KeyValueStore.layerStorage(() => sessionStorage);
+
+  return yield* showRepair(caseId).pipe(Effect.provide(Layer.merge(connection, storage)));
 });
 
-const start =
-  requestedCase === null ? showBoard(query.get('board'), Desk.none) : connect(requestedCase);
+// Boards need no server, so do not wait long for one.
+const listRepairs = Effect.flatMap(Bench, ({ listCases }) => listCases).pipe(
+  Effect.provide(connection),
+  Effect.timeout('1 second'),
+  Effect.catchCause(() => Effect.succeed<readonly CaseEntry[]>([])),
+);
+
+const browse = Effect.gen(function* () {
+  const repairs = yield* listRepairs;
+
+  return yield* showBoard(query.get('board'), Desk.none, repairs);
+});
+
+const start = requestedCase === null ? browse : connect(requestedCase);
 
 const page = start.pipe(
   Effect.scoped,
