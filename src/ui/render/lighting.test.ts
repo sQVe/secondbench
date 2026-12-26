@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from '@effect/vitest';
 import {
+  DirectionalLight,
   EventDispatcher,
   Mesh,
   MeshStandardMaterial,
@@ -93,6 +94,31 @@ const trackTextures = () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it('keeps a soft contact shadow under parts as the lamp turns', () => {
+  const { canvas, context } = fakeContext();
+  const renderer = new WebGLRenderer({ canvas, context });
+  const scene = new Scene();
+  const light = microscope(renderer, scene, board);
+
+  light.adjust(front);
+
+  const shadows = scene.children.filter(
+    (source): source is DirectionalLight => source instanceof DirectionalLight && source.castShadow,
+  );
+
+  const initial = shadows.map((source) => source.position.clone());
+
+  light.adjust({ ...front, angle: 90 });
+
+  const fixed = shadows.filter((source, index) => initial[index]?.equals(source.position) ?? false);
+
+  expect(fixed).toHaveLength(1);
+  expect(fixed[0]?.shadow.radius).toBeGreaterThan(1);
+  expect(shadows).toHaveLength(2);
+  light.dispose();
+  renderer.dispose();
 });
 
 it.each([

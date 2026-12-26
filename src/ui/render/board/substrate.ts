@@ -11,6 +11,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  MeshPhysicalMaterial,
   Path,
   ShapePath,
   SRGBColorSpace,
@@ -121,7 +122,28 @@ const colorMap = (pixels: Uint8ClampedArray<ArrayBuffer>, width: number, height:
   return map;
 };
 
-const coated = () => new MeshStandardMaterial({ roughness: 1, metalness: 1, bumpScale: 0.035 });
+const coated = () => {
+  const mask = new MeshPhysicalMaterial({
+    roughness: 1,
+    metalness: 1,
+    bumpScale: 2.2,
+    clearcoat: 0.58,
+    clearcoatRoughness: 0.21,
+  });
+
+  // Only the mask lies between metal and ink in roughness. The reflection slider changes metalness.
+  mask.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <clearcoat_normal_fragment_maps>', 'clearcoatNormal = normal;')
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+       material.clearcoat *= smoothstep(0.3, 0.46, roughnessFactor) * (1.0 - smoothstep(0.56, 0.73, roughnessFactor));`,
+      );
+  };
+
+  return mask;
+};
 
 // The bytes stay in main memory, so a restored context can upload them again.
 const applyArtwork = (material: MeshStandardMaterial, { finish, relief }: Artwork) => {
