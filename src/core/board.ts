@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 const point = { x: Schema.Finite, y: Schema.Finite };
 const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
@@ -319,7 +319,12 @@ export const boardSchema = Schema.Struct({
   ),
 });
 
-export const parseBoard = Schema.decodeUnknownEffect(boardSchema, { onExcessProperty: 'error' });
+// A newer format may add fields that a strict reader would reject before checking the version.
+const readVersion = Schema.decodeUnknownEffect(Schema.Struct({ version: boardVersion }));
+const readBoard = Schema.decodeUnknownEffect(boardSchema, { onExcessProperty: 'error' });
+
+export const parseBoard = (input: unknown): Effect.Effect<Board, Schema.SchemaError> =>
+  Effect.flatMap(readVersion(input), () => readBoard(input));
 
 export type Board = typeof boardSchema.Type;
 export type Part = typeof part.Type;

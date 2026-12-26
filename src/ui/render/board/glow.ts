@@ -21,16 +21,21 @@ const segments = 32;
 const padOpacity = 0.72;
 const copperOpacity = 0.7;
 
-const ringOf = (pad: Pad): Pad => {
-  if (pad.drill === 0 || !hasRim(pad)) {
-    return pad;
+const padFaces = (pad: Pad): readonly Triangles[] => {
+  if (pad.drill === 0) {
+    return landFaces(pad);
+  }
+
+  // At an open edge the imported copper already follows the cut. A solid overlay would bridge it.
+  if (!hasRim(pad)) {
+    return [];
   }
 
   const hole =
     pad.slot ??
     new Path().absarc(pad.x, pad.y, pad.drill / 2, 0, 2 * Math.PI, false).getPoints(segments);
 
-  return { ...pad, outline: [...pad.outline, hole] };
+  return landFaces({ ...pad, outline: [...pad.outline, hole] });
 };
 
 const upward = (ring: Rings[number]) => ring.map(({ x, y }) => new Vector2(x, -y));
@@ -146,7 +151,7 @@ export const glow = (
 
       for (const { face, copper, pads } of sides) {
         const areas = copperOn(face, net).flatMap(copperFaces);
-        const lands = padsOn(face, net).flatMap((pad) => landFaces(ringOf(pad)));
+        const lands = padsOn(face, net).flatMap(padFaces);
 
         fill(copper, areas);
         fill(pads, lands);

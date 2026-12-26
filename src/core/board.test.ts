@@ -31,6 +31,8 @@ it('distinguishes retired and newer board formats from malformed data', () => {
   expect(problem({ ...board, version: 0 })).toBe('outdated');
   expect(problem({ ...board, version: 2 })).toBe('newer');
   expect(problem({ ...board, version: 1.5 })).toBe('malformed');
+  expect(problem({ ...board, version: 2, extra: 1 })).toBe('newer');
+  expect(problem({ ...board, version: 0, extra: 1 })).toBe('outdated');
   expect(problem([])).toBe('malformed');
   expect(problem({ ...board, extra: 1 })).toBe('malformed');
   expect(() => decode({ ...board, extra: 1 })).toThrow('extra');

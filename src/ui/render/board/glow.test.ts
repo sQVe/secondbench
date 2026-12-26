@@ -200,6 +200,16 @@ it('does not cut a slot across a notch in the copper boundary', () => {
 
   const outline = copperRings('M0,0 7,0 7,5 8,5 8,0 10,0 10,6 0,6Z');
   const pad = { ...flat, x: 5, y: 3, slot, drill: 2, outline };
+  const part = board.parts.find(({ reference }) => reference === 'L1');
+
+  if (!part) {
+    throw new Error('Missing coil');
+  }
+
+  const light = glow({ ...board, parts: [{ ...part, pads: [pad] }], nets: [] });
+  light.show(pad.net, true);
+  expect(isLit(light, { x: 5, y: 3, back: false })).toBe(false);
+  light.dispose();
   expect(hasRim(pad)).toBe(false);
   expect(hasRim({ ...pad, outline: copperRings('M0,0 10,0 10,6 0,6Z') })).toBe(true);
 });
