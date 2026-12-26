@@ -3,7 +3,84 @@ import { Schema } from 'effect';
 const point = { x: Schema.Finite, y: Schema.Finite };
 const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
 
-const slot = Schema.optionalKey(Schema.Array(Schema.Struct(point)));
+const minimumCorners = 3;
+
+const coordinate = (text: string) => {
+  if (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(text)) {
+    throw new TypeError('Expected a numeric copper coordinate.');
+  }
+
+  const value = Number(text);
+
+  if (!Number.isFinite(value)) {
+    throw new TypeError('Expected a finite copper coordinate.');
+  }
+
+  return value;
+};
+
+const cornerOf = (corner: string) => {
+  const [x, y, extra] = corner.split(',');
+
+  if (x === undefined || y === undefined || extra !== undefined) {
+    throw new TypeError('Expected two coordinates per copper corner.');
+  }
+
+  return { x: coordinate(x), y: coordinate(y) };
+};
+
+/** The importer writes one outline followed by its holes, each like M0,0 1,0 1,1Z. */
+export const copperRings = (path: string): typeof outline.Type => {
+  if (!path.startsWith('M') || !path.endsWith('Z')) {
+    throw new TypeError('Expected a closed copper path.');
+  }
+
+  return path
+    .slice(1, -1)
+    .split('ZM')
+    .map((ring) => {
+      const points = ring.split(' ').map(cornerOf);
+
+      if (points.length < minimumCorners) {
+        throw new TypeError('A copper ring needs at least three corners.');
+      }
+
+      return points;
+    });
+};
+
+const parsed = new WeakMap<readonly string[], readonly (typeof outline.Type)[]>();
+
+export const copperAreas = (paths: readonly string[]): readonly (typeof outline.Type)[] => {
+  const cached = parsed.get(paths);
+
+  if (cached) {
+    return cached;
+  }
+
+  const areas = paths.map(copperRings);
+
+  parsed.set(paths, areas);
+
+  return areas;
+};
+
+const validCopper = Schema.makeFilter((paths: readonly string[]) => {
+  try {
+    copperAreas(paths);
+
+    return true;
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return error.message;
+    }
+
+    throw error;
+  }
+});
+
+const slotRing = Schema.Array(Schema.Struct(point)).check(Schema.isMinLength(minimumCorners));
+const slot = Schema.optionalKey(slotRing);
 
 const pad = Schema.Struct({
   ...point,
@@ -16,7 +93,7 @@ const pad = Schema.Struct({
   net: Schema.String,
   width: Schema.Finite,
   height: Schema.Finite,
-  drill: Schema.Finite,
+  drill: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 
 const part = Schema.Struct({
@@ -115,6 +192,8 @@ const part = Schema.Struct({
   copperOnly: Schema.optionalKey(Schema.Array(pad)),
 });
 
+const netPaths = Schema.Array(Schema.String).check(validCopper);
+
 const face = {
   finish: Schema.optionalKey(
     Schema.Struct({
@@ -126,7 +205,7 @@ const face = {
   /** What the board shows. One shape can hold several nets that a solder bridge joins. */
   copper: Schema.Array(Schema.String),
   /** The copper of each net by itself, bridges left out. */
-  nets: Schema.Array(Schema.Struct({ net: Schema.String, copper: Schema.Array(Schema.String) })),
+  nets: Schema.Array(Schema.Struct({ net: Schema.String, copper: netPaths })),
   silk: Schema.Array(Schema.String),
   parts: Schema.Array(part),
   vias: Schema.Array(Schema.Struct({ ...point, drill: Schema.Finite, tented: Schema.Boolean })),
@@ -134,11 +213,32 @@ const face = {
 };
 
 const reimport = 'This board format is out of date. Import the KiCad layout again.';
+const update = 'Update secondbench to read this newer board format.';
+const invalid = 'This board pack is malformed. Import the KiCad layout again.';
+const currentVersion = 1;
+
+export const boardProblem = (input: unknown): string => {
+  if (typeof input !== 'object' || input === null) {
+    return invalid;
+  }
+
+  if (!('version' in input)) {
+    return reimport;
+  }
+
+  const { version } = input;
+
+  if (typeof version !== 'number' || !Number.isInteger(version) || version === currentVersion) {
+    return invalid;
+  }
+
+  return version > currentVersion ? update : reimport;
+};
 
 const boardVersion = Schema.Int.check(
-  Schema.makeFilter((value) => value >= 1, { message: reimport }),
-  Schema.makeFilter((value) => value <= 1, {
-    message: 'Update secondbench to read this newer board format.',
+  Schema.makeFilter((value) => value >= currentVersion, { message: reimport }),
+  Schema.makeFilter((value) => value <= currentVersion, {
+    message: update,
   }),
 ).pipe(Schema.annotateKey({ messageMissingKey: reimport }));
 
@@ -196,7 +296,7 @@ export const boardSchema = Schema.Struct({
     Schema.Struct({
       ...point,
       slot,
-      radius: Schema.Finite,
+      radius: Schema.Finite.check(Schema.isGreaterThan(0)),
       inOutline: Schema.optionalKey(Schema.Boolean),
     }),
   ),

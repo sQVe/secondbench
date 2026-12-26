@@ -7,9 +7,10 @@ import board from '../../../../boards/ap3012k/board.json';
 import bme280 from '../../../../boards/bme280/board.json';
 import bmv080 from '../../../../boards/bmv080/board.json';
 import gm702b from '../../../../boards/gm702b/board.json';
+import { copperRings } from '../../../core/board.ts';
 import type { Board } from '../../../core/board.ts';
 import { contains } from '../lands.ts';
-import { copperRings, glow } from './glow.ts';
+import { glow } from './glow.ts';
 
 const drilled = board.parts.find(({ reference }) => reference === 'J3')?.pads[1];
 const flat = board.parts.find(({ reference }) => reference === 'L1')?.pads[1];

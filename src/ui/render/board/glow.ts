@@ -8,7 +8,7 @@ import {
   Vector2,
 } from 'three';
 
-import { boardFace, boardviewPads } from '../../../core/board.ts';
+import { boardFace, boardviewPads, copperAreas } from '../../../core/board.ts';
 import type { Board, Pad } from '../../../core/board.ts';
 import type { Point } from '../geometry.ts';
 import { contains, distance, hasRim, landFaces, triangulate } from '../lands.ts';
@@ -38,52 +38,6 @@ const ringOf = (pad: Pad): Pad => {
   }
 
   return { ...pad, outline: [...pad.outline, boreRing({ ...pad, radius: pad.drill / 2 })] };
-};
-
-const minimumCorners = 3;
-
-const coordinate = (text: string) => {
-  if (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(text)) {
-    throw new TypeError('Expected a numeric copper coordinate.');
-  }
-
-  const value = Number(text);
-
-  if (!Number.isFinite(value)) {
-    throw new TypeError('Expected a finite copper coordinate.');
-  }
-
-  return value;
-};
-
-const cornerOf = (corner: string) => {
-  const [x, y, extra] = corner.split(',');
-
-  if (x === undefined || y === undefined || extra !== undefined) {
-    throw new TypeError('Expected two coordinates per copper corner.');
-  }
-
-  return { x: coordinate(x), y: coordinate(y) };
-};
-
-/** The importer writes one outline followed by its holes, each like M0,0 1,0 1,1Z. */
-export const copperRings = (path: string): Rings => {
-  if (!path.startsWith('M') || !path.endsWith('Z')) {
-    throw new TypeError('Expected a closed copper path.');
-  }
-
-  return path
-    .slice(1, -1)
-    .split('ZM')
-    .map((ring) => {
-      const points = ring.split(' ').map(cornerOf);
-
-      if (points.length < minimumCorners) {
-        throw new TypeError('A copper ring needs at least three corners.');
-      }
-
-      return points;
-    });
 };
 
 const side = (a: Point, b: Point, p: Point) =>
@@ -130,8 +84,7 @@ const isInside = (rings: Rings, bore: Bore) => {
 
 const upward = (ring: Rings[number]) => ring.map(({ x, y }) => new Vector2(x, -y));
 
-const copperFaces = (path: string, mounts: Board['mounts']): readonly Triangles[] => {
-  const rings = copperRings(path);
+const copperFaces = (rings: Rings, mounts: Board['mounts']): readonly Triangles[] => {
   const [outline, ...gaps] = rings;
 
   if (!outline) {
@@ -170,7 +123,7 @@ const padsOn = (face: Board, net: string) =>
   face.parts.flatMap(boardviewPads).filter((pad) => pad.net === net);
 
 const copperOn = (face: Board, net: string) =>
-  face.nets.filter((item) => item.net === net).flatMap((item) => item.copper);
+  face.nets.filter((item) => item.net === net).flatMap((item) => copperAreas(item.copper));
 
 const lightMaterial = (opacity: number, depthTest: boolean) =>
   new MeshBasicMaterial({
@@ -243,7 +196,7 @@ export const glow = (
       shown = '';
 
       for (const { face, copper, pads } of sides) {
-        const areas = copperOn(face, net).flatMap((path) => copperFaces(path, drills));
+        const areas = copperOn(face, net).flatMap((rings) => copperFaces(rings, drills));
         const lands = padsOn(face, net).flatMap((pad) => landFaces(ringOf(pad)));
 
         fill(copper, areas);
