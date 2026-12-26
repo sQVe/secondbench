@@ -104,10 +104,16 @@ const showConnecting = Effect.gen(function* () {
 const showRepair = Effect.fnUntraced(
   function* (caseId: string) {
     const opened = yield* Effect.raceFirst(openRepair(caseId), showConnecting);
+    const { board } = opened.bench;
+
+    if (!catalog.some((entry) => entry.id === board)) {
+      return yield* showNotice('This page does not have the board of this repair. Reload it.');
+    }
+
     const link = Layer.succeedContext(yield* Effect.context<Bench | Link>());
     const desk = Desk.layer(opened).pipe(Layer.provide(link));
 
-    return yield* showBoard(opened.bench.board, desk);
+    return yield* showBoard(board, desk);
   },
   Effect.catchTags({
     ApiOutdated: () => showNotice('This page is older than the server. Reload it.'),

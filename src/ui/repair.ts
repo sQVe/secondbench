@@ -43,8 +43,8 @@ export const leadActions = (known: Leads, leads: Leads): readonly Action[] =>
     .map((lead) => ({ _tag: 'placeLead', lead, pad: leads[lead] }));
 
 /** A repaired or closed bench takes no more actions. */
-export const takesActions = (state: BenchState | undefined): state is BenchState =>
-  state !== undefined && !state.isClosed && state.confirmed.finish?._tag !== 'repaired';
+export const takesActions = ({ isClosed, confirmed }: BenchState): boolean =>
+  !isClosed && confirmed.finish?._tag !== 'repaired';
 
 const problems: Readonly<Record<NonNullable<BenchState['problem']>, string>> = {
   finished: 'This repair is finished.',

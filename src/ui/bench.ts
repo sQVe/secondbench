@@ -117,7 +117,7 @@ const contactOf = ({
 
 /** Bring the leads of the server to where the page shows them. */
 const moveLeads = (state: BenchState | undefined, leads: typeof leadContacts.Type) => {
-  if (!takesActions(state)) {
+  if (state === undefined || !takesActions(state)) {
     return [];
   }
 
@@ -326,7 +326,9 @@ export const bench = Html.component({
 
       const state = stateOf(step.queries);
 
-      if (step.props.isRepair && !takesActions(state)) {
+      const isReady = state !== undefined && takesActions(state);
+
+      if (step.props.isRepair && !isReady) {
         return step.evolve({});
       }
 
