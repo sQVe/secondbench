@@ -7,7 +7,9 @@ import board from '../../../../boards/ap3012k/board.json';
 import bme280 from '../../../../boards/bme280/board.json';
 import bmv080 from '../../../../boards/bmv080/board.json';
 import gm702b from '../../../../boards/gm702b/board.json';
-import { glow } from './glow.ts';
+import type { Board } from '../../../core/board.ts';
+import { contains } from '../lands.ts';
+import { copperRings, glow } from './glow.ts';
 
 const drilled = board.parts.find(({ reference }) => reference === 'J3')?.pads[1];
 const flat = board.parts.find(({ reference }) => reference === 'L1')?.pads[1];
@@ -69,22 +71,40 @@ it('lights the copper between the pads, but not that of another net', () => {
   light.dispose();
 });
 
-const ringArea = (ring: string) => {
-  const corners = ring.replace('Z', '').split(' ');
+it.each([
+  '',
+  'M0,0 1,0 0,1',
+  'M0,0 1,0Z',
+  'M0,0 1,0 0,Z',
+  'M0,0 1,0 0,1,2Z',
+  'M0,0 1,0 a,1Z',
+  'M0,0 1,0 0,1e999Z',
+])('rejects malformed copper %s before triangulation', (path) => {
+  expect(() => copperRings(path)).toThrow(TypeError);
+});
 
-  const points = corners.map((corner) => {
-    const [x, y] = corner.split(',').map(Number);
+const ringArea = (ring: Board['outline'][number]) =>
+  Math.abs(ShapeUtils.area(ring.map(({ x, y }) => new Vector2(x, y))));
 
-    return new Vector2(x, y);
-  });
+// A round drill is drawn as a regular polygon with 64 sides.
+const sides = 64;
+const unitArea = (sides * Math.sin((2 * Math.PI) / sides)) / 2;
 
-  return Math.abs(ShapeUtils.area(points));
-};
+const pathArea = (path: string, mounts: Board['mounts']) => {
+  const rings = copperRings(path);
+  const [outline, ...holes] = rings;
 
-const pathArea = (path: string) => {
-  const [outline = 0, ...holes] = path.split('M').slice(1).map(ringArea);
+  if (!outline) {
+    throw new Error('Missing copper outline');
+  }
 
-  return holes.reduce((rest, hole) => rest - hole, outline);
+  const copper = holes.reduce((rest, hole) => rest - ringArea(hole), ringArea(outline));
+  const drills = mounts.filter((mount) => contains(rings, mount));
+
+  return drills.reduce(
+    (rest, { radius, slot }) => rest - (slot ? ringArea(slot) : unitArea * radius ** 2),
+    copper,
+  );
 };
 
 const isMesh = (child: Object3D | undefined): child is Mesh => child instanceof Mesh;
@@ -115,17 +135,13 @@ it.each([
 ])('fills the copper of every net of $name except its holes', ({ pack }) => {
   const light = glow(pack);
 
-  const bores = pack.mounts.map(({ radius }) => Math.PI * radius ** 2);
-  const largest = bores.reduce((sum, area) => sum + area, 0);
-
   for (const [index, face] of [pack, pack.back].entries()) {
     for (const { net, copper } of face.nets) {
       light.show(net, true);
-      const whole = copper.reduce((sum, path) => sum + pathArea(path), 0);
+      const expected = copper.reduce((sum, path) => sum + pathArea(path, pack.mounts), 0);
       const lit = litArea(light.group.children[index * 2]);
 
-      expect(lit).toBeLessThanOrEqual(whole + 0.001);
-      expect(lit).toBeGreaterThan(whole - largest - 0.001);
+      expect(Math.abs(lit - expected), net).toBeLessThan(0.001);
       expect(lit).toBeGreaterThan(0);
     }
   }

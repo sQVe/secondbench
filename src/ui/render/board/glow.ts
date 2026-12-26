@@ -39,21 +39,51 @@ const ringOf = (pad: Pad): Pad => {
   return { ...pad, outline: [...pad.outline, boreRing({ ...pad, radius: pad.drill / 2 })] };
 };
 
-/** Read a path of the importer, such as `M0,0 1,0 1,1Z`: an outline, and then its holes. */
-const ringsOf = (path: string): Rings =>
-  path
-    .split('M')
-    .slice(1)
-    .map((ring) =>
-      ring
-        .replace('Z', '')
-        .split(' ')
-        .map((corner) => {
-          const [x = 0, y = 0] = corner.split(',').map(Number);
+const minimumCorners = 3;
 
-          return { x, y };
-        }),
-    );
+const coordinate = (text: string | undefined) => {
+  const value = Number(text);
+
+  if (
+    text === undefined ||
+    !/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/u.test(text) ||
+    !Number.isFinite(value)
+  ) {
+    throw new TypeError('Expected a finite copper coordinate.');
+  }
+
+  return value;
+};
+
+const cornerOf = (corner: string) => {
+  const [x, y, extra] = corner.split(',');
+
+  if (extra !== undefined) {
+    throw new TypeError('Expected two coordinates per copper corner.');
+  }
+
+  return { x: coordinate(x), y: coordinate(y) };
+};
+
+/** The importer writes one outline followed by its holes, each like M0,0 1,0 1,1Z. */
+export const copperRings = (path: string): Rings => {
+  if (!path.startsWith('M') || !path.endsWith('Z')) {
+    throw new TypeError('Expected a closed copper path.');
+  }
+
+  return path
+    .slice(1, -1)
+    .split('ZM')
+    .map((ring) => {
+      const points = ring.split(' ').map(cornerOf);
+
+      if (points.length < minimumCorners) {
+        throw new TypeError('A copper ring needs at least three corners.');
+      }
+
+      return points;
+    });
+};
 
 const isInside = (rings: Rings, bore: Bore) =>
   boreRing(bore).every((point) => contains(rings, point)) &&
@@ -62,7 +92,7 @@ const isInside = (rings: Rings, bore: Bore) =>
 const upward = (ring: Rings[number]) => ring.map(({ x, y }) => new Vector2(x, -y));
 
 const copperFaces = (path: string, mounts: Board['mounts']): readonly Triangles[] => {
-  const rings = ringsOf(path);
+  const rings = copperRings(path);
   const [outline, ...gaps] = rings;
 
   if (!outline) {
