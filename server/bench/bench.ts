@@ -22,7 +22,7 @@ import {
   SessionMissing,
 } from '../../src/core/api.ts';
 import type { Command, PlayerBench } from '../../src/core/api.ts';
-import { boardFace } from '../../src/core/board.ts';
+import { boardFace, surfacePads } from '../../src/core/board.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
 import { boardCircuit } from '../../src/core/library.ts';
 import type { PartModel } from '../../src/core/library.ts';
@@ -73,7 +73,7 @@ const displaySteps = 1000;
 
 const caseBench = (pack: CasePack): CaseBench => {
   const parts = [false, true].flatMap((back) => boardFace(pack.board, back).parts);
-  const pads = parts.flatMap((part) => part.pads);
+  const pads = parts.flatMap(surfacePads);
 
   return {
     pack,

@@ -13,7 +13,7 @@ const shortText = Schema.String.pipe(
 
 const leadName = Schema.Literals(['red', 'black']);
 
-const action = Schema.Union([
+export const action = Schema.Union([
   Schema.TaggedStruct('switchPower', { on: Schema.Boolean }),
   /** Put a lead on a pad of the layout, or lift it with null. */
   Schema.TaggedStruct('placeLead', { lead: leadName, pad: Schema.NullOr(shortText) }),

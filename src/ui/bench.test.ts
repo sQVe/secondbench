@@ -1,10 +1,14 @@
 import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
+import { Component } from 'effect/ui';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 
 import board from '../../boards/gm702b/board.json';
 import examples from '../../boards/gm702b/examples.json';
+import type { Action, PlayerBench } from '../core/api.ts';
+import type { BenchState } from '../core/bench.ts';
 import { bench, drawBoard, measureBoardArea } from './bench.ts';
+import { SendAction } from './repair.ts';
 
 const settings = {
   net: '',
@@ -48,7 +52,11 @@ it.effect('inspects a masked pad and highlights its net without landing a probe'
       copperOnly: [{ ...pad, number: '3', net: 'RX' }],
     };
 
-    const scene = yield* HtmlScene.make(bench, { board: { ...board, parts: [part] }, choices: [] });
+    const scene = yield* HtmlScene.make(bench, {
+      board: { ...board, parts: [part] },
+      choices: [],
+      isRepair: false,
+    });
 
     scene
       .expectMount(measureBoardArea())
@@ -80,6 +88,7 @@ it.effect('says that a mounting side is estimated and whether a part is fitted i
     const scene = yield* HtmlScene.make(bench, {
       board: { ...board, markings: [], parts: [], back: { ...board.back, parts: [component] } },
       choices: [],
+      isRepair: false,
     });
 
     const inspector = HtmlLocator.role('complementary');
@@ -124,6 +133,7 @@ it.effect('distinguishes a partial module envelope from a resolved package', () 
     const scene = yield* HtmlScene.make(bench, {
       board: { ...board, markings: [], parts: [part] },
       choices: [],
+      isRepair: false,
     });
 
     scene
@@ -146,7 +156,7 @@ it.effect('distinguishes a partial module envelope from a resolved package', () 
 describe('Bench', () => {
   it.effect('shows the board area size once it is measured', () =>
     Effect.gen(function* () {
-      const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+      const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
       const size = { width: 800, height: 600 };
 
       scene
@@ -163,7 +173,7 @@ describe('Bench', () => {
 
 it.effect('keeps the physical contact when inspecting another part', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const { ring, sensor } = examples;
     const probe = { ...ring, back: false, z: 0 };
 
@@ -187,7 +197,7 @@ it.effect('keeps the physical contact when inspecting another part', () =>
 
 it.effect('preserves a raised probe when switching between views', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const probe = { ...examples.lead, back: false, z: 0.18 };
 
     scene
@@ -205,7 +215,7 @@ it.effect('preserves a raised probe when switching between views', () =>
 
 it.effect('toggles view sync without changing the active view', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const toggle = HtmlLocator.role('checkbox', { name: 'Sync 2D views' });
     const initial = { ...settings, fit: 0, leads: lifted };
 
@@ -223,7 +233,7 @@ it.effect(
   'lifts the handheld probe when flipping a linked view but preserves it for a drawing flip',
   () =>
     Effect.gen(function* () {
-      const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+      const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
       const probe = { ...examples.ring, back: false, z: 0 };
 
       const drawing = {
@@ -254,7 +264,7 @@ it.effect(
 
 it.effect('keeps a probe when entering 3D and lifts it on F', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const probe = { ...examples.ring, back: false, z: 0 };
     const orbit = { ...settings, mode: '3D', fit: 0, leads: { ...lifted, red: probe } } as const;
 
@@ -271,7 +281,7 @@ it.effect('keeps a probe when entering 3D and lifts it on F', () =>
 
 it.effect('selects either face from the toolbar and keeps the Lighting panel', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const initial = { ...settings, fit: 0, leads: lifted };
 
     scene
@@ -294,7 +304,7 @@ it.effect.each([
   { action: 'lifting', inspect: false, lift: 'red' as const },
 ])('ignores $action on the front once the back is shown', ({ inspect, lift }) =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const rear = { ...settings, fit: 0, back: true };
     const probe = { ...examples.ring, back: true, z: 0 };
 
@@ -315,7 +325,7 @@ it.effect.each([
 
 it.effect('follows the drawing face in an unlinked Boardview and the board face elsewhere', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const toggle = HtmlLocator.role('checkbox', { name: 'Sync 2D views' });
     const inspector = HtmlLocator.role('complementary');
     const probe = late;
@@ -370,7 +380,7 @@ it.effect.each([
   'keeps late contacts off both faces with the board on $board and the drawing on $drawing',
   ({ back }) =>
     Effect.gen(function* () {
-      const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+      const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
       const inspector = HtmlLocator.role('complementary');
       const view = { ...settings, fit: 0, linked: false };
       const contact = { ...examples.ring, z: 0, inspect: false, lift: null };
@@ -404,7 +414,7 @@ it.effect.each([
 
 it.effect('keeps a probe through late contacts while only the drawing is flipped', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const contact = { ...late, inspect: false, lift: null };
 
     const drawing = {
@@ -465,6 +475,7 @@ it.effect('names an unpopulated part when its through pad is inspected from the 
     const scene = yield* HtmlScene.make(bench, {
       board: { ...board, parts: [socket], back: { ...board.back, parts: [{ ...socket, layout }] } },
       choices: [],
+      isRepair: false,
     });
 
     scene
@@ -479,7 +490,7 @@ it.effect('names an unpopulated part when its through pad is inspected from the 
 
 it.effect('places and lifts each lead by itself', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
     const red = { ...examples.ring, back: false, z: 0 };
     const black = { ...examples.lead, back: false, z: 0.18 };
     const red2 = { ...red, x: red.x + 0.1 };
@@ -503,5 +514,173 @@ it.effect('places and lifts each lead by itself', () =>
       .expectMount(drawBoard({ ...settings, fit: 0, leads: { red: red2, black } }))
       .mounted(drawBoard, 'flip')
       .expectMount(drawBoard({ ...settings, back: true, fit: 0, leads: lifted }));
+  }),
+);
+
+const fresh: PlayerBench = {
+  caseId: 'gm702b/case',
+  board: 'gm702b',
+  title: 'No light',
+  complaint: 'Nothing lights up.',
+  sequence: 0,
+  isPowered: false,
+  leads: { red: null, black: null },
+  removedParts: [],
+  fittedParts: [],
+  reading: null,
+  finish: null,
+};
+
+const settled = (confirmed: Partial<PlayerBench>, rest: Partial<BenchState> = {}): BenchState => ({
+  confirmed: { ...fresh, ...confirmed },
+  pending: [],
+  isConnected: true,
+  isClosed: false,
+  problem: null,
+  ...rest,
+});
+
+const repairProps = { board, choices: [], isRepair: true };
+const ring = { ...examples.ring, back: false, z: 0 };
+const lead = { ...examples.lead, back: false, z: 0 };
+const leads = { red: ring.padId, black: lead.padId };
+const ticket = HtmlLocator.role('dialog', { name: 'Job ticket' });
+const power = HtmlLocator.role('switch', { name: 'Power' });
+const meter = HtmlLocator.role('status', { name: 'Meter' });
+const alert = HtmlLocator.role('alert');
+
+const sends = (action: Action) => SendAction.make({ action });
+
+const openBench = Effect.fnUntraced(function* (state: BenchState) {
+  const scene = yield* HtmlScene.make(bench, repairProps);
+
+  return scene
+    .expectMount(measureBoardArea())
+    .loaded('repair', state)
+    .expectMount(drawBoard({ ...settings, fit: 0, leads: lifted }));
+});
+
+it.effect('a new repair opens on the job ticket with both leads in the air', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({}));
+
+    scene
+      .expect(ticket)
+      .toHaveText(/Nothing lights up/u)
+      .click(HtmlLocator.role('button', { name: 'Start the repair' }))
+      .expect(ticket)
+      .toBeAbsent()
+      .expect(meter)
+      .toHaveText(/No reading/u)
+      .expect(power)
+      .toHaveAttribute('aria-checked', 'false')
+      .click(HtmlLocator.role('button', { name: 'Job ticket' }))
+      .expect(ticket)
+      .toHaveText(/No light/u);
+  }),
+);
+
+it.effect('a resumed repair opens on the bench and lifts the leads it had placed', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 4, isPowered: true, leads }));
+
+    scene
+      .expectExact(
+        sends({ _tag: 'placeLead', lead: 'red', pad: null }),
+        sends({ _tag: 'placeLead', lead: 'black', pad: null }),
+      )
+      .resolve(SendAction, Component.noop)
+      .resolve(SendAction, Component.noop)
+      .expect(ticket)
+      .toBeAbsent()
+      .expect(power)
+      .toHaveAttribute('aria-checked', 'true')
+      .expect(meter)
+      .toHaveText(/No reading/u);
+  }),
+);
+
+it.effect('a measurement sends the pads under the leads and shows the reading', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({}));
+    const powered = settled({ sequence: 3, isPowered: true, leads, reading: { volts: 2.8337 } });
+    const powerOn = { id: 'a', action: { _tag: 'switchPower', on: true } } as const;
+
+    scene
+      .click(HtmlLocator.role('button', { name: 'Start the repair' }))
+      .mounted(drawBoard, { ...ring, inspect: false, lift: null })
+      .expectExact(sends({ _tag: 'placeLead', lead: 'red', pad: leads.red }))
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 1, leads: { ...leads, black: null } }))
+      .click(HtmlLocator.role('button', { name: 'Black' }))
+      .mounted(drawBoard, { ...lead, inspect: false, lift: null })
+      .expectExact(sends({ _tag: 'placeLead', lead: 'black', pad: leads.black }))
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 2, leads, reading: { volts: 0 } }))
+      .expect(meter)
+      .toHaveText(/0\.000 volts DC/u)
+      .click(power)
+      .expectExact(sends(powerOn.action))
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', { ...settled({ sequence: 2, leads }), pending: [powerOn] })
+      .expect(power)
+      .toHaveAttribute('aria-checked', 'true')
+      .expect(meter)
+      .toHaveText(/Measuring/u)
+      .loaded('repair', powered)
+      .expect(meter)
+      .toHaveText(/2\.834 volts DC/u)
+      .loaded('repair', { ...powered, isConnected: false })
+      .expect(meter)
+      .toHaveText(/Measuring/u)
+      .expect(alert)
+      .toHaveText(/No contact with the bench/u);
+  }),
+);
+
+it.effect('turning the board over lifts only the leads that touch a pad', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({}));
+
+    scene
+      .mounted(drawBoard, { ...ring, inspect: false, lift: null })
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 1, leads: { ...leads, black: null } }))
+      .mounted(drawBoard, 'flip')
+      .expectExact(sends({ _tag: 'placeLead', lead: 'red', pad: null }))
+      .resolve(SendAction, Component.noop);
+  }),
+);
+
+it.effect('looking at a part moves no lead', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({}));
+
+    scene.mounted(drawBoard, { ...ring, inspect: true, lift: null }).expectNone();
+  }),
+);
+
+it.effect.each([
+  { name: 'closed', state: settled({ sequence: 3 }, { isClosed: true }) },
+  { name: 'repaired', state: settled({ sequence: 3, leads, finish: { _tag: 'repaired' } }) },
+])('a $name bench keeps its state', ({ state }) =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(state);
+
+    scene
+      .expect(power)
+      .toBeDisabled()
+      .mounted(drawBoard, { ...ring, inspect: false, lift: null })
+      .expectNone()
+      .expect(HtmlLocator.role('group', { name: 'Active lead' }))
+      .toHaveText(/Lifted.*Lifted/u);
+  }),
+);
+
+it.effect('a refused action says why', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 1 }, { problem: 'powerOn' }));
+
+    scene.expect(alert).toHaveText('Switch off the power first.');
   }),
 );

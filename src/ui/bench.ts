@@ -1,10 +1,19 @@
 import { Effect, Schema, Stream } from 'effect';
+import { AsyncResult } from 'effect/reactivity';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { action as actionSchema } from '../core/api.ts';
+import { applyPending } from '../core/bench.ts';
+import type { BenchState } from '../core/bench.ts';
 import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
 import { Renderer, pick, coating, evidence } from './render/render.ts';
+import { RepairState, SendAction, takesActions, leadActions, rack, ticket } from './repair.ts';
+
+interface Results {
+  readonly repair: AsyncResult.AsyncResult<BenchState>;
+}
 
 const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
@@ -32,7 +41,7 @@ const point = Schema.Struct({
 
 const lead = Schema.Literals(['red', 'black']);
 
-const leads = Schema.Struct({ red: Schema.NullOr(point), black: Schema.NullOr(point) });
+const leadContacts = Schema.Struct({ red: Schema.NullOr(point), black: Schema.NullOr(point) });
 
 const tool = Schema.Literals(['Probe', 'Inspect']);
 const viewMode = Schema.Literals(['Microscope', 'Boardview', '3D']);
@@ -52,7 +61,7 @@ const display = {
   linked: Schema.Boolean,
   mode: viewMode,
   lighting,
-  leads,
+  leads: leadContacts,
   fit: Schema.Finite,
 };
 
@@ -73,12 +82,49 @@ const benchMessage = UiSchema.TaggedEnum({
   Mode: { mode: viewMode },
   Adjust: { control, value: Schema.Finite },
   ResetLighting: {},
+  Act: { action: actionSchema },
+  OpenedBench: { isNew: Schema.Boolean },
+  ShowTicket: { isOpen: Schema.Boolean },
   Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.NullOr(lead) },
 });
 
 const measuredBoardArea = measureBoardArea().pipe(
   Mount.map((size) => benchMessage.MeasuredBoardArea({ size })),
 );
+
+const padsUnder = (leads: typeof leadContacts.Type) => ({
+  red: leads.red?.padId ?? null,
+  black: leads.black?.padId ?? null,
+});
+
+const stateOf = ({ repair }: Results) => (AsyncResult.isSuccess(repair) ? repair.value : undefined);
+
+const contactOf = ({
+  meshRef,
+  estimatedPadId,
+  terminal,
+  back,
+  x,
+  y,
+  padId,
+  z,
+}: typeof point.Type): typeof point.Type => {
+  const estimated = estimatedPadId === undefined ? {} : { estimatedPadId };
+  const base = { back, x, y, padId, z: z ?? 0, ...estimated };
+
+  return meshRef === undefined ? base : { ...base, meshRef, terminal: terminal === true };
+};
+
+/** Bring the leads of the server to where the page shows them. */
+const moveLeads = (state: BenchState | undefined, leads: typeof leadContacts.Type) => {
+  if (!takesActions(state)) {
+    return [];
+  }
+
+  return leadActions(applyPending(state).leads, padsUnder(leads)).map((action) =>
+    SendAction.make({ action }),
+  );
+};
 
 const resolvePad = (board: Board, id: string | null, technical = false) => {
   if (id !== null) {
@@ -179,6 +225,8 @@ export const bench = Html.component({
   props: Schema.Struct({
     board: boardSchema,
     choices: Schema.Array(Schema.Struct({ title: Schema.String, href: Schema.String })),
+    /** Whether the server has a bench for this page. */
+    isRepair: Schema.Boolean,
   }),
   model: Schema.Struct({
     ...display,
@@ -187,8 +235,20 @@ export const bench = Html.component({
     tool,
     activeLead: lead,
     selection: Schema.NullOr(point),
+    isOpened: Schema.Boolean,
+    isTicketOpen: Schema.Boolean,
   }),
   message: benchMessage,
+  queries: {
+    repair: {
+      query: RepairState,
+      args: ({ props }) => (props.isRepair ? {} : undefined),
+      onChange: (result) =>
+        AsyncResult.isSuccess(result)
+          ? benchMessage.OpenedBench({ isNew: result.value.confirmed.sequence === 0 })
+          : undefined,
+    },
+  },
 }).make({
   init: () => ({
     mode: 'Microscope',
@@ -202,6 +262,8 @@ export const bench = Html.component({
     selection: null,
     fit: 0,
     tool: 'Probe',
+    isOpened: false,
+    isTicketOpen: false,
   }),
   update: {
     MeasuredBoardArea: (step, { size }) => step.evolve({ boardArea: size }),
@@ -222,14 +284,26 @@ export const bench = Html.component({
 
       const drawing = linked ? !back : referenceBack;
 
-      return step.evolve({
-        back: !back,
-        referenceBack: drawing,
-        leads: lifted,
-      });
+      return step
+        .evolve({
+          back: !back,
+          referenceBack: drawing,
+          leads: lifted,
+        })
+        .run(...moveLeads(stateOf(step.queries), lifted));
     },
+    Act: (step, { action }) => step.evolve({}).run(SendAction.make({ action })),
+    // A reload forgets where the leads were, so the bench starts with both in the air.
+    OpenedBench: (step, { isNew }) =>
+      step.model.isOpened
+        ? step.evolve({})
+        : step
+            .evolve({ isOpened: true, isTicketOpen: isNew })
+            .run(...moveLeads(stateOf(step.queries), step.model.leads)),
+    ShowTicket: (step, { isOpen }) => step.evolve({ isTicketOpen: isOpen }),
     Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
-    Place: (step, { meshRef, estimatedPadId, terminal, back, x, y, inspect, lift, padId, z }) => {
+    Place: (step, { inspect, lift, ...place }) => {
+      const { back } = place;
       const inspecting = inspect || step.model.tool === 'Inspect';
 
       // The canvas can report a click before it shows a requested flip or view. A lead also
@@ -240,29 +314,28 @@ export const bench = Html.component({
         return step.evolve({});
       }
 
-      const base = {
-        back,
-        x,
-        y,
-        padId,
-        z: z ?? 0,
-        ...(estimatedPadId === undefined ? {} : { estimatedPadId }),
-      };
-
-      const location =
-        meshRef === undefined ? base : { ...base, meshRef, terminal: terminal === true };
+      const location = contactOf(place);
 
       if (inspecting) {
         return step.evolve({ selection: location });
       }
 
-      const change = lift === null ? { [step.model.activeLead]: location } : { [lift]: null };
+      const state = stateOf(step.queries);
 
-      return step.evolve({ leads: { ...step.model.leads, ...change } });
+      if (step.props.isRepair && !takesActions(state)) {
+        return step.evolve({});
+      }
+
+      const change = lift === null ? { [step.model.activeLead]: location } : { [lift]: null };
+      const leads = { ...step.model.leads, ...change };
+
+      return step.evolve({ leads }).run(...moveLeads(state, leads));
     },
   },
   view: (html, model) => {
-    const { board, choices } = html.props;
+    const { board, choices, isRepair } = html.props;
+    const state = stateOf(html.queries);
+    const shown = state === undefined ? undefined : applyPending(state);
 
     const sizeText =
       model.boardArea === null
@@ -387,15 +460,21 @@ export const bench = Html.component({
       .class('board-faces')
       .children(html.span(scope), choicesBySide, shortcut, announcement);
 
+    const caseButton =
+      shown === undefined
+        ? null
+        : html.button.on('click', benchMessage.ShowTicket({ isOpen: true })).children('Job ticket');
+
     const bar = html.header(
       html.h1('secondbench'),
-      html.span(board.title),
+      html.span(shown?.title ?? board.title),
       views,
       sync,
       faces,
       button('Probe'),
       button('Inspect'),
       fit,
+      caseButton,
     );
 
     const area = html.div.class('board-area').onMount(measuredBoardArea).children(surface);
@@ -431,20 +510,35 @@ export const bench = Html.component({
 
     const count = new Set([...board.parts, ...board.back.parts].map(footprintKey)).size;
 
-    const panel = html.aside(
-      html.h2('Inspector'),
-      html.p(describe(board, model.selection)),
-      html.h2('Leads'),
-      leadRows,
-      controls,
-      html.h2('Board pack'),
-      html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
-      html.p(coating(boardFace(board, model.back)).description),
-      html.p('KiCad geometry · Estimated component finishes · No electrical simulation'),
-      terms,
-      html.h2('Open board'),
-      ...links,
-    );
+    const instruments =
+      state === undefined
+        ? null
+        : rack(html, state, padsUnder(model.leads), (action) => benchMessage.Act({ action }));
+
+    const simulated = isRepair ? 'Simulated voltages' : 'No electrical simulation';
+
+    const details = html.div
+      .class('details')
+      .children(
+        html.h2('Inspector'),
+        html.p(describe(board, model.selection)),
+        controls,
+        html.h2('Board pack'),
+        html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
+        html.p(coating(boardFace(board, model.back)).description),
+        html.p('KiCad geometry · Estimated component finishes · ' + simulated),
+        terms,
+        html.h2('Open board'),
+        ...links,
+      );
+
+    const leadSection = html.section.class('leads').children(html.h2('Leads'), leadRows);
+    const panel = html.aside(instruments, leadSection, details);
+
+    const job =
+      shown === undefined
+        ? null
+        : ticket(html, shown, model.isTicketOpen, benchMessage.ShowTicket({ isOpen: false }));
 
     let hint = 'Drag to pan · Wheel to zoom · Shift-click to inspect · Click tip to lift';
 
@@ -456,6 +550,6 @@ export const bench = Html.component({
       hint = 'Click to inspect · Drag to pan · Wheel to zoom · Reference only';
     }
 
-    return html.main(bar, area, panel, html.footer(html.span(hint + ' · F to flip'), status));
+    return html.main(bar, area, panel, html.footer(html.span(hint + ' · F to flip'), status), job);
   },
 });

@@ -23,6 +23,12 @@ export class Desk extends Context.Service<
     readonly act: (action: Action) => Effect.Effect<void>;
   }
 >()('secondbench/core/desk/Desk') {
+  /** For a page that shows a board without a repair. */
+  static readonly none: Layer.Layer<Desk> = Layer.succeed(Desk, {
+    states: Stream.never,
+    act: () => Effect.void,
+  });
+
   static readonly layer = ({
     session,
     bench,
