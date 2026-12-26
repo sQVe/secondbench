@@ -24,12 +24,14 @@ Follow [Handle failures](../../shared/coding.md#handle-failures) for results and
 - Let TypeScript infer return types for internal functions. Annotate a return type only when
   inference fails or you can name a caller that needs that type.
 
+<!-- ocr:skip:start -->
 ## Test placement
 
 A unit test sits beside its owner as `<owner>.test.ts` or `<owner><Behavior>.test.ts`, following the
 [testing guide](../../shared/testing.md#placement-and-names).
 
 A layer guide may narrow this rule.
+<!-- ocr:skip:end -->
 
 ## Default mechanisms for packages that do not import `effect`
 

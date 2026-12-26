@@ -10,6 +10,7 @@ while keeping the principles of [ADR 0027](../../shared/adr/0027-name-outcomes-i
 [ADR 0037](../../shared/adr/0037-effect-errors-and-services.md) and
 [ADR 0038](../../shared/adr/0038-effect-tsgo.md) for the reasons.
 
+<!-- ocr:skip:start -->
 Read the version-matched agent docs in `node_modules/effect/AGENTS.md` and
 `node_modules/effect/ai-docs/`, not web docs. When they differ from this guide, follow this guide.
 For example, `effect-test-run` forbids shared `layer()` blocks and whole-service `layerTest` fakes.
@@ -33,6 +34,7 @@ For example, `effect-test-run` forbids shared `layer()` blocks and whole-service
   - Configure editors to run `effect-tsgo tsc --lsp` as the only TypeScript language server.
   - In multi-package workspaces, also install `@effect/tsgo` and `typescript` at the root at the
     same pins so editors use the pinned compiler.
+<!-- ocr:skip:end -->
 
 ## Where Effect applies
 
@@ -89,6 +91,7 @@ For example, `effect-test-run` forbids shared `layer()` blocks and whole-service
 - `effect-provide-entry`: The entry point provides all layers once. A framework layer that requires
   `effect` may replace this rule in the `ui` and `app` roles.
 
+<!-- ocr:skip:start -->
 ## Tests
 
 - `effect-test-run`: Run Effect tests with `it.effect` from `@effect/vitest` and assert inside the
@@ -107,3 +110,4 @@ For example, `effect-test-run` forbids shared `layer()` blocks and whole-service
     Fake only operations the real boundary cannot produce, using `Effect.updateService`.
   - Enable the `vitest` preset from `@sqve/stomme-style` so focused and skipped Effect tests fail
     linting.
+<!-- ocr:skip:end -->

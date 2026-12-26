@@ -53,7 +53,7 @@ Follow [ADR 0042](./adr/0042-review-signals.md) for size limits and review signa
 - Review test files over 1,000 lines and other files over 500 lines.
 - `stomme check` adds up the lines over 800 in production TypeScript files, and over 1,000 in tests
   and other TypeScript files. It fails when a change raises that total against the target branch. An
-  old large file passes until it grows. Moving or splitting it passes too.
+  old large file passes until it grows. Moving or splitting it passes too. <!-- ocr:skip -->
 - When the check fails, split the file by responsibility. When a split would make it harder to
   follow, list it in `stomme.toml` with a line count and a reason:
 
@@ -67,7 +67,7 @@ Follow [ADR 0042](./adr/0042-review-signals.md) for size limits and review signa
   The count is that file's own limit. A file split off from a listed file gets the shared limit, so
   a new file over it fails. When a change removes a listed file or brings it back under the shared
   limit, remove the entry in the same change. The check does not report an entry that was never
-  needed.
+  needed. <!-- ocr:skip -->
 - Review functions over 60 lines or with more than 4 parameters.
 - Keep related control flow and state together when splitting hurts traceability.
 - Do not add inheritance or parameter objects, or split an exhaustive `switch`, only to meet a size
@@ -75,7 +75,7 @@ Follow [ADR 0042](./adr/0042-review-signals.md) for size limits and review signa
 - Extract a phase or callback when its name and boundary make the caller clearer.
 - Define a helper before the function that uses it. Do not define one between unrelated steps.
 - When a linter flags complexity, simplify the code. The [weakened-test ratchet](./ratchet.md)
-  rejects new lint and type-check suppressions.
+  rejects new lint and type-check suppressions. <!-- ocr:skip -->
 
 ## Separate logical steps
 
@@ -84,8 +84,8 @@ Follow [ADR 0042](./adr/0042-review-signals.md) for size limits and review signa
 ## Keep conditions short
 
 - Join at most 3 checks in one condition. Move the rest into named booleans or predicates, one per
-  idea: `escapesRepository(file)` not `file === '..' || file.startsWith('../')`.
-- Do not mix "and" with "or" in one condition. Name the inner group first.
+  idea: `escapesRepository(file)` not `file === '..' || file.startsWith('../')`. <!-- ocr:skip -->
+- Do not mix "and" with "or" in one condition. Name the inner group first. <!-- ocr:skip -->
 - When a condition appears twice, replace both with one named predicate.
 
 ## Keep statements readable
@@ -108,6 +108,7 @@ Follow [ADR 0042](./adr/0042-review-signals.md) for size limits and review signa
 - Match the file's comment density and style.
 - Keep required documentation and tool directives. Delete commented-out code and temporary notes.
 
+<!-- ocr:skip:start -->
 ## Write tests that can fail
 
 Follow the [testing guide](./testing.md) for test placement and fakes, and
@@ -134,3 +135,4 @@ A property test generates inputs or call orders and checks one rule against each
   - One of its functions has a law: a round trip, idempotence, or agreement with a simpler oracle.
 - When a trigger holds and you write no property test, state in one PR line why examples are enough.
 - When no trigger holds, the PR needs no such line.
+<!-- ocr:skip:end -->
