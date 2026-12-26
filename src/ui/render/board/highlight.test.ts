@@ -150,3 +150,14 @@ it.each([false, true])(
     overlay.dispose();
   },
 );
+
+it('dims this face while the selected connection is on the other side', () => {
+  const opposite = [{ net: 'other side', copper: ['M1,1 5,1 5,5Z'] }];
+  const overlay = highlights(face, false, new Texture(), opposite);
+
+  overlay.show('other side');
+  expect(overlay.mesh.visible).toBe(true);
+  overlay.show('');
+  expect(overlay.mesh.visible).toBe(false);
+  overlay.dispose();
+});

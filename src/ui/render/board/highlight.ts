@@ -16,7 +16,7 @@ import { displayColors } from '../presentation.ts';
 import { diagramInk } from './finish.ts';
 import { diagramFaces } from './glow.ts';
 
-const conductors = (board: Board, back: boolean) => {
+const conductors = (board: Board, back: boolean, opposite: Board['nets']) => {
   const ids = new Map<string, number>();
   const vertices: number[] = [];
   const uv: number[] = [];
@@ -65,6 +65,11 @@ const conductors = (board: Board, back: boolean) => {
     }
   }
 
+  // A net on the other face still dims this face, but has no triangles here.
+  for (const { net } of opposite) {
+    codeOf(net);
+  }
+
   const geometry = new BufferGeometry();
   const dimensions = 3;
 
@@ -80,12 +85,13 @@ export const highlights = (
   board: Board,
   back: boolean,
   map: Texture,
+  opposite: Board['nets'] = [],
 ): {
   mesh: Mesh<BufferGeometry, MeshBasicMaterial>;
   show: (net: string) => void;
   dispose: () => void;
 } => {
-  const { geometry, ids } = conductors(board, back);
+  const { geometry, ids } = conductors(board, back, opposite);
   const selected = { value: 0 };
 
   // Equal depth cuts the overlay at the actual slab, including drills, slots and routed openings.
