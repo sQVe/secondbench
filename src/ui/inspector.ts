@@ -3,7 +3,7 @@ import type { Html } from 'effect/ui/html';
 
 import { boardFace, boardviewPads, surfacePads } from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
-import { connectionsOf, netAt } from '../core/connections.ts';
+import { connectionsOf } from '../core/connections.ts';
 import type { Connection } from '../core/connections.ts';
 import { partKind } from '../core/partKind.ts';
 import { evidence, marking, pick } from './render/render.ts';
@@ -92,12 +92,8 @@ const describe = (pack: Board, location: Place, net: string) => {
   return part + padDescription(hit.part, hit.pad);
 };
 
-/** The net to light when this place is inspected. */
-export const inspectedNet = (pack: Board, location: Place | null): string => {
-  const part = location === null ? undefined : inspected(pack, location)?.part;
-
-  return location && part ? netAt(pack, part, location) : '';
-};
+export const inspectedNet = (pack: Board, location: Place | null): string =>
+  typeof location?.padId === 'string' ? (inspected(pack, location)?.pad?.net ?? '') : '';
 
 const list = new Intl.ListFormat('en');
 
@@ -129,6 +125,18 @@ const othersText = ({ others }: Connection) => {
   const names = others.map((part) => `${part.reference} (${partKind(part).name})`);
 
   return names.length === 0 ? 'Joined to no other part' : `Joined to ${list.format(names)}`;
+};
+
+export const highlightName = (board: Board, location: Place, net: string): string => {
+  const part = inspected(board, location)?.part;
+
+  if (!part) {
+    return '';
+  }
+
+  const connection = connectionsOf(board, part).find((item) => item.net === net);
+
+  return connection ? part.reference + ' · ' + padsText(connection) : part.reference;
 };
 
 const connectionList = <Message>(
@@ -163,12 +171,13 @@ const connectionList = <Message>(
       : null;
 
   const lesson = isShared ? h.p(shared) : null;
+  const prompt = net === '' ? h.p('Choose a pad to highlight its copper.') : null;
 
   return h.div
     .class('connections')
     .attr('role', 'group')
     .attr('aria-label', 'Connections')
-    .children(reference, ...rows, lesson);
+    .children(reference, prompt, ...rows, lesson);
 };
 
 /** What the inspected part is, what it does and what shares its connections. */
@@ -190,10 +199,17 @@ export const inspector = <Message>(
     return [technical];
   }
 
+  // Keep the inspected pad first, without moving buttons when the user switches rows.
+  const initial = inspectedNet(pack, location);
+
+  const rows = connectionsOf(pack, part).toSorted(
+    (a, b) => Number(b.net === initial) - Number(a.net === initial),
+  );
+
   return [
     h.h3(titleOf(pack, part, location.back)),
     h.p(partKind(part).purpose),
-    connectionList(h, connectionsOf(pack, part), selected),
+    connectionList(h, rows, selected),
     technical,
   ];
 };

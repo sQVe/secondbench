@@ -18,12 +18,6 @@ interface ReworkChoice<Message> {
   readonly act: (action: Action) => Message;
 }
 
-interface RackChoice<Message> {
-  readonly act: (action: Action) => Message;
-  /** Light what shares copper with the pad under a lead. */
-  readonly showConnections: (lead: keyof Leads) => Message;
-}
-
 interface ShownValue {
   readonly digits: string;
   readonly unit: string;
@@ -198,6 +192,7 @@ const digits = <Message>(h: Html.H<Message>, value: string) => {
 
 const meter = <Message>(h: Html.H<Message>, display: MeterDisplay, mode: MeterMode) => {
   const value = shownValue(display, mode);
+  const reference = mode === 'volts' ? h.span.class('reference').children('Red − black') : null;
   const spokenReading = h.span.class('spoken').children(value.spoken);
   const unit = h.span.class('unit').attr('aria-hidden', 'true').children(value.unit);
 
@@ -205,7 +200,7 @@ const meter = <Message>(h: Html.H<Message>, display: MeterDisplay, mode: MeterMo
     .class('meter ' + display._tag)
     .attr('role', 'status')
     .attr('aria-label', 'Meter')
-    .children(spokenReading, digits(h, value.digits), unit);
+    .children(reference, spokenReading, digits(h, value.digits), unit);
 };
 
 const meterModes = <Message>(
@@ -247,33 +242,7 @@ const power = <Message>(
     .on('click', act({ _tag: 'switchPower', on: !isPowered }))
     .children(label);
 
-  return h.label.class('power').children('Power', toggle);
-};
-
-const connectionButtons = <Message>(
-  h: Html.H<Message>,
-  leads: Leads,
-  show: (lead: keyof Leads) => Message,
-) => {
-  const choice = (lead: keyof Leads) =>
-    h.button
-      .disabled(leads[lead] === null)
-      .on('click', show(lead))
-      .children(h.span.class('dot ' + lead), `Show ${lead} connections`);
-
-  const both = leads.red === null && leads.black === null;
-  const missing = leads.red === null ? 'the red lead' : 'the black lead';
-
-  const target = both ? 'each lead' : missing;
-
-  const hint =
-    leads.red === null || leads.black === null ? h.p(`Place ${target} on exposed metal.`) : null;
-
-  return h.div
-    .class('show-connections')
-    .attr('role', 'group')
-    .attr('aria-label', 'Show connections')
-    .children(choice('red'), choice('black'), hint);
+  return h.label.class('power').children('Power supply', toggle);
 };
 
 /** What stands in the way of the bench or of the last action, if anything. */
@@ -294,7 +263,7 @@ export const rack = <Message>(
   h: Html.H<Message>,
   state: BenchState,
   leads: Leads,
-  { act, showConnections }: RackChoice<Message>,
+  act: (action: Action) => Message,
 ): View.Content<Message> => {
   const shown = applyPending(state);
   const isLocked = !takesActions(state);
@@ -309,9 +278,10 @@ export const rack = <Message>(
     .attr('aria-label', 'Instruments')
     .children(
       power(h, shown, isLocked, act),
+      h.h2('Multimeter'),
       meterModes(h, shown.meterMode, isLocked, act),
       meter(h, meterDisplay(state, leads), shown.meterMode),
-      connectionButtons(h, leads, showConnections),
+
       warning,
       restart,
     );

@@ -42,29 +42,3 @@ export const connectionsOf = (board: Board, part: Part): readonly Connection[] =
     },
   );
 };
-
-/**
- * The net under a point on a part: that of its pad there, or on its body that of the
- * closest pad that joins it to another part.
- */
-export const netAt = (
-  board: Board,
-  part: Part,
-  { x, y, padId }: { readonly x: number; readonly y: number; readonly padId: string | null },
-): string => {
-  const pads = boardviewPads(part);
-
-  if (padId !== null) {
-    return pads.find((pad) => pad.id === padId)?.net ?? '';
-  }
-
-  const connections = connectionsOf(board, part).filter(({ others }) => others.length > 0);
-  const nets = new Set(connections.map(({ net }) => net));
-
-  const away = (pad: { readonly x: number; readonly y: number }) =>
-    Math.hypot(pad.x - x, pad.y - y);
-
-  const joined = pads.filter((pad) => nets.has(pad.net));
-
-  return joined.toSorted((one, other) => away(one) - away(other)).at(0)?.net ?? '';
-};

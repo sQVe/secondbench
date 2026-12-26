@@ -163,7 +163,7 @@ it.effect('explains why a lead on the body cannot show connections', () =>
     const scene = yield* openBoost(settled({}));
     const red = HtmlLocator.role('button', { name: 'Show red connections' });
     const black = HtmlLocator.role('button', { name: 'Show black connections' });
-    const actions = HtmlLocator.role('group', { name: 'Show connections' });
+    const actions = HtmlLocator.role('group', { name: 'Active lead' });
     const body = { ...padOf('D2', '2'), padId: null };
 
     scene
@@ -173,12 +173,98 @@ it.effect('explains why a lead on the body cannot show connections', () =>
       .expect(black)
       .toBeDisabled()
       .expect(actions)
-      .toHaveText(/Place each lead on exposed metal/u)
+      .toHaveText(/Touch exposed metal/u)
       .mounted(drawBoard, { ...padOf('D2', '2'), inspect: false, lift: null })
       .resolve(SendAction, Component.noop)
       .expect(actions)
-      .toHaveText(/Place the black lead on exposed metal/u)
+      .toHaveText(/Black.*Lifted/u)
       .expect(black)
       .toBeDisabled();
+  }),
+);
+
+it.effect(
+  'toggles a pad without clearing the part and follows another pad on the same copper',
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* openBoost(settled({}));
+      const diode = { ...padOf('D2', '2'), inspect: true, lift: null };
+      const coil = { ...padOf('L1', '2'), inspect: true, lift: null };
+      const clear = HtmlLocator.role('button', { name: 'Clear highlight' });
+      const row = HtmlLocator.role('button', { name: /^Pad 2/u });
+
+      scene
+        .mounted(drawBoard, diode)
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
+        .mounted(drawBoard, coil)
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
+        .expect(row)
+        .toHaveAttribute('aria-pressed', 'true')
+        .expect(connections)
+        .toHaveText(/D2 \(diode\)/u)
+        .mounted(drawBoard, coil)
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
+        .expect(row)
+        .toHaveAttribute('aria-pressed', 'false')
+        .expect(clear)
+        .toBeAbsent()
+        .click(row)
+        .click(clear)
+        .expect(row)
+        .toHaveAttribute('aria-pressed', 'false')
+        .click(row)
+        .click(row)
+        .expect(clear)
+        .toBeAbsent();
+    }),
+);
+
+it.effect('shows and hides the red connection without switching leads or moving a probe', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBoost(settled({}));
+    const red = padOf('D2', '2');
+    const show = HtmlLocator.role('button', { name: 'Show red connections' });
+    const hide = HtmlLocator.role('button', { name: 'Hide red connections' });
+    const black = HtmlLocator.role('button', { name: 'Black' });
+
+    scene
+      .mounted(drawBoard, { ...red, inspect: false, lift: null })
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 2, leads: { ...lifted, red: red.padId } }))
+      .click(black)
+      .click(show)
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
+      .click(hide)
+      .expectNone()
+      .expect(black)
+      .toHaveAttribute('aria-pressed', 'true')
+      .expectMount(drawBoard({ ...settings, leads: { ...lifted, red } }))
+      .click(show)
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
+      .click(HtmlLocator.role('button', { name: 'Lift red lead' }))
+      .resolve(SendAction, Component.noop)
+      .expectMount(drawBoard({ ...settings, net: coilSide }))
+      .expect(show)
+      .toBeDisabled()
+      .mounted(drawBoard, 'clear')
+      .expectMount(drawBoard(settings))
+      .expect(connections)
+      .toHaveText(/L1 \(coil\)/u);
+  }),
+);
+
+it.effect('locks the lift button when the repair ends with a lead on a pad', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBoost(settled({}));
+    const red = padOf('D2', '2');
+    const leads = { ...lifted, red: red.padId };
+
+    scene
+      .mounted(drawBoard, { ...red, inspect: false, lift: null })
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 3, leads, finish: { _tag: 'repaired' } }))
+      .expect(HtmlLocator.role('button', { name: 'Lift red lead' }))
+      .toBeDisabled()
+      .expectMount(drawBoard({ ...settings, leads: { ...lifted, red } }));
   }),
 );
