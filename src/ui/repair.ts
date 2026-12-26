@@ -86,15 +86,14 @@ const fineLimit = 10;
 const fineDecimals = 3;
 const coarseDecimals = 2;
 
-const meterText = (display: MeterDisplay): string => {
-  if (display._tag !== 'volts') {
-    return '---';
-  }
+export const voltsText = (volts: number): string => {
+  const decimals = Math.abs(volts) < fineLimit ? fineDecimals : coarseDecimals;
 
-  const decimals = Math.abs(display.volts) < fineLimit ? fineDecimals : coarseDecimals;
-
-  return display.volts.toFixed(decimals);
+  return volts.toFixed(decimals);
 };
+
+const meterText = (display: MeterDisplay): string =>
+  display._tag === 'volts' ? voltsText(display.volts) : '---';
 
 const digits = <Message>(h: Html.H<Message>, value: string) => {
   let x = 0;
@@ -171,7 +170,8 @@ const power = <Message>(
   return h.label.class('power').children('Power', toggle);
 };
 
-const notice = (state: BenchState): string => {
+/** What stands in the way of the bench or of the last action, if anything. */
+export const notice = (state: BenchState): string => {
   if (state.isClosed) {
     return 'The bench closed after a long pause or a restart of the server.';
   }

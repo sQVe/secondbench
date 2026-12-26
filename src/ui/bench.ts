@@ -19,6 +19,7 @@ import {
   rework,
   ticket,
 } from './repair.ts';
+import { review } from './review.ts';
 
 interface Results {
   readonly repair: AsyncResult.AsyncResult<BenchState>;
@@ -95,6 +96,7 @@ const benchMessage = UiSchema.TaggedEnum({
   AskRework: { action: Schema.NullOr(actionSchema) },
   OpenedBench: { isNew: Schema.Boolean },
   ShowTicket: { isOpen: Schema.Boolean },
+  ShowResult: { isOpen: Schema.Boolean },
   Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.NullOr(lead) },
 });
 
@@ -259,6 +261,60 @@ const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type
   return { back, net, scope, orientation };
 };
 
+const isRepaired = (state: BenchState | undefined) => state?.confirmed.finish?._tag === 'repaired';
+
+const caseButtons = (html: Html.H<typeof benchMessage.Type>, state: BenchState | undefined) => {
+  if (state === undefined) {
+    return [];
+  }
+
+  const result = isRepaired(state)
+    ? html.button.on('click', benchMessage.ShowResult({ isOpen: true })).children('Result')
+    : html.button
+        .class('finish')
+        .disabled(state.isClosed)
+        .on('click', benchMessage.Act({ action: { _tag: 'finish' } }))
+        .children('Finish');
+
+  return [
+    html.button.on('click', benchMessage.ShowTicket({ isOpen: true })).children('Job ticket'),
+    result,
+  ];
+};
+
+const padName = (pack: Board, id: string) => {
+  for (const back of [false, true]) {
+    const { part, pad } = resolvePad(boardFace(pack, back), id);
+
+    if (part) {
+      return pad.number === '' ? part.reference : `${part.reference} pad ${pad.number}`;
+    }
+  }
+
+  return 'the board';
+};
+
+const dialogs = (
+  html: Html.H<typeof benchMessage.Type>,
+  board: Board,
+  state: BenchState | undefined,
+  { isTicketOpen, isResultOpen }: { isTicketOpen: boolean; isResultOpen: boolean },
+) => {
+  if (state === undefined) {
+    return [];
+  }
+
+  const closeTicket = benchMessage.ShowTicket({ isOpen: false });
+
+  const result = review(html, state, {
+    isOpen: isResultOpen,
+    close: benchMessage.ShowResult({ isOpen: false }),
+    padName: (id) => padName(board, id),
+  });
+
+  return [ticket(html, applyPending(state), isTicketOpen, closeTicket), result];
+};
+
 const emptyPlaces = (state: BenchState | undefined) =>
   state === undefined ? [] : applyPending(state).removedParts;
 
@@ -300,6 +356,7 @@ export const bench = Html.component({
     askedRework: Schema.NullOr(actionSchema),
     isOpened: Schema.Boolean,
     isTicketOpen: Schema.Boolean,
+    isResultOpen: Schema.Boolean,
   }),
   message: benchMessage,
   queries: {
@@ -328,6 +385,7 @@ export const bench = Html.component({
     askedRework: null,
     isOpened: false,
     isTicketOpen: false,
+    isResultOpen: false,
   }),
   update: {
     MeasuredBoardArea: (step, { size }) => step.evolve({ boardArea: size }),
@@ -361,7 +419,7 @@ export const bench = Html.component({
       const leads = leadsAfter(step.props.board, step.model.leads, action);
 
       return step
-        .evolve({ leads, askedRework: null })
+        .evolve({ leads, askedRework: null, isResultOpen: action._tag === 'finish' })
         .run(...moveLeads(stateOf(step.queries), leads), SendAction.make({ action }));
     },
     AskRework: (step, { action }) => step.evolve({ askedRework: action }),
@@ -370,9 +428,14 @@ export const bench = Html.component({
       step.model.isOpened
         ? step.evolve({})
         : step
-            .evolve({ isOpened: true, isTicketOpen: isNew })
+            .evolve({
+              isOpened: true,
+              isTicketOpen: isNew,
+              isResultOpen: isRepaired(stateOf(step.queries)),
+            })
             .run(...moveLeads(stateOf(step.queries), step.model.leads)),
     ShowTicket: (step, { isOpen }) => step.evolve({ isTicketOpen: isOpen }),
+    ShowResult: (step, { isOpen }) => step.evolve({ isResultOpen: isOpen }),
     Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
     Place: (step, { inspect, lift, ...place }) => {
       const { back } = place;
@@ -535,11 +598,6 @@ export const bench = Html.component({
       .class('board-faces')
       .children(html.span(scope), choicesBySide, shortcut, announcement);
 
-    const caseButton =
-      shown === undefined
-        ? null
-        : html.button.on('click', benchMessage.ShowTicket({ isOpen: true })).children('Job ticket');
-
     const bar = html.header(
       html.h1('secondbench'),
       html.span(shown?.title ?? board.title),
@@ -549,7 +607,7 @@ export const bench = Html.component({
       button('Probe'),
       button('Inspect'),
       fit,
-      caseButton,
+      ...caseButtons(html, state),
     );
 
     const area = html.div.class('board-area').onMount(measuredBoardArea).children(surface);
@@ -611,11 +669,6 @@ export const bench = Html.component({
     const leadSection = html.section.class('leads').children(html.h2('Leads'), leadRows);
     const panel = html.aside(instruments, leadSection, details);
 
-    const job =
-      shown === undefined
-        ? null
-        : ticket(html, shown, model.isTicketOpen, benchMessage.ShowTicket({ isOpen: false }));
-
     let hint = 'Drag to pan · Wheel to zoom · Shift-click to inspect · Click tip to lift';
 
     if (model.mode === '3D') {
@@ -626,6 +679,12 @@ export const bench = Html.component({
       hint = 'Click to inspect · Drag to pan · Wheel to zoom · Reference only';
     }
 
-    return html.main(bar, area, panel, html.footer(html.span(hint + ' · F to flip'), status), job);
+    return html.main(
+      bar,
+      area,
+      panel,
+      html.footer(html.span(hint + ' · F to flip'), status),
+      ...dialogs(html, board, state, model),
+    );
   },
 });

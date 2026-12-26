@@ -103,7 +103,14 @@ const showConnecting = Effect.gen(function* () {
 
 const showRepair = Effect.fnUntraced(
   function* (caseId: string) {
-    const opened = yield* Effect.raceFirst(openRepair(caseId), showConnecting);
+    const opening = openRepair(caseId, query.has('again'));
+    const opened = yield* Effect.raceFirst(opening, showConnecting);
+
+    yield* Effect.sync(() => {
+      // A reload must go on with this bench, not start another one.
+      history.replaceState(null, '', `?case=${encodeURIComponent(caseId)}`);
+    });
+
     const { board } = opened.bench;
 
     if (!catalog.some((entry) => entry.id === board)) {

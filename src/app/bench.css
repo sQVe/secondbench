@@ -200,6 +200,33 @@ aside .power button {
   margin: 4px 0 10px;
   font-size: 20px;
 }
+.ticket a {
+  display: block;
+  color: #ffda99;
+  margin-top: 14px;
+}
+.evidence {
+  max-height: 40dvh;
+  overflow: auto;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.evidence > li {
+  padding: 10px 0;
+  border-top: 1px solid #3b4146;
+}
+.evidence strong {
+  margin-right: 10px;
+  color: #ffcd75;
+  font-variant-numeric: tabular-nums;
+}
+.evidence ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: #ffda99;
+}
 .ticket button {
   margin-top: 20px;
   color: #14171a;
@@ -412,7 +439,7 @@ kbd {
     margin-right: 4px;
   }
 }
-@media (max-width: 940px) {
+@media (max-width: 1000px) {
   header {
     overflow-x: auto;
   }
