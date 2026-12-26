@@ -13,9 +13,10 @@ A wrong or missing body also gives wrong probe contacts, because a body hides th
 
 ## Decision
 
-Anyone may open a private board, and nobody has to answer a question first. Only someone who has the
-board or knows its parts can correct them. So offer to open the board with estimates first, and to
-check the parts second. Say that a wrong body can make the probe name the wrong contact.
+Only the owner opens private boards, as [ADR 0004](./0004-open-kicad-boards-first.md) says, and need
+not answer a question first. Only someone who has the board or knows its parts can correct them. So
+offer to open the board with estimates first, and to check the parts second. Say that a wrong body
+can make the probe name the wrong contact.
 
 Ask about the footprints whose bodies matter most, and show three at first. Rank them by size, count
 and how often that kind of estimate is wrong. The user can give the kind, size and side of a part,

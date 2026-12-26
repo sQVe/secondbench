@@ -26,6 +26,8 @@
 
 ## Try a private layout
 
+This is a tool for the owner. Learners open only the boards in the library.
+
 Run `pnpm dev` on Linux with KiCad 10, its system Python bindings and a systemd user session. Open
 `http://localhost:5173/?preview` and request a sign-in link. For local development Better Auth
 writes the link to the owner-only file shown on screen. Open the link within five minutes.
