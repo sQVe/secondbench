@@ -361,7 +361,9 @@ export const substrate = (
 
       diagram.map = colorMap(data, width, height);
       diagram.map.flipY = true;
-      overlay = highlights(face, back, diagram.map);
+      const opposite = back ? board.nets : board.back.nets;
+
+      overlay = highlights(face, back, diagram.map, opposite);
       mesh.add(overlay.mesh);
     }
 

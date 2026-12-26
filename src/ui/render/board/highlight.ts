@@ -14,8 +14,9 @@ import type { Board } from '../../../core/board.ts';
 import { landFaces } from '../lands.ts';
 import { displayColors } from '../presentation.ts';
 import { diagramInk } from './finish.ts';
+import { diagramFaces } from './glow.ts';
 
-const lands = (board: Board, back: boolean) => {
+const conductors = (board: Board, back: boolean, opposite: Board['nets']) => {
   const ids = new Map<string, number>();
   const vertices: number[] = [];
   const uv: number[] = [];
@@ -39,17 +40,39 @@ const lands = (board: Board, back: boolean) => {
     }
   };
 
-  // Keep the canvas paint order. A later pad, even an unconnected one, can cover an earlier pad.
-  for (const pad of board.parts.flatMap(boardviewPads)) {
-    if (pad.net && !ids.has(pad.net)) {
-      ids.set(pad.net, ids.size + 1);
+  const codeOf = (net: string) => {
+    if (net && !ids.has(net)) {
+      ids.set(net, ids.size + 1);
     }
 
-    const code = ids.get(pad.net) ?? 0;
+    return ids.get(net) ?? 0;
+  };
+
+  // A bridge or copper drawing can have no net. Paint it first so named connections win.
+  for (const area of diagramFaces(board.copper)) {
+    append(area, 0);
+  }
+
+  for (const { net, copper } of board.nets) {
+    const code = codeOf(net);
+
+    for (const area of diagramFaces(copper)) {
+      append(area, code);
+    }
+  }
+
+  // Keep the canvas paint order. A later pad, even an unconnected one, can cover an earlier pad.
+  for (const pad of board.parts.flatMap(boardviewPads)) {
+    const code = codeOf(pad.net);
 
     for (const area of landFaces(pad)) {
       append(area, code);
     }
+  }
+
+  // A net on the other face still dims this face, but has no triangles here.
+  for (const { net } of opposite) {
+    codeOf(net);
   }
 
   const geometry = new BufferGeometry();
@@ -67,12 +90,13 @@ export const highlights = (
   board: Board,
   back: boolean,
   map: Texture,
+  opposite: Board['nets'] = [],
 ): {
   mesh: Mesh<BufferGeometry, MeshBasicMaterial>;
   show: (net: string) => void;
   dispose: () => void;
 } => {
-  const { geometry, ids } = lands(board, back);
+  const { geometry, ids } = conductors(board, back, opposite);
   const selected = { value: 0 };
 
   // Equal depth cuts the overlay at the actual slab, including drills, slots and routed openings.
@@ -96,14 +120,18 @@ export const highlights = (
         '#include <begin_vertex>\nmatchNet = float(netCode == selectedNet);',
       );
 
-    // Only the amber pads have more red than blue. Leave reference ink and outlines intact.
+    // Only the amber pads have excess red. The mask keeps text and outlines out of the highlight.
     shader.fragmentShader =
       'uniform vec3 padInk, netInk; varying float matchNet;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float ink = clamp((diffuseColor.r - diffuseColor.b) / (padInk.r - padInk.b), 0.0, 1.0);
-        diffuseColor.rgb += matchNet * ink * (netInk - padInk);`,
+        vec3 base = diffuseColor.rgb;
+        float pad = clamp((base.r - base.b) / (padInk.r - padInk.b), 0.0, 1.0);
+        float metal = diffuseColor.a;
+        vec3 lit = mix(base, netInk * mix(0.55, 1.0, pad), metal);
+        vec3 dim = base * (1.0 - 0.60 * metal);
+        diffuseColor.rgb = mix(dim, lit, matchNet);`,
       );
   };
 

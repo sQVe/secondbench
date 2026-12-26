@@ -50,6 +50,10 @@ const copperFaces = (rings: Rings): readonly Triangles[] => {
   return [triangulate({ shape: upward(outline), holes: gaps.map(upward) })];
 };
 
+/** Boardview clips the drills against the board itself with the depth buffer. */
+export const diagramFaces = (paths: readonly string[]): readonly Triangles[] =>
+  copperAreas(paths).flatMap(copperFaces);
+
 const geometryOf = (areas: readonly Triangles[]) => {
   const vertices: number[] = [];
 

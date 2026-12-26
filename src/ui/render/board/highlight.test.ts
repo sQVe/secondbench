@@ -29,6 +29,8 @@ const signal = 'A/B\nµ';
 
 const face = {
   ...board,
+  copper: [],
+  nets: [],
   parts: [
     {
       x: 0,
@@ -127,4 +129,55 @@ it('reserves excess red over blue for the pad ink used by the highlight shader',
     const color = new Color(ink);
     expect(color.r > color.b).toBe(layer === 'pad');
   }
+});
+
+it.each([false, true])(
+  'draws the selected copper even on a face without pads (back=%s)',
+  (back) => {
+    const net = 'route';
+    const nets = [{ net, copper: ['M1,1 5,1 5,5 1,5ZM2,2 2,4 4,4 4,2Z'] }];
+    const overlay = highlights({ ...face, parts: [], nets }, back, new Texture());
+    const triangles = new Mesh(overlay.mesh.geometry, overlay.mesh.material);
+
+    overlay.show(net);
+    expect(overlay.mesh.visible).toBe(true);
+    const copper = ray(1.25, 2.5).intersectObject(triangles);
+    const hole = ray(2.5, 2.5).intersectObject(triangles);
+
+    expect(copper).toHaveLength(1);
+    expect(hole).toHaveLength(0);
+    overlay.show('');
+    expect(overlay.mesh.visible).toBe(false);
+    overlay.dispose();
+  },
+);
+
+it('dims this face while the selected connection is on the other side', () => {
+  const opposite = [{ net: 'other side', copper: ['M1,1 5,1 5,5Z'] }];
+  const overlay = highlights(face, false, new Texture(), opposite);
+
+  overlay.show('other side');
+  expect(overlay.mesh.visible).toBe(true);
+  overlay.show('');
+  expect(overlay.mesh.visible).toBe(false);
+  overlay.dispose();
+});
+
+it('dims unassigned copper beneath named connections', () => {
+  const copper = ['M1,1 7,1 7,5 1,5Z'];
+  const nets = [{ net: signal, copper: ['M3,1 7,1 7,5 3,5Z'] }];
+  const overlay = highlights({ ...face, parts: [], copper, nets }, false, new Texture());
+  const { geometry, material } = overlay.mesh;
+  const triangles = new Mesh(geometry, material);
+  const codes = geometry.getAttribute('netCode');
+
+  const at = (x: number) =>
+    ray(x, 2.5)
+      .intersectObject(triangles)
+      .map((hit) => hit.face && codes.getX(hit.face.a));
+
+  overlay.show(signal);
+  expect(at(1.25)).toEqual([0]);
+  expect(at(4.25)).toEqual([0, 1]);
+  overlay.dispose();
 });

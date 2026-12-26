@@ -17,6 +17,10 @@ class FakeCanvas {
   height = 0;
   onGpu = true;
 
+  read(_x: number, _y: number, width: number, height: number) {
+    return { width, height, data: new Uint8ClampedArray(width * height * 4) };
+  }
+
   getContext(_kind: string, settings?: CanvasRenderingContext2DSettings) {
     this.onGpu = settings?.willReadFrequently !== true;
 
@@ -25,11 +29,7 @@ class FakeCanvas {
       createLinearGradient: () => ({ addColorStop: vi.fn<() => void>() }),
       createRadialGradient: () => ({ addColorStop: vi.fn<() => void>() }),
       measureText: () => ({ width: 1 }),
-      getImageData: (_x: number, _y: number, width: number, height: number) => ({
-        width,
-        height,
-        data: new Uint8ClampedArray(width * height * 4),
-      }),
+      getImageData: this.read,
     };
 
     return new Proxy(answers, {
@@ -112,4 +112,19 @@ it.each([
 
   expect([across, down]).toEqual(pixels);
   expect([faceAcross, faceDown]).toEqual(pixels);
+});
+
+it('keeps the original diagram colors and packs metal coverage into alpha', () => {
+  const colors = new Uint8ClampedArray([18, 36, 44, 255, 38, 84, 100, 255, 231, 185, 112, 255]);
+  const coverage = new Uint8ClampedArray([0, 0, 0, 255, 128, 128, 128, 255, 255, 255, 255, 255]);
+  const read = vi.spyOn(FakeCanvas.prototype, 'read');
+
+  try {
+    read.mockReturnValueOnce({ width: 3, height: 1, data: colors });
+    read.mockReturnValueOnce({ width: 3, height: 1, data: coverage });
+    const pixels = drawing(sized(3, 1), 3, false);
+    expect([...pixels.data]).toEqual([18, 36, 44, 0, 38, 84, 100, 128, 231, 185, 112, 255]);
+  } finally {
+    read.mockRestore();
+  }
 });
