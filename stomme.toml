@@ -29,6 +29,10 @@ imports = []
 path = "src/core/circuit.ts"
 imports = []
 
+[modules.connections]
+path = "src/core/connections.ts"
+imports = ["board"]
+
 [modules.desk]
 path = "src/core/desk.ts"
 imports = ["api", "projection"]
@@ -36,6 +40,10 @@ imports = ["api", "projection"]
 [modules.engine]
 path = "server/engine"
 imports = ["circuit", "simulation"]
+
+[modules.inspector]
+path = "src/ui/inspector.ts"
+imports = ["board", "connections", "partKind", "render"]
 
 [modules.library]
 path = "src/core/library.ts"
@@ -48,6 +56,10 @@ imports = ["bench", "engine", "server"]
 [modules.ohmmeter]
 path = "src/core/ohmmeter.ts"
 imports = ["circuit", "library", "simulation"]
+
+[modules.partKind]
+path = "src/core/partKind.ts"
+imports = ["board"]
 
 [modules.projection]
 path = "src/core/bench.ts"
@@ -91,7 +103,7 @@ imports = ["circuit"]
 
 [modules.ui]
 path = "src/ui/bench.ts"
-imports = ["api", "board", "projection", "render", "repair", "review"]
+imports = ["api", "board", "inspector", "projection", "render", "repair", "review"]
 
 [modules.voltmeter]
 path = "src/core/voltmeter.ts"

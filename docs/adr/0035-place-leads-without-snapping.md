@@ -12,7 +12,9 @@ the UI leaks electrical contacts.
 
 Clicking or dragging in `Probe` places the active lead on any reachable surface, with no snapping,
 target rings or auto-zoom. Clicking an occupied contact lifts that lead. Starting placement clears
-or passes through obstructing tool graphics while contact dots stay visible.
+or passes through obstructing tool graphics while contact dots stay visible. What shares copper with
+a contact lights up only on `Inspect` or `Show connections`, never because a lead was placed. It
+shows the layout, so it is the same in every repair of a board.
 
 ## Consequences
 

@@ -18,6 +18,12 @@ interface ReworkChoice<Message> {
   readonly act: (action: Action) => Message;
 }
 
+interface RackChoice<Message> {
+  readonly act: (action: Action) => Message;
+  /** Light what shares copper with the pad under a lead. */
+  readonly showConnections: (lead: keyof Leads) => Message;
+}
+
 interface ShownValue {
   readonly digits: string;
   readonly unit: string;
@@ -244,6 +250,25 @@ const power = <Message>(
   return h.label.class('power').children('Power', toggle);
 };
 
+const connectionButtons = <Message>(
+  h: Html.H<Message>,
+  leads: Leads,
+  show: (lead: keyof Leads) => Message,
+) => {
+  const choice = (lead: keyof Leads, label: string) =>
+    h.button
+      .attr('aria-label', `${label}: show connections`)
+      .disabled(leads[lead] === null)
+      .on('click', show(lead))
+      .children(h.span.class('dot ' + lead), label);
+
+  return h.div
+    .class('show-connections')
+    .attr('role', 'group')
+    .attr('aria-label', 'Show connections')
+    .children(h.span('Show connections'), choice('red', 'Red'), choice('black', 'Black'));
+};
+
 /** What stands in the way of the bench or of the last action, if anything. */
 export const notice = (state: BenchState): string => {
   if (state.isClosed) {
@@ -262,7 +287,7 @@ export const rack = <Message>(
   h: Html.H<Message>,
   state: BenchState,
   leads: Leads,
-  act: (action: Action) => Message,
+  { act, showConnections }: RackChoice<Message>,
 ): View.Content<Message> => {
   const shown = applyPending(state);
   const isLocked = !takesActions(state);
@@ -279,6 +304,7 @@ export const rack = <Message>(
       power(h, shown, isLocked, act),
       meterModes(h, shown.meterMode, isLocked, act),
       meter(h, meterDisplay(state, leads), shown.meterMode),
+      connectionButtons(h, leads, showConnections),
       warning,
       restart,
     );
