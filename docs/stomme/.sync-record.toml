@@ -1,5 +1,5 @@
 schema = 2
-version = "0.11.0"
+version = "0.12.0"
 agents = "a80530cf2c1ced7d75b48b388da36e312c097893e495eaf0f0a4893e4d824486"
 
 [files]
@@ -58,7 +58,7 @@ agents = "a80530cf2c1ced7d75b48b388da36e312c097893e495eaf0f0a4893e4d824486"
 "shared/compatibility.md" = "31d3e862a8634083987a84663740c204fb2cc7ea1660d7295066b991a954d89a"
 "shared/documentation.md" = "6cf4549dafdd8bfe7f89ef383d2dcd5b59310918047846afa5431169fa0b00ae"
 "shared/ratchet.md" = "23a32624cda6e94d48483a9cf8ccfbb50d3bb3784b7719bcde46e899f673adde"
-"shared/rules.md" = "fb8efecb50ed23ff048c3cd45ab3e8864f4c8de519d96d3dd99b29913383ec84"
+"shared/rules.md" = "2cf9014d7fd678d818c15a0df426d5fca0bc3b12590b8947bd0a8dc7015f1afa"
 "shared/structure.md" = "9b97c05adeffc67235781f9d23e342398d6314c12817b2d38c7d601e424e6f52"
 "shared/stylesheet.md" = "5fda4f572d83c64e5fcac27e80be2419254fac48ed14591ad5afafe0dcb0d554"
 "shared/testing.md" = "18990b55f21584f33cc6c99efc6b0fbfee840d9bad388dbb19c005c93bdbc92b"
