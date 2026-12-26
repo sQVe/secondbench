@@ -254,7 +254,7 @@ export const surface = (
   };
 
   scene.add(tips.red.mesh, tips.black.mesh);
-  const screen = presentation(renderer, scene);
+  const screen = presentation(renderer, scene, light.glare);
   let size = { width: 1, height: 1 };
 
   // Disposal only frees GPU copies, so the next draw uploads the kept scene again. After a restore

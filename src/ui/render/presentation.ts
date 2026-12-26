@@ -8,7 +8,7 @@ import {
   ShaderMaterial,
   WebGLRenderTarget,
 } from 'three';
-import type { Camera, Material, Scene, WebGLRenderer } from 'three';
+import type { Camera, IUniform, Material, Scene, WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 
@@ -53,9 +53,20 @@ const contactShading = `
 
 const prepared = new WeakSet<Material>();
 
+// Keep a little reflected room light at minimum glare so bare metal remains visible.
+const glareResponse = `
+  #include <lights_fragment_end>
+  reflectedLight.directSpecular *= glare;
+  reflectedLight.indirectSpecular *= mix(0.28, 1.0, glare);
+  #ifdef USE_CLEARCOAT
+    clearcoatSpecularDirect *= glare;
+    clearcoatSpecularIndirect *= glare;
+  #endif
+`;
+
 // Offscreen targets normally receive linear colors. Resolve the same display colors as the canvas,
 // including the unlit probe and Boardview, before averaging the edge samples.
-export const displayColors = (material: Material): void => {
+export const displayColors = (material: Material, glare?: IUniform<number>): void => {
   if (prepared.has(material)) {
     return;
   }
@@ -70,6 +81,14 @@ export const displayColors = (material: Material): void => {
     compile(shader, renderer);
     shader.outputColorSpace = renderer.outputColorSpace;
 
+    if (material instanceof MeshStandardMaterial) {
+      shader.uniforms['glare'] = glare ?? { value: 1 };
+
+      shader.fragmentShader =
+        'uniform float glare;\n' +
+        shader.fragmentShader.replace('#include <lights_fragment_end>', glareResponse);
+    }
+
     if (material.toneMapped) {
       shader.toneMapping = renderer.toneMapping;
     }
@@ -79,6 +98,7 @@ export const displayColors = (material: Material): void => {
 export const presentation = (
   renderer: WebGLRenderer,
   scene: Scene,
+  glare: IUniform<number>,
 ): {
   /** Give materials that joined the scene the colors of the display. */
   prepare: () => void;
@@ -92,7 +112,7 @@ export const presentation = (
 
         for (const material of entries) {
           if (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) {
-            displayColors(material);
+            displayColors(material, glare);
           }
         }
       }

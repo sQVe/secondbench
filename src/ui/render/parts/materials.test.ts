@@ -1,10 +1,18 @@
 import { expect, it } from '@effect/vitest';
-import { Mesh, MeshBasicMaterial, MeshStandardMaterial, Scene, Texture } from 'three';
+import {
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Scene,
+  Texture,
+  WebGLRenderer,
+} from 'three';
 
 import boost from '../../../../boards/ap3012k/board.json';
 import sensor from '../../../../boards/bme280/board.json';
 import { coating } from '../board/coating.ts';
-import { reflections } from '../lighting.ts';
+import { fakeContext } from '../fixtures/fakeContext.ts';
+import { microscope } from '../lighting.ts';
 import { resolvePlacement } from './markings.ts';
 import { verticalLed } from './materials.ts';
 import { stepMeshes } from './step.ts';
@@ -75,7 +83,8 @@ it('separates LED batches by the local terminal axis, independent of board rotat
 
 it('attenuates both plated faces and mixed STEP metal without applying studio light to mask', () => {
   const scene = new Scene();
-  scene.environment = new Texture();
+  const { canvas, context } = fakeContext();
+  const renderer = new WebGLRenderer({ canvas, context });
   const front = new MeshStandardMaterial({ metalness: 1, metalnessMap: new Texture() });
   const rear = front.clone();
 
@@ -88,22 +97,38 @@ it('attenuates both plated faces and mixed STEP metal without applying studio li
   }
 
   scene.add(new Mesh(undefined, [front, new MeshBasicMaterial(), rear]), chip);
-  const adjust = reflections(scene);
-  adjust(0.5);
+  const light = microscope(renderer, scene, boost);
+
+  const settings = {
+    diffused: true,
+    brightness: 100,
+    reflection: 40,
+    angle: 0,
+    rotation: 0,
+    populated: true,
+    removed: '',
+  };
+
+  light.adjust(settings);
+  expect(light.glare.value).toBe(0.5);
 
   for (const material of [front, rear, chip.material]) {
-    expect(material.metalness).toBe(0.5);
+    expect(material.metalness).toBe(1);
   }
 
   expect(front.envMap).toBeNull();
   expect(rear.envMap).toBeNull();
   expect(chip.material.envMap).toBe(scene.environment);
-  adjust(0);
-  expect(chip.material.envMapIntensity).toBe(0);
-  scene.environment = new Texture();
-  adjust(1);
+  expect(chip.material.envMapIntensity).toBeGreaterThan(0);
+  light.adjust({ ...settings, reflection: 0 });
+  expect(light.glare.value).toBe(0);
+  expect(chip.material.metalness).toBe(1);
+  light.adjust({ ...settings, diffused: false, reflection: 80 });
+  expect(light.glare.value).toBe(1);
   expect(chip.material.envMap).toBe(scene.environment);
   expect(front.envMap).toBeNull();
   expect(chip.material.metalness).toBe(1);
   expect(front.metalness).toBe(1);
+  light.dispose();
+  renderer.dispose();
 });
