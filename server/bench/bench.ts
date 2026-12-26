@@ -286,12 +286,20 @@ export const benchSessions = <Requirements>(
 
       const openCase = Effect.fn('Bench.openCase')(
         function* (caseId: string, opening?: string) {
-          const known = Array.from(sessions).find(
-            ([, open]) => opening !== undefined && open.opening === opening,
-          );
+          const isRepeated = (open: OpenSession) =>
+            open.opening === opening && open.pack.id === caseId;
+
+          const known =
+            opening === undefined
+              ? undefined
+              : Array.from(sessions).find(([, open]) => isRepeated(open));
 
           if (known !== undefined) {
-            return { session: known[0], bench: project(known[1]) };
+            const [knownId, session] = known;
+
+            session.usedAt = yield* Clock.currentTimeMillis;
+
+            return { session: knownId, bench: project(session) };
           }
 
           const pack = cases.get(caseId);

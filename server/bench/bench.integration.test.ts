@@ -17,6 +17,7 @@ import { readBoardPack } from './packs.ts';
 type FailingCase = readonly [string, Effect.Effect<Solution, SimulationUnavailable>, string];
 
 const caseId = 'ap3012k/no-5v';
+const otherCaseId = 'ap3012k/no-5v-2';
 
 const benchWith = (options: Partial<BenchOptions<never>> = {}) =>
   benchSessions({
@@ -325,6 +326,24 @@ describe('a session', () => {
 
       yield* service.openCase(caseId);
     }).pipe(Effect.provide(benchWith({ maximumSessions: 1 }))),
+  );
+
+  it.effect('stays open for a repeated opening of the same case', () =>
+    Effect.gen(function* () {
+      const service = yield* Bench;
+      const { session } = yield* service.openCase(caseId, 'one');
+
+      yield* TestClock.adjust('20 minutes');
+      expect(yield* service.openCase(caseId, 'one')).toMatchObject({ session });
+      yield* TestClock.adjust('20 minutes');
+
+      expect(yield* service.resume(session)).toMatchObject({ caseId });
+
+      const other = yield* service.openCase(otherCaseId, 'one');
+
+      expect(other.bench.caseId).toBe(otherCaseId);
+      expect(other.session).not.toBe(session);
+    }).pipe(Effect.provide(benchWith({}))),
   );
 });
 
