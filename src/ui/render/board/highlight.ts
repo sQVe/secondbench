@@ -48,6 +48,11 @@ const conductors = (board: Board, back: boolean, opposite: Board['nets']) => {
     return ids.get(net) ?? 0;
   };
 
+  // A bridge or copper drawing can have no net. Paint it first so named connections win.
+  for (const area of diagramFaces(board.copper)) {
+    append(area, 0);
+  }
+
   for (const { net, copper } of board.nets) {
     const code = codeOf(net);
 
