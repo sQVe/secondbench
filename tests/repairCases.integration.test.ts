@@ -36,6 +36,10 @@ const padsOf = ({ board }: CasePack) => {
 
 const partsOf = ({ wiring }: CasePack) => Object.keys(wiring.parts);
 
+/** The first complaint of each board. */
+const complaints = cases.map((pack) => [pack.folder, pack.repair.complaint] as const);
+const sharedComplaints = new Map(complaints.toReversed());
+
 const isFaulty = ({ repair }: CasePack, part: string) => repair.openParts.includes(part);
 
 /** The parts that a message names. */
@@ -101,6 +105,10 @@ const readNets = Effect.fnUntraced(function* (pack: CasePack, openParts: readonl
 describe('repair cases', () => {
   it('ship with at least one board', () => {
     expect(cases.length).toBeGreaterThan(0);
+  });
+
+  it.each(table)('$id has the same complaint as the other cases of its board', ({ pack }) => {
+    expect(pack.repair.complaint).toBe(sharedComplaints.get(pack.folder));
   });
 
   it.effect.each(table)('$id goes from its complaint to a proven repair', ({ pack }) =>

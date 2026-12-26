@@ -17,7 +17,7 @@
     {
       "title": "LM27313: What happens to output if the feedback resistor is broken (TI E2E forum)",
       "url": "https://e2e.ti.com/support/power-management-group/power-management/f/power-management-forum/743675/lm27313-what-happens-to-output-if-the-feedback-resistor-is-broken",
-      "paraphrase": "A TI engineer confirms that a boost converter without its lower feedback resistor gives about its input voltage. Without the upper resistor it runs at full duty cycle, and the high output may break the chip and the diode."
+      "paraphrase": "The person asking expects that a boost converter without its lower feedback resistor does not switch, so its output follows the input less a diode drop."
     },
     {
       "title": "AP3012 data sheet (Diodes Incorporated, DS44577)",
@@ -58,7 +58,7 @@
     },
     {
       "state": "lower_feedback_resistor_open",
-      "condition": "Nothing pulls the pin down, so it follows the output, far above the reference. That keeps the converter from switching.",
+      "condition": "This follows from the circuit, not from a reported reading. Nothing pulls the pin down, so it follows the output, far above the reference. That keeps the converter from switching.",
       "minVolts": 2.8,
       "maxVolts": 3.3
     }

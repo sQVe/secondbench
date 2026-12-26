@@ -22,7 +22,7 @@
     {
       "title": "820-00840-A Backlight issue (Rossmann Repair Group forum)",
       "url": "https://boards.rossmanngroup.com/threads/820-00840-a-backlight-issue.60168/",
-      "paraphrase": "A board without a backlight had lost the resistor that carries the enable signal to the backlight chip. With a new resistor the enable line rose from 0 V to 3.3 V. The board had a second fault, so the light came back only after another resistor was replaced too."
+      "paraphrase": "A board without a backlight had lost the resistor that carries the enable signal to the backlight chip, and another one. With both back in place, the enable line went from 0 V to 3.3 V a few seconds after power was connected. The thread gives no reading without the resistor. The light stayed off because of a third resistor."
     },
     {
       "title": "AP3012 data sheet (Diodes Incorporated, DS44577)",
@@ -33,7 +33,7 @@
   "cases": [
     {
       "state": "healthy",
-      "condition": "The pull-up holds the pin above the 0.4 V that turns the chip off. The current into the pin can leave it well below the supply.",
+      "condition": "The pull-up holds the pin above the 0.4 V that turns the chip off. The current into the pin can leave it well below the supply. From 0.4 V to 1.5 V the data sheet promises neither on nor off, so a healthy reading there rests on an estimated start level.",
       "minVolts": 0.4,
       "maxVolts": 3.3
     },
@@ -57,7 +57,7 @@
     },
     {
       "state": "enable_pull_up_open",
-      "condition": "Nothing feeds the pin, so it stays at or below the level that turns the chip off.",
+      "condition": "This follows from the circuit, not from a reported reading. Nothing feeds the pin, so it stays at or below the level that turns the chip off.",
       "minVolts": 0,
       "maxVolts": 0.4
     },
