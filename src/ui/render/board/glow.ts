@@ -200,6 +200,7 @@ export const glow = (
   dispose: () => void;
 } => {
   const group = new Group();
+  const drills = board.milling ? [] : board.mounts;
 
   // Parts cover the copper under them. Solder and legs cover most of a pad, so its light goes through.
   const copperLight = lightMaterial(copperOpacity, true);
@@ -242,7 +243,7 @@ export const glow = (
       shown = '';
 
       for (const { face, copper, pads } of sides) {
-        const areas = copperOn(face, net).flatMap((path) => copperFaces(path, board.mounts));
+        const areas = copperOn(face, net).flatMap((path) => copperFaces(path, drills));
         const lands = padsOn(face, net).flatMap((pad) => landFaces(ringOf(pad)));
 
         fill(copper, areas);

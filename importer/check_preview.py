@@ -595,10 +595,13 @@ class PreviewTest(unittest.TestCase):
         source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b"thru_hole oval" in line)
         extra = b'(pad "" np_thru_hole circle (at 0 0.65) (size 1 1) (drill 1) (layers "*.Cu" "*.Mask"))'
-        layout = source.replace(line, line[:-1] + extra + b")")
+        connected = line.replace(b'(size 3 2)', b'(size 4 3) (net 1 "K")')
+        layout = source.replace(line, connected[:-1] + extra + b")")
         board = json.loads(preview(layout).stdout)
         self.assertEqual(len(board["mounts"]), 2)
         self.assertEqual(len(board["milling"][0]["holes"]), 2)
+        copper = next(net["copper"] for net in board["nets"] if net["net"] == "K")
+        self.assertEqual(sum(path.count("ZM") for path in copper), 1)
         from baseline import measure
 
         probes = [dict(x=2, y=y, back=back, padId=None) for back in (False, True) for y in (2, 2.4, 2.8)]

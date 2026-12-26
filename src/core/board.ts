@@ -210,6 +210,8 @@ export const boardSchema = Schema.Struct({
   ),
 });
 
+export const parseBoard = Schema.decodeUnknownEffect(boardSchema, { onExcessProperty: 'error' });
+
 export type Board = typeof boardSchema.Type;
 export type Part = typeof part.Type;
 export type Pad = typeof pad.Type;

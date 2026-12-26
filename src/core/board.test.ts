@@ -1,8 +1,8 @@
 import { expect, it } from '@effect/vitest';
-import { Schema } from 'effect';
+import { Effect } from 'effect';
 
 import board from '../../boards/ap3012k/board.json';
-import { boardSchema, withoutParts } from './board.ts';
+import { parseBoard, withoutParts } from './board.ts';
 
 it('takes a part off both faces and keeps its pads', () => {
   const bare = withoutParts(board, ['J3']);
@@ -19,12 +19,14 @@ it('takes a part off both faces and keeps its pads', () => {
   }
 });
 
+const decode = (value: unknown) => Effect.runSync(parseBoard(value));
+
 it('explains how to replace an old board or open a newer board', () => {
-  const decode = Schema.decodeUnknownSync(boardSchema);
   const fields = Object.entries(board).filter(([key]) => key !== 'version');
   const old = Object.fromEntries(fields);
 
   expect(() => decode(old)).toThrow('Import the KiCad layout again');
   expect(() => decode({ ...board, version: 2 })).toThrow('Update secondbench');
+  expect(() => decode({ ...board, extra: 1 })).toThrow('extra');
   expect(decode(board).version).toBe(1);
 });

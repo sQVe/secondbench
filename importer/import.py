@@ -177,6 +177,9 @@ def net_copper(copper):
             item.TransformShapeToPolygon(shapes, copper, 0, error, k.ERROR_INSIDE)
     for shapes in nets.values():
         shapes.Simplify()
+        # A milling plan can join several drills into one opening.
+        if milled_cuts is not None:
+            shapes.BooleanSubtract(milled_cuts)
     return [dict(net=net, copper=paths(nets[net])) for net in sorted(nets)]
 
 
@@ -370,14 +373,14 @@ def tooling():
     if not outline.OutlineCount():
         sys.exit(11 if preview else "No laminate left after drilling.")
     if not mounts:
-        return mounts, {}
+        return mounts, {}, None
     cuts.Simplify()
     if len(mounts) <= 300 and cuts.OutlineCount() == len(mounts):
-        return mounts, {}
-    return mounts, machining_plan(cuts)
+        return mounts, {}, None
+    return mounts, machining_plan(cuts), cuts
 
 
-mounts, milling = tooling()
+mounts, milling, milled_cuts = tooling()
 
 
 if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():

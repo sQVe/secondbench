@@ -5,7 +5,7 @@ import { BrowserHost } from 'effect/ui/html';
 
 import { Bench } from '../core/api.ts';
 import type { CaseEntry } from '../core/api.ts';
-import { boardSchema } from '../core/board.ts';
+import { parseBoard } from '../core/board.ts';
 import { Desk, Link } from '../core/desk.ts';
 import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
@@ -76,9 +76,15 @@ const showBoard = Effect.fnUntraced(function* (
   const painters = yield* openPainters;
 
   const board = yield* Effect.promise(selected.load).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(boardSchema)),
-    Effect.orDie,
+    Effect.flatMap(parseBoard),
+    Effect.catch((error) => Effect.as(Effect.logError('Invalid board pack', error), null)),
   );
+
+  if (!board) {
+    return yield* showNotice(
+      'This board pack is invalid or incompatible. Update secondbench or import the KiCad layout again.',
+    );
+  }
 
   yield* Effect.sync(() => {
     root.replaceChildren();
