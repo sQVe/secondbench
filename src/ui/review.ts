@@ -39,20 +39,16 @@ const evidenceRow = <Message>(
 const verdict = <Message>(
   h: Html.H<Message>,
   finish: FinishOutcome,
-  { caseId, fittedParts }: PlayerBench,
+  { fittedParts }: PlayerBench,
   padName: (pad: string) => string,
 ): readonly View.Content<Message>[] => {
   switch (finish._tag) {
-    case 'repaired': {
-      const again = `?case=${encodeURIComponent(caseId)}&again`;
-
+    case 'repaired':
       return [
         h.h3('The board works'),
         h.p('Your measurement proves the repair.'),
         h.p(`New parts: ${fittedParts.join(', ')}`),
-        h.a.attr('href', again).children('Do this repair again'),
       ];
-    }
 
     case 'boardFails':
       return [
@@ -84,21 +80,29 @@ export const review = <Message>(
   { isOpen, close, padName }: ReviewProps<Message>,
 ): View.Content<Message> => {
   const { confirmed, pending } = state;
+  const { finish, caseId } = confirmed;
+  const isRepaired = finish?._tag === 'repaired';
   const isChecking = pending.length > 0;
-  const text = notice(state) || (isChecking ? 'Checking the board…' : 'There is no result yet.');
-  const waiting = h.p.attr('role', 'status').children(text);
+  const obstacle = notice(state);
 
-  const result =
-    isChecking || confirmed.finish === null
-      ? [waiting]
-      : verdict(h, confirmed.finish, confirmed, padName);
+  // An earlier verdict says nothing about a check that is on its way or that failed.
+  const isAnswered = !isChecking && obstacle === '';
+  const isKnown = isRepaired || isAnswered;
+  const text = obstacle || (isChecking ? 'Checking the board…' : 'There is no result yet.');
 
+  const result = isKnown && finish !== null ? verdict(h, finish, confirmed, padName) : [h.p(text)];
+
+  const outcome = h.div.attr('role', 'status').children(...result);
+
+  // The first control gets the focus, so it must be the one that changes nothing.
   const back = h.button.on('click', close).children('Back to the bench');
+  const again = `?case=${encodeURIComponent(caseId)}&again`;
+  const retry = isRepaired ? h.a.attr('href', again).children('Do this repair again') : null;
 
   return h.dialog
     .class('ticket')
     .attr('aria-label', 'Result')
     .modal(isOpen)
     .on('cancel', close)
-    .children(h.h2('Result'), ...result, back);
+    .children(h.h2('Result'), outcome, back, retry);
 };

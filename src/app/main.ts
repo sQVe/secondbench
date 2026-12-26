@@ -10,7 +10,7 @@ import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
 import { RepairState, SendAction } from '../ui/repair.ts';
 import { remoteBench } from './remoteBench.ts';
-import { forgetRepair, openRepair } from './repairSession.ts';
+import { openRepair } from './repairSession.ts';
 
 const root = document.querySelector('#root');
 
@@ -103,13 +103,14 @@ const showConnecting = Effect.gen(function* () {
 
 const showRepair = Effect.fnUntraced(
   function* (caseId: string) {
-    if (query.has('again')) {
-      yield* forgetRepair(caseId);
-      // A reload must go on with the new bench.
-      history.replaceState(null, '', `?case=${encodeURIComponent(caseId)}`);
-    }
+    const opening = openRepair(caseId, query.has('again'));
+    const opened = yield* Effect.raceFirst(opening, showConnecting);
 
-    const opened = yield* Effect.raceFirst(openRepair(caseId), showConnecting);
+    yield* Effect.sync(() => {
+      // A reload must go on with this bench, not start another one.
+      history.replaceState(null, '', `?case=${encodeURIComponent(caseId)}`);
+    });
+
     const { board } = opened.bench;
 
     if (!catalog.some((entry) => entry.id === board)) {

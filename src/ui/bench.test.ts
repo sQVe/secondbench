@@ -817,7 +817,8 @@ it.effect('finishing without a proof says why each reading falls short', () =>
     const scene = yield* openBench(settled({ sequence: 1 }));
     const finish = { id: 'a', action: { _tag: 'finish' } } as const;
     const shortfalls = ['powerOff', 'beforeRework', 'otherContacts', 'outsideGoal'] as const;
-    const readings = [{ volts: 2.83, leads, shortfalls }];
+    const empty = { volts: null, leads, shortfalls: ['outsideGoal'] as const };
+    const readings = [empty, { volts: 2.83, leads, shortfalls }];
 
     scene
       .click(finishButton)
@@ -828,7 +829,9 @@ it.effect('finishing without a proof says why each reading falls short', () =>
       .toHaveText(/Checking the board/u)
       .loaded('repair', settled({ sequence: 2, finish: { _tag: 'needsEvidence', readings } }))
       .expect(result)
-      .toHaveText(/2\.830 V.*J3 pad.*power was off.*after this reading.*complains.*not right/u)
+      .toHaveText(
+        /2\.830 V.*J3 pad.*power was off.*after this reading.*complains.*not right.*No reading/u,
+      )
       .click(HtmlLocator.role('button', { name: 'Back to the bench' }))
       .expect(result)
       .toBeAbsent();
@@ -858,5 +861,30 @@ it.effect('a finished repair opens on its result and offers a new try', () =>
       .toHaveText(/The board works.*New parts: L1/u)
       .expect(HtmlLocator.role('link', { name: 'Do this repair again' }))
       .toHaveAttribute('href', '?case=gm702b%2Fcase&again');
+  }),
+);
+
+it.effect.each([
+  { name: 'failed', rest: { problem: 'unavailable' as const }, shown: /could not do that/u },
+  { name: 'met a closed bench', rest: { isClosed: true }, shown: /bench closed/u },
+])('a check that $name does not repeat an earlier verdict', ({ rest, shown }) =>
+  Effect.gen(function* () {
+    const finish = { _tag: 'boardFails' } as const;
+    const scene = yield* openBench(settled({ sequence: 2, finish }));
+
+    scene
+      .click(finishButton)
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 2, finish }, rest))
+      .expect(result)
+      .toHaveText(shown);
+  }),
+);
+
+it.effect('a closed bench cannot be checked', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 2 }, { isClosed: true }));
+
+    scene.expect(finishButton).toBeDisabled();
   }),
 );
