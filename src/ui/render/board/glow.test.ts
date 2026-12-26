@@ -171,3 +171,25 @@ it('shows nothing without a net or in the drawing, and never catches a click', (
   expect(light.group.visible).toBe(false);
   light.dispose();
 });
+
+it('retries failed copper and never displays a partial highlight', () => {
+  const broken = { net: '3.3V', copper: ['invalid'] };
+  const light = glow({ ...board, back: { ...board.back, nets: [broken] } });
+
+  light.show('Net-(D2-A)', true);
+
+  expect(() => {
+    light.show('3.3V', true);
+  }).toThrow(TypeError);
+
+  expect(light.group.visible).toBe(false);
+
+  expect(() => {
+    light.show('3.3V', true);
+  }).toThrow(TypeError);
+
+  light.show('Net-(D2-A)', true);
+  expect(light.group.visible).toBe(true);
+  expect(isLit(light, { ...flat, back: false })).toBe(true);
+  light.dispose();
+});

@@ -198,7 +198,9 @@ export const glow = (
         return;
       }
 
-      shown = net;
+      // A failure on the second face must not leave the first face visible or cached.
+      group.visible = false;
+      shown = '';
 
       for (const { face, copper, pads } of sides) {
         const areas = copperOn(face, net).flatMap((path) => copperFaces(path, board.mounts));
@@ -207,6 +209,9 @@ export const glow = (
         fill(copper, areas);
         fill(pads, lands);
       }
+
+      shown = net;
+      group.visible = true;
     },
     dispose() {
       copperLight.dispose();
