@@ -29,6 +29,7 @@ const signal = 'A/B\nµ';
 
 const face = {
   ...board,
+  nets: [],
   parts: [
     {
       x: 0,
@@ -128,3 +129,24 @@ it('reserves excess red over blue for the pad ink used by the highlight shader',
     expect(color.r > color.b).toBe(layer === 'pad');
   }
 });
+
+it.each([false, true])(
+  'draws the selected copper even on a face without pads (back=%s)',
+  (back) => {
+    const net = 'route';
+    const nets = [{ net, copper: ['M1,1 5,1 5,5 1,5ZM2,2 2,4 4,4 4,2Z'] }];
+    const overlay = highlights({ ...face, parts: [], nets }, back, new Texture());
+    const triangles = new Mesh(overlay.mesh.geometry, overlay.mesh.material);
+
+    overlay.show(net);
+    expect(overlay.mesh.visible).toBe(true);
+    const copper = ray(1.25, 2.5).intersectObject(triangles);
+    const hole = ray(2.5, 2.5).intersectObject(triangles);
+
+    expect(copper).toHaveLength(1);
+    expect(hole).toHaveLength(0);
+    overlay.show('');
+    expect(overlay.mesh.visible).toBe(false);
+    overlay.dispose();
+  },
+);

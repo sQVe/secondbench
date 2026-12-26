@@ -14,8 +14,9 @@ import type { Board } from '../../../core/board.ts';
 import { landFaces } from '../lands.ts';
 import { displayColors } from '../presentation.ts';
 import { diagramInk } from './finish.ts';
+import { diagramFaces } from './glow.ts';
 
-const lands = (board: Board, back: boolean) => {
+const conductors = (board: Board, back: boolean) => {
   const ids = new Map<string, number>();
   const vertices: number[] = [];
   const uv: number[] = [];
@@ -39,13 +40,25 @@ const lands = (board: Board, back: boolean) => {
     }
   };
 
-  // Keep the canvas paint order. A later pad, even an unconnected one, can cover an earlier pad.
-  for (const pad of board.parts.flatMap(boardviewPads)) {
-    if (pad.net && !ids.has(pad.net)) {
-      ids.set(pad.net, ids.size + 1);
+  const codeOf = (net: string) => {
+    if (net && !ids.has(net)) {
+      ids.set(net, ids.size + 1);
     }
 
-    const code = ids.get(pad.net) ?? 0;
+    return ids.get(net) ?? 0;
+  };
+
+  for (const { net, copper } of board.nets) {
+    const code = codeOf(net);
+
+    for (const area of diagramFaces(copper)) {
+      append(area, code);
+    }
+  }
+
+  // Keep the canvas paint order. A later pad, even an unconnected one, can cover an earlier pad.
+  for (const pad of board.parts.flatMap(boardviewPads)) {
+    const code = codeOf(pad.net);
 
     for (const area of landFaces(pad)) {
       append(area, code);
@@ -72,7 +85,7 @@ export const highlights = (
   show: (net: string) => void;
   dispose: () => void;
 } => {
-  const { geometry, ids } = lands(board, back);
+  const { geometry, ids } = conductors(board, back);
   const selected = { value: 0 };
 
   // Equal depth cuts the overlay at the actual slab, including drills, slots and routed openings.
@@ -87,6 +100,7 @@ export const highlights = (
   material.onBeforeCompile = (shader) => {
     shader.uniforms['selectedNet'] = selected;
     shader.uniforms['padInk'] = { value: new Color(diagramInk.pad) };
+    shader.uniforms['copperInk'] = { value: new Color(diagramInk.copper) };
     shader.uniforms['netInk'] = { value: new Color(diagramInk.selected) };
 
     shader.vertexShader =
@@ -96,14 +110,18 @@ export const highlights = (
         '#include <begin_vertex>\nmatchNet = float(netCode == selectedNet);',
       );
 
-    // Only the amber pads have more red than blue. Leave reference ink and outlines intact.
+    // Amber pads have excess red. The darker blue copper sits below the pale outlines and labels.
     shader.fragmentShader =
-      'uniform vec3 padInk, netInk; varying float matchNet;\n' +
+      'uniform vec3 padInk, copperInk, netInk; varying float matchNet;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float ink = clamp((diffuseColor.r - diffuseColor.b) / (padInk.r - padInk.b), 0.0, 1.0);
-        diffuseColor.rgb += matchNet * ink * (netInk - padInk);`,
+        vec3 base = diffuseColor.rgb;
+        float pad = clamp((base.r - base.b) / (padInk.r - padInk.b), 0.0, 1.0);
+        float copper = 1.0 - smoothstep(0.0, 0.12, distance(base, copperInk));
+        vec3 lit = mix(base, netInk * 0.55, copper) + pad * (netInk - padInk);
+        vec3 dim = base * (1.0 - 0.60 * max(pad, copper));
+        diffuseColor.rgb = mix(dim, lit, matchNet);`,
       );
   };
 
