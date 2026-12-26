@@ -192,7 +192,7 @@ const part = Schema.Struct({
   copperOnly: Schema.optionalKey(Schema.Array(pad)),
 });
 
-const netPaths = Schema.Array(Schema.String).check(validCopper);
+const copperPaths = Schema.Array(Schema.String).check(validCopper);
 
 const face = {
   finish: Schema.optionalKey(
@@ -203,12 +203,18 @@ const face = {
     }),
   ),
   /** What the board shows. One shape can hold several nets that a solder bridge joins. */
-  copper: Schema.Array(Schema.String),
+  copper: copperPaths,
   /** The copper of each net by itself, bridges left out. */
-  nets: Schema.Array(Schema.Struct({ net: Schema.String, copper: netPaths })),
+  nets: Schema.Array(Schema.Struct({ net: Schema.String, copper: copperPaths })),
   silk: Schema.Array(Schema.String),
   parts: Schema.Array(part),
-  vias: Schema.Array(Schema.Struct({ ...point, drill: Schema.Finite, tented: Schema.Boolean })),
+  vias: Schema.Array(
+    Schema.Struct({
+      ...point,
+      drill: Schema.Finite.check(Schema.isGreaterThan(0)),
+      tented: Schema.Boolean,
+    }),
+  ),
   openings: Schema.Array(Schema.String),
 };
 

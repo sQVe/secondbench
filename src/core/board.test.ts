@@ -40,6 +40,9 @@ it('rejects invalid drills, slots and copper before rendering', () => {
   expect(() => decode({ ...board, parts: [part] })).toThrow('drill');
   expect(() => decode({ ...board, mounts: [{ ...mount, radius: 0 }] })).toThrow('radius');
   expect(() => decode({ ...board, mounts: [{ ...mount, slot: [] }] })).toThrow('slot');
+  const vias = [{ x: 1, y: 1, drill: -1, tented: false }];
+  expect(() => decode({ ...board, vias })).toThrow('drill');
+  expect(() => decode({ ...board, copper: ['invalid'] })).toThrow('closed copper path');
   const nets = [{ net: 'bad', copper: ['invalid'] }];
   expect(() => decode({ ...board, back: { ...board.back, nets } })).toThrow('closed copper path');
 });
