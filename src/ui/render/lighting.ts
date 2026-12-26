@@ -180,7 +180,7 @@ export const microscope = (
   const lamp = new SpotLight('#fffaf0', diffused.lamp * distanceSquared);
   const overhead = { slope: 0.48, blur: 6 };
   const offset = 40;
-  const contact = new DirectionalLight('#fffaff', diffused.contact);
+  const contact = new DirectionalLight('#ffffff', diffused.contact);
 
   lamp.angle = radians(coneDegrees);
   lamp.penumbra = 0.7;

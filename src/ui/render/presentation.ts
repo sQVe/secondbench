@@ -47,7 +47,12 @@ const contactShading = `
       vec2 offset = round(vec2(cos(angle), sin(angle)) * (1.0 + radius * float(i) / 5.0)) * pixel;
       occlusion += clamp(slope(centre, offset) + slope(centre, -offset) - 0.06, 0.0, 1.0);
     }
-    gl_FragColor.rgb *= 1.0 - occlusion * 0.085;
+    // The resolved frame already holds display colours. Attenuate in linear light.
+    if (occlusion > 0.0) {
+      vec4 linear = sRGBTransferEOTF(gl_FragColor);
+      linear.rgb *= 1.0 - occlusion * 0.085;
+      gl_FragColor = sRGBTransferOETF(linear);
+    }
   }
 `;
 
@@ -66,7 +71,11 @@ const glareResponse = `
 
 // Offscreen targets normally receive linear colors. Resolve the same display colors as the canvas,
 // including the unlit probe and Boardview, before averaging the edge samples.
-export const displayColors = (material: Material, glare?: IUniform<number>): void => {
+export const displayColors = (
+  ...[material, glare]:
+    | [MeshBasicMaterial]
+    | [MeshStandardMaterial | MeshBasicMaterial, IUniform<number>]
+): void => {
   if (prepared.has(material)) {
     return;
   }
@@ -81,8 +90,8 @@ export const displayColors = (material: Material, glare?: IUniform<number>): voi
     compile(shader, renderer);
     shader.outputColorSpace = renderer.outputColorSpace;
 
-    if (material instanceof MeshStandardMaterial) {
-      shader.uniforms['glare'] = glare ?? { value: 1 };
+    if (glare && material instanceof MeshStandardMaterial) {
+      shader.uniforms['glare'] = glare;
 
       shader.fragmentShader =
         'uniform float glare;\n' +

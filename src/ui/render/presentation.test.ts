@@ -11,8 +11,10 @@ it('preserves STEP shader variants and separates lit and unlit artwork', () => {
 
   expect(variants.size).toBeGreaterThan(1);
 
+  const glare = { value: 1 };
+
   for (const { material } of meshes) {
-    displayColors(material);
+    displayColors(material, glare);
   }
 
   const keys = new Set(meshes.map(({ material }) => material.customProgramCacheKey()));
@@ -27,17 +29,19 @@ it('preserves STEP shader variants and separates lit and unlit artwork', () => {
 it('retains sharing between materials with matching programs', () => {
   const a = new MeshStandardMaterial({ metalness: 0.8 });
   const b = new MeshStandardMaterial({ metalness: 0.4 });
-  displayColors(a);
-  displayColors(b);
+  const glare = { value: 1 };
+  displayColors(a, glare);
+  displayColors(b, glare);
   expect(a.customProgramCacheKey()).toBe(b.customProgramCacheKey());
 });
 
 it('prepares a material once', () => {
   const material = new MeshStandardMaterial();
-  displayColors(material);
+  const glare = { value: 1 };
+  displayColors(material, glare);
   const { onBeforeCompile } = material;
   const key = material.customProgramCacheKey();
-  displayColors(material);
+  displayColors(material, glare);
   expect(material.onBeforeCompile).toBe(onBeforeCompile);
   expect(material.customProgramCacheKey()).toBe(key);
 });
