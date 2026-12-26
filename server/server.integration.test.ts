@@ -39,7 +39,7 @@ const answers = Effect.fnUntraced(function* () {
 it.effect('a repair over HTTP never tells the browser which part is faulty', () =>
   Effect.gen(function* () {
     const { bodies, client } = yield* answers();
-    const { session } = yield* client.openCase({ api: apiVersion, caseId });
+    const { session } = yield* client.openCase({ api: apiVersion, caseId, opening: 'one' });
     const pads = board.parts.flatMap((part) => part.pads.map((pad) => pad.id));
     const padOf = (start: string) => pads.find((id) => id.startsWith(start)) ?? start;
 
@@ -73,7 +73,7 @@ it.effect('an older page is told to reload', () =>
     const { client } = yield* answers();
     const api = apiVersion - 1;
 
-    expect(yield* Effect.flip(client.openCase({ api, caseId }))).toMatchObject({
+    expect(yield* Effect.flip(client.openCase({ api, caseId, opening: 'one' }))).toMatchObject({
       _tag: 'ApiOutdated',
     });
 

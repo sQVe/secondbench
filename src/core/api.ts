@@ -3,7 +3,7 @@ import type { Effect } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 /** Raise this with every change to a message, so the server can refuse an older page. */
-export const apiVersion = 1;
+export const apiVersion = 2;
 
 const maximumTextLength = 64;
 
@@ -25,7 +25,7 @@ const action = Schema.Union([
 
 export type Action = typeof action.Type;
 
-const command = Schema.Struct({
+export const command = Schema.Struct({
   /** A repeated ID gets the first answer again and changes nothing. */
   id: shortText,
   action,
@@ -64,7 +64,7 @@ const finishOutcome = Schema.Union([
 export type FinishOutcome = typeof finishOutcome.Type;
 
 /** Everything that the browser may know about a bench. It never holds the fault. */
-const playerBench = Schema.Struct({
+export const playerBench = Schema.Struct({
   caseId: Schema.String,
   board: Schema.String,
   title: Schema.String,
@@ -84,7 +84,7 @@ const playerBench = Schema.Struct({
 
 export type PlayerBench = typeof playerBench.Type;
 
-const refusal = Schema.Literals([
+export const refusal = Schema.Literals([
   'finished',
   'noSuchPad',
   'notReworkable',
@@ -136,7 +136,8 @@ const sendError = Schema.Union([CommandRefused, SessionMissing, BenchUnavailable
 
 export class BenchRpcs extends RpcGroup.make(
   Rpc.make('openCase', {
-    payload: { api: Schema.Int, caseId: shortText },
+    /** A repeated opening ID gets the bench that it opened, so a lost answer leaves no extra bench. */
+    payload: { api: Schema.Int, caseId: shortText, opening: shortText },
     success: openedBench,
     error: Schema.Union([ApiOutdated, CaseMissing, BenchesFull]),
   }),
@@ -157,8 +158,11 @@ export class BenchRpcs extends RpcGroup.make(
 export class Bench extends Context.Service<
   Bench,
   {
-    readonly openCase: (caseId: string) => Effect.Effect<OpenedBench, CaseMissing | BenchesFull>;
-    readonly resume: (session: string) => Effect.Effect<PlayerBench, SessionMissing>;
+    readonly openCase: (
+      caseId: string,
+      opening?: string,
+    ) => Effect.Effect<OpenedBench, ApiOutdated | CaseMissing | BenchesFull>;
+    readonly resume: (session: string) => Effect.Effect<PlayerBench, ApiOutdated | SessionMissing>;
     readonly send: (
       session: string,
       command: Command,
