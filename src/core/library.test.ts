@@ -243,6 +243,25 @@ describe('boardCircuit', () => {
     }),
   );
 
+  it.effect.each([
+    ['a value of zero', partOf('R1', '0', ['3.3V', 'Net-(D1-A)']), 'R1 has no readable value'],
+    [
+      'one pad number on two nets',
+      {
+        ...partOf('R1', '10k', []),
+        pads: ['3.3V', 'GND'].flatMap((net) => partOf('R1', '10k', [net]).pads),
+      },
+      'two nets on R1',
+    ],
+  ] as const)('refuses a part with %s', ([, part, reason]) =>
+    Effect.gen(function* () {
+      const layout = { ...board, parts: [part, ...front.slice(1)] };
+      const error = yield* Effect.flip(build(wiringInput, powered, layout));
+
+      expect(error).toHaveProperty('reason', expect.stringContaining(reason));
+    }),
+  );
+
   it.effect('refuses to open a part without a model', () =>
     Effect.gen(function* () {
       const state = { ...powered, openParts: new Set(['J1']) };

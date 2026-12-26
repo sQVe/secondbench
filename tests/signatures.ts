@@ -1,15 +1,27 @@
 import { NodeServices } from '@effect/platform-node';
 import { Effect, FileSystem, Path } from 'effect';
 
-import type { Circuit } from '../src/core/circuit.ts';
+import type { BoardCircuit } from '../src/core/library.ts';
 import { parseSignature } from '../src/core/signature.ts';
-import { ap3012kCircuit, ap3012kNode, ap3012kStates } from './ap3012k.ts';
+import { ap3012kCircuit, ap3012kStates } from './ap3012k.ts';
 import { buckStageCircuit, buckStageValues, healthyState } from './buckStage.ts';
+import type { BuckStageState } from './buckStage.ts';
+
+interface Leads {
+  readonly red: string;
+  readonly black: string;
+}
 
 interface Binding {
-  readonly nodes: Readonly<Record<string, string>>;
-  readonly circuits: Readonly<Record<string, Circuit>>;
+  /** The net of each lead role. */
+  readonly nets: Readonly<Record<string, string>>;
+  readonly circuits: Readonly<
+    Record<string, ReturnType<typeof ap3012kCircuit> | Effect.Effect<BoardCircuit>>
+  >;
 }
+
+const buckCircuit = (state: BuckStageState): Effect.Effect<BoardCircuit> =>
+  Effect.sync(() => ({ circuit: buckStageCircuit(state), nodeOf: (net) => net }));
 
 const ap3012kCircuits = {
   healthy: ap3012kCircuit(ap3012kStates.healthy),
@@ -21,26 +33,23 @@ const ap3012kCircuits = {
 // Each signature names roles and states; a binding maps them onto the circuit of a fixture or board.
 export const bindings: Readonly<Record<string, Binding>> = {
   buck_rail_voltmeter: {
-    nodes: { rail: 'rail_sense', ground: 'ground' },
+    nets: { rail: 'rail_sense', ground: 'ground' },
     circuits: {
-      healthy: buckStageCircuit(healthyState),
-      shorted_load: buckStageCircuit({
+      healthy: buckCircuit(healthyState),
+      shorted_load: buckCircuit({
         ...healthyState,
         loadOhms: buckStageValues.shortedLoadOhms.value,
       }),
-      soft_short: buckStageCircuit({
-        ...healthyState,
-        loadOhms: buckStageValues.softShortOhms.value,
-      }),
-      no_input_supply: buckStageCircuit({ ...healthyState, supplyVolts: undefined }),
+      soft_short: buckCircuit({ ...healthyState, loadOhms: buckStageValues.softShortOhms.value }),
+      no_input_supply: buckCircuit({ ...healthyState, supplyVolts: undefined }),
     },
   },
   boost_coil_voltmeter: {
-    nodes: { switch_side: ap3012kNode('Net-(D2-A)'), ground: ap3012kNode('GND') },
+    nets: { switch_side: 'Net-(D2-A)', ground: 'GND' },
     circuits: ap3012kCircuits,
   },
   boost_output_voltmeter: {
-    nodes: { output: ap3012kNode('5V'), ground: ap3012kNode('GND') },
+    nets: { output: '5V', ground: 'GND' },
     circuits: ap3012kCircuits,
   },
 };
@@ -53,6 +62,13 @@ export const bound = <A>(record: Readonly<Record<string, A>>, key: string): A =>
   }
 
   return value;
+};
+
+export const leadsOf = (id: string, leads: Leads, nodeOf: BoardCircuit['nodeOf']): Leads => {
+  const { nets } = bound(bindings, id);
+  const node = (role: string) => nodeOf(bound(nets, role)) ?? `no node for ${role}`;
+
+  return { red: node(leads.red), black: node(leads.black) };
 };
 
 const readSignatures = Effect.gen(function* () {

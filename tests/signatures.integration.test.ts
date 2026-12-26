@@ -3,7 +3,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
 import { readVoltmeter } from '../src/core/voltmeter.ts';
-import { bindings, bound, signatures } from './signatures.ts';
+import { bindings, bound, leadsOf, signatures } from './signatures.ts';
 import { solveOnce } from './simulation.ts';
 
 const cases = signatures.flatMap(({ file, signature }) =>
@@ -14,7 +14,7 @@ const unboundNames = (items: typeof cases) =>
   items.flatMap(({ file, signature, item }) => {
     const binding = bindings[signature.id];
     const roles = [signature.leads.red, signature.leads.black];
-    const missingRoles = roles.filter((role) => binding?.nodes[role] === undefined);
+    const missingRoles = roles.filter((role) => binding?.nets[role] === undefined);
     const isStateBound = binding?.circuits[item.state] !== undefined;
 
     return [...missingRoles, ...(!isStateBound ? [item.state] : [])].map(
@@ -55,13 +55,9 @@ describe('behavior signatures', () => {
   it.effect.each(cases)('$file reads $item.state inside its range', ({ signature, item }) =>
     Effect.gen(function* () {
       const binding = bound(bindings, signature.id);
-      const solution = yield* solveOnce(bound(binding.circuits, item.state));
-
-      const leads = {
-        red: bound(binding.nodes, signature.leads.red),
-        black: bound(binding.nodes, signature.leads.black),
-      };
-
+      const { circuit, nodeOf } = yield* bound(binding.circuits, item.state);
+      const solution = yield* solveOnce(circuit);
+      const leads = leadsOf(signature.id, signature.leads, nodeOf);
       const volts = readVoltmeter(solution, leads);
       const missingLead = `${leads.red} or ${leads.black} is not a node of the solution`;
 

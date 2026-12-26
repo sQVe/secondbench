@@ -2,9 +2,10 @@ import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
+import wiring from '../../boards/ap3012k/circuit.json' with { type: 'json' };
 import { parseCircuit } from '../../src/core/circuit.ts';
 import type { CircuitElement } from '../../src/core/circuit.ts';
-import { ap3012k, ap3012kCircuit, ap3012kNode, ap3012kStates } from '../../tests/ap3012k.ts';
+import { ap3012kCircuit, ap3012kStates, readPartModels } from '../../tests/ap3012k.ts';
 import {
   buckStage,
   buckStageCircuit,
@@ -164,35 +165,41 @@ const nominalVolts = 5;
 const dividerOhms = 133e3;
 const loadToleranceVolts = 0.25;
 
-const boostWithLoad = (ohms: number, supplyVolts = benchVolts) => {
-  const board = ap3012kCircuit({ ...ap3012kStates.healthy, supplyVolts });
-  const load = { _tag: 'resistor', name: 'load', negative: 'ground', ohms };
+const solveBoost = Effect.fnUntraced(function* (
+  state: Parameters<typeof ap3012kCircuit>[0],
+  loadOhms?: number,
+) {
+  const { circuit, nodeOf } = yield* ap3012kCircuit(state);
+  const load = { _tag: 'resistor', name: 'load', negative: 'ground', ohms: loadOhms };
+  const loads = loadOhms === undefined ? [] : [{ ...load, positive: nodeOf('5V') }];
+  const loaded = yield* parseCircuit({ ...circuit, elements: [...circuit.elements, ...loads] });
+  const { nodeVolts, notes } = yield* solveOnce(loaded);
+  const voltsOf = (net: string) => nodeVolts.get(nodeOf(net) ?? '') ?? Number.NaN;
 
-  return Effect.runSync(
-    parseCircuit({
-      ...board,
-      elements: [...board.elements, { ...load, positive: ap3012kNode('5V') }],
-    }),
-  );
-};
+  return { nodeVolts, notes, voltsOf };
+});
 
-const modelValue = (model: string, field: string): number => {
+const { healthy } = ap3012kStates;
+
+const modelValue = Effect.fnUntraced(function* (model: string, field: string) {
+  const models = yield* readPartModels;
+
   const values: Readonly<Record<string, { readonly value: number }>> =
-    ap3012k.models.get(model)?.values ?? {};
+    models.get(model)?.values ?? {};
 
   return values[field]?.value ?? Number.NaN;
-};
+});
 
 describe('boost regulator template', () => {
   it.effect.each([[10e3], [1e3], [300], [100], [50]] as const)(
     'holds 5 V into %s ohms without solver aids',
     ([ohms]) =>
       Effect.gen(function* () {
-        const solution = yield* solveOnce(boostWithLoad(ohms));
-        const volts = solution.nodeVolts.get(ap3012kNode('5V')) ?? Number.NaN;
+        const { notes, voltsOf } = yield* solveBoost(healthy, ohms);
+        const volts = voltsOf('5V');
 
         expect(Math.abs(volts - nominalVolts)).toBeLessThan(loadToleranceVolts);
-        expect(solution.notes).toEqual([]);
+        expect(notes).toEqual([]);
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
@@ -200,48 +207,49 @@ describe('boost regulator template', () => {
     'lets the output fall at its current limit into %s ohms',
     ([ohms]) =>
       Effect.gen(function* () {
-        const solution = yield* solveOnce(boostWithLoad(ohms));
-        const volts = solution.nodeVolts.get(ap3012kNode('5V')) ?? Number.NaN;
+        const { notes, voltsOf } = yield* solveBoost(healthy, ohms);
+        const volts = voltsOf('5V');
 
         expect(volts).toBeGreaterThan(0);
         expect(volts).toBeLessThan(nominalVolts - loadToleranceVolts);
-        expect(solution.notes).toEqual([]);
+        expect(notes).toEqual([]);
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect('gives its output the power of its switch node less the losses', () =>
     Effect.gen(function* () {
       const loadOhms = 100;
-      const solution = yield* solveOnce(boostWithLoad(loadOhms));
-      const switchVolts = solution.nodeVolts.get(ap3012kNode('Net-(D2-A)')) ?? Number.NaN;
-      const volts = solution.nodeVolts.get(ap3012kNode('5V')) ?? Number.NaN;
-      const windingOhms = modelValue('chip-inductor', 'windingOhms');
+      const { voltsOf } = yield* solveBoost(healthy, loadOhms);
+      const switchVolts = voltsOf('Net-(D2-A)');
+      const volts = voltsOf('5V');
+      const windingOhms = yield* modelValue('chip-inductor', 'windingOhms');
       const inputWatts = (switchVolts * (benchVolts - switchVolts)) / windingOhms;
+      const efficiency = yield* modelValue('ap3012', 'efficiency');
       const outputWatts = volts ** 2 / loadOhms + volts ** 2 / dividerOhms;
 
-      expect(outputWatts).toBeCloseTo(inputWatts * modelValue('ap3012', 'efficiency'), 3);
+      expect(outputWatts).toBeCloseTo(inputWatts * efficiency, 3);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect('does not raise its input below the lockout', () =>
     Effect.gen(function* () {
       const supplyVolts = 1.9;
-      const solution = yield* solveOnce(boostWithLoad(1e3, supplyVolts));
-      const volts = solution.nodeVolts.get(ap3012kNode('5V')) ?? Number.NaN;
+      const { notes, voltsOf } = yield* solveBoost({ ...healthy, supplyVolts }, 1e3);
+      const volts = voltsOf('5V');
 
       expect(volts).toBeLessThan(supplyVolts);
-      expect(solution.notes).toEqual([]);
+      expect(notes).toEqual([]);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  const openable = Object.keys(ap3012k.wiring.parts).filter((name) => name !== 'D2');
+  const openable = Object.keys(wiring.parts).filter((name) => name !== 'D2');
 
   it.effect.each(openable)('keeps every node between ground and its limit with %s open', (name) =>
     Effect.gen(function* () {
       const state = { supplyVolts: benchVolts, openParts: new Set([name]) };
-      const { nodeVolts, notes } = yield* solveOnce(ap3012kCircuit(state));
+      const { nodeVolts, notes } = yield* solveBoost(state);
       const readings = Array.from(nodeVolts.values());
-      const limitVolts = modelValue('ap3012', 'overvoltageVolts') + 1;
+      const limitVolts = (yield* modelValue('ap3012', 'overvoltageVolts')) + 1;
 
       expect(notes).toEqual([]);
       expect(Math.min(...readings)).toBeGreaterThan(-1e-3);
@@ -251,10 +259,9 @@ describe('boost regulator template', () => {
 
   it.effect('makes no output from a reversed supply', () =>
     Effect.gen(function* () {
-      const state = { ...ap3012kStates.healthy, supplyVolts: -benchVolts };
-      const { nodeVolts } = yield* solveOnce(ap3012kCircuit(state));
+      const { voltsOf } = yield* solveBoost({ ...healthy, supplyVolts: -benchVolts });
 
-      expect(nodeVolts.get(ap3012kNode('5V'))).toBeLessThanOrEqual(0);
+      expect(voltsOf('5V')).toBeLessThanOrEqual(0);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

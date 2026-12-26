@@ -18,6 +18,8 @@ export interface BoardCircuit {
 }
 
 interface PlacedPart {
+  /** A pad number that sits on more than one net names no single node. */
+  readonly isSplit: boolean;
   readonly value: string;
   readonly nets: ReadonlyMap<string, string>;
 }
@@ -143,15 +145,20 @@ export const parseValue = (written: string, unit: '' | 'F' | 'H'): number | unde
 };
 
 const placedParts = (board: Board): ReadonlyMap<string, PlacedPart> => {
-  const placed = new Map<string, { value: string; nets: Map<string, string> }>();
+  const placed = new Map<string, { value: string; nets: Map<string, string>; isSplit: boolean }>();
 
   for (const part of [false, true].flatMap((back) => boardFace(board, back).parts)) {
     const pads = part.pads.filter((pad: Pad) => pad.number !== '' && pad.net !== '');
 
     if (pads.length > 0) {
-      const known = placed.get(part.reference) ?? { value: part.value, nets: new Map() };
+      const known = placed.get(part.reference) ?? {
+        value: part.value,
+        nets: new Map(),
+        isSplit: false,
+      };
 
       for (const pad of pads) {
+        known.isSplit ||= (known.nets.get(pad.number) ?? pad.net) !== pad.net;
         known.nets.set(pad.number, pad.net);
       }
 
@@ -177,11 +184,16 @@ const checkWiring = (
   const repeated = named.filter((name, index) => named.indexOf(name) !== index);
   const notOpenable = Array.from(state.openParts).filter((name) => parts[name] === undefined);
 
+  const split = Array.from(placed.keys()).filter(
+    (name) => unmodelled[name] === undefined && placed.get(name)?.isSplit === true,
+  );
+
   const problems = [
     ['The wiring leaves out', missing],
     ['The layout has no', unknown],
     ['The wiring names twice', repeated],
     ['No model can open', notOpenable],
+    ['One pad number has two nets on', split],
   ] as const;
 
   const problem = problems.find(([, names]) => names.length > 0);
@@ -274,8 +286,8 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
     const value = placed.get(name)?.value ?? '';
     const parsed = parseValue(value, unit);
 
-    return parsed === undefined
-      ? Effect.fail(invalid(`${name} has no readable value.`))
+    return parsed === undefined || parsed <= 0
+      ? Effect.fail(invalid(`${name} has no readable value above zero.`))
       : Effect.succeed(parsed);
   };
 
