@@ -106,7 +106,6 @@ export const highlights = (
   material.onBeforeCompile = (shader) => {
     shader.uniforms['selectedNet'] = selected;
     shader.uniforms['padInk'] = { value: new Color(diagramInk.pad) };
-    shader.uniforms['copperInk'] = { value: new Color(diagramInk.copper) };
     shader.uniforms['netInk'] = { value: new Color(diagramInk.selected) };
 
     shader.vertexShader =
@@ -116,17 +115,17 @@ export const highlights = (
         '#include <begin_vertex>\nmatchNet = float(netCode == selectedNet);',
       );
 
-    // Amber pads have excess red. The darker blue copper sits below the pale outlines and labels.
+    // Only the amber pads have excess red. The mask keeps text and outlines out of the highlight.
     shader.fragmentShader =
-      'uniform vec3 padInk, copperInk, netInk; varying float matchNet;\n' +
+      'uniform vec3 padInk, netInk; varying float matchNet;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
         vec3 base = diffuseColor.rgb;
         float pad = clamp((base.r - base.b) / (padInk.r - padInk.b), 0.0, 1.0);
-        float copper = 1.0 - smoothstep(0.0, 0.12, distance(base, copperInk));
-        vec3 lit = mix(base, netInk * 0.55, copper) + pad * (netInk - padInk);
-        vec3 dim = base * (1.0 - 0.60 * max(pad, copper));
+        float metal = diffuseColor.a;
+        vec3 lit = mix(base, netInk * mix(0.55, 1.0, pad), metal);
+        vec3 dim = base * (1.0 - 0.60 * metal);
         diffuseColor.rgb = mix(dim, lit, matchNet);`,
       );
   };

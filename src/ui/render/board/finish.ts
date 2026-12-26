@@ -246,14 +246,20 @@ const boardCanvas = (board: Board, textureLimit: number) => {
   return brush;
 };
 
-export const drawing = (board: Board, textureLimit: number, back: boolean): ImageData => {
-  const brush = boardCanvas(board, textureLimit);
+const metalMask = {
+  background: '#000',
+  copper: '#fff',
+  pad: '#fff',
+  outline: '#000',
+  reference: '#000',
+};
 
-  brush.fillStyle = diagramInk.background;
+const paintDiagram = (brush: Brush, board: Board, back: boolean, ink: typeof metalMask) => {
+  brush.fillStyle = ink.background;
   brush.fillRect(0, 0, board.width, board.height);
-  layer(brush, board.copper, diagramInk.copper);
+  layer(brush, board.copper, ink.copper);
   brush.lineWidth = 0.045;
-  brush.strokeStyle = diagramInk.outline;
+  brush.strokeStyle = ink.outline;
   brush.font = 'bold 0.48px monospace';
   brush.textAlign = 'center';
   brush.textBaseline = 'middle';
@@ -263,7 +269,7 @@ export const drawing = (board: Board, textureLimit: number, back: boolean): Imag
 
     for (const pad of boardviewPads(part)) {
       brush.save();
-      brush.fillStyle = diagramInk.pad;
+      brush.fillStyle = ink.pad;
       brush.clip(pathOf(pad.outline), 'evenodd');
       brush.fillRect(0, 0, board.width, board.height);
       brush.restore();
@@ -290,16 +296,41 @@ export const drawing = (board: Board, textureLimit: number, back: boolean): Imag
     const labelWidth = brush.measureText(part.reference).width;
     const labelHeight = 0.59;
 
-    brush.fillStyle = diagramInk.background;
+    brush.fillStyle = ink.background;
     brush.fillRect(-labelWidth / 2, -labelHeight / 2, labelWidth, labelHeight);
-    brush.fillStyle = diagramInk.reference;
+    brush.fillStyle = ink.reference;
     brush.fillText(part.reference, 0, 0);
     brush.restore();
   }
+};
 
+// The diagram is opaque. Its spare alpha channel carries metal coverage through texture filtering.
+const recordCoverage = (brush: Brush, pixels: ImageData) => {
+  const { width, height, data } = pixels;
+  const rows = 128;
+  const channels = 4;
+  const alpha = 3;
+
+  for (let y = 0; y < height; y += rows) {
+    const mask = brush.getImageData(0, y, width, Math.min(rows, height - y)).data;
+    const start = y * width * channels;
+
+    for (let i = 0; i < mask.length; i += channels) {
+      data[start + i + alpha] = mask[i] ?? 0;
+    }
+  }
+};
+
+export const drawing = (board: Board, textureLimit: number, back: boolean): ImageData => {
+  const brush = boardCanvas(board, textureLimit);
+
+  paintDiagram(brush, board, back, diagramInk);
   // Keep the bytes for context recovery and release the temporary canvas backing store.
   const { width, height } = brush.canvas;
   const pixels = brush.getImageData(0, 0, width, height);
+
+  paintDiagram(brush, board, back, metalMask);
+  recordCoverage(brush, pixels);
 
   brush.canvas.width = 0;
 
