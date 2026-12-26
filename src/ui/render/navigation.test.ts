@@ -10,7 +10,7 @@ const initialDisplay: Display = {
   linked: true,
   fit: 0,
   net: '',
-  probe: null,
+  leads: { red: null, black: null },
   lighting: { brightness: 100, reflection: 80, angle: 0 },
   mode: 'Microscope',
 };
@@ -78,7 +78,7 @@ const open = (initial: Display) => {
     locate: () => ({ x: board.width / 2, y: board.height / 2, back: display.back }),
     settled: () => settled,
     coat: () => undefined,
-    onProbe: () => display.probe !== null,
+    leadAt: () => (['red', 'black'] as const).find((name) => display.leads[name]) ?? null,
     dispose: () => undefined,
   };
 
@@ -124,7 +124,7 @@ it.each([
   ['the view changes', initialDisplay, { ...initialDisplay, mode: 'Boardview' }],
   [
     'the board flips under a probe',
-    { ...initialDisplay, probe: placed },
+    { ...initialDisplay, leads: { red: placed, black: null } },
     { ...initialDisplay, back: true },
   ],
 ] satisfies [string, Display, Display][])(
@@ -315,18 +315,29 @@ it('drops a press that spans a restored context', () => {
 });
 
 it('keeps a press through changes that leave the board in place', () => {
-  const { send, update, point } = open({ ...initialDisplay, probe: placed });
+  const { send, update, point } = open({ ...initialDisplay, leads: { red: placed, black: null } });
 
   point('pointerdown', 10);
 
   update({
     ...initialDisplay,
-    probe: placed,
+    leads: { red: placed, black: null },
     lighting: { ...initialDisplay.lighting, brightness: 120 },
   });
 
   point('pointerup', 10);
-  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ lift: true }));
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ lift: 'red' }));
+});
+
+it('names the lead whose contact was clicked', () => {
+  const { send, point } = open({ ...initialDisplay, leads: { red: null, black: placed } });
+
+  point('pointerdown', 10);
+  point('pointerup', 10);
+
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ ...placed, lift: 'black' }),
+  );
 });
 
 it('still pans when a dropped press turns into a drag', () => {

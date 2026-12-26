@@ -2,12 +2,13 @@ import { boardFace } from '../../core/board.ts';
 import { pick, unproject, zoom } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { radians } from './placement.ts';
-import type { surface, Display, Contact } from './surface.ts';
+import type { surface, Display, Contact, Lead } from './surface.ts';
 
 export type Interaction = Placement | 'flip';
 
 type Placement = Contact & {
-  readonly lift: boolean;
+  /** The lead whose contact was clicked. */
+  readonly lift: Lead | null;
   readonly inspect: boolean;
   readonly padId: string | null;
 };
@@ -331,8 +332,8 @@ export const attach = (
 
       if (touching) {
         const inspect = event.shiftKey || display.mode === 'Boardview';
-        const lift = !inspect && target.onProbe(start);
-        const point = lift ? display.probe : target.locate(start);
+        const lift = inspect ? null : target.leadAt(start);
+        const point = lift ? display.leads[lift] : target.locate(start);
 
         const hit = point
           ? pick(boardFace(board, point.back), point, display.mode === 'Boardview')

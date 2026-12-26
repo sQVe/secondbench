@@ -30,10 +30,15 @@ const point = Schema.Struct({
   z: Schema.optionalKey(Schema.Finite),
 });
 
+const lead = Schema.Literals(['red', 'black']);
+
+const leads = Schema.Struct({ red: Schema.NullOr(point), black: Schema.NullOr(point) });
+
 const tool = Schema.Literals(['Probe', 'Inspect']);
 const viewMode = Schema.Literals(['Microscope', 'Boardview', '3D']);
 const control = Schema.Literals(['brightness', 'reflection', 'angle']);
 const limits = { minimum: 20, brightness: 200, reflection: 100, angle: 360 };
+const lifted = { red: null, black: null };
 const defaults = { brightness: 100, reflection: 80, angle: 0 };
 
 const lighting = Schema.Struct({
@@ -47,7 +52,7 @@ const display = {
   linked: Schema.Boolean,
   mode: viewMode,
   lighting,
-  probe: Schema.NullOr(point),
+  leads,
   fit: Schema.Finite,
 };
 
@@ -61,13 +66,14 @@ export const drawBoard = Mount.makeStream(
 const benchMessage = UiSchema.TaggedEnum({
   MeasuredBoardArea: { size: boardAreaSize },
   Choose: { tool },
+  ChooseLead: { lead },
   Fit: {},
   Flip: {},
   ToggleSync: {},
   Mode: { mode: viewMode },
   Adjust: { control, value: Schema.Finite },
   ResetLighting: {},
-  Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.Boolean },
+  Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.NullOr(lead) },
 });
 
 const measuredBoardArea = measureBoardArea().pipe(
@@ -179,6 +185,7 @@ export const bench = Html.component({
     referenceBack: Schema.Boolean,
     boardArea: Schema.NullOr(boardAreaSize),
     tool,
+    activeLead: lead,
     selection: Schema.NullOr(point),
   }),
   message: benchMessage,
@@ -190,7 +197,8 @@ export const bench = Html.component({
     linked: true,
     lighting: defaults,
     boardArea: null,
-    probe: null,
+    leads: lifted,
+    activeLead: 'red',
     selection: null,
     fit: 0,
     tool: 'Probe',
@@ -198,6 +206,7 @@ export const bench = Html.component({
   update: {
     MeasuredBoardArea: (step, { size }) => step.evolve({ boardArea: size }),
     Choose: (step, message) => step.evolve({ tool: message.tool }),
+    ChooseLead: (step, message) => step.evolve({ activeLead: message.lead }),
     Mode: (step, { mode }) => step.evolve({ mode }),
     Adjust: (step, { control: setting, value }) =>
       step.evolve({ lighting: { ...step.model.lighting, [setting]: value } }),
@@ -216,14 +225,14 @@ export const bench = Html.component({
       return step.evolve({
         back: !back,
         referenceBack: drawing,
-        probe: null,
+        leads: lifted,
       });
     },
     Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
     Place: (step, { meshRef, estimatedPadId, terminal, back, x, y, inspect, lift, padId, z }) => {
       const inspecting = inspect || step.model.tool === 'Inspect';
 
-      // The canvas can report a click before it shows a requested flip or view. The probe also
+      // The canvas can report a click before it shows a requested flip or view. A lead also
       // needs the board itself on that face, because an unlinked drawing can show the other one.
       const reachable = inspecting || back === step.model.back;
 
@@ -247,11 +256,9 @@ export const bench = Html.component({
         return step.evolve({ selection: location });
       }
 
-      if (lift) {
-        return step.evolve({ probe: null });
-      }
+      const change = lift === null ? { [step.model.activeLead]: location } : { [lift]: null };
 
-      return step.evolve({ probe: location });
+      return step.evolve({ leads: { ...step.model.leads, ...change } });
     },
   },
   view: (html, model) => {
@@ -271,7 +278,7 @@ export const bench = Html.component({
       linked: model.linked,
       lighting: model.lighting,
       fit: model.fit,
-      probe: model.probe,
+      leads: model.leads,
     }).pipe(
       Mount.map((result) => {
         if (result === 'flip') {
@@ -406,13 +413,29 @@ export const bench = Html.component({
         ? html.p('Select a pad to highlight its net in green. This view is for inspection only.')
         : light;
 
+    const leadRow = (name: typeof lead.Type, label: string) => {
+      const pressed = model.activeLead === name ? 'true' : 'false';
+
+      const choice = html.button
+        .attr('aria-pressed', pressed)
+        .on('click', benchMessage.ChooseLead({ lead: name }))
+        .children(html.span.class('dot ' + name), label);
+
+      return html.div.class('lead').children(choice, html.p(contact(board, model.leads[name])));
+    };
+
+    const leadRows = html.div
+      .attr('role', 'group')
+      .attr('aria-label', 'Active lead')
+      .children(leadRow('red', 'Red'), leadRow('black', 'Black'));
+
     const count = new Set([...board.parts, ...board.back.parts].map(footprintKey)).size;
 
     const panel = html.aside(
       html.h2('Inspector'),
       html.p(describe(board, model.selection)),
-      html.h2('Red probe'),
-      html.p(contact(board, model.probe)),
+      html.h2('Leads'),
+      leadRows,
       controls,
       html.h2('Board pack'),
       html.p(`${board.width} × ${board.height} mm · ${count} footprints`),

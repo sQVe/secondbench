@@ -37,7 +37,7 @@ const front: Display = {
   linked: true,
   fit: 0,
   net: board.parts.flatMap(({ pads }) => pads.map(({ net }) => net)).find(Boolean) ?? '',
-  probe,
+  leads: { red: probe, black: null },
   lighting: { brightness: 100, reflection: 80, angle: 16 },
   mode: 'Microscope',
 };
@@ -46,7 +46,7 @@ const modes = ['Microscope', 'Boardview', '3D'] as const;
 
 const displays = modes.flatMap((mode): Display[] => [
   { ...front, mode },
-  { ...front, mode, back: true, probe: { ...probe, back: true } },
+  { ...front, mode, back: true, leads: { red: { ...probe, back: true }, black: null } },
 ]);
 
 const paper = () => ({
@@ -183,7 +183,7 @@ const open = () => {
       }
     }
 
-    return points.map((point) => [view.locate(point), view.onProbe(point)]);
+    return points.map((point) => [view.locate(point), view.leadAt(point)]);
   };
 
   const tour = () =>
@@ -266,10 +266,35 @@ it('rests the whole probe tip on its contact at an angle', () => {
   }
 
   for (const back of [false, true]) {
-    show({ ...front, mode: '3D', back, probe: { ...probe, back } });
+    show({ ...front, mode: '3D', back, leads: { red: { ...probe, back }, black: null } });
     expect(tip.position.z - tip.scale.x * Math.sin(orbit.tilt)).toBeCloseTo(0);
-    expect(view.onProbe({ x: viewport.width / 2, y: viewport.height / 2 })).toBe(true);
+    expect(view.leadAt({ x: viewport.width / 2, y: viewport.height / 2 })).toBe('red');
   }
+
+  view.dispose();
+});
+
+it('finds each lead at its own tip, and the visible one where both sit', () => {
+  const { view, show } = open();
+  const middle = { x: viewport.width / 2, y: viewport.height / 2 };
+  const beside = { ...middle, x: middle.x + 60 };
+  const scale = Math.min(viewport.width / board.width, viewport.height / board.height) * 0.9;
+  const black = { ...probe, x: probe.x + 60 / scale };
+
+  show({ ...front, leads: { red: probe, black } });
+  expect([view.leadAt(middle), view.leadAt(beside)]).toEqual(['red', 'black']);
+  show({ ...front, leads: { red: probe, black: probe } });
+  expect(view.leadAt(middle)).toBe('black');
+  show({ ...front, leads: { red: { ...probe, z: 0.5 }, black: probe } });
+  expect(view.leadAt(middle)).toBe('red');
+  const nearer = { ...probe, y: probe.y + 2 / scale };
+
+  show({ ...front, mode: '3D', leads: { red: nearer, black: probe } });
+  expect(view.leadAt(middle)).toBe('red');
+  show({ ...front, leads: { red: probe, black: { ...probe, back: true } } });
+  expect(view.leadAt(middle)).toBe('red');
+  show({ ...front, leads: { red: null, black: null } });
+  expect(view.leadAt(middle)).toBeNull();
 
   view.dispose();
 });
@@ -321,9 +346,9 @@ it.each(displays)('ignores the blank $mode view with back=$back until it returns
 
   show(display);
   const before = picks();
-  const blank = before.map(() => [null, false]);
+  const blank = before.map(() => [null, null]);
 
-  expect(before[0]).toEqual([expect.objectContaining({ back: display.back }), true]);
+  expect(before[0]).toEqual([expect.objectContaining({ back: display.back }), 'red']);
   gpu.lose();
   expect(picks()).toEqual(blank);
   gpu.restore();
@@ -347,7 +372,7 @@ it.each(displays)(
     show(front);
     gpu.lose();
     show(display);
-    expect(picks()).toEqual(expected.map(() => [null, false]));
+    expect(picks()).toEqual(expected.map(() => [null, null]));
     expect(total()).toBe(0);
     gpu.restore();
     show(display);

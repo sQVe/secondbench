@@ -14,6 +14,10 @@ const settings = {
   lighting: { brightness: 100, reflection: 80, angle: 0 },
 } as const;
 
+const lifted = { red: null, black: null };
+
+const redChoice = HtmlLocator.role('button', { name: 'Red' });
+const blackChoice = HtmlLocator.role('button', { name: 'Black' });
 const status = HtmlLocator.role('status');
 
 it.effect('inspects a masked pad and highlights its net without landing a probe', () =>
@@ -48,10 +52,10 @@ it.effect('inspects a masked pad and highlights its net without landing a probe'
 
     scene
       .expectMount(measureBoardArea())
-      .expectMount(drawBoard({ ...settings, fit: 0, probe: null }))
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: lifted }))
       .click(HtmlLocator.role('button', { name: 'Boardview' }))
-      .mounted(drawBoard, { ...examples.ring, inspect: true, lift: false, back: false })
-      .expectMount(drawBoard({ ...settings, mode: 'Boardview', fit: 0, net: 'RX', probe: null }))
+      .mounted(drawBoard, { ...examples.ring, inspect: true, lift: null, back: false })
+      .expectMount(drawBoard({ ...settings, mode: 'Boardview', fit: 0, net: 'RX', leads: lifted }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(/TP5 · SHIELD · Pad 3 \/ RX · No assigned mask opening/u);
   }),
@@ -82,7 +86,7 @@ it.effect('says that a mounting side is estimated and whether a part is fitted i
 
     scene
       .expectMount(measureBoardArea())
-      .expectMount(drawBoard({ ...settings, fit: 0, probe: null }))
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: lifted }))
       .click(HtmlLocator.role('button', { name: 'Back' }))
       .mounted(drawBoard, {
         back: true,
@@ -92,7 +96,7 @@ it.effect('says that a mounting side is estimated and whether a part is fitted i
         terminal: false,
         padId: null,
         inspect: true,
-        lift: false,
+        lift: null,
       })
       .expect(inspector)
       .toHaveText(/Estimated mounting side from paste/u)
@@ -132,7 +136,7 @@ it.effect('distinguishes a partial module envelope from a resolved package', () 
         terminal: false,
         padId: null,
         inspect: true,
-        lift: false,
+        lift: null,
       })
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(/Estimated envelope only/u);
@@ -149,7 +153,7 @@ describe('Bench', () => {
         .expect(status)
         .toHaveText('Measuring the board area.')
         .expectMount(measureBoardArea())
-        .expectMount(drawBoard({ ...settings, fit: 0, probe: null }))
+        .expectMount(drawBoard({ ...settings, fit: 0, leads: lifted }))
         .mounted(measureBoardArea, size)
         .expect(status)
         .toHaveText('Board area: 800 by 600 pixels.');
@@ -165,17 +169,17 @@ it.effect('keeps the physical contact when inspecting another part', () =>
 
     scene
       .expectMount(measureBoardArea())
-      .mounted(drawBoard, { ...probe, inspect: false, lift: false })
-      .expectMount(drawBoard({ ...settings, fit: 0, probe }))
+      .mounted(drawBoard, { ...probe, inspect: false, lift: null })
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: { ...lifted, red: probe } }))
       .mounted(drawBoard, {
         back: false,
         x: sensor.x,
         y: sensor.y,
         padId: null,
         inspect: true,
-        lift: false,
+        lift: null,
       })
-      .expectMount(drawBoard({ ...settings, fit: 0, probe }))
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: { ...lifted, red: probe } }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(new RegExp(sensor.value, 'u'));
   }),
@@ -188,12 +192,14 @@ it.effect('preserves a raised probe when switching between views', () =>
 
     scene
       .expectMount(measureBoardArea())
-      .mounted(drawBoard, { ...probe, inspect: false, lift: false })
-      .expectMount(drawBoard({ ...settings, fit: 0, probe }))
+      .mounted(drawBoard, { ...probe, inspect: false, lift: null })
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: { ...lifted, red: probe } }))
       .click(HtmlLocator.role('button', { name: '3D' }))
-      .expectMount(drawBoard({ ...settings, mode: '3D', fit: 0, probe }))
+      .expectMount(drawBoard({ ...settings, mode: '3D', fit: 0, leads: { ...lifted, red: probe } }))
       .click(HtmlLocator.role('button', { name: 'Boardview' }))
-      .expectMount(drawBoard({ ...settings, mode: 'Boardview', fit: 0, probe }));
+      .expectMount(
+        drawBoard({ ...settings, mode: 'Boardview', fit: 0, leads: { ...lifted, red: probe } }),
+      );
   }),
 );
 
@@ -201,7 +207,7 @@ it.effect('toggles view sync without changing the active view', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
     const toggle = HtmlLocator.role('checkbox', { name: 'Sync 2D views' });
-    const initial = { ...settings, fit: 0, probe: null };
+    const initial = { ...settings, fit: 0, leads: lifted };
 
     scene
       .expectMount(measureBoardArea())
@@ -219,13 +225,20 @@ it.effect(
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(bench, { board, choices: [] });
       const probe = { ...examples.ring, back: false, z: 0 };
-      const drawing = { ...settings, mode: 'Boardview', fit: 0, probe } as const;
+
+      const drawing = {
+        ...settings,
+        mode: 'Boardview',
+        fit: 0,
+        leads: { ...lifted, red: probe },
+      } as const;
+
       const toggle = HtmlLocator.role('checkbox', { name: 'Sync 2D views' });
 
       scene
         .expectMount(measureBoardArea())
-        .mounted(drawBoard, { ...probe, inspect: false, lift: false })
-        .expectMount(drawBoard({ ...settings, fit: 0, probe }))
+        .mounted(drawBoard, { ...probe, inspect: false, lift: null })
+        .expectMount(drawBoard({ ...settings, fit: 0, leads: { ...lifted, red: probe } }))
         .click(HtmlLocator.role('button', { name: 'Boardview' }))
         .expectMount(drawBoard(drawing))
         .click(toggle)
@@ -235,7 +248,7 @@ it.effect(
         .click(toggle)
         .expectMount(drawBoard(drawing))
         .click(HtmlLocator.role('button', { name: 'Back' }))
-        .expectMount(drawBoard({ ...drawing, back: true, probe: null }));
+        .expectMount(drawBoard({ ...drawing, back: true, leads: lifted }));
     }),
 );
 
@@ -243,23 +256,23 @@ it.effect('keeps a probe when entering 3D and lifts it on F', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
     const probe = { ...examples.ring, back: false, z: 0 };
-    const orbit = { ...settings, mode: '3D', fit: 0, probe } as const;
+    const orbit = { ...settings, mode: '3D', fit: 0, leads: { ...lifted, red: probe } } as const;
 
     scene
       .expectMount(measureBoardArea())
-      .mounted(drawBoard, { ...probe, inspect: false, lift: false })
-      .expectMount(drawBoard({ ...settings, fit: 0, probe }))
+      .mounted(drawBoard, { ...probe, inspect: false, lift: null })
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: { ...lifted, red: probe } }))
       .click(HtmlLocator.role('button', { name: '3D' }))
       .expectMount(drawBoard(orbit))
       .mounted(drawBoard, 'flip')
-      .expectMount(drawBoard({ ...orbit, back: true, probe: null }));
+      .expectMount(drawBoard({ ...orbit, back: true, leads: lifted }));
   }),
 );
 
 it.effect('selects either face from the toolbar and keeps the Lighting panel', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
-    const initial = { ...settings, fit: 0, probe: null };
+    const initial = { ...settings, fit: 0, leads: lifted };
 
     scene
       .expectMount(measureBoardArea())
@@ -276,9 +289,9 @@ it.effect('selects either face from the toolbar and keeps the Lighting panel', (
 const late = { ...examples.ring, back: false, z: 0 };
 
 it.effect.each([
-  { action: 'placing', inspect: false, lift: false },
-  { action: 'inspecting', inspect: true, lift: false },
-  { action: 'lifting', inspect: false, lift: true },
+  { action: 'placing', inspect: false, lift: null },
+  { action: 'inspecting', inspect: true, lift: null },
+  { action: 'lifting', inspect: false, lift: 'red' as const },
 ])('ignores $action on the front once the back is shown', ({ inspect, lift }) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
@@ -289,14 +302,14 @@ it.effect.each([
       .expectMount(measureBoardArea())
       .mounted(drawBoard, 'flip')
       .mounted(drawBoard, { ...late, inspect, lift })
-      .expectMount(drawBoard({ ...rear, probe: null }))
+      .expectMount(drawBoard({ ...rear, leads: lifted }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(/Select a component or pad/u)
-      .mounted(drawBoard, { ...probe, inspect: false, lift: false })
+      .mounted(drawBoard, { ...probe, inspect: false, lift: null })
       .mounted(drawBoard, { ...late, inspect, lift })
-      .expectMount(drawBoard({ ...rear, probe }))
-      .mounted(drawBoard, { ...probe, inspect: false, lift: true })
-      .expectMount(drawBoard({ ...rear, probe: null }));
+      .expectMount(drawBoard({ ...rear, leads: { ...lifted, red: probe } }))
+      .mounted(drawBoard, { ...probe, inspect: false, lift: 'red' })
+      .expectMount(drawBoard({ ...rear, leads: lifted }));
   }),
 );
 
@@ -306,13 +319,20 @@ it.effect('follows the drawing face in an unlinked Boardview and the board face 
     const toggle = HtmlLocator.role('checkbox', { name: 'Sync 2D views' });
     const inspector = HtmlLocator.role('complementary');
     const probe = late;
-    const drawing = { ...settings, mode: 'Boardview', fit: 0, probe } as const;
+
+    const drawing = {
+      ...settings,
+      mode: 'Boardview',
+      fit: 0,
+      leads: { ...lifted, red: probe },
+    } as const;
+
     const unlinked = { ...drawing, linked: false, back: true };
-    const pad = { ...examples.ring, inspect: true, lift: false };
+    const pad = { ...examples.ring, inspect: true, lift: null };
 
     scene
       .expectMount(measureBoardArea())
-      .mounted(drawBoard, { ...probe, inspect: false, lift: false })
+      .mounted(drawBoard, { ...probe, inspect: false, lift: null })
       .click(HtmlLocator.role('button', { name: 'Boardview' }))
       .click(toggle)
       .mounted(drawBoard, 'flip')
@@ -324,10 +344,10 @@ it.effect('follows the drawing face in an unlinked Boardview and the board face 
       .expect(inspector)
       .toHaveText(/InspectorBack · /u)
       .click(HtmlLocator.role('button', { name: 'Microscope' }))
-      .mounted(drawBoard, { ...late, back: true, inspect: false, lift: false })
+      .mounted(drawBoard, { ...late, back: true, inspect: false, lift: null })
       .expect(inspector)
       .toHaveText(/Front · /u)
-      .mounted(drawBoard, { ...probe, inspect: false, lift: true })
+      .mounted(drawBoard, { ...probe, inspect: false, lift: 'red' })
       .expect(inspector)
       .toHaveText(/Lifted/u)
       .click(HtmlLocator.role('button', { name: 'Boardview' }))
@@ -353,7 +373,7 @@ it.effect.each([
       const scene = yield* HtmlScene.make(bench, { board, choices: [] });
       const inspector = HtmlLocator.role('complementary');
       const view = { ...settings, fit: 0, linked: false };
-      const contact = { ...examples.ring, z: 0, inspect: false, lift: false };
+      const contact = { ...examples.ring, z: 0, inspect: false, lift: null };
       const start = scene.expectMount(measureBoardArea());
       const inspected = back ? /InspectorFront · /u : /InspectorBack · /u;
 
@@ -361,17 +381,17 @@ it.effect.each([
       const ready = back ? start : start.mounted(drawBoard, 'flip');
 
       ready
-        .expectMount(drawBoard({ ...settings, fit: 0, back: !back, probe: null }))
+        .expectMount(drawBoard({ ...settings, fit: 0, back: !back, leads: lifted }))
         .click(HtmlLocator.role('button', { name: 'Boardview' }))
         .click(HtmlLocator.role('checkbox', { name: 'Sync 2D views' }))
         .click(HtmlLocator.role('button', { name: 'Microscope' }))
-        .expectMount(drawBoard({ ...view, back: !back, probe: null }))
+        .expectMount(drawBoard({ ...view, back: !back, leads: lifted }))
         .mounted(drawBoard, 'flip')
         .click(HtmlLocator.role('button', { name: 'Boardview' }))
         .mounted(drawBoard, { ...contact, back: !back })
-        .expectMount(drawBoard({ ...view, mode: 'Boardview', back: !back, probe: null }))
+        .expectMount(drawBoard({ ...view, mode: 'Boardview', back: !back, leads: lifted }))
         .mounted(drawBoard, { ...contact, back })
-        .expectMount(drawBoard({ ...view, mode: 'Boardview', back: !back, probe: null }))
+        .expectMount(drawBoard({ ...view, mode: 'Boardview', back: !back, leads: lifted }))
         .expect(inspector)
         .toHaveText(/Select a component or pad/u)
         .mounted(drawBoard, { ...contact, back: !back, inspect: true })
@@ -385,8 +405,15 @@ it.effect.each([
 it.effect('keeps a probe through late contacts while only the drawing is flipped', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [] });
-    const contact = { ...late, inspect: false, lift: false };
-    const drawing = { ...settings, mode: 'Boardview', linked: false, fit: 0, probe: late } as const;
+    const contact = { ...late, inspect: false, lift: null };
+
+    const drawing = {
+      ...settings,
+      mode: 'Boardview',
+      linked: false,
+      fit: 0,
+      leads: { ...lifted, red: late },
+    } as const;
 
     scene
       .expectMount(measureBoardArea())
@@ -395,13 +422,13 @@ it.effect('keeps a probe through late contacts while only the drawing is flipped
       .click(HtmlLocator.role('checkbox', { name: 'Sync 2D views' }))
       .mounted(drawBoard, 'flip')
       .mounted(drawBoard, { ...contact, back: true })
-      .mounted(drawBoard, { ...contact, back: true, lift: true })
-      .mounted(drawBoard, { ...contact, lift: true })
+      .mounted(drawBoard, { ...contact, back: true, lift: 'red' })
+      .mounted(drawBoard, { ...contact, lift: 'red' })
       .expectMount(drawBoard({ ...drawing, back: true }))
       .click(HtmlLocator.role('button', { name: 'Microscope' }))
       .expectMount(drawBoard({ ...drawing, mode: 'Microscope', back: false }))
-      .mounted(drawBoard, { ...contact, lift: true })
-      .expectMount(drawBoard({ ...drawing, mode: 'Microscope', back: false, probe: null }));
+      .mounted(drawBoard, { ...contact, lift: 'red' })
+      .expectMount(drawBoard({ ...drawing, mode: 'Microscope', back: false, leads: lifted }));
   }),
 );
 
@@ -442,10 +469,39 @@ it.effect('names an unpopulated part when its through pad is inspected from the 
 
     scene
       .expectMount(measureBoardArea())
-      .expectMount(drawBoard({ ...settings, fit: 0, probe: null }))
-      .mounted(drawBoard, { ...examples.ring, inspect: true, lift: false, back: false })
-      .expectMount(drawBoard({ ...settings, fit: 0, net: 'TX', probe: null }))
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: lifted }))
+      .mounted(drawBoard, { ...examples.ring, inspect: true, lift: null, back: false })
+      .expectMount(drawBoard({ ...settings, fit: 0, net: 'TX', leads: lifted }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(/J9 · Socket · Not populated, estimated from its value · Pad 2 \/ TX/u);
+  }),
+);
+
+it.effect('places and lifts each lead by itself', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(bench, { board, choices: [] });
+    const red = { ...examples.ring, back: false, z: 0 };
+    const black = { ...examples.lead, back: false, z: 0.18 };
+    const red2 = { ...red, x: red.x + 0.1 };
+
+    scene
+      .expectMount(measureBoardArea())
+      .mounted(drawBoard, { ...red, inspect: false, lift: null })
+      .click(blackChoice)
+      .expect(blackChoice)
+      .toHaveAttribute('aria-pressed', 'true')
+      .expect(redChoice)
+      .toHaveAttribute('aria-pressed', 'false')
+      .mounted(drawBoard, { ...black, inspect: false, lift: null })
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: { red, black } }))
+      .mounted(drawBoard, { ...red, inspect: false, lift: 'red' })
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: { red: null, black } }))
+      .expect(blackChoice)
+      .toHaveAttribute('aria-pressed', 'true')
+      .click(redChoice)
+      .mounted(drawBoard, { ...red2, inspect: false, lift: null })
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: { red: red2, black } }))
+      .mounted(drawBoard, 'flip')
+      .expectMount(drawBoard({ ...settings, back: true, fit: 0, leads: lifted }));
   }),
 );

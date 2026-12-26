@@ -5,6 +5,7 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  RingGeometry,
   Scene,
   Vector3,
   WebGLRenderer,
@@ -40,12 +41,15 @@ export type Contact = PickPoint & {
   readonly z?: number;
 };
 
+/** The two leads of the meter. */
+export type Lead = 'red' | 'black';
+
 export interface Display {
   readonly back: boolean;
   readonly linked: boolean;
   readonly fit: number;
   readonly net: string;
-  readonly probe: Contact | null;
+  readonly leads: Readonly<Record<Lead, Contact | null>>;
   readonly lighting: Lighting;
   readonly mode: 'Microscope' | '3D' | 'Boardview';
 }
@@ -53,6 +57,40 @@ export interface Display {
 const circleSegments = 32;
 const flat = { turn: 0, tilt: 0 };
 const hitTolerance = 0.00001;
+const leadNames = ['black', 'red'] as const;
+const discShare = 0.7;
+
+const tipMaterial = (color: string) =>
+  new MeshBasicMaterial({
+    toneMapped: false,
+    color,
+    depthTest: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+    transparent: true,
+  });
+
+// The light rim keeps both tips visible on red boards and dark parts. Each tip has a radius of 1 before scaling.
+const tipMesh = (fill: string, order: number) => {
+  const disc = new Mesh(new CircleGeometry(discShare, circleSegments), tipMaterial(fill));
+  const ring = new Mesh(new RingGeometry(discShare, 1, circleSegments), tipMaterial('#dfe5ea'));
+
+  disc.renderOrder = order;
+  ring.renderOrder = order;
+  disc.add(ring);
+
+  return {
+    mesh: disc,
+    area: new Box3(),
+    dispose() {
+      for (const part of [disc, ring]) {
+        part.geometry.dispose();
+        part.material.dispose();
+      }
+    },
+  };
+};
 
 /** Build one face. Name the parts of the other face to show the leads that come through from there. */
 export const populate = (
@@ -181,11 +219,10 @@ export const surface = (
   ground: (point: Point) => Point | null;
   settled: () => boolean;
   locate: (point: Point) => Contact | null;
-  onProbe: (point: Point) => boolean;
+  leadAt: (point: Point) => Lead | null;
   dispose: () => void;
 } => {
   const origin = new Vector3();
-  const tipArea = new Box3();
   const renderer = new WebGLRenderer({ alpha: true, depth: false });
   const scene = new Scene();
   const rig = cameras();
@@ -204,21 +241,12 @@ export const surface = (
   let previous: Display | undefined;
   const light = microscope(renderer, scene, board);
 
-  const tip = new Mesh(
-    new CircleGeometry(1, circleSegments),
-    new MeshBasicMaterial({
-      toneMapped: false,
-      color: '#ff5146',
-      depthTest: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -2,
-      transparent: true,
-    }),
-  );
+  const tips = {
+    red: tipMesh('#ff5146', 1),
+    black: tipMesh('#15181b', 2),
+  };
 
-  tip.renderOrder = 1;
-  scene.add(tip);
+  scene.add(tips.red.mesh, tips.black.mesh);
   const screen = presentation(renderer, scene);
   let size = { width: 1, height: 1 };
 
@@ -228,8 +256,8 @@ export const surface = (
     front.dispose();
     rear.dispose();
     laminate.dispose();
-    tip.geometry.dispose();
-    tip.material.dispose();
+    tips.red.dispose();
+    tips.black.dispose();
     screen.dispose();
   };
 
@@ -257,18 +285,19 @@ export const surface = (
     screen.draw(camera);
   };
 
-  const showProbe = (display: Display, camera: ReturnType<typeof rig.frame>) => {
-    const probe = display.probe;
+  const showLead = (name: Lead, display: Display, camera: ReturnType<typeof rig.frame>) => {
+    const contact = display.leads[name];
+    const tip = tips[name].mesh;
     const technical = display.mode === 'Boardview';
 
-    tip.visible = probe?.back === flipped;
+    tip.visible = contact?.back === flipped;
 
-    if (probe) {
-      const z = technical ? 0 : (probe.z ?? 0);
+    if (contact) {
+      const z = technical ? 0 : (contact.z ?? 0);
 
-      const elevation = probe.back ? -board.thickness - z : z;
+      const elevation = contact.back ? -board.thickness - z : z;
 
-      tip.position.set(probe.x, -probe.y, elevation);
+      tip.position.set(contact.x, -contact.y, elevation);
       root.localToWorld(tip.position);
       tip.quaternion.copy(camera.quaternion);
       const depth = -origin.copy(tip.position).applyMatrix4(camera.matrixWorldInverse).z;
@@ -281,7 +310,7 @@ export const surface = (
 
   // The tip faces the camera, so at an angle its lower half would sink into the board. Move it along
   // the line of sight until its lowest point touches the contact. Its place on the screen stays.
-  const liftTip = (camera: ReturnType<typeof rig.frame>, tilt: number) => {
+  const liftTip = (tip: Mesh, camera: ReturnType<typeof rig.frame>, tilt: number) => {
     const height = camera.position.z - tip.position.z;
 
     if (height > 0) {
@@ -292,23 +321,30 @@ export const surface = (
     }
   };
 
-  const showMetal = (scale: number, tilt: number, projection: number, probe: Contact | null) => {
+  const areasOnFace = (leads: Display['leads'], tilt: number, back: boolean) =>
+    leadNames.flatMap((name) => {
+      const contact = leads[name];
+
+      if (contact?.back !== back) {
+        return [];
+      }
+
+      const { mesh, area } = tips[name];
+      const radius = mesh.scale.x / Math.cos(tilt);
+
+      area.min.set(contact.x - radius, -contact.y - radius, -Infinity);
+      area.max.set(contact.x + radius, -contact.y + radius, Infinity);
+
+      return [area];
+    });
+
+  const showMetal = (view: Camera, display: Display, tilt: number, projection: number) => {
     // At an angle the near edge of the viewport magnifies the board plane more than its center.
     const perspective = Math.tan(tilt) / projection;
-    const density = scale * renderer.getPixelRatio() * (1 + perspective);
+    const density = view.scale * renderer.getPixelRatio() * (1 + perspective);
 
-    if (probe) {
-      const radius = tip.scale.x / Math.cos(tilt);
-
-      tipArea.min.set(probe.x - radius, -probe.y - radius, -Infinity);
-      tipArea.max.set(probe.x + radius, -probe.y + radius, Infinity);
-    }
-
-    const top = probe?.back === false ? tipArea : undefined;
-    const bottom = probe?.back === true ? tipArea : undefined;
-
-    front.showDetail(density, top);
-    rear.showDetail(density, bottom);
+    front.showDetail(density, areasOnFace(display.leads, tilt, false));
+    rear.showDetail(density, areasOnFace(display.leads, tilt, true));
   };
 
   return {
@@ -345,14 +381,22 @@ export const surface = (
 
       return hitContact(root, hit, board.thickness, flipped);
     },
-    onProbe(point) {
-      if (!tip.visible || !settled()) {
-        return false;
+    leadAt(point) {
+      if (!settled()) {
+        return null;
       }
 
-      const marker = rig.project(tip.position);
+      const { direction } = rig.ray(point).ray;
+      const depth = (name: Lead) => direction.dot(tips[name].mesh.position);
 
-      return onTip(marker, point, 1);
+      const hits = leadNames.filter((name) => {
+        const { mesh } = tips[name];
+
+        return mesh.visible && onTip(rig.project(mesh.position), point, 1);
+      });
+
+      // Lift the tip that is seen: the nearest one, or black, which is drawn last, at equal depth.
+      return hits.toSorted((one, other) => depth(one) - depth(other)).at(0) ?? null;
     },
     draw(view, display, orbit) {
       const technical = display.mode === 'Boardview';
@@ -366,13 +410,19 @@ export const surface = (
 
       laminate.show(technical, display.net, display.back);
       assembly.visible = !technical;
-      showProbe(display, camera);
+
+      for (const name of leadNames) {
+        showLead(name, display, camera);
+      }
 
       if (!technical) {
         const tilt = display.mode === '3D' ? orbit.tilt : 0;
 
-        showMetal(view.scale, tilt, camera.projectionMatrix.elements[5], display.probe);
-        liftTip(camera, tilt);
+        showMetal(view, display, tilt, camera.projectionMatrix.elements[5]);
+
+        for (const name of leadNames) {
+          liftTip(tips[name].mesh, camera, tilt);
+        }
       }
 
       if (animate && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) {
