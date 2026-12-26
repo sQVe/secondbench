@@ -2,10 +2,10 @@ import {
   AmbientLight,
   Mesh,
   MeshBasicMaterial,
-  TorusGeometry,
+  PlaneGeometry,
   DirectionalLight,
   MeshStandardMaterial,
-  NeutralToneMapping,
+  ACESFilmicToneMapping,
   PCFShadowMap,
   PMREMGenerator,
   Texture,
@@ -53,15 +53,15 @@ export const lightingChanges = (
 const percent = 100;
 const metallicThreshold = 0.5;
 const studioStrength = 0.56;
-const roomFill = 0.12;
+const roomFill = 0.22;
 const defaultReflection = 80;
 const shadowSize = 2048;
 const margin = 0.8;
-const ambientStrength = 1.19;
+const ambientStrength = 0.38;
 const pitch = -0.1;
-const lampStrength = 1.65;
+const lampStrength = 1.95;
 const baseRotation = 0.25;
-const slope = 0.83;
+const slope = 1.16;
 const farFactor = 4;
 
 export const reflections = (scene: Scene): ((strength: number) => void) => {
@@ -116,16 +116,22 @@ export const reflections = (scene: Scene): ((strength: number) => void) => {
 const studio = (renderer: WebGLRenderer) => {
   const room = new RoomEnvironment();
 
-  const halo = { radius: 1.6, tube: 0.12, radial: 12, segments: 64, intensity: 5 };
+  const intensity = 4;
 
-  const ring = new Mesh(
-    new TorusGeometry(halo.radius, halo.tube, halo.radial, halo.segments),
-    new MeshBasicMaterial({ color: '#fff8eb' }),
-  );
+  const panels = [
+    { x: -1.6, y: 1, width: 2.4, height: 1.6, color: '#fff3de' },
+    { x: 1.7, y: -0.5, width: 0.6, height: 3, color: '#e1efff' },
+  ];
 
-  ring.material.color.multiplyScalar(halo.intensity);
-  ring.position.z = 2;
-  room.add(ring);
+  for (const { x, y, width, height, color } of panels) {
+    const softbox = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ color }));
+
+    softbox.material.color.multiplyScalar(intensity);
+    softbox.position.set(x, y, 2);
+    softbox.lookAt(0, 0, 0);
+    room.add(softbox);
+  }
+
   let table: IUniform<unknown> | undefined;
 
   room.traverse((object) => {
@@ -145,29 +151,14 @@ const studio = (renderer: WebGLRenderer) => {
   return { environment, reflectance: table?.value };
 };
 
-export const microscope = (
-  renderer: WebGLRenderer,
-  scene: Scene,
-  board: Board,
-): {
-  adjust: (frame: LightFrame) => void;
-  dispose: () => void;
-} => {
-  let { environment, reflectance } = studio(renderer);
-
-  scene.environment = environment.texture;
-  renderer.toneMapping = NeutralToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.type = PCFShadowMap;
-  const fill = new AmbientLight('#ffffff', ambientStrength);
-  const lamp = new DirectionalLight('#fffaf0', lampStrength);
+const cast = (lamp: DirectionalLight, board: Board, size: number, blur: number) => {
   const extent = Math.max(board.width, board.height);
   const radius = extent * margin;
 
+  lamp.shadow.radius = blur;
   lamp.castShadow = true;
   lamp.target.position.set(board.width / 2, -board.height / 2, 0);
-  lamp.shadow.mapSize.set(shadowSize, shadowSize);
+  lamp.shadow.mapSize.set(size, size);
   lamp.shadow.normalBias = 0.015;
   lamp.shadow.bias = -0.00015;
 
@@ -180,6 +171,37 @@ export const microscope = (
   });
 
   lamp.shadow.camera.updateProjectionMatrix();
+};
+
+export const microscope = (
+  renderer: WebGLRenderer,
+  scene: Scene,
+  board: Board,
+): {
+  adjust: (frame: LightFrame) => void;
+  dispose: () => void;
+} => {
+  let { environment, reflectance } = studio(renderer);
+
+  scene.environment = environment.texture;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.type = PCFShadowMap;
+  const fill = new AmbientLight('#ffffff', ambientStrength);
+  const lamp = new DirectionalLight('#fffaf0', lampStrength);
+  const extent = Math.max(board.width, board.height);
+  const overhead = { strength: 0.72, slope: 0.43, blur: 7 };
+  const lampBlur = 4;
+  const offset = 40;
+  const contact = new DirectionalLight('#fffaff', overhead.strength);
+
+  cast(lamp, board, shadowSize, lampBlur);
+  cast(contact, board, shadowSize / 2, overhead.blur);
+  contact.position.copy(contact.target.position);
+  contact.position.x += extent * overhead.slope;
+  contact.position.z = extent;
+  scene.add(contact, contact.target);
   scene.add(lamp, lamp.target, fill);
   const reflect = reflections(scene);
   let previous: LightFrame | undefined;
@@ -187,6 +209,7 @@ export const microscope = (
   const release = () => {
     environment.dispose();
     lamp.shadow.dispose();
+    contact.shadow.dispose();
 
     // Every renderer shares this table. On restore three.js forgets that the old context used it,
     // so its listener would keep the renderer alive after the board closes.
@@ -217,7 +240,7 @@ export const microscope = (
       }
 
       if (changes.lamp) {
-        const angle = radians(settings.angle);
+        const angle = radians(settings.angle - offset);
 
         scene.environmentRotation.set(pitch, baseRotation, angle);
         lamp.position.copy(lamp.target.position);
