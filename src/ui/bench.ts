@@ -92,7 +92,7 @@ const benchMessage = UiSchema.TaggedEnum({
   Adjust: { control, value: Schema.Finite },
   ResetLighting: {},
   Act: { action: actionSchema },
-  AskRework: { part: Schema.NullOr(Schema.String) },
+  AskRework: { action: Schema.NullOr(actionSchema) },
   OpenedBench: { isNew: Schema.Boolean },
   ShowTicket: { isOpen: Schema.Boolean },
   Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.NullOr(lead) },
@@ -162,6 +162,14 @@ const padDescription = (part: Part, pad: Pad) => {
   return number + net + copper;
 };
 
+const inspected = (pack: Board, location: typeof point.Type) => {
+  const board = boardFace(pack, location.back);
+
+  return location.padId === null
+    ? pick(board, location, true)
+    : resolvePad(board, location.padId, true);
+};
+
 /** A technician takes the probes off the part before the iron touches it. */
 const leadsAfter = (
   board: Board,
@@ -173,20 +181,12 @@ const leadsAfter = (
   }
 
   const kept = (place: typeof point.Type | null) => {
-    const { part } = resolvePad(boardFace(board, place?.back ?? false), place?.padId ?? null);
+    const part = place === null ? undefined : inspected(board, place)?.part;
 
     return part?.reference === action.part ? null : place;
   };
 
   return { red: kept(leads.red), black: kept(leads.black) };
-};
-
-const inspected = (pack: Board, location: typeof point.Type) => {
-  const board = boardFace(pack, location.back);
-
-  return location.padId === null
-    ? pick(board, location, true)
-    : resolvePad(board, location.padId, true);
 };
 
 const describe = (pack: Board, location: typeof point.Type | null) => {
@@ -235,7 +235,7 @@ const contact = (pack: Board, location: typeof point.Type | null) => {
 
 interface Asked {
   readonly selection: typeof point.Type | null;
-  readonly askedPart: string | null;
+  readonly askedRework: Action | null;
 }
 
 interface Sides {
@@ -266,7 +266,7 @@ const reworkControls = (
   html: Html.H<typeof benchMessage.Type>,
   board: Board,
   state: BenchState | undefined,
-  { selection, askedPart }: Asked,
+  { selection, askedRework }: Asked,
 ) => {
   const part = selection === null ? undefined : inspected(board, selection)?.part;
 
@@ -274,11 +274,9 @@ const reworkControls = (
     return null;
   }
 
-  const { reference } = part;
-
   return rework(html, state, part, {
-    isAsked: askedPart === reference,
-    ask: (reworked) => benchMessage.AskRework({ part: reworked }),
+    asked: askedRework,
+    ask: (action) => benchMessage.AskRework({ action }),
     act: (action) => benchMessage.Act({ action }),
   });
 };
@@ -298,8 +296,8 @@ export const bench = Html.component({
     tool,
     activeLead: lead,
     selection: Schema.NullOr(point),
-    /** The part whose removal or fitting waits for a confirmation. */
-    askedPart: Schema.NullOr(Schema.String),
+    /** The rework that waits for a confirmation. */
+    askedRework: Schema.NullOr(actionSchema),
     isOpened: Schema.Boolean,
     isTicketOpen: Schema.Boolean,
   }),
@@ -327,7 +325,7 @@ export const bench = Html.component({
     selection: null,
     fit: 0,
     tool: 'Probe',
-    askedPart: null,
+    askedRework: null,
     isOpened: false,
     isTicketOpen: false,
   }),
@@ -363,10 +361,10 @@ export const bench = Html.component({
       const leads = leadsAfter(step.props.board, step.model.leads, action);
 
       return step
-        .evolve({ leads, askedPart: null })
+        .evolve({ leads, askedRework: null })
         .run(...moveLeads(stateOf(step.queries), leads), SendAction.make({ action }));
     },
-    AskRework: (step, { part }) => step.evolve({ askedPart: part }),
+    AskRework: (step, { action }) => step.evolve({ askedRework: action }),
     // A reload forgets where the leads were, so the bench starts with both in the air.
     OpenedBench: (step, { isNew }) =>
       step.model.isOpened
@@ -391,7 +389,7 @@ export const bench = Html.component({
       const location = contactOf(place);
 
       if (inspecting) {
-        return step.evolve({ selection: location, askedPart: null });
+        return step.evolve({ selection: location, askedRework: null });
       }
 
       const state = stateOf(step.queries);

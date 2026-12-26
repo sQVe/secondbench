@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Equal } from 'effect';
 import { Command, Query } from 'effect/ui';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
@@ -11,10 +11,10 @@ import type { Part } from '../core/board.ts';
 import { Desk } from '../core/desk.ts';
 
 interface ReworkChoice<Message> {
-  /** Whether the learner chose the step and must confirm it. */
-  readonly isAsked: boolean;
-  /** Ask to confirm the step for this part, or for none. */
-  readonly ask: (part: string | null) => Message;
+  /** The step that the learner chose and must confirm. */
+  readonly asked: Action | null;
+  /** Ask to confirm a step, or none. */
+  readonly ask: (action: Action | null) => Message;
   readonly act: (action: Action) => Message;
 }
 
@@ -210,7 +210,7 @@ export const rework = <Message>(
   h: Html.H<Message>,
   state: BenchState,
   { reference, value, mounted, pads }: Part,
-  { isAsked, ask, act }: ReworkChoice<Message>,
+  { asked, ask, act }: ReworkChoice<Message>,
 ): View.Content<Message> | null => {
   const { removedParts, fittedParts, isPowered } = applyPending(state);
 
@@ -224,21 +224,22 @@ export const rework = <Message>(
   const place = isEmpty ? 'This place is empty.' : fitted;
   const note = isPowered ? 'Switch off the power to replace parts.' : place;
   const step = isEmpty ? `Fit a new ${reference}` : `Remove ${reference}`;
+  const action: Action = { _tag: isEmpty ? 'fitPart' : 'removePart', part: reference };
   const group = h.div.class('rework').attr('role', 'group').attr('aria-label', 'Rework');
-  const text = h.p(note);
+  const text = h.p.attr('aria-live', 'polite');
 
-  if (!isAsked || isPowered) {
-    const start = h.button.disabled(isPowered).on('click', ask(reference)).children(`${step}…`);
+  if (!Equal.equals(asked, action) || isPowered) {
+    const start = h.button.disabled(isPowered).on('click', ask(action)).children(`${step}…`);
 
-    return group.children(text, start);
+    return group.children(text.children(note), start);
   }
 
-  const action: Action = { _tag: isEmpty ? 'fitPart' : 'removePart', part: reference };
-  const question = h.p(`${step} (${value})? Leads on this part are lifted.`);
+  const question = text.children(`${step} (${value})? Leads on this part are lifted.`);
   const confirm = h.button.class('confirm').on('click', act(action)).children(step);
   const cancel = h.button.on('click', ask(null)).children('Cancel');
 
-  return group.children(question, confirm, cancel);
+  // Cancel takes the place and the focus of the first button, so a held Enter key confirms nothing.
+  return group.children(question, cancel, confirm);
 };
 
 /** The complaint of the customer, over the bench until the learner starts. */

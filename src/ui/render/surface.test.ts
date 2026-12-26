@@ -320,6 +320,24 @@ it('limits components and probe targets to their mounting face', () => {
   expect(pick(fixture, examples.socket)?.part).toBeNull();
 });
 
+it('draws the parts of a changed board with the same shaders as before', () => {
+  let sources: string[] = [];
+  const record = (_shader: WebGLShader, source: string) => sources.push(source);
+
+  Object.assign(gpu.context, { shaderSource: record });
+
+  const { view, show } = open();
+
+  show(front);
+  const known = new Set(sources);
+
+  sources = [];
+  show({ ...front, removedParts: [examples.socket.reference] });
+  expect(sources.length).toBeGreaterThan(0);
+  expect(sources.filter((source) => !known.has(source))).toEqual([]);
+  view.dispose();
+});
+
 it('draws a removed part as bare pads, and draws it again once a new one is fitted', () => {
   const { view, show } = open();
   const part = board.parts.find(({ reference }) => reference === examples.socket.reference);

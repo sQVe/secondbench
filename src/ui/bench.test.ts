@@ -768,3 +768,41 @@ it.effect('a finished repair offers no rework', () =>
       .toBeAbsent();
   }),
 );
+
+it.effect('a lead on the body of a removed part is lifted too', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 1 }));
+
+    const body = {
+      ...ring,
+      padId: null,
+      meshRef: reference,
+      terminal: false,
+    };
+
+    scene
+      .mounted(drawBoard, { ...body, inspect: false, lift: null })
+      .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .click(HtmlLocator.role('button', { name: `Remove ${reference}…` }))
+      .click(HtmlLocator.role('button', { name: `Remove ${reference}` }))
+      .resolve(SendAction, Component.noop)
+      .expect(HtmlLocator.role('group', { name: 'Active lead' }))
+      .toHaveText(/Lifted.*Lifted/u);
+  }),
+);
+
+it.effect('a question never turns into the opposite step', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 1 }));
+    const removed = settled({ sequence: 2, removedParts: [reference] });
+    const removal = HtmlLocator.role('button', { name: `Remove ${reference}` });
+
+    scene
+      .loaded('repair', removed)
+      .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .click(HtmlLocator.role('button', { name: `Fit a new ${reference}…` }))
+      .loaded('repair', settled({ sequence: 3 }, { problem: 'notReworkable' }))
+      .expect(removal)
+      .toBeAbsent();
+  }),
+);
