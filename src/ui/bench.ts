@@ -7,9 +7,10 @@ import { action as actionSchema, caseEntry } from '../core/api.ts';
 import type { Action, CaseEntry } from '../core/api.ts';
 import { applyPending } from '../core/bench.ts';
 import type { BenchState } from '../core/bench.ts';
-import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
-import type { Board, Pad, Part } from '../core/board.ts';
-import { Renderer, pick, coating, evidence } from './render/render.ts';
+import { boardSchema, boardFace, footprintKey } from '../core/board.ts';
+import type { Board } from '../core/board.ts';
+import { inspected, inspectedNet, inspector, resolvePad } from './inspector.ts';
+import { Renderer, coating } from './render/render.ts';
 import {
   RepairState,
   SendAction,
@@ -97,6 +98,9 @@ const benchMessage = UiSchema.TaggedEnum({
   OpenedBench: { isNew: Schema.Boolean },
   ShowTicket: { isOpen: Schema.Boolean },
   ShowResult: { isOpen: Schema.Boolean },
+  /** Light the connection under a lead, or that of a net on the selected part. */
+  ShowConnections: { lead },
+  Light: { net: Schema.String },
   Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.NullOr(lead) },
 });
 
@@ -138,40 +142,6 @@ const moveLeads = (state: BenchState | undefined, leads: typeof leadContacts.Typ
   );
 };
 
-const resolvePad = (board: Board, id: string | null, technical = false) => {
-  if (id !== null) {
-    for (const part of board.parts) {
-      const pads = technical ? boardviewPads(part) : surfacePads(part);
-      const pad = pads.find((candidate) => candidate.id === id);
-
-      if (pad) {
-        return { part, pad };
-      }
-    }
-  }
-
-  return { part: undefined, pad: undefined };
-};
-
-const padDescription = (part: Part, pad: Pad) => {
-  const aperture =
-    (pad.exposed?.length ?? 0) > 0 ? ' · Drawn mask opening' : ' · No assigned mask opening';
-
-  const copper = part.copperOnly?.includes(pad) === true ? aperture : '';
-  const number = pad.number ? ' · Pad ' + pad.number : '';
-  const net = pad.net ? (number ? ' / ' : ' · ') + pad.net : '';
-
-  return number + net + copper;
-};
-
-const inspected = (pack: Board, location: typeof point.Type) => {
-  const board = boardFace(pack, location.back);
-
-  return location.padId === null
-    ? pick(board, location, true)
-    : resolvePad(board, location.padId, true);
-};
-
 /** A technician takes the probes off the part before the iron touches it. */
 const leadsAfter = (
   board: Board,
@@ -189,34 +159,6 @@ const leadsAfter = (
   };
 
   return { red: kept(leads.red), black: kept(leads.black) };
-};
-
-const describe = (pack: Board, location: typeof point.Type | null) => {
-  if (!location) {
-    return 'Select a component or pad.';
-  }
-
-  const hit = inspected(pack, location);
-
-  if (!hit?.part) {
-    return 'Solder mask or opening';
-  }
-
-  const side = location.back ? 'Back' : 'Front';
-
-  const part =
-    side +
-    ' · ' +
-    hit.part.reference +
-    ' · ' +
-    hit.part.value +
-    evidence(pack, hit.part, location.back);
-
-  if (location.padId === null || !hit.pad) {
-    return part;
-  }
-
-  return part + padDescription(hit.part, hit.pad);
 };
 
 const contact = (pack: Board, location: typeof point.Type | null) => {
@@ -251,15 +193,19 @@ const isReference = ({ mode, linked }: Sides) => mode === 'Boardview' && !linked
 
 const shownBack = (model: Sides) => (isReference(model) ? model.referenceBack : model.back);
 
-const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type | null }) => {
+const viewDetails = (model: Sides) => {
   const back = shownBack(model);
   const orientation = back ? 'Back' : 'Front';
-  const selectionBoard = boardFace(board, model.selection?.back ?? back);
-  const net = resolvePad(selectionBoard, model.selection?.padId ?? null, true).pad?.net ?? '';
   const scope = isReference(model) ? 'Drawing' : 'Board';
 
-  return { back, net, scope, orientation };
+  return { back, scope, orientation };
 };
+
+const selectPlace = (board: Board, selection: typeof point.Type | null) => ({
+  selection,
+  litNet: inspectedNet(board, selection),
+  askedRework: null,
+});
 
 const isRepaired = (state: BenchState | undefined) => state?.confirmed.finish?._tag === 'repaired';
 
@@ -373,6 +319,8 @@ export const bench = Html.component({
     tool,
     activeLead: lead,
     selection: Schema.NullOr(point),
+    /** The net whose connection is lit, or an empty text. */
+    litNet: Schema.String,
     /** The rework that waits for a confirmation. */
     askedRework: Schema.NullOr(actionSchema),
     isOpened: Schema.Boolean,
@@ -401,6 +349,7 @@ export const bench = Html.component({
     leads: lifted,
     activeLead: 'red',
     selection: null,
+    litNet: '',
     fit: 0,
     tool: 'Probe',
     askedRework: null,
@@ -455,6 +404,9 @@ export const bench = Html.component({
               isResultOpen: isRepaired(stateOf(step.queries)),
             })
             .run(...moveLeads(stateOf(step.queries), step.model.leads)),
+    ShowConnections: (step, message) =>
+      step.evolve(selectPlace(step.props.board, step.model.leads[message.lead])),
+    Light: (step, { net }) => step.evolve({ litNet: net }),
     ShowTicket: (step, { isOpen }) => step.evolve({ isTicketOpen: isOpen }),
     ShowResult: (step, { isOpen }) => step.evolve({ isResultOpen: isOpen }),
     Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
@@ -473,7 +425,7 @@ export const bench = Html.component({
       const location = contactOf(place);
 
       if (inspecting) {
-        return step.evolve({ selection: location, askedRework: null });
+        return step.evolve(selectPlace(step.props.board, location));
       }
 
       const state = stateOf(step.queries);
@@ -500,10 +452,10 @@ export const bench = Html.component({
         ? 'Measuring the board area.'
         : `Board area: ${model.boardArea.width} by ${model.boardArea.height} pixels.`;
 
-    const { back, net, scope, orientation } = viewDetails(board, model);
+    const { back, scope, orientation } = viewDetails(model);
 
     const mount = drawBoard({
-      net,
+      net: model.litNet,
       back,
       mode: model.mode,
       linked: model.linked,
@@ -667,26 +619,31 @@ export const bench = Html.component({
     const instruments =
       state === undefined
         ? null
-        : rack(html, state, padsUnder(model.leads), (action) => benchMessage.Act({ action }));
+        : rack(html, state, padsUnder(model.leads), {
+            act: (action) => benchMessage.Act({ action }),
+            showConnections: (name) => benchMessage.ShowConnections({ lead: name }),
+          });
 
     const simulated = isRepair ? 'Simulated readings' : 'No electrical simulation';
 
-    const details = html.div
-      .class('details')
-      .children(
-        ...repairLinks(html, html.props.repairs ?? []),
-        html.h2('Inspector'),
-        html.p(describe(board, model.selection)),
-        reworkControls(html, board, state, model),
-        controls,
-        html.h2('Board pack'),
-        html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
-        html.p(coating(boardFace(board, model.back)).description),
-        html.p('KiCad geometry · Estimated component finishes · ' + simulated),
-        terms,
-        html.h2('Open board'),
-        ...links,
-      );
+    const details = html.div.class('details').children(
+      ...repairLinks(html, html.props.repairs ?? []),
+      html.h2('Inspector'),
+      ...inspector(html, board, {
+        location: model.selection,
+        net: model.litNet,
+        light: (net) => benchMessage.Light({ net }),
+      }),
+      reworkControls(html, board, state, model),
+      controls,
+      html.h2('Board pack'),
+      html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
+      html.p(coating(boardFace(board, model.back)).description),
+      html.p('KiCad geometry · Estimated component finishes · ' + simulated),
+      terms,
+      html.h2('Open board'),
+      ...links,
+    );
 
     const leadSection = html.section.class('leads').children(html.h2('Leads'), leadRows);
     const panel = html.aside(instruments, leadSection, details);

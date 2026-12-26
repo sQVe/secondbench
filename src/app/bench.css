@@ -211,6 +211,53 @@ aside .rack .segments button {
   background: #ffcd75;
   border-color: #ffcd75;
 }
+.details h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+.details .technical {
+  margin-top: 10px;
+  color: #adb7bf;
+  font-size: 12px;
+}
+.show-connections {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.show-connections > :first-child {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.show-connections button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+}
+.connections {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.connections button {
+  padding: 7px 10px;
+  text-align: left;
+}
+.connections button[aria-pressed='true'] {
+  color: inherit;
+  background: #1f3a30;
+  border-color: #73ffbb;
+}
+.connections strong,
+.connections span {
+  display: block;
+}
+.connections span {
+  margin-top: 2px;
+  color: #c0c7ce;
+}
 .ticket {
   max-width: 420px;
   padding: 8px 28px 28px;

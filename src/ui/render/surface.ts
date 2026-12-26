@@ -14,6 +14,7 @@ import {
 import { boardFace, withoutParts } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import type { Artwork } from './board/artwork.ts';
+import { glow } from './board/glow.ts';
 import { substrate } from './board/substrate.ts';
 import { cameras } from './cameras.ts';
 import type { Orbit } from './cameras.ts';
@@ -240,8 +241,10 @@ export const surface = (
   const assembly = new Group();
   const root = new Group();
 
+  const connection = glow(board);
+
   assembly.add(front.group, rear.group);
-  root.add(laminate.mesh, assembly);
+  root.add(laminate.mesh, assembly, connection.group);
   scene.add(root);
   let frame: number | undefined;
   let flipped = false;
@@ -263,6 +266,7 @@ export const surface = (
     front.dispose();
     rear.dispose();
     laminate.dispose();
+    connection.dispose();
     tips.red.dispose();
     tips.black.dispose();
     screen.dispose();
@@ -434,6 +438,7 @@ export const surface = (
 
       laminate.show(technical, display.net, display.back);
       assembly.visible = !technical;
+      connection.show(display.net, !technical);
 
       for (const name of leadNames) {
         showLead(name, display, camera);

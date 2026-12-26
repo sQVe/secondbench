@@ -8,7 +8,7 @@ import type { Interaction } from './navigation.ts';
 import { surface } from './surface.ts';
 import type { Display } from './surface.ts';
 export { coating } from './board/coating.ts';
-export { evidence } from './inspection.ts';
+export { evidence, marking } from './inspection.ts';
 export { pick } from './geometry.ts';
 export { openPainters } from './board/artworkPainter.ts';
 

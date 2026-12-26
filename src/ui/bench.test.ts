@@ -190,7 +190,7 @@ it.effect('keeps the physical contact when inspecting another part', () =>
         inspect: true,
         lift: null,
       })
-      .expectMount(drawBoard({ ...settings, fit: 0, leads: { ...lifted, red: probe } }))
+      .expectMount(drawBoard({ ...settings, fit: 0, net: 'VH', leads: { ...lifted, red: probe } }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(new RegExp(sensor.value, 'u'));
   }),
@@ -319,7 +319,7 @@ it.effect.each([
       .mounted(drawBoard, { ...late, inspect, lift })
       .expectMount(drawBoard({ ...rear, leads: lifted }))
       .expect(HtmlLocator.role('complementary'))
-      .toHaveText(/Select a component or pad/u)
+      .toHaveText(/Inspect a part or a pad/u)
       .mounted(drawBoard, { ...probe, inspect: false, lift: null })
       .mounted(drawBoard, { ...late, inspect, lift })
       .expectMount(drawBoard({ ...rear, leads: { ...lifted, red: probe } }))
@@ -354,10 +354,10 @@ it.effect('follows the drawing face in an unlinked Boardview and the board face 
       .expectMount(drawBoard(unlinked))
       .mounted(drawBoard, { ...pad, back: false })
       .expect(inspector)
-      .toHaveText(/Select a component or pad/u)
+      .toHaveText(/Inspect a part or a pad/u)
       .mounted(drawBoard, { ...pad, back: true })
       .expect(inspector)
-      .toHaveText(/InspectorBack · /u)
+      .toHaveText(/Inspector.*Back · /u)
       .click(HtmlLocator.role('button', { name: 'Microscope' }))
       .mounted(drawBoard, { ...late, back: true, inspect: false, lift: null })
       .expect(inspector)
@@ -370,11 +370,11 @@ it.effect('follows the drawing face in an unlinked Boardview and the board face 
       .mounted(drawBoard, { ...pad, back: false })
       .mounted(drawBoard, { ...pad, back: true })
       .expect(inspector)
-      .toHaveText(/InspectorFront · /u)
+      .toHaveText(/Inspector.*Front · /u)
       .mounted(drawBoard, 'flip')
       .mounted(drawBoard, { ...pad, back: true })
       .expect(inspector)
-      .toHaveText(/InspectorBack · /u);
+      .toHaveText(/Inspector.*Back · /u);
   }),
 );
 
@@ -390,7 +390,7 @@ it.effect.each([
       const view = { ...settings, fit: 0, linked: false };
       const contact = { ...examples.ring, z: 0, inspect: false, lift: null };
       const start = scene.expectMount(measureBoardArea());
-      const inspected = back ? /InspectorFront · /u : /InspectorBack · /u;
+      const inspected = back ? /Inspector.*Front · /u : /Inspector.*Back · /u;
 
       // Bring both sides to the opposite face before the drawing is unlinked.
       const ready = back ? start : start.mounted(drawBoard, 'flip');
@@ -408,7 +408,7 @@ it.effect.each([
         .mounted(drawBoard, { ...contact, back })
         .expectMount(drawBoard({ ...view, mode: 'Boardview', back: !back, leads: lifted }))
         .expect(inspector)
-        .toHaveText(/Select a component or pad/u)
+        .toHaveText(/Inspect a part or a pad/u)
         .mounted(drawBoard, { ...contact, back: !back, inspect: true })
         .expect(inspector)
         .toHaveText(inspected)

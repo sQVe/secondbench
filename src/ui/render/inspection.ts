@@ -210,3 +210,7 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
 
   return notes.map((note) => ' · ' + note).join('');
 };
+
+/** What is printed on a part. It can be an estimate, which `evidence` tells. */
+export const marking = (board: Board, part: Part, back: boolean): string | undefined =>
+  resolvePlacement(board, part, back).marking?.text;
