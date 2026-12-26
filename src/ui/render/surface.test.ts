@@ -274,7 +274,7 @@ it('rests the whole probe tip on its contact at an angle', () => {
   view.dispose();
 });
 
-it('finds each lead at its own tip, and black first where both sit', () => {
+it('finds each lead at its own tip, and the visible one where both sit', () => {
   const { view, show } = open();
   const middle = { x: viewport.width / 2, y: viewport.height / 2 };
   const beside = { ...middle, x: middle.x + 60 };
@@ -285,6 +285,12 @@ it('finds each lead at its own tip, and black first where both sit', () => {
   expect([view.leadAt(middle), view.leadAt(beside)]).toEqual(['red', 'black']);
   show({ ...front, leads: { red: probe, black: probe } });
   expect(view.leadAt(middle)).toBe('black');
+  show({ ...front, leads: { red: { ...probe, z: 0.5 }, black: probe } });
+  expect(view.leadAt(middle)).toBe('red');
+  const nearer = { ...probe, y: probe.y + 2 / scale };
+
+  show({ ...front, mode: '3D', leads: { red: nearer, black: probe } });
+  expect(view.leadAt(middle)).toBe('red');
   show({ ...front, leads: { red: probe, black: { ...probe, back: true } } });
   expect(view.leadAt(middle)).toBe('red');
   show({ ...front, leads: { red: null, black: null } });

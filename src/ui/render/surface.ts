@@ -57,7 +57,7 @@ export interface Display {
 const circleSegments = 32;
 const flat = { turn: 0, tilt: 0 };
 const hitTolerance = 0.00001;
-const leadNames = ['red', 'black'] as const;
+const leadNames = ['black', 'red'] as const;
 const discShare = 0.7;
 
 const tipMaterial = (color: string) =>
@@ -386,14 +386,17 @@ export const surface = (
         return null;
       }
 
-      // The black tip is drawn over the red one, so a click where both sit reaches it first.
-      const hit = leadNames.toReversed().find((name) => {
+      const { direction } = rig.ray(point).ray;
+      const depth = (name: Lead) => direction.dot(tips[name].mesh.position);
+
+      const hits = leadNames.filter((name) => {
         const { mesh } = tips[name];
 
         return mesh.visible && onTip(rig.project(mesh.position), point, 1);
       });
 
-      return hit ?? null;
+      // Lift the tip that is seen: the nearest one, or black, which is drawn last, at equal depth.
+      return hits.toSorted((one, other) => depth(one) - depth(other)).at(0) ?? null;
     },
     draw(view, display, orbit) {
       const technical = display.mode === 'Boardview';
