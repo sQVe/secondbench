@@ -103,7 +103,7 @@ const passive = (
     [-1, 1].map((side) => pick(scene, place({ x: side * (length / 2 - inset), y: 0 }))?.pad?.id);
 
   const probe = (inset: number) => {
-    const empty = { ...scene, copper: [], silk: [], openings: [], vias: [], parts: [] };
+    const empty = { ...scene, copper: [], nets: [], silk: [], openings: [], vias: [], parts: [] };
     const points = [-1, 1].map((side) => place({ x: side * (length / 2 - inset), y: 0 }));
     const front = { ...empty, parts: [part], back: empty };
     const rear = { ...empty, back: { ...empty, parts: [part] } };

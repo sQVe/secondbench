@@ -152,6 +152,37 @@ def paths(polygons):
     return sorted(paths)
 
 
+def conductors():
+    """Yield everything on a copper layer that has a net. Graphics without a net can bridge two nets."""
+    for footprint in footprints:
+        for pad in footprint.Pads():
+            if pad.GetAttribute() != k.PAD_ATTRIB_NPTH:
+                yield pad
+        yield from footprint.GraphicalItems()
+        yield from footprint.Zones()
+    yield from chain(board.GetTracks(), board.Zones(), board.GetDrawings())
+
+
+def net_copper(copper):
+    """Return the copper of each net on one face, apart from the merged copper that the board shows."""
+    error = board.GetDesignSettings().m_MaxError
+    nets = {}
+    for item in conductors():
+        if not isinstance(item, k.BOARD_CONNECTED_ITEM) or not item.GetNetname() or not item.IsOnLayer(copper):
+            continue
+        shapes = nets.setdefault(item.GetNetname(), k.SHAPE_POLY_SET())
+        if isinstance(item, k.ZONE):
+            item.TransformSolidAreasShapesToPolygon(copper, shapes)
+        else:
+            item.TransformShapeToPolygon(shapes, copper, 0, error, k.ERROR_INSIDE)
+    for shapes in nets.values():
+        shapes.Simplify()
+        # A hole can cross the edge of a track or overlap another drill.
+        if drill_cuts is not None:
+            shapes.BooleanSubtract(drill_cuts)
+    return [dict(net=net, copper=paths(nets[net])) for net in sorted(nets)]
+
+
 def rings(polygons):
     result = []
     for index in range(polygons.OutlineCount()):
@@ -342,14 +373,14 @@ def tooling():
     if not outline.OutlineCount():
         sys.exit(11 if preview else "No laminate left after drilling.")
     if not mounts:
-        return mounts, {}
+        return mounts, {}, None
     cuts.Simplify()
     if len(mounts) <= 300 and cuts.OutlineCount() == len(mounts):
-        return mounts, {}
-    return mounts, machining_plan(cuts)
+        return mounts, {}, cuts
+    return mounts, machining_plan(cuts), cuts
 
 
-mounts, milling = tooling()
+mounts, milling, drill_cuts = tooling()
 
 
 if pack.get("modelCatalog") and not pack.get("modelNotice", "").strip():
@@ -654,6 +685,7 @@ def face(copper, mask, legend):
         parts=parts,
         vias=vias,
         copper=paths(layer(copper)),
+        nets=net_copper(copper),
         silk=paths(silk),
         openings=paths(openings),
     )
@@ -854,6 +886,7 @@ for parts, waiting in ((front["parts"], undrawn[k.F_Cu]), (rear["parts"], undraw
                 del part["fit"]
 
 result = dict(
+    version=1,
     width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),
     outline=rings(outline), mounts=mounts, meshes=meshes, **milling,
     thickness=thickness,

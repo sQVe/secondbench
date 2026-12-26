@@ -83,7 +83,7 @@ const resistor = {
 };
 
 const scene = (...parts: Board['parts']): Board => {
-  const plain = { vias: [], copper: [], silk: [], openings: [] };
+  const plain = { vias: [], copper: [], nets: [], silk: [], openings: [] };
   const holes = rows.map(({ x, y, drill }) => ({ x, y, radius: drill / 2 }));
   const rear = { ...upper, mounted: false, fit: undefined, layout: undefined };
   const { fit: _fit, layout: _layout, ...bare } = rear;

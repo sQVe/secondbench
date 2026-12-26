@@ -132,6 +132,31 @@ export const distance = (point: Point, ring: readonly Point[]): number => {
   return Math.sqrt(closest);
 };
 
+const side = (a: Point, b: Point, p: Point) =>
+  (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+
+const overlaps = (a: number, b: number, c: number, d: number) =>
+  Math.max(a, b) >= Math.min(c, d) && Math.max(c, d) >= Math.min(a, b);
+
+const crossesSlot = (ring: Board['outline'][number], slot: Board['outline'][number]) =>
+  ring.some((a, i) => {
+    const b = ring.at(i - 1) ?? a;
+
+    if (contains([slot], a)) {
+      return true;
+    }
+
+    return slot.some((c, j) => {
+      const d = slot.at(j - 1) ?? c;
+
+      if (!overlaps(a.x, b.x, c.x, d.x) || !overlaps(a.y, b.y, c.y, d.y)) {
+        return false;
+      }
+
+      return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+    });
+  });
+
 export const hasRim = (pad: Pad): boolean => {
   const opening = exposedRings(pad);
 
@@ -139,8 +164,12 @@ export const hasRim = (pad: Pad): boolean => {
     return false;
   }
 
-  if (pad.slot) {
-    return pad.slot.every((p) => contains(opening, p));
+  const { slot } = pad;
+
+  if (slot) {
+    return (
+      slot.every((p) => contains(opening, p)) && !opening.some((ring) => crossesSlot(ring, slot))
+    );
   }
 
   return opening.every((ring) => distance(pad, ring) > pad.drill / 2);
@@ -160,7 +189,13 @@ export const regions = (rings: Vector2[][]): Shape[] => {
   return paths.toShapes();
 };
 
-const triangulate = ({ shape, holes }: { shape: Vector2[]; holes: Vector2[][] }) => {
+export const triangulate = ({
+  shape,
+  holes,
+}: {
+  shape: Vector2[];
+  holes: Vector2[][];
+}): { faces: number[][]; points: Vector2[] } => {
   const faces = ShapeUtils.triangulateShape(shape, holes);
   const points = holes.length === 0 ? shape : shape.concat(holes.flat());
 

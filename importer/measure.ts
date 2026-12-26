@@ -83,7 +83,7 @@ const resolve = (board: Board, back: boolean) => {
 
 const input: unknown = await json(stdin);
 const request = Schema.Struct({ board: boardSchema, probes: Schema.Array(probeSchema) });
-const { board, probes } = Schema.decodeUnknownSync(request)(input);
+const { board, probes } = Schema.decodeUnknownSync(request, { onExcessProperty: 'error' })(input);
 const front = resolve(board, false);
 const rear = resolve(board, true);
 const rays = sample(board, front.assembly, rear.assembly, probes);

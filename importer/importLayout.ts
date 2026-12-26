@@ -9,7 +9,7 @@ import { boardSchema } from '../src/core/board.ts';
 
 const outputLimit = 33_554_432;
 const deadline = 60_000;
-const validate = Schema.decodeUnknownSync(boardSchema);
+const validate = Schema.decodeUnknownSync(boardSchema, { onExcessProperty: 'error' });
 
 const limits = [
   'MemoryMax=1G',

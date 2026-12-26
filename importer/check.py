@@ -280,6 +280,11 @@ class ImportTest(unittest.TestCase):
                 self.assertTrue(actual["outline"])
                 back = actual["back"]
                 self.assertIn("copper", back)
+                for face in actual, back:
+                    held = {item["net"] for item in face["nets"] if item["copper"]}
+                    pads = [pad for part in face["parts"] for key in ("pads", "copperOnly") for pad in part.get(key, ())]
+                    self.assertEqual({pad["net"] for pad in pads if pad["net"]} - held, set())
+                    self.assertNotIn("", held)
                 self.assertGreater(actual["thickness"], 0)
                 reverse = [pad for part in back["parts"] for pad in part["pads"]]
                 self.assertEqual(len(reverse), len({pad["id"] for pad in reverse}))

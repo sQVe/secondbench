@@ -1,11 +1,11 @@
-import { Cause, Effect, Layer, Schema, Stream, SubscriptionRef } from 'effect';
+import { Cause, Effect, Layer, Result, Schema, Stream, SubscriptionRef } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { BrowserHost } from 'effect/ui/html';
 
 import { Bench } from '../core/api.ts';
 import type { CaseEntry } from '../core/api.ts';
-import { boardSchema } from '../core/board.ts';
+import { boardProblem, parseBoard } from '../core/board.ts';
 import { Desk, Link } from '../core/desk.ts';
 import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
@@ -73,12 +73,28 @@ const showBoard = Effect.fnUntraced(function* (
     .filter((entry) => entry !== selected)
     .map((entry) => ({ title: entry.title, href: '?board=' + encodeURIComponent(entry.id) }));
 
-  const painters = yield* openPainters;
+  const data = yield* Effect.promise(selected.load);
 
-  const board = yield* Effect.promise(selected.load).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(boardSchema)),
-    Effect.orDie,
-  );
+  const loaded = yield* Effect.result(parseBoard(data));
+
+  if (Result.isFailure(loaded)) {
+    const problem = boardProblem(loaded.failure);
+
+    if (problem === 'outdated') {
+      return yield* showNotice('This board format is out of date. Import the KiCad layout again.');
+    }
+
+    if (problem === 'newer') {
+      return yield* showNotice('Update secondbench to read this newer board format.');
+    }
+
+    yield* Effect.logError('Invalid board pack', loaded.failure);
+
+    return yield* showNotice('This board pack is malformed. Import the KiCad layout again.');
+  }
+
+  const board = loaded.success;
+  const painters = yield* openPainters;
 
   yield* Effect.sync(() => {
     root.replaceChildren();

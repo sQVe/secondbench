@@ -591,14 +591,25 @@ class PreviewTest(unittest.TestCase):
         oversized = data.replace(b"(drill 0.2)", b"(drill 40)").replace(b"(size 0.2 0.2)", b"(size 40 40)")
         self.assertNotEqual(preview(oversized).returncode, 0)
 
+    def test_a_slot_crossing_a_track_splits_its_highlight(self):
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
+        track = b'(segment (start 20.5 12) (end 23.5 12) (width 0.2) (layer "F.Cu") (net 1))'
+        board = json.loads(preview(source.rstrip()[:-1] + track + b")").stdout)
+        self.assertNotIn("milling", board)
+        copper = next(net["copper"] for net in board["nets"] if net["net"] == "K")
+        self.assertEqual(len(copper), 2)
+
     def test_overlapping_bores_do_not_cancel_out_or_grant_an_adjacent_pad(self):
         source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b"thru_hole oval" in line)
         extra = b'(pad "" np_thru_hole circle (at 0 0.65) (size 1 1) (drill 1) (layers "*.Cu" "*.Mask"))'
-        layout = source.replace(line, line[:-1] + extra + b")")
+        connected = line.replace(b'(size 3 2)', b'(size 4 3) (net 1 "K")')
+        layout = source.replace(line, connected[:-1] + extra + b")")
         board = json.loads(preview(layout).stdout)
         self.assertEqual(len(board["mounts"]), 2)
         self.assertEqual(len(board["milling"][0]["holes"]), 2)
+        copper = next(net["copper"] for net in board["nets"] if net["net"] == "K")
+        self.assertEqual(sum(path.count("ZM") for path in copper), 1)
         from baseline import measure
 
         probes = [dict(x=2, y=y, back=back, padId=None) for back in (False, True) for y in (2, 2.4, 2.8)]

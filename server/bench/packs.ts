@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path, Schema } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
-import { boardSchema } from '../../src/core/board.ts';
+import { parseBoard } from '../../src/core/board.ts';
 import type { Board } from '../../src/core/board.ts';
 import { parsePartModel, parseWiring } from '../../src/core/library.ts';
 import type { PartModel, Wiring } from '../../src/core/library.ts';
@@ -77,9 +77,7 @@ export const readBoardPack = Effect.fn('packs.readBoardPack')(function* (
   folder: string,
 ): Effect.fn.Return<BoardPack, PackError, PackFiles> {
   return {
-    board: yield* readJson('boards', folder, 'board.json').pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(boardSchema)),
-    ),
+    board: yield* readJson('boards', folder, 'board.json').pipe(Effect.flatMap(parseBoard)),
     wiring: yield* readJson('boards', folder, 'circuit.json').pipe(Effect.flatMap(parseWiring)),
   };
 });

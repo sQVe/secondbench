@@ -1,9 +1,90 @@
-import { Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 const point = { x: Schema.Finite, y: Schema.Finite };
 const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
 
-const slot = Schema.optionalKey(Schema.Array(Schema.Struct(point)));
+const minimumCorners = 3;
+
+class InvalidCopperPathError extends TypeError {
+  override readonly name = 'InvalidCopperPathError';
+}
+
+const coordinate = (text: string) => {
+  if (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(text)) {
+    throw new InvalidCopperPathError('Expected a numeric copper coordinate.');
+  }
+
+  const value = Number(text);
+
+  if (!Number.isFinite(value)) {
+    throw new InvalidCopperPathError('Expected a finite copper coordinate.');
+  }
+
+  return value;
+};
+
+const cornerOf = (corner: string) => {
+  const [x, y, extra] = corner.split(',');
+
+  if (x === undefined || y === undefined || extra !== undefined) {
+    throw new InvalidCopperPathError('Expected two coordinates per copper corner.');
+  }
+
+  return { x: coordinate(x), y: coordinate(y) };
+};
+
+/** The importer writes one outline followed by its holes, each like M0,0 1,0 1,1Z. */
+export const copperRings = (path: string): typeof outline.Type => {
+  if (!path.startsWith('M') || !path.endsWith('Z')) {
+    throw new InvalidCopperPathError('Expected a closed copper path.');
+  }
+
+  return path
+    .slice(1, -1)
+    .split('ZM')
+    .map((ring) => {
+      const points = ring.split(' ').map(cornerOf);
+
+      if (points.length < minimumCorners) {
+        throw new InvalidCopperPathError('A copper ring needs at least three corners.');
+      }
+
+      return points;
+    });
+};
+
+const parsed = new WeakMap<readonly string[], readonly (typeof outline.Type)[]>();
+
+export const copperAreas = (paths: readonly string[]): readonly (typeof outline.Type)[] => {
+  const cached = parsed.get(paths);
+
+  if (cached) {
+    return cached;
+  }
+
+  const areas = paths.map(copperRings);
+
+  parsed.set(paths, areas);
+
+  return areas;
+};
+
+const validCopper = Schema.makeFilter((paths: readonly string[]) => {
+  try {
+    copperAreas(paths);
+
+    return true;
+  } catch (error) {
+    if (error instanceof InvalidCopperPathError) {
+      return error.message;
+    }
+
+    throw error;
+  }
+});
+
+const slotRing = Schema.Array(Schema.Struct(point)).check(Schema.isMinLength(minimumCorners));
+const slot = Schema.optionalKey(slotRing);
 
 const pad = Schema.Struct({
   ...point,
@@ -16,7 +97,7 @@ const pad = Schema.Struct({
   net: Schema.String,
   width: Schema.Finite,
   height: Schema.Finite,
-  drill: Schema.Finite,
+  drill: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 
 const part = Schema.Struct({
@@ -115,6 +196,8 @@ const part = Schema.Struct({
   copperOnly: Schema.optionalKey(Schema.Array(pad)),
 });
 
+const copperPaths = Schema.Array(Schema.String).check(validCopper);
+
 const face = {
   finish: Schema.optionalKey(
     Schema.Struct({
@@ -123,14 +206,53 @@ const face = {
       metal: Schema.optionalKey(Schema.String),
     }),
   ),
-  copper: Schema.Array(Schema.String),
+  /** What the board shows. One shape can hold several nets that a solder bridge joins. */
+  copper: copperPaths,
+  /** The copper of each net by itself, bridges left out. */
+  nets: Schema.Array(Schema.Struct({ net: Schema.String, copper: copperPaths })),
   silk: Schema.Array(Schema.String),
   parts: Schema.Array(part),
-  vias: Schema.Array(Schema.Struct({ ...point, drill: Schema.Finite, tented: Schema.Boolean })),
+  vias: Schema.Array(
+    Schema.Struct({
+      ...point,
+      drill: Schema.Finite.check(Schema.isGreaterThan(0)),
+      tented: Schema.Boolean,
+    }),
+  ),
   openings: Schema.Array(Schema.String),
 };
 
+const currentVersion = 1;
+const oldest = Schema.isGreaterThanOrEqualTo(currentVersion);
+const newest = Schema.isLessThanOrEqualTo(currentVersion);
+const boardVersion = Schema.Int.check(oldest, newest);
+
+export const boardProblem = ({ issue }: Schema.SchemaError): 'outdated' | 'newer' | 'malformed' => {
+  const field = issue._tag === 'Composite' ? issue.issues[0] : issue;
+
+  if (field._tag !== 'Pointer' || field.path[0] !== 'version') {
+    return 'malformed';
+  }
+
+  if (field.issue._tag === 'MissingKey') {
+    return 'outdated';
+  }
+
+  const check = field.issue._tag === 'Composite' ? field.issue.issues[0] : field.issue;
+
+  if (check._tag !== 'Filter') {
+    return 'malformed';
+  }
+
+  if (check.filter === oldest) {
+    return 'outdated';
+  }
+
+  return check.filter === newest ? 'newer' : 'malformed';
+};
+
 export const boardSchema = Schema.Struct({
+  version: boardVersion,
   title: Schema.NonEmptyString,
   licence: Schema.NonEmptyString,
   notice: Schema.NonEmptyString,
@@ -183,7 +305,7 @@ export const boardSchema = Schema.Struct({
     Schema.Struct({
       ...point,
       slot,
-      radius: Schema.Finite,
+      radius: Schema.Finite.check(Schema.isGreaterThan(0)),
       inOutline: Schema.optionalKey(Schema.Boolean),
     }),
   ),
@@ -196,6 +318,13 @@ export const boardSchema = Schema.Struct({
     }),
   ),
 });
+
+// A newer format may add fields that a strict reader would reject before checking the version.
+const readVersion = Schema.decodeUnknownEffect(Schema.Struct({ version: boardVersion }));
+const readBoard = Schema.decodeUnknownEffect(boardSchema, { onExcessProperty: 'error' });
+
+export const parseBoard = (input: unknown): Effect.Effect<Board, Schema.SchemaError> =>
+  Effect.flatMap(readVersion(input), () => readBoard(input));
 
 export type Board = typeof boardSchema.Type;
 export type Part = typeof part.Type;

@@ -59,7 +59,7 @@ const neighbour = (x: number, y: number): Board['parts'][number] => {
 };
 
 const scene = (...parts: Board['parts']): Board => {
-  const plain = { vias: [], copper: [], silk: [], openings: [] };
+  const plain = { vias: [], copper: [], nets: [], silk: [], openings: [] };
 
   return {
     ...data,
