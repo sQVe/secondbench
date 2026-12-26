@@ -2,13 +2,7 @@
   "rules": [
     {
       "path": "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}",
-      "rule": "ocr-rules/typescript.md",
-      "merge_system_rule": true
+      "rule": "ocr-rules/typescript.md"
     }
-  ],
-  "include": [
-    "**/*.test.{ts,tsx,js,jsx,mjs,cjs,mts,cts}",
-    "**/*.spec.{ts,tsx,js,jsx,mjs,cjs,mts,cts}",
-    "**/__tests__/**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"
   ]
 }

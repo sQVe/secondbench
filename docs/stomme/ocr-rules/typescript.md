@@ -55,31 +55,12 @@ Follow [ADR 0042](../shared/adr/0042-review-signals.md) for size limits and revi
 
 - One function, one job. Split anything that does two.
 - Review test files over 1,000 lines and other files over 500 lines.
-- `stomme check` adds up the lines over 800 in production TypeScript files, and over 1,000 in tests
-  and other TypeScript files. It fails when a change raises that total against the target branch. An
-  old large file passes until it grows. Moving or splitting it passes too.
-- When the check fails, split the file by responsibility. When a split would make it harder to
-  follow, list it in `stomme.toml` with a line count and a reason:
-
-  ```toml
-  [[large_files]]
-  path = "src/ui/viewport.ts"
-  lines = 1200
-  reason = "One scroll state machine"
-  ```
-
-  The count is that file's own limit. A file split off from a listed file gets the shared limit, so
-  a new file over it fails. When a change removes a listed file or brings it back under the shared
-  limit, remove the entry in the same change. The check does not report an entry that was never
-  needed.
 - Review functions over 60 lines or with more than 4 parameters.
 - Keep related control flow and state together when splitting hurts traceability.
 - Do not add inheritance or parameter objects, or split an exhaustive `switch`, only to meet a size
   threshold.
 - Extract a phase or callback when its name and boundary make the caller clearer.
 - Define a helper before the function that uses it. Do not define one between unrelated steps.
-- When a linter flags complexity, simplify the code. The [weakened-test ratchet](../shared/ratchet.md)
-  rejects new lint and type-check suppressions.
 
 ## Separate logical steps
 
@@ -87,9 +68,6 @@ Follow [ADR 0042](../shared/adr/0042-review-signals.md) for size limits and revi
 
 ## Keep conditions short
 
-- Join at most 3 checks in one condition. Move the rest into named booleans or predicates, one per
-  idea: `escapesRepository(file)` not `file === '..' || file.startsWith('../')`.
-- Do not mix "and" with "or" in one condition. Name the inner group first.
 - When a condition appears twice, replace both with one named predicate.
 
 ## Keep statements readable
@@ -111,33 +89,6 @@ Follow [ADR 0042](../shared/adr/0042-review-signals.md) for size limits and revi
 - Never restate the name, type, or signature below the comment.
 - Match the file's comment density and style.
 - Keep required documentation and tool directives. Delete commented-out code and temporary notes.
-
-## Write tests that can fail
-
-Follow the [testing guide](../shared/testing.md) for test placement and fakes, and
-[Narrow effects](../shared/structure.md#narrow-effects) for side effects.
-
-- Make each test check one observable behavior: an output, a state change, or an error. If you
-  cannot say what breaks for the caller, do not write it.
-- When code must refuse, assert the error and that nothing else changed.
-- Do not assert inside a fake or callback when production code may catch its errors. Record the
-  value and assert after the call.
-- Before refactoring, reuse existing coverage or add a characterization test of observable behavior
-  that passes before and after. Do not force a failing test. For a rename, also check strings,
-  docs, and serialized names.
-- Never add, change or remove a law in `verification/laws/` or `tests/laws/` without the owner's approval.
-
-## Decide when a module gets a property test
-
-A property test generates inputs or call orders and checks one rule against each.
-
-- Write a property test for a module when one of these triggers holds:
-  - Its output depends on state from earlier calls, such as dedupe, retry, cancellation, ownership,
-    or queues.
-  - Event order caused a bug in it.
-  - One of its functions has a law: a round trip, idempotence, or agreement with a simpler oracle.
-- When a trigger holds and you write no property test, state in one PR line why examples are enough.
-- When no trigger holds, the PR needs no such line.
 
 File: docs/stomme/languages/typescript/guide.md
 
@@ -166,13 +117,6 @@ Follow [Handle failures](../shared/coding.md#handle-failures) for results and er
 - Use `satisfies` instead of `as` to check a literal without widening it.
 - Let TypeScript infer return types for internal functions. Annotate a return type only when
   inference fails or you can name a caller that needs that type.
-
-## Test placement
-
-A unit test sits beside its owner as `<owner>.test.ts` or `<owner><Behavior>.test.ts`, following the
-[testing guide](../shared/testing.md#placement-and-names).
-
-A layer guide may narrow this rule.
 
 ## Default mechanisms for packages that do not import `effect`
 
@@ -203,30 +147,6 @@ In a package whose source imports `effect` or an `effect/*` module, these rules 
 while keeping the principles of [ADR 0027](../shared/adr/0027-name-outcomes-in-types.md), [ADR 0029](../shared/adr/0029-fail-where-bugs-happen.md), [ADR 0030](../shared/adr/0030-parse-once.md), and [ADR 0031](../shared/adr/0031-narrow-side-effects.md). See
 [ADR 0037](../shared/adr/0037-effect-errors-and-services.md) and
 [ADR 0038](../shared/adr/0038-effect-tsgo.md) for the reasons.
-
-Read the version-matched agent docs in `node_modules/effect/AGENTS.md` and
-`node_modules/effect/ai-docs/`, not web docs. When they differ from this guide, follow this guide.
-For example, `effect-test-run` forbids shared `layer()` blocks and whole-service `layerTest` fakes.
-
-## Version and diagnostics
-
-- `effect-pin`: Pin `effect` and every `@effect/*` package that releases with it to one exact
-  version. Upgrade them together. Treat every upgrade, including minor releases, as breaking. APIs
-  marked `@stability unstable`, such as `FileSystem`, may break in minor versions.
-- `effect-diagnostics`: Typecheck each Effect package with `effect-tsgo tsc --noEmit` from
-  `@effect/tsgo`.
-  - Enable `@effect/language-service` in `tsconfig.json`. Turn `unstableApiUsage` off because
-    version pins handle unstable APIs. Set `ignoreEffectSuggestionsInTscExitCode: false` so
-    suggestions fail CI. Leave `ignoreEffectErrorsInTscExitCode` and
-    `ignoreEffectWarningsInTscExitCode` unset or `false`, so errors and warnings fail too.
-  - Set these diagnostics to `error`: `preferSchemaTaggedError`, `processEnv`, `globalConsole`,
-    `globalDate`, `globalFetch`, `globalRandom`, `globalTimers`, and the `InEffect` form of each
-    `global` and `processEnv` diagnostic. They are off by default, and `stomme init` sets them.
-  - Pin `@effect/tsgo` to an exact version. Upgrade `typescript` only to a version the pinned
-    `@effect/tsgo` ships, or `effect-tsgo tsc` silently falls back to an older compiler.
-  - Configure editors to run `effect-tsgo tsc --lsp` as the only TypeScript language server.
-  - In multi-package workspaces, also install `@effect/tsgo` and `typescript` at the root at the
-    same pins so editors use the pinned compiler.
 
 ## Where Effect applies
 
@@ -282,25 +202,6 @@ For example, `effect-test-run` forbids shared `layer()` blocks and whole-service
     the live layer.
 - `effect-provide-entry`: The entry point provides all layers once. A framework layer that requires
   `effect` may replace this rule in the `ui` and `app` roles.
-
-## Tests
-
-- `effect-test-run`: Run Effect tests with `it.effect` from `@effect/vitest` and assert inside the
-  Effect.
-  - Import `it` under its own name and call `it.effect` or `it.live` directly. The `vitest` preset
-    recognizes only those names as test blocks.
-  - Use `it.live` only when a test needs the real clock or `Console`. Use `it.effect.prop` with
-    schemas for property tests.
-  - Provide layers per test with `Effect.provide`, or build them inside the test scope with
-    `Layer.build`. A group of tests may use `layer(services, { buildPerTest: true })` instead. Call
-    the returned function right away with an inline callback whose parameter is `it`. Call its tests
-    on that `it`, not through a copy or a helper, so the linter sees each focused and skipped test.
-    Never share a layer between tests, so never use `layer()` without `buildPerTest: true`, not even
-    around a per-test block.
-  - File tests use the real platform layer and follow [the testing guide](../shared/testing.md).
-    Fake only operations the real boundary cannot produce, using `Effect.updateService`.
-  - Enable the `vitest` preset from `@sqve/stomme-style` so focused and skipped Effect tests fail
-    linting.
 
 Read each topic guide below with file_read when the change under review matches its condition:
 
