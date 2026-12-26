@@ -75,6 +75,21 @@ it.effect('a repair over HTTP never tells the browser which part is faulty', () 
   }).pipe(Effect.scoped, Effect.provide(localServer)),
 );
 
+it.effect('the list of repairs names each complaint and nothing else', () =>
+  Effect.gen(function* () {
+    const { bodies, client } = yield* answers();
+    const listed = yield* client.listCases({ api: apiVersion });
+
+    expect(listed.find((entry) => entry.caseId === caseId)).toEqual({
+      caseId,
+      title: 'No 5 V',
+      complaint: 'The board gets 3.3 V, but nothing on its 5 V side works.',
+    });
+
+    expect(bodies.join('\n')).not.toMatch(/openParts|goal"|"(?:L1|D2|R1|R2)"/);
+  }).pipe(Effect.scoped, Effect.provide(localServer)),
+);
+
 it.effect('an older page is told to reload', () =>
   Effect.gen(function* () {
     const { client } = yield* answers();

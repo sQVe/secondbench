@@ -966,3 +966,17 @@ it.effect('a powered board gives no resistance, and the rack says why while it m
       .toHaveText('');
   }),
 );
+
+it.effect('a page without a repair offers the repairs of the server', () =>
+  Effect.gen(function* () {
+    const entry = { caseId: 'gm702b/case', title: 'No light', complaint: 'Nothing lights up.' };
+    const props = { board, choices: [], repairs: [entry], isRepair: false };
+    const scene = yield* HtmlScene.make(bench, props);
+
+    scene
+      .expectMount(measureBoardArea())
+      .expectMount(drawBoard({ ...settings, fit: 0, leads: lifted }))
+      .expect(HtmlLocator.role('link', { name: /^No light/u }))
+      .toHaveAttribute('href', '?case=gm702b%2Fcase');
+  }),
+);

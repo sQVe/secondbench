@@ -3,8 +3,8 @@ import { AsyncResult } from 'effect/reactivity';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { action as actionSchema } from '../core/api.ts';
-import type { Action } from '../core/api.ts';
+import { action as actionSchema, caseEntry } from '../core/api.ts';
+import type { Action, CaseEntry } from '../core/api.ts';
 import { applyPending } from '../core/bench.ts';
 import type { BenchState } from '../core/bench.ts';
 import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
@@ -263,6 +263,25 @@ const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type
 
 const isRepaired = (state: BenchState | undefined) => state?.confirmed.finish?._tag === 'repaired';
 
+const repairLinks = (html: Html.H<typeof benchMessage.Type>, repairs: readonly CaseEntry[]) => {
+  if (repairs.length === 0) {
+    return [];
+  }
+
+  const links = repairs.map(({ caseId, title, complaint }) =>
+    html.a
+      .attr('href', '?case=' + encodeURIComponent(caseId))
+      .children(html.strong(title), html.span(complaint)),
+  );
+
+  return [
+    html.nav
+      .class('repairs')
+      .attr('aria-label', 'Repairs')
+      .children(html.h2('Repairs'), ...links),
+  ];
+};
+
 const caseButtons = (html: Html.H<typeof benchMessage.Type>, state: BenchState | undefined) => {
   if (state === undefined) {
     return [];
@@ -342,6 +361,8 @@ export const bench = Html.component({
   props: Schema.Struct({
     board: boardSchema,
     choices: Schema.Array(Schema.Struct({ title: Schema.String, href: Schema.String })),
+    /** The repairs to choose from, on a page without one. */
+    repairs: Schema.optionalKey(Schema.Array(caseEntry)),
     /** Whether the server has a bench for this page. */
     isRepair: Schema.Boolean,
   }),
@@ -653,6 +674,7 @@ export const bench = Html.component({
     const details = html.div
       .class('details')
       .children(
+        ...repairLinks(html, html.props.repairs ?? []),
         html.h2('Inspector'),
         html.p(describe(board, model.selection)),
         reworkControls(html, board, state, model),

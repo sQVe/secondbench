@@ -48,6 +48,7 @@ export const remoteBench = (url: string): Layer.Layer<Bench | Link, never, HttpC
 
       return Context.make(Link, { isConnected }).pipe(
         Context.add(Bench, {
+          listCases: reach(client.listCases({ api: apiVersion })),
           openCase: Effect.fnUntraced(function* (caseId: string) {
             const opening = `${yield* Random.nextIntBetween(0, Number.MAX_SAFE_INTEGER)}`;
 

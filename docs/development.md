@@ -29,8 +29,8 @@
 1. Run `pnpm run server`. It builds the engine bridge and serves repair sessions at
    `http://127.0.0.1:4310/rpc`. Set `HOST` and `PORT` to change the address.
 2. Run `pnpm dev`. It passes requests for `/rpc` on to the default address of the server.
-3. Open the page with the ID of a case, such as `?case=ap3012k/no-5v`. The ID is the board's folder
-   and the name of a file in its `cases` folder.
+3. Open the page and choose a repair. To open one directly, add its ID to the address, such as
+   `?case=ap3012k/no-5v`. The ID is the board's folder and the name of a file in its `cases` folder.
 
 ## Run the importer tests
 

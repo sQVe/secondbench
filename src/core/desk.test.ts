@@ -29,7 +29,14 @@ const deskOver = (
   resume: Bench['Service']['resume'] = () => Effect.never,
 ) =>
   Desk.layer({ session: 'one', bench }).pipe(
-    Layer.provide(Layer.succeed(Bench, { openCase: () => Effect.never, resume, send })),
+    Layer.provide(
+      Layer.succeed(Bench, {
+        listCases: Effect.never,
+        openCase: () => Effect.never,
+        resume,
+        send,
+      }),
+    ),
     Layer.provideMerge(
       Layer.effect(
         Link,
