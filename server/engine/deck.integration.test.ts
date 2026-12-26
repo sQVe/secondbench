@@ -13,7 +13,7 @@ import {
   healthyState,
   isNearSetpoint,
 } from '../../tests/buckStage.ts';
-import { solveOnce } from '../../tests/simulation.ts';
+import { buildSimulation, solveOnce } from '../../tests/simulation.ts';
 
 const sourceOhms = 1;
 
@@ -245,6 +245,26 @@ describe('boost regulator template', () => {
       expect(notes).toEqual([]);
       expect(Math.min(...readings)).toBeGreaterThan(-1e-3);
       expect(Math.max(...readings)).toBeLessThan(limitVolts);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect('solves the board with any two parts open and without solver aids', () =>
+    Effect.gen(function* () {
+      const simulation = yield* buildSimulation();
+
+      const pairs = openable.flatMap((first, index) =>
+        openable.slice(index + 1).map((second) => [first, second]),
+      );
+
+      for (const pair of pairs) {
+        const state = { supplyVolts: benchVolts, openParts: new Set(pair) };
+        const { circuit } = yield* ap3012kCircuit(state);
+        const { nodeVolts, notes } = yield* simulation.solve(circuit);
+        const lowest = Math.min(...nodeVolts.values());
+
+        expect(notes, pair.join(',')).toEqual([]);
+        expect(lowest, pair.join(',')).toBeGreaterThan(-1e-3);
+      }
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 

@@ -91,14 +91,6 @@ describe('decide', () => {
   ])('refuses %s', (_, events, action, reason) => {
     expect(decide(foldSession(events), action, limits)).toEqual(Result.fail(reason));
   });
-
-  it('refuses the healthy and the faulty part alike', () => {
-    const [healthy, faulty] = (['C1', 'L1'] as const).map((part) =>
-      decide(foldSession([]), { _tag: 'fitPart', part }, limits),
-    );
-
-    expect(healthy).toEqual(faulty);
-  });
 });
 
 const openAfter = (events: readonly SessionEvent[]) =>

@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 
 import { boardFace } from './board.ts';
 import type { Board, Pad } from './board.ts';
-import { groundNode, parseCircuit } from './circuit.ts';
+import { groundNode, parseCircuit, withoutFloating } from './circuit.ts';
 import type { Circuit } from './circuit.ts';
 
 /** What the bench did to the board. An open part conducts nothing. */
@@ -65,6 +65,8 @@ const partModel = Schema.Union([
       enableThresholdVolts: modelValue,
       enableOffsetVolts: modelValue,
       enableOhms: modelValue,
+      feedbackOhms: modelValue,
+      switchLeakageOhms: modelValue,
       efficiency: modelValue,
       quiescentOhms: modelValue,
     }),
@@ -386,10 +388,9 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
           },
         ];
 
-  const circuit = yield* parseCircuit({
-    title: 'board',
-    elements: [...supply, ...elements.flat()],
-  });
+  const title = 'board';
+  const whole = yield* parseCircuit({ title, elements: [...supply, ...elements.flat()] });
+  const circuit = yield* parseCircuit({ title, elements: withoutFloating(whole.elements) });
 
   return { circuit, nodeOf: nodeOfNet };
 });

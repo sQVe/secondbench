@@ -19,7 +19,7 @@ imports = ["board", "render", "ui"]
 
 [modules.bench]
 path = "server/bench"
-imports = ["api", "board", "library", "session", "simulation", "voltmeter"]
+imports = ["api", "board", "circuit", "library", "session", "simulation", "voltmeter"]
 
 [modules.board]
 path = "src/core/board.ts"

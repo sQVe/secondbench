@@ -73,6 +73,18 @@
       "provenance": "datasheet",
       "basis": "2.5 mA at 3 V without switching, the typical supply current on page 4. The model also draws it while the chip is off.",
       "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "feedbackOhms": {
+      "value": 27800000,
+      "provenance": "datasheet",
+      "basis": "Typical bias current of the FB pin on page 4: 45 nA at 1.25 V.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "switchLeakageOhms": {
+      "value": 500000000,
+      "provenance": "datasheet",
+      "basis": "Typical leakage current of the switch on page 4: 0.01 µA at 5 V.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
     }
   }
 }

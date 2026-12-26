@@ -65,7 +65,8 @@ const route = Effect.fnUntraced(function* (answerRpc: HttpAnswer) {
 
   if (request.method === 'POST' && rpcTarget.test(incoming.url ?? '')) {
     // The request keeps the body that is read here, so the RPC server finds it within the limit.
-    return yield* request.text.pipe(
+    // A handler ignores interruption, so without this a stalled body would hold up the shutdown.
+    return yield* Effect.interruptible(request.text).pipe(
       Effect.provideService(HttpIncomingMessage.MaxBodySize, maximumBody),
       Effect.matchEffect({
         onFailure: () => Effect.succeed(tooLarge),

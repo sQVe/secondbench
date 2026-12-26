@@ -68,6 +68,8 @@ const boost = {
   enableThresholdVolts: 1,
   enableOffsetVolts: 0.65,
   enableOhms: 40e3,
+  feedbackOhms: 28e6,
+  switchLeakageOhms: 500e6,
   efficiency: 0.8,
   quiescentOhms: 1200,
 };

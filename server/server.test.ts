@@ -257,6 +257,26 @@ it.effect('a request completed after shutdown gets a final unavailable response'
   }),
 );
 
+it.effect('shutdown does not wait for a stalled command', () =>
+  Effect.gen(function* () {
+    const { scope, socket, closed } = yield* openScopedConnection();
+
+    socket.on('data', () => undefined);
+
+    socket.write(
+      'POST /rpc HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 9\r\n\r\n',
+    );
+
+    yield* Effect.tryPromise(() => once(socket, 'data'));
+
+    const closing = yield* startShutdown(scope);
+
+    yield* TestClock.adjust('20 seconds');
+    yield* Fiber.join(closed);
+    yield* Fiber.join(closing);
+  }),
+);
+
 it.effect('shutdown stops waiting for incomplete headers at 20 seconds', () =>
   Effect.gen(function* () {
     const { scope, socket, closed } = yield* openScopedConnection();

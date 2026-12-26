@@ -117,7 +117,8 @@ const junctionText = formatNumber(junctionAmps);
 // the knees at zero current, at saturation and at the current limit. The gate node falls from one
 // to zero without supply or without enable. It scales both the drive, which is the feedback error
 // times the transconductance, and the limit. A diode clamps the drive at the limit, and its drop
-// cancels the drop of the transistor's base. Output voltage above the overvoltage limit reaches the
+// cancels the drop of the transistor's base. Another diode keeps the drive from falling far below
+// ground. Output voltage above the overvoltage limit reaches the
 // excess node through a diode and lowers the error, so an output without feedback stops within a
 // volt of that limit. It holds there, while a real chip may shut down until it is restarted. The
 // output gets the power that the switch node gives up, less the losses, over the higher of the two
@@ -155,6 +156,8 @@ const pushBoostRegulatorLines = (lines: string[], element: BoostRegulator): void
 
   lines.push(
     `r_${own('quiescent')} ${supply} ${ground} ${formatNumber(element.quiescentOhms)}`,
+    `r_${own('feedback')} ${nodeName(element.feedback)} ${ground} ${formatNumber(element.feedbackOhms)}`,
+    `r_${own('leakage')} ${nodeName(element.switchNode)} ${ground} ${formatNumber(element.switchLeakageOhms)}`,
     `r_${own('enable')} ${nodeName(element.enable)} ${internal('enable')} ${formatNumber(element.enableOhms)}`,
     `d_${own('enable')} ${internal('enable')} ${ground} m_${own('enable')}`,
     `.model m_${own('enable')} d(is=${formatNumber(enableAmps)})`,
@@ -168,6 +171,7 @@ const pushBoostRegulatorLines = (lines: string[], element: BoostRegulator): void
     `b_${own('limit')} ${internal('limit')} ${ground} v={${gate}*${limitVolts}}`,
     `d_${own('clamp')} ${internal('clamp')} ${internal('limit')} m_${own('clamp')}`,
     `.model m_${own('clamp')} d(is=${junctionText})`,
+    `d_${own('floor')} ${ground} ${internal('clamp')} m_${own('clamp')}`,
     `r_${own('base')} ${internal('clamp')} ${internal('base')} ${formatNumber(baseOhms)}`,
     `v_${own('sense')} ${nodeName(element.switchNode)} ${internal('switch')} dc 0`,
     `q_${own('switch')} ${internal('switch')} ${internal('base')} ${ground} m_${own('switch')}`,

@@ -106,6 +106,8 @@ const boost = {
     enableThresholdVolts: estimated(1),
     enableOffsetVolts: estimated(0.65),
     enableOhms: estimated(40e3),
+    feedbackOhms: estimated(28e6),
+    switchLeakageOhms: estimated(500e6),
     efficiency: estimated(0.8),
     quiescentOhms: estimated(1200),
   },
@@ -216,12 +218,12 @@ describe('boardCircuit', () => {
     }),
   );
 
-  it.effect('leaves out an open part and an absent supply', () =>
+  it.effect('leaves out an open part, an absent supply and what then floats', () =>
     Effect.gen(function* () {
       const state = { supplyVolts: undefined, openParts: new Set(['L1']) };
       const { circuit } = yield* build(wiringInput, state);
 
-      expect(circuit.elements.map((element) => element.name)).toEqual(['r1', 'c1', 'd1']);
+      expect(circuit.elements.map((element) => element.name)).toEqual(['r1', 'd1']);
     }),
   );
 

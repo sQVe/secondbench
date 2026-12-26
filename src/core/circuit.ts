@@ -96,8 +96,8 @@ const hasSeparateBoostPins = (
 ): boolean => new Set(boostPins.map((pin) => item[pin])).size === boostPins.length;
 
 // A step-up regulator averaged over its switching cycle. The coil, the feedback divider and the
-// rectifier are elements of their own. `output` is the cathode of the rectifier, which has to be
-// there: the regulator hands the stored energy straight to that node.
+// rectifier are elements of their own. `output` is the cathode of the rectifier, because the regulator
+// hands the stored energy straight to that node. Without a rectifier it is a node of its own.
 const boostRegulator = Schema.TaggedStruct('boostRegulator', {
   name: identifier,
   supply: identifier,
@@ -115,6 +115,8 @@ const boostRegulator = Schema.TaggedStruct('boostRegulator', {
   enableThresholdVolts: positive,
   enableOffsetVolts: positive,
   enableOhms: resistance,
+  feedbackOhms: resistance,
+  switchLeakageOhms: resistance,
   efficiency: fraction,
   quiescentOhms: resistance,
 }).pipe(
@@ -242,4 +244,38 @@ export const circuitNodes = (target: Circuit): ReadonlySet<string> => {
   }
 
   return nodes;
+};
+
+const conductingNodes = (item: CircuitElement): readonly string[] => {
+  const nodes: string[] = [];
+
+  if (item._tag !== 'capacitor') {
+    forEachTerminal(item, (node) => {
+      nodes.push(node);
+    });
+  }
+
+  return nodes;
+};
+
+/**
+ * Leave out what no direct current can reach from ground. Its voltage is undefined, and it makes
+ * the solve of the whole circuit singular.
+ */
+export const withoutFloating = (items: readonly CircuitElement[]): readonly CircuitElement[] => {
+  const groups = items.map(conductingNodes);
+  const held = new Set([groundNode]);
+  let size = 0;
+
+  while (size !== held.size) {
+    size = held.size;
+
+    const reached = groups.filter((nodes) => nodes.some((node) => held.has(node)));
+
+    for (const node of reached.flat()) {
+      held.add(node);
+    }
+  }
+
+  return items.filter((item) => !someTerminal(item, (node) => !held.has(node)));
 };

@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Effect, Layer } from 'effect';
+import { Cause, Effect, Fiber, Layer, Logger } from 'effect';
 import { TestClock } from 'effect/testing';
 
 import { Bench } from '../../src/core/api.ts';
@@ -8,10 +8,13 @@ import type { Action, PlayerBench } from '../../src/core/api.ts';
 import { boardFace } from '../../src/core/board.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
 import { Simulation, SimulationUnavailable } from '../../src/core/simulation.ts';
+import type { Solution } from '../../src/core/simulation.ts';
 import { localSimulation } from '../../tests/simulation.ts';
 import { benchSessions } from './bench.ts';
 import type { BenchOptions } from './bench.ts';
 import { readBoardPack } from './packs.ts';
+
+type FailingCase = readonly [string, Effect.Effect<Solution, SimulationUnavailable>, string];
 
 const caseId = 'ap3012k/no-5v';
 
@@ -57,6 +60,17 @@ const voltsOf = ({ reading }: PlayerBench) => reading?.volts ?? Number.NaN;
 
 const finish: Action = { _tag: 'finish' };
 const powerOn: Action = { _tag: 'switchPower', on: true };
+
+/** The real simulation, except that the first circuit gets this answer. */
+const failingOnce = (first: Effect.Effect<Solution, SimulationUnavailable>) =>
+  Layer.effect(
+    Simulation,
+    Effect.map(Simulation, ({ solve }) => {
+      const answers = [first];
+
+      return { solve: (circuit: Circuit) => answers.pop() ?? solve(circuit) };
+    }),
+  ).pipe(Layer.provide(localSimulation));
 
 describe('a repair', () => {
   it.effect('goes from the complaint to a proven repair', () =>
@@ -150,6 +164,7 @@ describe('the meter', () => {
 
       expect((yield* place('red', 'J3', '5')).reading).toEqual({ volts: 0 });
       expect((yield* place('red', 'J1', 'NC1')).reading).toEqual({ volts: null });
+      expect((yield* place('black', 'J1', 'NC1')).reading).toEqual({ volts: 0 });
       expect((yield* send({ _tag: 'placeLead', lead: 'red', pad: null })).reading).toBeNull();
     }).pipe(Effect.provide(benchWith())),
   );
@@ -185,6 +200,41 @@ describe('a command', () => {
     }).pipe(Effect.provide(benchWith())),
   );
 
+  it.effect('sent many times at once is applied once', () =>
+    Effect.gen(function* () {
+      const { session, service, place } = yield* openBench();
+
+      yield* place('black', 'J3', '1');
+      yield* place('red', 'J3', '5');
+
+      const command = { id: 'same', action: powerOn };
+      const copies = Array.from({ length: 5 }, () => service.send(session, command));
+      const answers = yield* Effect.all(copies, { concurrency: 'unbounded' });
+
+      expect(new Set(answers.map((bench) => bench.sequence))).toEqual(new Set([3]));
+    }).pipe(Effect.provide(benchWith())),
+  );
+
+  it.effect('that is cut off changes nothing and can run again', () =>
+    Effect.gen(function* () {
+      const { session, service, place } = yield* openBench();
+
+      yield* place('black', 'J3', '1');
+
+      const before = yield* place('red', 'J3', '5');
+      const command = { id: 'power', action: powerOn };
+
+      const sending = yield* Effect.forkChild(service.send(session, command), {
+        startImmediately: true,
+      });
+
+      yield* Fiber.interrupt(sending);
+
+      expect(yield* service.resume(session)).toEqual(before);
+      expect(voltsOf(yield* service.send(session, command))).toBeCloseTo(2.83, 1);
+    }).pipe(Effect.provide(benchWith({ simulation: failingOnce(Effect.never) }))),
+  );
+
   it.effect('is refused past the limit of the session', () =>
     Effect.gen(function* () {
       const { send } = yield* openBench();
@@ -218,6 +268,29 @@ describe('a session', () => {
     }).pipe(Effect.provide(benchWith())),
   );
 
+  it.effect('stops its simulation when it ends', () => {
+    let running = 0;
+
+    const count = (change: number) =>
+      Effect.sync(() => {
+        running += change;
+      });
+
+    const counting = Effect.acquireRelease(count(1), () => count(-1));
+    const simulation = Layer.effectDiscard(counting).pipe(Layer.provideMerge(localSimulation));
+
+    return Effect.gen(function* () {
+      yield* openBench();
+      yield* openBench();
+
+      expect(running).toBe(2);
+
+      yield* TestClock.adjust('32 minutes');
+
+      expect(running).toBe(0);
+    }).pipe(Effect.provide(benchWith({ simulation })));
+  });
+
   it.effect('makes room for another only after half an hour without use', () =>
     Effect.gen(function* () {
       const { session, service } = yield* openBench();
@@ -239,24 +312,31 @@ describe('a session', () => {
   );
 });
 
-/** The real simulation, except that the first circuit gets this answer. */
-const failingOnce = (first: Effect.Effect<never, SimulationUnavailable>) =>
-  Layer.effect(
-    Simulation,
-    Effect.map(Simulation, ({ solve }) => {
-      const answers = [first];
-
-      return { solve: (circuit: Circuit) => answers.pop() ?? solve(circuit) };
-    }),
-  ).pipe(Layer.provide(localSimulation));
-
 describe('a simulation that fails', () => {
-  it.effect.each([
-    ['failure', Effect.fail(new SimulationUnavailable({ diagnostics: 'l1 is open', cause: 'l1' }))],
-    ['defect', Effect.die(new Error('l1 is open'))],
-  ] as const)('with a %s says nothing about it and lets the same command run again', ([, first]) =>
-    Effect.gen(function* () {
-      const { session, service, send, place } = yield* openBench();
+  it.effect.each<FailingCase>([
+    [
+      'failure',
+      Effect.fail(new SimulationUnavailable({ diagnostics: 'l1 is open', cause: 'l1 is open' })),
+      'l1 is open',
+    ],
+    ['defect', Effect.die(new Error('l1 is open')), 'l1 is open'],
+    [
+      'singular matrix',
+      Effect.succeed({
+        nodeVolts: new Map<string, number>(),
+        notes: [{ _tag: 'singularMatrix', node: 'l1' }],
+      }),
+      'no single solution',
+    ],
+  ])('with a %s says nothing about it and lets the same command run again', ([, first, reason]) => {
+    const logged: string[] = [];
+
+    const logger = Logger.make(({ cause }) => {
+      logged.push(Cause.pretty(cause));
+    });
+
+    return Effect.gen(function* () {
+      const { session, service, place } = yield* openBench();
 
       yield* place('black', 'J3', '1');
 
@@ -268,7 +348,9 @@ describe('a simulation that fails', () => {
       expect(yield* service.resume(session)).toEqual(before);
       expect(voltsOf(yield* service.send(session, command))).toBeCloseTo(2.83, 1);
 
-      yield* send(powerOn);
-    }).pipe(Effect.provide(benchWith({ simulation: failingOnce(first) }))),
-  );
+      expect(logged.join(',')).toContain(reason);
+    }).pipe(
+      Effect.provide([benchWith({ simulation: failingOnce(first) }), Logger.layer([logger])]),
+    );
+  });
 });

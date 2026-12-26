@@ -23,6 +23,7 @@ import {
 } from '../../src/core/api.ts';
 import type { Command, PlayerBench } from '../../src/core/api.ts';
 import { boardFace } from '../../src/core/board.ts';
+import type { Circuit } from '../../src/core/circuit.ts';
 import { boardCircuit } from '../../src/core/library.ts';
 import type { PartModel } from '../../src/core/library.ts';
 import {
@@ -108,6 +109,25 @@ const circuitOf = Effect.fn('Bench.circuitOf')(function* (
   return { circuit, goal, ground, nodeOf: (pad: string) => nodeOf(padNets.get(pad) ?? '') };
 });
 
+const isSameMetal = ({ padNets }: CaseBench, red: string, black: string): boolean => {
+  const net = padNets.get(red) ?? '';
+
+  const isSameNet = net !== '' && net === padNets.get(black);
+
+  return red === black || isSameNet;
+};
+
+// ngspice still answers after a singular matrix, but with voltages that no board gives.
+const solve = Effect.fn('Bench.solve')(function* ({ simulation }: OpenSession, circuit: Circuit) {
+  const solution = yield* simulation.solve(circuit);
+
+  if (solution.notes.some((note) => note._tag === 'singularMatrix')) {
+    return yield* Effect.die(new Error('The circuit has no single solution.'));
+  }
+
+  return solution;
+});
+
 /** Read the meter, or nothing while a lead is in the air. */
 const measure = Effect.fn('Bench.measure')(function* (
   session: OpenSession,
@@ -121,7 +141,7 @@ const measure = Effect.fn('Bench.measure')(function* (
   }
 
   // The models hold no charge, so every voltage is gone with the power.
-  if (!state.isPowered) {
+  if (!state.isPowered || isSameMetal(session, red, black)) {
     return [{ _tag: 'readingTaken', volts: 0 }] as const;
   }
 
@@ -129,10 +149,10 @@ const measure = Effect.fn('Bench.measure')(function* (
   const leads = { red: nodeOf(red), black: nodeOf(black) };
 
   if (leads.red === undefined || leads.black === undefined) {
-    return [{ _tag: 'readingTaken', volts: red === black ? 0 : null }] as const;
+    return [{ _tag: 'readingTaken', volts: null }] as const;
   }
 
-  const solution = yield* session.simulation.solve(circuit);
+  const solution = yield* solve(session, circuit);
   const volts = readVoltmeter(solution, { red: leads.red, black: leads.black });
 
   return [{ _tag: 'readingTaken', volts: volts === undefined ? null : displayed(volts) }] as const;
@@ -151,7 +171,7 @@ const checkFinish = Effect.fn('Bench.checkFinish')(function* (
     return evidence;
   }
 
-  const solution = yield* session.simulation.solve(powered.circuit);
+  const solution = yield* solve(session, powered.circuit);
   const volts = readVoltmeter(solution, { red: powered.goal, black: powered.ground });
 
   return judgeBoard(state, repair, volts);
