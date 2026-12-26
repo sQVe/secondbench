@@ -15,6 +15,8 @@ export const ap3012kStates = {
   healthy: powered(),
   coil_open: powered('L1'),
   converter_off: powered('U5'),
+  enable_pull_up_open: powered('R6'),
+  lower_feedback_resistor_open: powered('R2'),
   no_input_supply: { supplyVolts: undefined, openParts: new Set() },
 } as const satisfies Record<string, BoardState>;
 

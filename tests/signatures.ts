@@ -27,6 +27,8 @@ const ap3012kCircuits = {
   healthy: ap3012kCircuit(ap3012kStates.healthy),
   coil_open: ap3012kCircuit(ap3012kStates.coil_open),
   converter_off: ap3012kCircuit(ap3012kStates.converter_off),
+  enable_pull_up_open: ap3012kCircuit(ap3012kStates.enable_pull_up_open),
+  lower_feedback_resistor_open: ap3012kCircuit(ap3012kStates.lower_feedback_resistor_open),
   no_input_supply: ap3012kCircuit(ap3012kStates.no_input_supply),
 };
 
@@ -50,6 +52,14 @@ export const bindings: Readonly<Record<string, Binding>> = {
   },
   boost_output_voltmeter: {
     nets: { output: '5V', ground: 'GND' },
+    circuits: ap3012kCircuits,
+  },
+  boost_enable_voltmeter: {
+    nets: { enable: '~{SHDN}', ground: 'GND' },
+    circuits: ap3012kCircuits,
+  },
+  boost_feedback_voltmeter: {
+    nets: { feedback: 'Net-(U5-FB)', ground: 'GND' },
     circuits: ap3012kCircuits,
   },
 };

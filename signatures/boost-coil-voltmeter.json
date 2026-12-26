@@ -46,6 +46,18 @@
       "condition": "The input supply is absent, so nothing feeds the coil.",
       "minVolts": -0.05,
       "maxVolts": 0.05
+    },
+    {
+      "state": "enable_pull_up_open",
+      "condition": "The converter gets no enable signal and does not switch. The good coil joins its switch side to the input.",
+      "minVolts": 3.135,
+      "maxVolts": 3.465
+    },
+    {
+      "state": "lower_feedback_resistor_open",
+      "condition": "The converter sees too much feedback and does not switch. The good coil joins its switch side to the input.",
+      "minVolts": 3.135,
+      "maxVolts": 3.465
     }
   ]
 }

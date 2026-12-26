@@ -25,5 +25,28 @@ behavior signatures of a boost converter, not with a real board. These points ar
   not ready to be a fault.
 - With R4 or R5 open, its signal line reads too high, because a body diode alone does not hold it.
 
-`cases/` holds the repairs of this board. `no-5v.json` names L1 as the fault, and it takes 5 V
-within 5% as repaired. Both the complaint and that tolerance are secondbench's own choice.
+`cases/` holds the repairs of this board. They share one complaint on purpose, so only measurements
+tell them apart. Each takes 5 V within 5% as repaired. The complaint and that tolerance are
+secondbench's own choice. These readings against ground locate the fault:
+
+| Case      | Fault   | 5 V output | L1 at D2 | Enable pin | Feedback pin |
+| --------- | ------- | ---------- | -------- | ---------- | ------------ |
+| Healthy   | None    | 5.04 V     | 3.30 V   | 1.39 V     | 1.25 V       |
+| `no-5v`   | L1 open | 2.83 V     | 0.02 V   | 1.39 V     | 0.70 V       |
+| `no-5v-2` | R2 open | 3.30 V     | 3.30 V   | 1.39 V     | 3.29 V       |
+| `no-5v-3` | U5 dead | 3.24 V     | 3.30 V   | 3.30 V     | 0.80 V       |
+| `no-5v-4` | R6 open | 3.24 V     | 3.30 V   | 0.00 V     | 0.80 V       |
+
+A dead U5 conducts nothing on any pin. A real dead chip may still load its enable pin and hide that
+clue. With R6 open, the enable pin floats on a real board and may read a few tenths of a volt.
+
+The other parts are not ready to be a fault:
+
+- With D2 open, the coil has no path for its energy. On a real board the switch pin can then pass
+  its 38 V limit and break U5. The model averages the switching, so it does not show this.
+- R1, R4 and R5 have readings that are not trusted, as above.
+- With R7 or R8 open, the signal line reads 3.3 V through a body diode that carries almost no
+  current. A real meter would load that line and read less.
+- With D1 or R3 open, only the light fails. Its healthy voltage rests on an LED model that is a
+  complete estimate, so no goal for it can be trusted.
+- Without C1, C2, Q1 or Q2, no DC reading changes.
