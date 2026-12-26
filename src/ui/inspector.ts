@@ -155,8 +155,11 @@ const connectionList = <Message>(
   const shared = 'A voltage measured on any lit pad is the same for all of these parts.';
 
   const reference =
-    typeof volts === 'number'
-      ? h.p(h.strong(`Working board · ${volts.toFixed(2)} V to ground (estimated)`))
+    lit && typeof volts === 'number'
+      ? h.p(
+          h.strong(`Working board · ${padsText(lit)}`),
+          `${volts.toFixed(2)} V to ground (estimated)`,
+        )
       : null;
 
   const lesson = isShared ? h.p(shared) : null;
@@ -165,7 +168,7 @@ const connectionList = <Message>(
     .class('connections')
     .attr('role', 'group')
     .attr('aria-label', 'Connections')
-    .children(...rows, reference, lesson);
+    .children(reference, ...rows, lesson);
 };
 
 /** What the inspected part is, what it does and what shares its connections. */

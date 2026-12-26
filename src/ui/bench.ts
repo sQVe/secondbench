@@ -1,7 +1,7 @@
 import { Effect, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
-import { Mount, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Command, Mount, UiSchema } from 'effect/ui';
+import { Html, HtmlCommand } from 'effect/ui/html';
 
 import { action as actionSchema, caseEntry } from '../core/api.ts';
 import type { Action, CaseEntry } from '../core/api.ts';
@@ -200,6 +200,12 @@ const viewDetails = (model: Sides) => {
 
   return { back, scope, orientation };
 };
+
+const inspectorHeading = Html.ref('Inspector', 'h2');
+
+const revealInspector = HtmlCommand.ScrollIntoView.make({ ref: inspectorHeading }).pipe(
+  Command.asNoop,
+);
 
 const selectPlace = (board: Board, selection: typeof point.Type | null) => ({
   selection,
@@ -406,7 +412,9 @@ export const bench = Html.component({
             })
             .run(...moveLeads(stateOf(step.queries), step.model.leads)),
     ShowConnections: (step, message) =>
-      step.evolve(selectPlace(step.props.board, step.model.leads[message.lead])),
+      step
+        .evolve(selectPlace(step.props.board, step.model.leads[message.lead]))
+        .run(revealInspector),
     Light: (step, { net }) => step.evolve({ litNet: net }),
     ShowTicket: (step, { isOpen }) => step.evolve({ isTicketOpen: isOpen }),
     ShowResult: (step, { isOpen }) => step.evolve({ isResultOpen: isOpen }),
@@ -426,7 +434,7 @@ export const bench = Html.component({
       const location = contactOf(place);
 
       if (inspecting) {
-        return step.evolve(selectPlace(step.props.board, location));
+        return step.evolve(selectPlace(step.props.board, location)).run(revealInspector);
       }
 
       const state = stateOf(step.queries);
@@ -627,9 +635,11 @@ export const bench = Html.component({
 
     const simulated = isRepair ? 'Simulated readings' : 'No electrical simulation';
 
+    const heading = html.h2.ref(inspectorHeading).children('Inspector');
+
     const details = html.div.class('details').children(
       ...repairLinks(html, html.props.repairs ?? []),
-      html.h2('Inspector'),
+      heading,
       ...inspector(html, board, {
         location: model.selection,
         volts: html.props.estimatedVolts?.[model.litNet],

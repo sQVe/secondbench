@@ -221,25 +221,41 @@ aside .rack .segments button {
   font-size: 12px;
 }
 .show-connections {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   font-size: 12px;
-}
-.show-connections > :first-child {
-  margin-right: auto;
-  white-space: nowrap;
 }
 .show-connections button {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 4px 8px;
+  padding: 6px;
+}
+.show-connections button:disabled {
+  color: #adb7bf;
+  background: transparent;
+  opacity: 1;
+}
+.show-connections .dot {
+  flex: none;
+}
+.show-connections p {
+  grid-column: 1 / -1;
+  color: #c0c7ce;
+  line-height: 1.4;
 }
 .connections {
   display: grid;
   gap: 6px;
   margin-top: 10px;
+}
+.connections p:first-child {
+  line-height: 1.4;
+}
+.connections p:first-child strong {
+  color: #73ffbb;
 }
 .connections button {
   padding: 7px 10px;

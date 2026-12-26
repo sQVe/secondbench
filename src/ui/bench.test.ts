@@ -1,6 +1,7 @@
 import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { Component } from 'effect/ui';
+import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 
 import board from '../../boards/gm702b/board.json';
@@ -64,6 +65,7 @@ it.effect('inspects a masked pad and highlights its net without landing a probe'
       .expectMount(drawBoard({ ...settings, fit: 0, leads: lifted }))
       .click(HtmlLocator.role('button', { name: 'Boardview' }))
       .mounted(drawBoard, { ...examples.ring, inspect: true, lift: null, back: false })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expectMount(drawBoard({ ...settings, mode: 'Boardview', fit: 0, net: 'RX', leads: lifted }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(/TP5 · SHIELD · Pad 3 \/ RX · No assigned mask opening/u);
@@ -108,6 +110,7 @@ it.effect('says that a mounting side is estimated and whether a part is fitted i
         inspect: true,
         lift: null,
       })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expect(inspector)
       .toHaveText(/Estimated mounting side from paste/u)
       .expect(inspector)
@@ -149,6 +152,7 @@ it.effect('distinguishes a partial module envelope from a resolved package', () 
         inspect: true,
         lift: null,
       })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(/Estimated envelope only/u);
   }),
@@ -190,6 +194,7 @@ it.effect('keeps the physical contact when inspecting another part', () =>
         inspect: true,
         lift: null,
       })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expectMount(drawBoard({ ...settings, fit: 0, net: 'VH', leads: { ...lifted, red: probe } }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(new RegExp(sensor.value, 'u'));
@@ -352,6 +357,7 @@ it.effect('follows the drawing face in an unlinked Boardview and the board face 
       .expect(inspector)
       .toHaveText(/Inspect a part or a pad/u)
       .mounted(drawBoard, { ...pad, back: true })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expect(inspector)
       .toHaveText(/Inspector.*Back · /u)
       .click(HtmlLocator.role('button', { name: 'Microscope' }))
@@ -364,11 +370,13 @@ it.effect('follows the drawing face in an unlinked Boardview and the board face 
       .click(HtmlLocator.role('button', { name: 'Boardview' }))
       .click(toggle)
       .mounted(drawBoard, { ...pad, back: false })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .mounted(drawBoard, { ...pad, back: true })
       .expect(inspector)
       .toHaveText(/Inspector.*Front · /u)
       .mounted(drawBoard, 'flip')
       .mounted(drawBoard, { ...pad, back: true })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expect(inspector)
       .toHaveText(/Inspector.*Back · /u);
   }),
@@ -406,6 +414,7 @@ it.effect.each([
         .expect(inspector)
         .toHaveText(/Inspect a part or a pad/u)
         .mounted(drawBoard, { ...contact, back: !back, inspect: true })
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
         .expect(inspector)
         .toHaveText(inspected)
         .expect(inspector)
@@ -483,6 +492,7 @@ it.effect('names an unpopulated part when its through pad is inspected from the 
       .expectMount(measureBoardArea())
       .expectMount(drawBoard({ ...settings, fit: 0, leads: lifted }))
       .mounted(drawBoard, { ...examples.ring, inspect: true, lift: null, back: false })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expectMount(drawBoard({ ...settings, fit: 0, net: 'TX', leads: lifted }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(/J9 · Socket · Not populated, estimated from its value · Pad 2 \/ TX/u);
@@ -665,7 +675,10 @@ it.effect('looking at a part moves no lead', () =>
   Effect.gen(function* () {
     const scene = yield* openBench(settled({}));
 
-    scene.mounted(drawBoard, { ...ring, inspect: true, lift: null }).expectNone();
+    scene
+      .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
+      .expectNone();
   }),
 );
 
@@ -727,6 +740,7 @@ it.effect('removing a part takes a confirmation, lifts its leads and empties its
       .resolve(SendAction, Component.noop)
       .loaded('repair', settled({ sequence: 2, leads: { ...leads, black: null } }))
       .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .click(HtmlLocator.role('button', { name: `Remove ${reference}…` }))
       .expectNone()
       .click(HtmlLocator.role('button', { name: 'Cancel' }))
@@ -761,6 +775,7 @@ it.effect('a part stays while the power is on', () =>
 
     scene
       .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expect(HtmlLocator.role('button', { name: `Remove ${reference}…` }))
       .toBeDisabled()
       .expect(HtmlLocator.role('group', { name: 'Rework' }))
@@ -774,6 +789,7 @@ it.effect('a finished repair offers no rework', () =>
 
     scene
       .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .expect(HtmlLocator.role('group', { name: 'Rework' }))
       .toBeAbsent();
   }),
@@ -793,6 +809,7 @@ it.effect('a lead on the body of a removed part is lifted too', () =>
     scene
       .mounted(drawBoard, { ...body, inspect: false, lift: null })
       .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .click(HtmlLocator.role('button', { name: `Remove ${reference}…` }))
       .click(HtmlLocator.role('button', { name: `Remove ${reference}` }))
       .resolve(SendAction, Component.noop)
@@ -810,6 +827,7 @@ it.effect('a question never turns into the opposite step', () =>
     scene
       .loaded('repair', removed)
       .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .click(HtmlLocator.role('button', { name: `Fit a new ${reference}…` }))
       .loaded('repair', settled({ sequence: 3 }, { problem: 'notReworkable' }))
       .expect(removal)
