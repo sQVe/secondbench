@@ -118,7 +118,7 @@ def success(slot, placements=None, **claims):
     found = {name: placement() for name in expected} | (placements or {})
     covered = blind_score.coverage(expected, found)
     covered |= {key: [] for key in ("packages", "resolvedPackages", "critical", "neutral", "missing", "unexpected")}
-    passed = dict(workers="pass", sessions="pass")
+    passed = dict(workers="pass")
     return dict(slot=slot, standalone="success", coverage=covered, contacts=sound_contacts(), isolation=passed)
 
 
@@ -160,7 +160,7 @@ class BlindTest(unittest.TestCase):
         self.fakes = dict(
             product=lambda: dict(STATE),
             toolchain=lambda: dict(chrome="1"),
-            preflight=lambda: dict(workers="pass", sessions="pass"),
+            preflight=lambda: dict(workers="pass"),
             worker=lambda raw: [dict(error="timeout", sha256="a", ms=1), dict(error="timeout", sha256="a", ms=1)],
         )
         started = patch.multiple(blind_run, **self.fakes)
@@ -648,7 +648,7 @@ class BlindTest(unittest.TestCase):
         doubtful = success(SLOTS[0])
         doubtful["contacts"]["withheldCenters"] = [[1, 2, False, ""]]
         self.assertEqual(result(doubtful)["result"], "pass")
-        for isolation in (dict(workers="pass"), dict(sessions="pass"), {}, dict(workers="pass", sessions="fail")):
+        for isolation in ({}, dict(workers="fail")):
             self.assertEqual(gates(success(SLOTS[0]) | dict(isolation=isolation)), ({"isolation"}, "unverified"))
 
     def test_a_share_passes_at_ninety_percent_and_is_never_rounded_up(self):
@@ -1023,7 +1023,7 @@ class BlindTest(unittest.TestCase):
         attempt = blind_run.worker(raw)[0]
         board = attempt.pop("preview")
         source = json.dumps(board).encode()
-        passed = dict(isolation=dict(workers="pass", sessions="pass"), attempts=[attempt] * 2)
+        passed = dict(isolation=dict(workers="pass"), attempts=[attempt] * 2)
         passed["projection"] = blind_run.digest(source)
         (output / "projection.json.gz").write_bytes(gzip.compress(source))
         sound = check(board, blind_inputs.inventory(raw), read(output / "probes.json"))

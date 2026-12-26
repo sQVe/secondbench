@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { stdin, stdout } from 'node:process';
 import { buffer } from 'node:stream/consumers';
 
-import { importLayout } from '../../server/previewWorker.ts';
+import { importLayout } from './importLayout.ts';
 
 const source = await buffer(stdin);
 
 const attempt = async () => {
   const start = performance.now();
 
-  const outcome = await importLayout(source, new AbortController().signal).then(
+  const outcome = await importLayout(source).then(
     (result) => (typeof result === 'string' ? { rejection: result } : { preview: result }),
     (error: unknown) => ({ error: error instanceof Error ? error.message : 'Unknown failure' }),
   );

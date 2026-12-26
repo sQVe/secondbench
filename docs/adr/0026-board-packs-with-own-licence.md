@@ -14,10 +14,6 @@ Each published board lives in `boards/<board>/` with its own `LICENSE` and notic
 its source revision, assets, parameter derivations and terms. The importer refuses a licence that is
 not on an allow-list. Published data never moves out of its pack.
 
-A private preview grants no publication rights. The worker takes one layout on stdin, writes it only
-inside its temporary filesystem and returns geometry to the requesting tab. We keep no server copy,
-import history or shared cache.
-
 ## Consequences
 
 Share-alike data stays separate from the MIT code, and each board's terms are clear on their own.

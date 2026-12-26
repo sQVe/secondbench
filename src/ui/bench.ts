@@ -4,7 +4,7 @@ import { Html } from 'effect/ui/html';
 
 import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
-import { Renderer, pick, coating, evidence, previewSummary } from './render/render.ts';
+import { Renderer, pick, coating, evidence } from './render/render.ts';
 
 const boardAreaSize = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
@@ -168,38 +168,10 @@ const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type
   return { back, net, scope, orientation };
 };
 
-const previewNotes = ({ omitted = [], outlineEstimated }: Board) => {
-  const files = omitted.includes('files') ? ['embedded files'] : [];
-  const images = omitted.includes('images') ? ['images'] : [];
-  const assets = [...files, ...images].join(' and ');
-  const notes: string[] = [];
-
-  if (outlineEstimated === 'edge') {
-    notes.push('Estimated outline. Some cutouts may be missing. Your file is unchanged.');
-  }
-
-  if (outlineEstimated === 'parts') {
-    notes.push(
-      'Your file has no board edge. This rectangle around the parts is an estimate. The real board can have another size and shape.',
-    );
-  }
-
-  if (assets) {
-    notes.push('This preview leaves out the ' + assets + ' in your layout.');
-  }
-
-  if (omitted.includes('fonts')) {
-    notes.push('Text in custom fonts may look different from KiCad.');
-  }
-
-  return notes.join(' ');
-};
-
 export const bench = Html.component({
   name: 'Bench',
   props: Schema.Struct({
     board: boardSchema,
-    privateView: Schema.optionalKey(Schema.Boolean),
     choices: Schema.Array(Schema.Struct({ title: Schema.String, href: Schema.String })),
   }),
   model: Schema.Struct({
@@ -283,7 +255,7 @@ export const bench = Html.component({
     },
   },
   view: (html, model) => {
-    const { board, choices, privateView } = html.props;
+    const { board, choices } = html.props;
 
     const sizeText =
       model.boardArea === null
@@ -436,30 +408,17 @@ export const bench = Html.component({
 
     const count = new Set([...board.parts, ...board.back.parts].map(footprintKey)).size;
 
-    const details =
-      privateView === true ? html.a.attr('href', '/').children('Close private preview') : terms;
-
-    const source = privateView === true ? 'Private layout' : 'Board pack';
-
-    const summary = privateView === true ? [html.p(previewSummary(board))] : [];
-
-    const notes = previewNotes(board);
-    const note = html.p.class('omissions').attr('role', 'note').children(notes);
-    const warning = notes ? [note] : [];
-
     const panel = html.aside(
-      ...warning,
       html.h2('Inspector'),
       html.p(describe(board, model.selection)),
       html.h2('Red probe'),
       html.p(contact(board, model.probe)),
       controls,
-      html.h2(source),
+      html.h2('Board pack'),
       html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
-      ...summary,
       html.p(coating(boardFace(board, model.back)).description),
       html.p('KiCad geometry · Estimated component finishes · No electrical simulation'),
-      details,
+      terms,
       html.h2('Open board'),
       ...links,
     );

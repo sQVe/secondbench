@@ -70,23 +70,6 @@ class PreviewTest(unittest.TestCase):
         self.assertTrue(parts[0]["footprintId"])
         self.assertNotIn("G***", [p["reference"] for p in board["parts"]])
 
-    def test_a_part_tells_the_extent_of_its_printed_drawing_in_its_own_frame(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
-        parts = "".join(
-            f"""(footprint "Lab:Marked" (layer "{side}.Cu") (at 26 {y} 90) (property "Reference" "X{side}"
-              (at 9 9) (layer "{side}.SilkS"))
-              (fp_line (start -1 -2) (end 3 -2) (stroke (width 0.1) (type solid)) (layer "{side}.SilkS"))
-              (fp_line (start 3 -2) (end 3 1) (stroke (width 0.1) (type solid)) (layer "{side}.SilkS")))"""
-            for side, y in (("F", 13), ("B", 17))
-        )
-        board = json.loads(preview(source.replace(b"(gr_rect ", parts.encode() + b" (gr_rect ", 1)).stdout)
-        layouts = {p["reference"]: p["layout"] for face in (board, board["back"]) for p in face["parts"] if "layout" in p}
-        for name in ("XF", "XB"):
-            box = layouts[name]["silkscreen"]
-            self.assertEqual((round(box["right"] - box["left"], 6), round(box["bottom"] - box["top"], 6)), (4, 3), name)
-        self.assertEqual({key: round(value, 6) for key, value in layouts["XF"]["silkscreen"].items()},
-                         dict(left=-1, top=-2, right=3, bottom=1))
-
     def test_maskless_copper_is_preserved_without_changing_the_assembly(self):
         source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b"thru_hole oval" in line)
@@ -654,10 +637,9 @@ class PreviewTest(unittest.TestCase):
     def test_no_edge_cuts(self):
         layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
         bare = layout.replace(b'"Edge.Cuts"', b'"Dwgs.User"')
-        offer, estimate, empty = previews([(bare,), (bare, "estimate-outline"), (b"(kicad_pcb (version 20221018))",)])
-        self.assertEqual((offer.returncode, estimate.returncode), (16, 0), estimate.stderr)
+        refused, estimate, empty = previews([(bare,), (bare, "estimate-outline"), (b"(kicad_pcb (version 20221018))",)])
+        self.assertEqual((refused.returncode, refused.stdout, estimate.returncode), (16, b"", 0), estimate.stderr)
         board, plain = json.loads(estimate.stdout), json.loads(preview(layout).stdout)
-        self.assertEqual(json.loads(offer.stdout), dict(basis="parts", width=board["width"], height=board["height"]))
         self.assertEqual(board["outlineEstimated"], "parts")
         self.assertEqual([len(ring) for ring in board["outline"]], [4])
         lands = [spot for face in (board, board["back"]) for part in face["parts"] for pad in part["pads"]
@@ -668,13 +650,14 @@ class PreviewTest(unittest.TestCase):
         area = b"""(zone (net 1) (net_name "K") (layer "F.Cu") (hatch edge 0.5) (connect_pads (clearance 0.2))
           (min_thickness 0.2) (fill (thermal_gap 0.2) (thermal_bridge_width 0.3))
           (polygon (pts (xy 0 0) (xy 60 0) (xy 60 50) (xy 0 50))))"""
-        wide = preview(bare.rstrip()[:-1] + area + b")")
-        self.assertEqual(json.loads(wide.stdout), dict(basis="parts", width=62, height=52), wide.stderr)
+        wide = json.loads(preview(bare.rstrip()[:-1] + area + b")", "estimate-outline").stdout)
+        self.assertEqual((wide["width"], wide["height"]), (62, 52))
         keepout = b"""(footprint "a:b" (layer "F.Cu") (at 25 15) (zone (net 0) (net_name "") (layer "F.Cu") (hatch edge 0.5)
           (connect_pads (clearance 0)) (min_thickness 0.2) (fill (thermal_gap 0.2) (thermal_bridge_width 0.3))
           (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed) (footprints allowed))
           (polygon (pts (xy 0 0) (xy 90 0) (xy 90 80) (xy 0 80)))))"""
-        self.assertEqual(preview(bare.rstrip()[:-1] + keepout + b")").stdout, preview(bare).stdout)
+        kept = json.loads(preview(bare.rstrip()[:-1] + keepout + b")", "estimate-outline").stdout)
+        self.assertEqual(kept["outline"], board["outline"])
         names = [[p["reference"] for p in found["parts"]] for found in (board, plain)]
         self.assertEqual(*names)
         self.assertEqual((empty.returncode, empty.stdout), (11, b""))
@@ -811,7 +794,7 @@ class PreviewTest(unittest.TestCase):
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertEqual(bool(result.stdout), code == 0)
 
-    def test_an_open_outline_is_offered_then_estimated_from_its_outer_edge(self):
+    def test_an_open_outline_is_refused_or_estimated_from_its_outer_edge(self):
         gapped, hole = lines(rectangle(*OUTER, (0, 0.036))), lines(rectangle(*CUTOUT))
         curved = [edge("curve", [(20, 13), (20, 11), (21, 10), (23, 10)]), lines([(23, 10), (33, 10), (33, 20), (20, 20), (20, 13.036)])]
         whole, cut = OUTER[2] * OUTER[3], OUTER[2] * OUTER[3] - CUTOUT[2] * CUTOUT[3]
@@ -828,18 +811,17 @@ class PreviewTest(unittest.TestCase):
             "cutout that crosses the edge": (whole + 6, [gapped, lines(rectangle(31, 13, 4, 3))]),
             "frame around the board": (17 * 14, [lines(rectangle(18, 8, 17, 14, (0, 0.036))), lines(rectangle(*OUTER))]),
         }
-        offers = previews([(outlined(*edges),) for _, edges in cases.values()])
+        refusals = previews([(outlined(*edges),) for _, edges in cases.values()])
         estimates = previews([(outlined(*edges), "estimate-outline") for _, edges in cases.values()])
 
         def area(ring):
             return abs(sum(p["x"] * q["y"] - q["x"] * p["y"] for p, q in zip(ring, ring[1:] + ring[:1]))) / 2
 
-        for (name, (expected, _)), offer, estimate in zip(cases.items(), offers, estimates, strict=True):
+        for (name, (expected, _)), refused, estimate in zip(cases.items(), refusals, estimates, strict=True):
             with self.subTest(name):
-                self.assertEqual((offer.returncode, estimate.returncode), (16, 0), estimate.stderr)
+                self.assertEqual((refused.returncode, refused.stdout, estimate.returncode), (16, b"", 0), estimate.stderr)
                 board = json.loads(estimate.stdout)
                 self.assertEqual(board["outlineEstimated"], "edge")
-                self.assertEqual(json.loads(offer.stdout), {side: board[side] for side in ("width", "height")} | dict(basis="edge"))
                 edge_, *cutouts = sorted(map(area, board["outline"]), reverse=True)
                 self.assertAlmostEqual(edge_ - sum(cutouts), expected, delta=0.1)
 

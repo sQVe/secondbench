@@ -89,7 +89,7 @@ const bodyNotes = (part: Part, info: ReturnType<typeof resolvePlacement>, leads:
 
 // The shape does not show this type, so say it in words.
 const typeNote = (part: Part, info: ReturnType<typeof resolvePlacement>) => {
-  const type = part.fit?.corrected === true ? undefined : part.fit?.type;
+  const type = part.fit?.type;
 
   return type !== undefined && info.shape === 'estimated' && info.body?.kind === type
     ? 'Estimated type ' + finishName(part, type)
@@ -119,10 +119,6 @@ const populationNotes = (part: Part, owner: Part, info: ReturnType<typeof resolv
 const absence = (part: Part | undefined) => {
   if (part?.layout?.dnp === true) {
     return ' · Not populated';
-  }
-
-  if (part?.layout?.dnpEvidence === 'user') {
-    return ' · Not populated, as you said';
   }
 
   if (part?.layout?.dnpEvidence !== undefined) {
@@ -167,9 +163,6 @@ const addsLeads = (board: Board, part: Part, back: boolean) => {
 const leadNotes = (info: ReturnType<typeof resolvePlacement>, leads: boolean) =>
   info.terminals === 'geometry' || leads ? ['Estimated leads'] : [];
 
-const answerNote = ({ named }: NonNullable<Part['fit']>) =>
-  named === true ? "Size from you, kind from the part's name" : 'Kind and size from you';
-
 /** Describe a part on one face. Pass the whole board, not one of its faces. */
 export const evidence = (board: Board, part: Part, back: boolean): string => {
   const assembly = assembled(board, part, back);
@@ -185,7 +178,7 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
   // Paste can place a body on the face that lacks the footprint's own facts.
   const owner = (part.mounted ? assembly : undefined) ?? part;
 
-  const mounting = part.fit?.corrected === true ? answerNote(part.fit) : placementNote(part);
+  const mounting = placementNote(part);
 
   if (mounting !== undefined) {
     notes.push(mounting);
@@ -216,87 +209,4 @@ export const evidence = (board: Board, part: Part, back: boolean): string => {
   }
 
   return notes.map((note) => ' · ' + note).join('');
-};
-
-const quantity = (count: number, one: string, other: string) =>
-  count + ' ' + (count === 1 ? one : other);
-
-const unfitted = ({ layout }: Part) => {
-  if (layout?.dnp === true || layout?.dnpEvidence === 'user') {
-    return 'dnp';
-  }
-
-  return layout?.dnpEvidence === undefined ? undefined : 'estimatedDnp';
-};
-
-const outcome = (board: Board, part: Part, back: boolean) => {
-  const absent = unfitted(part);
-
-  if (absent) {
-    return absent;
-  }
-
-  if (!part.mounted || (part.layout?.role ?? 'unknown') !== 'unknown') {
-    return 'bare';
-  }
-
-  const info = resolvePlacement(board, part, back);
-
-  if (info.terminals !== 'unknown') {
-    return 'estimated';
-  }
-
-  if (info.shape === 'estimated') {
-    return 'envelope';
-  }
-
-  return part.pads.length > 0 ? 'unknown' : 'bare';
-};
-
-const summaries = new WeakMap<Board, string>();
-
-export const previewSummary = (board: Board): string => {
-  const saved = summaries.get(board);
-
-  if (saved !== undefined) {
-    return saved;
-  }
-
-  const counts = { estimated: 0, envelope: 0, unknown: 0, dnp: 0, estimatedDnp: 0, bare: 0 };
-
-  // A through pad is present on both faces. Count only the assembly side.
-  for (const [back, side] of [
-    [false, board],
-    [true, board.back],
-  ] as const) {
-    for (const part of side.parts) {
-      counts[outcome(board, part, back)]++;
-    }
-  }
-
-  const notes = [quantity(counts.estimated, 'estimated body', 'estimated bodies')];
-
-  if (counts.envelope > 0) {
-    notes.push(quantity(counts.envelope, 'envelope', 'envelopes'));
-  }
-
-  if (counts.unknown > 0) {
-    notes.push(
-      quantity(counts.unknown, 'footprint shown as pads only', 'footprints shown as pads only'),
-    );
-  }
-
-  if (counts.dnp > 0) {
-    notes.push(counts.dnp + ' DNP');
-  }
-
-  if (counts.estimatedDnp > 0) {
-    notes.push(counts.estimatedDnp + ' estimated DNP');
-  }
-
-  const result = notes.join(' · ');
-
-  summaries.set(board, result);
-
-  return result;
 };

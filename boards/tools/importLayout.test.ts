@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, expect, it } from '@effect/vitest';
 import { vi } from 'vitest';
 
-import { MissingKicadError, importPreview } from './previewWorker.ts';
+import { importLayout } from './importLayout.ts';
 
 type Callback = (error: Error, stdout: string) => void;
 
@@ -23,20 +23,11 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-/** End the importer with this error, before or after the visitor leaves. */
-const ending = (error: Ending, leave = false) => {
-  const kill = vi.fn<() => boolean>();
-  const child = { kill, once: vi.fn<() => void>(), stdin: null };
-  const visitor = new AbortController();
-
-  vi.mocked(execFile).mockReturnValueOnce(child as unknown as ChildProcess);
-  const result = importPreview(Buffer.from('layout'), visitor.signal);
+/** End the importer with this error. */
+const ending = (error: Ending) => {
+  vi.mocked(execFile).mockReturnValueOnce({ stdin: null } as unknown as ChildProcess);
+  const result = importLayout(Buffer.from('layout'));
   const done = vi.mocked(execFile).mock.lastCall?.at(-1) as unknown as Callback;
-
-  if (leave) {
-    visitor.abort();
-    expect(kill).toHaveBeenCalledWith('SIGKILL');
-  }
 
   done(Object.assign(new Error('stopped'), error), '');
 
@@ -49,7 +40,7 @@ const flooded = { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', killed: true };
 it('explains a layout that was stopped for its time, memory or output', async () => {
   const slow = 'This layout needs more time than a preview allows.';
   const heavy = 'This layout was stopped, probably because it needs too much memory.';
-  const large = 'The finished preview is too large to send to the browser.';
+  const large = 'The finished preview is too large.';
 
   await expect(ending(stopped)).resolves.toBe(slow);
   await expect(ending({ code: null, killed: false, signal: 'SIGTERM' })).resolves.toBe(heavy);
@@ -66,6 +57,7 @@ it('names each limit of the importer in its own words', async () => {
     12: 'board outline has too many points',
     14: 'drilled holes and slots',
     15: 'too large for a preview, even without its embedded files',
+    16: 'cannot close the board outline',
     17: 'larger than 32 MiB',
     18: 'nested too deeply',
     19: 'too many entries',
@@ -84,39 +76,24 @@ it('names each limit of the importer in its own words', async () => {
   }
 });
 
-it('blames the layout neither for a missing importer nor for a visitor who left', async () => {
+it('never blames the layout for a missing importer', async () => {
   const unavailable = 'The isolated importer is unavailable.';
 
   await expect(ending({ code: 'ENOENT', killed: false })).rejects.toThrow(unavailable);
-  await expect(ending(stopped, true)).rejects.toThrow(unavailable);
-  await expect(ending({ code: 27, killed: false })).rejects.toBeInstanceOf(MissingKicadError);
-});
-
-it('never runs an import for a visitor who had already left', async () => {
-  const kill = vi.fn<() => boolean>();
-  const child = { kill, once: vi.fn<() => void>(), stdin: null };
-
-  vi.mocked(execFile).mockReturnValueOnce(child as unknown as ChildProcess);
-  const result = importPreview(Buffer.from('layout'), AbortSignal.abort());
-  const done = vi.mocked(execFile).mock.lastCall?.at(-1) as unknown as Callback;
-
-  expect(kill).toHaveBeenCalledWith('SIGKILL');
-  done(Object.assign(new Error('stopped'), stopped), '');
-  await expect(result).rejects.toThrow('The isolated importer is unavailable.');
+  await expect(ending({ code: 27, killed: false })).rejects.toThrow('KiCad 10 is missing');
 });
 
 it('keeps the reason when the importer stops reading early', async () => {
   const stdin = new PassThrough();
-  const child = { kill: vi.fn<() => boolean>(), once: vi.fn<() => void>(), stdin };
+  const child = { stdin };
 
   vi.mocked(execFile).mockReturnValueOnce(child as unknown as ChildProcess);
-  const result = importPreview(Buffer.from('layout'), new AbortController().signal);
+  const result = importLayout(Buffer.from('layout'));
   const done = vi.mocked(execFile).mock.lastCall?.at(-1) as unknown as Callback;
 
   stdin.emit('error', new Error('write EPIPE'));
   done(Object.assign(new Error('stopped'), { code: 17, killed: false }), '');
   await expect(result).resolves.toContain('larger than 32 MiB');
-  expect(child.kill).not.toHaveBeenCalled();
 });
 
 it('starts each import in a scope with fixed limits', async () => {

@@ -4,7 +4,6 @@
     "server/server.ts",
     "boards/tools/measure.ts",
     "boards/tools/trial.ts",
-    "boards/tools/assisted.ts",
     "boards/tools/blind.ts",
     "boards/tools/views.ts",
     "boards/tools/viewPage.ts"

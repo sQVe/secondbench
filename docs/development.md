@@ -24,25 +24,15 @@
 8. Set your editor to start `pnpm exec effect-tsgo tsc --lsp --stdio` as its only TypeScript
    language server, so it shows the same Effect diagnostics as the check.
 
-## Try a private layout
+## Run the importer tests
 
-This is a tool for the owner. Learners open only the boards in the library.
-
-Run `pnpm dev` on Linux with KiCad 10, its system Python bindings and a systemd user session. Open
-`http://localhost:5173/?preview` and request a sign-in link. For local development Better Auth
-writes the link to the owner-only file shown on screen. Open the link within five minutes.
-
-Choose one `.kicad_pcb` file up to 32 MiB. The preview leaves out embedded files and images and says
-so. Text in custom fonts may look different. If KiCad can't close the board outline, the page offers
-an estimate for that preview only. Before the board opens, you can correct the footprints whose
-bodies matter most, or open it with estimates. Close the preview or reload to discard it. It expires
-after 30 minutes. The development server accepts only localhost. Run `check.py`, `check_curate.py`,
+The importer in `boards/tools` is a tool for the owner. Its tests need Linux with KiCad 10, its
+system Python bindings and a systemd user session. Run `check.py`, `check_curate.py`,
 `check_population.py`, `check_leadless.py`, `check_passives.py`, `check_drilled.py`,
 `check_modules.py`, `check_plugged.py`, `check_housings.py`, `check_families.py`,
 `check_named_cases.py`, `check_unnamed_cases.py`, `check_other_side.py`, `check_sockets.py`,
 `check_key_switch.py`, `check_key_socket.py`, `check_designators.py`, `check_loose_header.py`,
-`check_carrier_socket.py`, `check_mini_fit.py` and `check_lying_button.py` in `boards/tools` with
-`python3 -I` for the offline importer tests.
+`check_carrier_socket.py`, `check_mini_fit.py` and `check_lying_button.py` there with `python3 -I`.
 
 ## Update a branch
 
