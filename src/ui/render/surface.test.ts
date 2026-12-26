@@ -39,7 +39,7 @@ const front: Display = {
   net: board.parts.flatMap(({ pads }) => pads.map(({ net }) => net)).find(Boolean) ?? '',
   leads: { red: probe, black: null },
   removedParts: [],
-  lighting: { diffused: true, brightness: 100, reflection: 80, angle: 16 },
+  lighting: { brightness: 100, reflection: 80, angle: 16 },
   mode: 'Microscope',
 };
 

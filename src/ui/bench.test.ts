@@ -15,7 +15,7 @@ const settings = {
   mode: 'Microscope',
   linked: true,
   back: false,
-  lighting: { diffused: true, brightness: 100, reflection: 80, angle: 0 },
+  lighting: { brightness: 100, reflection: 80, angle: 0 },
   removedParts: [],
 } as const;
 
@@ -280,22 +280,6 @@ it.effect('keeps a probe when entering 3D and lifts it on F', () =>
   }),
 );
 
-it.effect('switches to direct light and restores the diffuser on reset', () =>
-  Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
-    const initial = { ...settings, fit: 0, leads: lifted };
-    const direct = { ...initial, lighting: { ...initial.lighting, diffused: false } };
-
-    scene
-      .expectMount(measureBoardArea())
-      .expectMount(drawBoard(initial))
-      .click(HtmlLocator.role('button', { name: 'Direct' }))
-      .expectMount(drawBoard(direct))
-      .click(HtmlLocator.role('button', { name: 'Reset light' }))
-      .expectMount(drawBoard(initial));
-  }),
-);
-
 it.effect('selects either face from the toolbar and keeps the Lighting panel', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(bench, { board, choices: [], isRepair: false });
@@ -308,6 +292,10 @@ it.effect('selects either face from the toolbar and keeps the Lighting panel', (
       .expectMount(drawBoard({ ...initial, back: true }))
       .click(HtmlLocator.role('button', { name: 'Front' }))
       .expectMount(drawBoard(initial))
+      .expect(HtmlLocator.role('button', { name: 'Direct' }))
+      .toBeAbsent()
+      .expect(HtmlLocator.role('button', { name: 'Diffused' }))
+      .toBeAbsent()
       .expect(HtmlLocator.role('heading', { name: 'Lighting' }))
       .toHaveText('Lighting');
   }),

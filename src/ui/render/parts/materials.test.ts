@@ -100,7 +100,6 @@ it('attenuates both plated faces and mixed STEP metal without applying studio li
   const light = microscope(renderer, scene, boost);
 
   const settings = {
-    diffused: true,
     brightness: 100,
     reflection: 40,
     angle: 0,
@@ -123,7 +122,7 @@ it('attenuates both plated faces and mixed STEP metal without applying studio li
   light.adjust({ ...settings, reflection: 0 });
   expect(light.glare.value).toBe(0);
   expect(chip.material.metalness).toBe(1);
-  light.adjust({ ...settings, diffused: false, reflection: 80 });
+  light.adjust({ ...settings, reflection: 80 });
   expect(light.glare.value).toBe(1);
   expect(chip.material.envMap).toBe(scene.environment);
   expect(front.envMap).toBeNull();
