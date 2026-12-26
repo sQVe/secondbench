@@ -26,6 +26,7 @@ interface Hit {
 
 interface Selected<Message> {
   readonly location: Place | null;
+  readonly volts: number | undefined;
   /** The net whose connection is lit on the board. */
   readonly net: string;
   /** Light the connection of another net. */
@@ -133,7 +134,7 @@ const othersText = ({ others }: Connection) => {
 const connectionList = <Message>(
   h: Html.H<Message>,
   connections: readonly Connection[],
-  { net, light }: Selected<Message>,
+  { net, light, volts }: Selected<Message>,
 ) => {
   if (connections.length === 0) {
     return h.p('No copper joins this to another part.');
@@ -152,13 +153,19 @@ const connectionList = <Message>(
   const lit = connections.find((connection) => connection.net === net);
   const isShared = lit !== undefined && lit.others.length > 0;
   const shared = 'A voltage measured on any lit pad is the same for all of these parts.';
+
+  const reference =
+    typeof volts === 'number'
+      ? h.p(h.strong(`Working board · ${volts.toFixed(2)} V to ground (estimated)`))
+      : null;
+
   const lesson = isShared ? h.p(shared) : null;
 
   return h.div
     .class('connections')
     .attr('role', 'group')
     .attr('aria-label', 'Connections')
-    .children(...rows, lesson);
+    .children(...rows, reference, lesson);
 };
 
 /** What the inspected part is, what it does and what shares its connections. */

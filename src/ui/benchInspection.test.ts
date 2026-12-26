@@ -4,6 +4,7 @@ import { Component } from 'effect/ui';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 
 import board from '../../boards/ap3012k/board.json';
+import pack from '../../boards/ap3012k/pack.json';
 import type { PlayerBench } from '../core/api.ts';
 import type { BenchState } from '../core/bench.ts';
 import { bench, drawBoard, measureBoardArea } from './bench.ts';
@@ -62,7 +63,12 @@ const padOf = (name: string, number: string) => {
 const connections = HtmlLocator.role('group', { name: 'Connections' });
 
 const openBoost = Effect.fnUntraced(function* (state: BenchState) {
-  const scene = yield* HtmlScene.make(bench, { board: board, choices: [], isRepair: true });
+  const scene = yield* HtmlScene.make(bench, {
+    board,
+    estimatedVolts: pack.estimatedVolts,
+    choices: [],
+    isRepair: true,
+  });
 
   return scene.expectMount(measureBoardArea()).loaded('repair', state);
 });
@@ -130,5 +136,19 @@ it.effect('the state of a repair changes nothing about its connections', () =>
       .loaded('repair', changed)
       .expect(HtmlLocator.role('button', { name: /^Pad 2/u }))
       .toHaveText(text);
+  }),
+);
+
+it.effect('shows the working voltage to ground for the selected connection', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBoost(settled({}));
+
+    scene
+      .mounted(drawBoard, { ...padOf('D2', '2'), inspect: true, lift: null })
+      .expect(connections)
+      .toHaveText(/Working board · 3[.]30 V to ground \(estimated\)/u)
+      .click(HtmlLocator.role('button', { name: /^Pad 1/u }))
+      .expect(connections)
+      .toHaveText(/Working board · 5[.]04 V to ground \(estimated\)/u);
   }),
 );

@@ -17,6 +17,10 @@ of each part and the reason why a part has none. It adds no nets of its own: the
 nets of the layout. Each file in `cases/` is a repair with its complaint, fault and goal. The
 importer refuses a licence that is not on an allow-list. Published data never moves out of its pack.
 
+The pack may list estimated DC voltages to ground from a working board at its normal supply with no
+external load. Check them against the simulation at the precision shown. This keeps the reference
+the same in every repair without giving the browser a circuit or a fault.
+
 ## Consequences
 
 Share-alike data stays separate from the MIT code, and each board's terms are clear on their own.

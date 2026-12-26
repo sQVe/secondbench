@@ -2,7 +2,9 @@ import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
+import boostBoard from '../../boards/ap3012k/board.json' with { type: 'json' };
 import wiring from '../../boards/ap3012k/circuit.json' with { type: 'json' };
+import boostPack from '../../boards/ap3012k/pack.json' with { type: 'json' };
 import { parseCircuit } from '../../src/core/circuit.ts';
 import type { CircuitElement } from '../../src/core/circuit.ts';
 import { ap3012kCircuit, ap3012kStates, modelValue } from '../../tests/ap3012k.ts';
@@ -180,6 +182,21 @@ const solveBoost = Effect.fnUntraced(function* (
 });
 
 const { healthy } = ap3012kStates;
+
+it.effect('publishes only voltages from the working board with no external load', () =>
+  Effect.gen(function* () {
+    const { voltsOf } = yield* solveBoost(healthy);
+    const nets = [...boostBoard.nets, ...boostBoard.back.nets];
+
+    const readings = nets.flatMap(({ net }) => {
+      const volts = voltsOf(net);
+
+      return Number.isFinite(volts) ? [[net, Number(volts.toFixed(2))]] : [];
+    });
+
+    expect(Object.fromEntries(readings)).toEqual(boostPack.estimatedVolts);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 describe('boost regulator template', () => {
   it.effect.each([[10e3], [1e3], [300], [100], [50]] as const)(
