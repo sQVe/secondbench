@@ -390,7 +390,13 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
 
   const title = 'board';
   const whole = yield* parseCircuit({ title, elements: [...supply, ...elements.flat()] });
-  const circuit = yield* parseCircuit({ title, elements: withoutFloating(whole.elements) });
+  const held = withoutFloating(whole.elements);
+
+  if (held.length === 0) {
+    return yield* invalid('No part of the board has a path to ground.');
+  }
+
+  const circuit = yield* parseCircuit({ title, elements: held });
 
   return { circuit, nodeOf: nodeOfNet };
 });

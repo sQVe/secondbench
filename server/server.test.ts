@@ -271,7 +271,6 @@ it.effect('shutdown does not wait for a stalled command', () =>
 
     const closing = yield* startShutdown(scope);
 
-    yield* TestClock.adjust('20 seconds');
     yield* Fiber.join(closed);
     yield* Fiber.join(closing);
   }),

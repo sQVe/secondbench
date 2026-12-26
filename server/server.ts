@@ -44,14 +44,8 @@ const benchHandlers = BenchRpcs.toLayer(
 
 // The Effect RPC client ends its address with a slash.
 const rpcTarget = /^\/rpc\/?$/;
-const statusTooLarge = 413;
 const maximumBodyKibibytes = 16;
 const maximumBody = ByteSize.kibibytes(maximumBodyKibibytes);
-
-const tooLarge = HttpServerResponse.text('request too large', {
-  status: statusTooLarge,
-  contentType: 'text/plain',
-});
 
 const serveBench = RpcServer.toHttpEffect(BenchRpcs).pipe(
   Effect.provide(Layer.merge(benchHandlers, RpcSerialization.layerJson)),
@@ -68,10 +62,7 @@ const route = Effect.fnUntraced(function* (answerRpc: HttpAnswer) {
     // A handler ignores interruption, so without this a stalled body would hold up the shutdown.
     return yield* Effect.interruptible(request.text).pipe(
       Effect.provideService(HttpIncomingMessage.MaxBodySize, maximumBody),
-      Effect.matchEffect({
-        onFailure: () => Effect.succeed(tooLarge),
-        onSuccess: () => answerRpc,
-      }),
+      Effect.andThen(answerRpc),
     );
   }
 

@@ -207,6 +207,15 @@ describe('boardCircuit', () => {
     }),
   );
 
+  it.effect('refuses a board where nothing has a path to ground', () =>
+    Effect.gen(function* () {
+      const state = { supplyVolts: undefined, openParts: new Set(['D1']) };
+      const error = yield* Effect.flip(build(wiringInput, state));
+
+      expect(error).toHaveProperty('reason', 'No part of the board has a path to ground.');
+    }),
+  );
+
   it.effect('gives nets that a jumper joins one node and never uses their names', () =>
     Effect.gen(function* () {
       const { nodeOf } = yield* build();

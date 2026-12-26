@@ -31,8 +31,14 @@ export const ap3012kCircuit = Effect.fnUntraced(function* (
 export const modelValue = Effect.fnUntraced(function* (model: string, field: string) {
   const models = yield* readPartModels();
 
-  const values: Readonly<Record<string, { readonly value: number }>> =
-    models.get(model)?.values ?? {};
+  const values: Readonly<Record<string, { readonly value: number }>> | undefined =
+    models.get(model)?.values;
 
-  return values[field]?.value ?? Number.NaN;
+  const entry = values?.[field];
+
+  if (entry === undefined) {
+    return yield* Effect.die(new Error(`The model ${model} has no value ${field}.`));
+  }
+
+  return entry.value;
 });
