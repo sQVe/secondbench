@@ -525,7 +525,7 @@ it('compiles the scene once for each context, not on every draw', () => {
 
     for (let draw = 0; draw < 2; draw++) {
       render.mockClear();
-      screen.draw(camera);
+      screen.draw(camera, true);
       expect(render).toHaveBeenCalledWith(scene, camera);
       expect(compile).toHaveBeenCalledTimes(1);
     }
