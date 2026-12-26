@@ -11,6 +11,7 @@ const initialDisplay: Display = {
   fit: 0,
   net: '',
   leads: { red: null, black: null },
+  removedParts: [],
   lighting: { brightness: 100, reflection: 80, angle: 0 },
   mode: 'Microscope',
 };

@@ -12,9 +12,17 @@ import {
 
 import board from '../../../boards/ap3012k/board.json';
 import { fakeContext } from './fixtures/fakeContext.ts';
-import { lightingChanges, microscope } from './lighting.ts';
+import { lightingChanges, microscope, reflections } from './lighting.ts';
 
-const front = { angle: 0, rotation: 0, populated: true, brightness: 100, reflection: 80 };
+const front = {
+  angle: 0,
+  rotation: 0,
+  populated: true,
+  removed: '',
+  brightness: 100,
+  reflection: 80,
+};
+
 const idle = { lamp: false, shadow: false, exposure: false, reflection: false };
 const all = { lamp: true, shadow: true, exposure: true, reflection: true };
 
@@ -28,8 +36,31 @@ it.each([
   ['interrupted flip', { ...front, rotation: 1.5 }, front, { ...idle, shadow: true }],
   ['Boardview', front, { ...front, populated: false }, { ...idle, shadow: true }],
   ['Microscope', { ...front, populated: false }, front, { ...idle, shadow: true }],
+  [
+    'a removed part',
+    front,
+    { ...front, removed: 'L1' },
+    { ...idle, shadow: true, reflection: true },
+  ],
 ] as const)('updates lighting for %s', (_reason, before, after, expected) => {
   expect(lightingChanges(before, after)).toEqual(expected);
+});
+
+it('gives metal that joins the board later the same reflections as the rest', () => {
+  const scene = new Scene();
+  const first = new MeshStandardMaterial({ metalness: 0.8 });
+  const late = new MeshStandardMaterial({ metalness: 0.8 });
+  const reflect = reflections(scene);
+
+  scene.environment = new Texture();
+  scene.add(new Mesh(new PlaneGeometry(), first));
+  reflect(0.5);
+  scene.add(new Mesh(new PlaneGeometry(), late));
+  reflect(0.5);
+
+  expect(late.envMap).toBe(scene.environment);
+  expect(first.metalness).toBe(0.4);
+  expect(late.metalness).toBe(0.4);
 });
 
 const trackTextures = () => {

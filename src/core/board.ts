@@ -242,3 +242,27 @@ export const footprintKey = (placement: Part): string =>
 
 export const boardFace = (board: Board, back: boolean): Board =>
   back ? { ...board, ...board.back } : board;
+
+const emptied = ({
+  estimatedTerminals: _terminals,
+  estimatedTail: _tail,
+  estimatedBody: _body,
+  fit: _fit,
+  ...bare
+}: Part): Part => ({ ...bare, mounted: false, models: [] });
+
+/** The board after these parts came off. Their pads stay. */
+export const withoutParts = (board: Board, references: readonly string[]): Board => {
+  if (references.length === 0) {
+    return board;
+  }
+
+  const strip = (parts: readonly Part[]) =>
+    parts.map((item) => (references.includes(item.reference) ? emptied(item) : item));
+
+  return {
+    ...board,
+    parts: strip(board.parts),
+    back: { ...board.back, parts: strip(board.back.parts) },
+  };
+};

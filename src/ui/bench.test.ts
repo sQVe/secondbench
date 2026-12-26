@@ -16,6 +16,7 @@ const settings = {
   linked: true,
   back: false,
   lighting: { brightness: 100, reflection: 80, angle: 0 },
+  removedParts: [],
 } as const;
 
 const lifted = { red: null, black: null };
@@ -700,5 +701,70 @@ it.effect('the next action moves a lead whose move failed', () =>
       )
       .resolve(SendAction, Component.noop)
       .resolve(SendAction, Component.noop);
+  }),
+);
+
+const ringPart = board.parts.find(({ pads }) => pads.some(({ id }) => id === ring.padId));
+const reference = ringPart?.reference ?? '';
+
+it.effect('removing a part takes a confirmation, lifts its leads and empties its place', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 1 }));
+    const removed = { sequence: 3, removedParts: [reference] };
+
+    scene
+      .mounted(drawBoard, { ...ring, inspect: false, lift: null })
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 2, leads: { ...leads, black: null } }))
+      .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .click(HtmlLocator.role('button', { name: `Remove ${reference}…` }))
+      .expectNone()
+      .click(HtmlLocator.role('button', { name: 'Cancel' }))
+      .click(HtmlLocator.role('button', { name: `Remove ${reference}…` }))
+      .click(HtmlLocator.role('button', { name: `Remove ${reference}` }))
+      .expectExact(
+        sends({ _tag: 'placeLead', lead: 'red', pad: null }),
+        sends({ _tag: 'removePart', part: reference }),
+      )
+      .resolve(SendAction, Component.noop)
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled(removed))
+      .expectMount(
+        drawBoard({
+          ...settings,
+          fit: 0,
+          net: ringPart?.pads.find(({ id }) => id === ring.padId)?.net ?? '',
+          leads: lifted,
+          removedParts: [reference],
+        }),
+      )
+      .click(HtmlLocator.role('button', { name: `Fit a new ${reference}…` }))
+      .click(HtmlLocator.role('button', { name: `Fit a new ${reference}` }))
+      .expectExact(sends({ _tag: 'fitPart', part: reference }))
+      .resolve(SendAction, Component.noop);
+  }),
+);
+
+it.effect('a part stays while the power is on', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 1, isPowered: true }));
+
+    scene
+      .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .expect(HtmlLocator.role('button', { name: `Remove ${reference}…` }))
+      .toBeDisabled()
+      .expect(HtmlLocator.role('group', { name: 'Rework' }))
+      .toHaveText(/Switch off the power/u);
+  }),
+);
+
+it.effect('a finished repair offers no rework', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 1, finish: { _tag: 'repaired' } }));
+
+    scene
+      .mounted(drawBoard, { ...ring, inspect: true, lift: null })
+      .expect(HtmlLocator.role('group', { name: 'Rework' }))
+      .toBeAbsent();
   }),
 );

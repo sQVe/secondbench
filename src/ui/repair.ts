@@ -7,7 +7,16 @@ import { action as actionSchema } from '../core/api.ts';
 import type { Action, Leads, PlayerBench } from '../core/api.ts';
 import { applyPending, benchState, meterDisplay } from '../core/bench.ts';
 import type { BenchState, MeterDisplay } from '../core/bench.ts';
+import type { Part } from '../core/board.ts';
 import { Desk } from '../core/desk.ts';
+
+interface ReworkChoice<Message> {
+  /** Whether the learner chose the step and must confirm it. */
+  readonly isAsked: boolean;
+  /** Ask to confirm the step for this part, or for none. */
+  readonly ask: (part: string | null) => Message;
+  readonly act: (action: Action) => Message;
+}
 
 export class RepairState extends Query.StreamService<RepairState>()('bench/RepairState', {
   success: benchState,
@@ -194,6 +203,42 @@ export const rack = <Message>(
       warning,
       restart,
     );
+};
+
+/** Take the part off, or fit a new one on its empty place. Each is a step of its own. */
+export const rework = <Message>(
+  h: Html.H<Message>,
+  state: BenchState,
+  { reference, value, mounted, pads }: Part,
+  { isAsked, ask, act }: ReworkChoice<Message>,
+): View.Content<Message> | null => {
+  const { removedParts, fittedParts, isPowered } = applyPending(state);
+
+  // Test points and fiducials have one pad. The server refuses any other part that must stay.
+  if (!mounted || pads.length < 2 || !takesActions(state)) {
+    return null;
+  }
+
+  const isEmpty = removedParts.includes(reference);
+  const fitted = fittedParts.includes(reference) ? 'You fitted a new part here.' : '';
+  const place = isEmpty ? 'This place is empty.' : fitted;
+  const note = isPowered ? 'Switch off the power to replace parts.' : place;
+  const step = isEmpty ? `Fit a new ${reference}` : `Remove ${reference}`;
+  const group = h.div.class('rework').attr('role', 'group').attr('aria-label', 'Rework');
+  const text = h.p(note);
+
+  if (!isAsked || isPowered) {
+    const start = h.button.disabled(isPowered).on('click', ask(reference)).children(`${step}…`);
+
+    return group.children(text, start);
+  }
+
+  const action: Action = { _tag: isEmpty ? 'fitPart' : 'removePart', part: reference };
+  const question = h.p(`${step} (${value})? Leads on this part are lifted.`);
+  const confirm = h.button.class('confirm').on('click', act(action)).children(step);
+  const cancel = h.button.on('click', ask(null)).children('Cancel');
+
+  return group.children(question, confirm, cancel);
 };
 
 /** The complaint of the customer, over the bench until the learner starts. */

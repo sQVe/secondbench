@@ -167,6 +167,24 @@ aside .power button {
 .notice:empty {
   display: none;
 }
+.rework {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.rework p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.rework p:empty {
+  display: none;
+}
+.rework .confirm {
+  color: #14171a;
+  background: #ffcd75;
+  border-color: #ffcd75;
+}
 .ticket {
   max-width: 420px;
   padding: 8px 28px 28px;

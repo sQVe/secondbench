@@ -38,6 +38,7 @@ const front: Display = {
   fit: 0,
   net: board.parts.flatMap(({ pads }) => pads.map(({ net }) => net)).find(Boolean) ?? '',
   leads: { red: probe, black: null },
+  removedParts: [],
   lighting: { brightness: 100, reflection: 80, angle: 16 },
   mode: 'Microscope',
 };
@@ -317,6 +318,45 @@ it('limits components and probe targets to their mounting face', () => {
   expect(estimatedJoints(fixture.parts[0] ?? part)).toHaveLength(0);
   expect(pick(boardFace(fixture, true), examples.socket)?.part?.reference).toBe(part.reference);
   expect(pick(fixture, examples.socket)?.part).toBeNull();
+});
+
+it('draws a removed part as bare pads, and draws it again once a new one is fitted', () => {
+  const { view, show } = open();
+  const part = board.parts.find(({ reference }) => reference === examples.socket.reference);
+
+  if (!part) {
+    throw new Error('Missing fixture');
+  }
+
+  const middle = { x: viewport.width / 2, y: viewport.height / 2 };
+  const scale = 20;
+
+  const locate = (removedParts: readonly string[]) => {
+    const camera = {
+      x: middle.x - examples.socket.x * scale,
+      y: middle.y - examples.socket.y * scale,
+      scale,
+    };
+
+    const display = { ...front, leads: { red: null, black: null }, removedParts };
+
+    view.draw(camera, display, orbit);
+
+    return view.locate(middle)?.meshRef;
+  };
+
+  show(front);
+  const before = locate([]);
+
+  expect(before).toBeDefined();
+  expect(locate([part.reference])).toBeUndefined();
+  expect(locate([])).toBe(before);
+  const resources = total();
+
+  expect(locate([part.reference])).toBeUndefined();
+  expect(locate([])).toBe(before);
+  expect(total()).toBe(resources);
+  view.dispose();
 });
 
 it('frees every resource before a restore and keeps picking exact across repeated losses', () => {
