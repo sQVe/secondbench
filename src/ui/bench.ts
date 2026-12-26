@@ -9,7 +9,7 @@ import { applyPending } from '../core/bench.ts';
 import type { BenchState } from '../core/bench.ts';
 import { boardSchema, boardFace, footprintKey } from '../core/board.ts';
 import type { Board } from '../core/board.ts';
-import { inspected, inspectedNet, inspector, resolvePad } from './inspector.ts';
+import { highlightName, inspected, inspectedNet, inspector, resolvePad } from './inspector.ts';
 import { Renderer, coating } from './render/render.ts';
 import {
   RepairState,
@@ -100,6 +100,8 @@ const benchMessage = UiSchema.TaggedEnum({
   ShowResult: { isOpen: Schema.Boolean },
   /** Light the connection under a lead, or that of a net on the selected part. */
   ShowConnections: { lead },
+  Lift: { lead },
+  Clear: {},
   Light: { net: Schema.String },
   Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.NullOr(lead) },
 });
@@ -161,20 +163,27 @@ const leadsAfter = (
   return { red: kept(leads.red), black: kept(leads.black) };
 };
 
+const canMove = (isRepair: boolean, state: BenchState | undefined) => {
+  const ready = state !== undefined && takesActions(state);
+
+  return !isRepair || ready;
+};
+
 const contact = (pack: Board, location: typeof point.Type | null) => {
   if (!location) {
     return 'Lifted';
   }
 
-  const board = boardFace(pack, location.back);
-  const { part, pad } = resolvePad(board, location.padId);
+  const { part, pad } = resolvePad(boardFace(pack, location.back), location.padId);
 
-  const prefix = pad && pad.number !== '' ? 'Pad ' + pad.number + ' · ' : '';
-  const name = part ? prefix + part.reference : 'No exposed pad';
+  if (!part) {
+    return 'Touch exposed metal';
+  }
 
   const side = location.back ? 'Back' : 'Front';
+  const number = pad.number ? ' pad ' + pad.number : '';
 
-  return side + ' · ' + name + ' · ' + location.x.toFixed(2) + ', ' + location.y.toFixed(2) + ' mm';
+  return `${side} · ${part.reference}${number}`;
 };
 
 interface Asked {
@@ -207,11 +216,74 @@ const revealInspector = HtmlCommand.ScrollIntoView.make({ ref: inspectorHeading 
   Command.asNoop,
 );
 
-const selectPlace = (board: Board, selection: typeof point.Type | null) => ({
+interface Highlight {
+  readonly selection: typeof point.Type | null;
+  readonly litNet: string;
+}
+
+const showing = (board: Board, model: Highlight, place: typeof point.Type | null) => {
+  const { selection, litNet } = model;
+
+  if (!selection || !place || !litNet) {
+    return false;
+  }
+
+  if (inspectedNet(board, place) !== litNet) {
+    return false;
+  }
+
+  if (inspectedNet(board, selection) === litNet) {
+    return selection.padId === place.padId;
+  }
+
+  // A row chosen from the part body has no original pad.
+  const part = inspected(board, selection)?.part;
+  const target = inspected(board, place)?.part;
+
+  return Boolean(part && target && footprintKey(part) === footprintKey(target));
+};
+
+const selectPlace = (board: Board, model: Highlight, selection: typeof point.Type | null) => ({
   selection,
-  litNet: inspectedNet(board, selection),
+  litNet: showing(board, model, selection) ? '' : inspectedNet(board, selection),
   askedRework: null,
 });
+
+const highlightBar = (html: Html.H<typeof benchMessage.Type>, board: Board, model: Highlight) => {
+  const { selection, litNet } = model;
+
+  if (!selection || !litNet) {
+    return null;
+  }
+
+  const clear = html.button
+    .attr('aria-label', 'Clear highlight')
+    .attr('aria-keyshortcuts', 'Escape')
+    .on('click', benchMessage.Clear())
+    .children('Clear', html.kbd('Esc'));
+
+  const name = highlightName(board, selection, litNet);
+  const front = board.nets.some(({ net }) => net === litNet);
+  const back = board.back.nets.some(({ net }) => net === litNet);
+  const side = front ? 'Front only' : 'Back only';
+  const faces = front && back ? 'Both sides' : side;
+
+  return html.div.class('highlight').children(html.strong(name), html.span(faces), clear);
+};
+
+const footerHint = (mode: typeof viewMode.Type) => {
+  let hint = 'Drag to pan · Wheel to zoom · Shift-click to inspect · Click tip to lift';
+
+  if (mode === '3D') {
+    hint = 'Drag to orbit · Middle-drag to pan · Wheel to zoom · Shift-click to inspect';
+  }
+
+  if (mode === 'Boardview') {
+    hint = 'Click to inspect · Drag to pan · Wheel to zoom · Reference only';
+  }
+
+  return hint + ' · F to flip';
+};
 
 const isRepaired = (state: BenchState | undefined) => state?.confirmed.finish?._tag === 'repaired';
 
@@ -411,11 +483,29 @@ export const bench = Html.component({
               isResultOpen: isRepaired(stateOf(step.queries)),
             })
             .run(...moveLeads(stateOf(step.queries), step.model.leads)),
-    ShowConnections: (step, message) =>
-      step
-        .evolve(selectPlace(step.props.board, step.model.leads[message.lead]))
-        .run(revealInspector),
-    Light: (step, { net }) => step.evolve({ litNet: net }),
+    Lift: (step, message) => {
+      const state = stateOf(step.queries);
+
+      if (!canMove(step.props.isRepair, state)) {
+        return step.evolve({});
+      }
+
+      const leads = { ...step.model.leads, [message.lead]: null };
+
+      return step.evolve({ leads }).run(...moveLeads(state, leads));
+    },
+    Clear: (step) => step.evolve({ litNet: '' }),
+    ShowConnections: (step, message) => {
+      const place = step.model.leads[message.lead];
+      const next = selectPlace(step.props.board, step.model, place);
+
+      return next.litNet ? step.evolve(next).run(revealInspector) : step.evolve({ litNet: '' });
+    },
+    Light: (step, { net }) => {
+      const litNet = net === step.model.litNet ? '' : net;
+
+      return step.evolve({ litNet });
+    },
     ShowTicket: (step, { isOpen }) => step.evolve({ isTicketOpen: isOpen }),
     ShowResult: (step, { isOpen }) => step.evolve({ isResultOpen: isOpen }),
     Fit: (step) => step.evolve({ fit: step.model.fit + 1 }),
@@ -434,14 +524,14 @@ export const bench = Html.component({
       const location = contactOf(place);
 
       if (inspecting) {
-        return step.evolve(selectPlace(step.props.board, location)).run(revealInspector);
+        return step
+          .evolve(selectPlace(step.props.board, step.model, location))
+          .run(revealInspector);
       }
 
       const state = stateOf(step.queries);
 
-      const isReady = state !== undefined && takesActions(state);
-
-      if (step.props.isRepair && !isReady) {
+      if (!canMove(step.props.isRepair, state)) {
         return step.evolve({});
       }
 
@@ -454,7 +544,6 @@ export const bench = Html.component({
   view: (html, model) => {
     const { board, choices, isRepair } = html.props;
     const state = stateOf(html.queries);
-    const shown = state === undefined ? undefined : applyPending(state);
 
     const sizeText =
       model.boardArea === null
@@ -478,7 +567,7 @@ export const bench = Html.component({
           return benchMessage.Flip();
         }
 
-        return benchMessage.Place(result);
+        return result === 'clear' ? benchMessage.Clear() : benchMessage.Place(result);
       }),
     );
 
@@ -582,7 +671,7 @@ export const bench = Html.component({
 
     const bar = html.header(
       html.h1('secondbench'),
-      html.span(shown?.title ?? board.title),
+      html.span(state?.confirmed.title ?? board.title),
       views,
       sync,
       faces,
@@ -595,7 +684,8 @@ export const bench = Html.component({
     const area = html.div.class('board-area').onMount(measuredBoardArea).children(surface);
 
     const terms = html.details(
-      html.summary('Board licence · ' + board.licence),
+      html.summary('About this board'),
+      html.p(board.title + ' · ' + board.licence),
       html.p(board.credit),
       html.pre(board.notice),
     );
@@ -604,18 +694,35 @@ export const bench = Html.component({
 
     const controls =
       model.mode === 'Boardview'
-        ? html.p('Select a pad to highlight its net in green. This view is for inspection only.')
+        ? html.p('Select a pad to highlight its connection. This view is for inspection only.')
         : light;
 
     const leadRow = (name: typeof lead.Type, label: string) => {
       const pressed = model.activeLead === name ? 'true' : 'false';
+      const location = model.leads[name];
 
       const choice = html.button
         .attr('aria-pressed', pressed)
         .on('click', benchMessage.ChooseLead({ lead: name }))
         .children(html.span.class('dot ' + name), label);
 
-      return html.div.class('lead').children(choice, html.p(contact(board, model.leads[name])));
+      const action = showing(board, model, location) ? 'Hide' : 'Show';
+
+      const trace = html.button
+        .class('trace')
+        .attr('aria-label', `${action} ${name} connections`)
+        .attr('title', `${action} the connection at the ${name} lead`)
+        .disabled(!inspectedNet(board, location))
+        .on('click', benchMessage.ShowConnections({ lead: name }))
+        .children(action);
+
+      const lift = html.button
+        .attr('aria-label', `Lift ${name} lead`)
+        .disabled(!location || !canMove(isRepair, state))
+        .on('click', benchMessage.Lift({ lead: name }))
+        .children('Lift');
+
+      return html.div.class('lead').children(choice, html.p(contact(board, location)), trace, lift);
     };
 
     const leadRows = html.div
@@ -628,14 +735,23 @@ export const bench = Html.component({
     const instruments =
       state === undefined
         ? null
-        : rack(html, state, padsUnder(model.leads), {
-            act: (action) => benchMessage.Act({ action }),
-            showConnections: (name) => benchMessage.ShowConnections({ lead: name }),
-          });
+        : rack(html, state, padsUnder(model.leads), (action) => benchMessage.Act({ action }));
 
-    const simulated = isRepair ? 'Simulated readings' : 'No electrical simulation';
+    const title = isRepair ? 'Selected part' : 'Inspector';
 
-    const heading = html.h2.ref(inspectorHeading).children('Inspector');
+    const heading = html.h2.ref(inspectorHeading).children(title);
+
+    const boardInfo = isRepair
+      ? []
+      : [
+          controls,
+          html.h2('Board pack'),
+          html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
+          html.p(coating(boardFace(board, model.back)).description),
+          html.p('KiCad geometry · Estimated component finishes · No electrical simulation'),
+          html.h2('Open board'),
+          ...links,
+        ];
 
     const details = html.div.class('details').children(
       ...repairLinks(html, html.props.repairs ?? []),
@@ -647,34 +763,23 @@ export const bench = Html.component({
         light: (net) => benchMessage.Light({ net }),
       }),
       reworkControls(html, board, state, model),
-      controls,
-      html.h2('Board pack'),
-      html.p(`${board.width} × ${board.height} mm · ${count} footprints`),
-      html.p(coating(boardFace(board, model.back)).description),
-      html.p('KiCad geometry · Estimated component finishes · ' + simulated),
+      ...boardInfo,
       terms,
-      html.h2('Open board'),
-      ...links,
     );
 
-    const leadSection = html.section.class('leads').children(html.h2('Leads'), leadRows);
-    const panel = html.aside(instruments, leadSection, details);
+    const leadSection = html.section.class('leads').children(leadRows);
 
-    let hint = 'Drag to pan · Wheel to zoom · Shift-click to inspect · Click tip to lift';
+    const trace = highlightBar(html, board, model);
+    const panel = html.aside(instruments, leadSection, trace, details);
 
-    if (model.mode === '3D') {
-      hint = 'Drag to orbit · Middle-drag to pan · Wheel to zoom · Shift-click to inspect';
-    }
-
-    if (model.mode === 'Boardview') {
-      hint = 'Click to inspect · Drag to pan · Wheel to zoom · Reference only';
-    }
+    const help = footerHint(model.mode);
+    const dimensions = isRepair ? null : status;
 
     return html.main(
       bar,
       area,
       panel,
-      html.footer(html.span(hint + ' · F to flip'), status),
+      html.footer(html.span(help), dimensions),
       ...dialogs(html, board, state, model),
     );
   },

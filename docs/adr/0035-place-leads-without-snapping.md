@@ -12,9 +12,16 @@ the UI leaks electrical contacts.
 
 Clicking or dragging in `Probe` places the active lead on any reachable surface, with no snapping,
 target rings or auto-zoom. Clicking an occupied contact lifts that lead. Starting placement clears
-or passes through obstructing tool graphics while contact dots stay visible. What shares copper with
-a contact lights up only on `Inspect` or `Show connections`, never because a lead was placed. It
-shows the layout, so it is the same in every repair of a board.
+or passes through obstructing tool graphics while contact dots stay visible. Placing a lead never
+starts a highlight.
+
+Inspecting a body identifies the part. Guessing a pad from the nearest edge could suggest the wrong
+voltage. Inspecting a pad, choosing its row or using `Show` on a lead highlights that connection.
+The highlight belongs to the chosen pad and stays while the learner probes other points. Choosing
+the same pad again, `Clear` or Escape removes the highlight and keeps the part selected. A different
+pad on the same copper changes the selected part without losing the connection.
+
+The highlight shows the layout, so it is the same in every repair of a board.
 
 ## Consequences
 

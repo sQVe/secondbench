@@ -503,3 +503,13 @@ it('reaches the pad that a removed part covered', () => {
   point('pointerup', 10);
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ padId: first.id }));
 });
+
+it('clears the highlight on Escape unless a dialog has the keyboard', () => {
+  const { send } = open({ ...initialDisplay, net: '3.3V' });
+  dialog = {};
+  keyboard.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  expect(send).not.toHaveBeenCalled();
+  dialog = null;
+  keyboard.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  expect(send).toHaveBeenCalledExactlyOnceWith('clear');
+});

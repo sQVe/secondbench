@@ -195,7 +195,7 @@ it.effect('keeps the physical contact when inspecting another part', () =>
         lift: null,
       })
       .resolve(HtmlCommand.ScrollIntoView, { found: true })
-      .expectMount(drawBoard({ ...settings, fit: 0, net: 'VH', leads: { ...lifted, red: probe } }))
+      .expectMount(drawBoard({ ...settings, fit: 0, net: '', leads: { ...lifted, red: probe } }))
       .expect(HtmlLocator.role('complementary'))
       .toHaveText(new RegExp(sensor.value, 'u'));
   }),
@@ -557,7 +557,7 @@ const ring = { ...examples.ring, back: false, z: 0 };
 const lead = { ...examples.lead, back: false, z: 0 };
 const leads = { red: ring.padId, black: lead.padId };
 const ticket = HtmlLocator.role('dialog', { name: 'Job ticket' });
-const power = HtmlLocator.role('switch', { name: 'Power' });
+const power = HtmlLocator.role('switch', { name: 'Power supply' });
 const meter = HtmlLocator.role('status', { name: 'Meter' });
 const alert = HtmlLocator.role('alert');
 

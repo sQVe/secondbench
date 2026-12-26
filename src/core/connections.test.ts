@@ -1,7 +1,7 @@
 import { expect, it } from '@effect/vitest';
 
 import board from '../../boards/ap3012k/board.json';
-import { connectionsOf, netAt } from './connections.ts';
+import { connectionsOf } from './connections.ts';
 
 const placed = (reference: string, back = false) => {
   const part = (back ? board.back : board).parts.find((item) => item.reference === reference);
@@ -38,38 +38,18 @@ it('joins nothing to a part without nets', () => {
   expect(shared('FID3')).toEqual([]);
 });
 
-const connector = placed('J1');
-const loose = connector.pads.find((pad) => pad.number === 'NC1');
+it('keeps an unconnected leg separate from the connector signals', () => {
+  const loose = shared('J1').find(({ pads }) => pads.includes('NC1'));
 
-if (!loose) {
-  throw new Error('Missing fixture');
-}
-
-it('keeps the unconnected net when NC1 is selected directly', () => {
-  const { x, y, id } = loose;
-
-  expect(netAt(board, connector, { x, y, padId: id })).toBe(loose.net);
+  expect(loose).toEqual({ net: 'unconnected-(J1-NC-PadNC1)', pads: ['NC1'], others: [] });
 });
 
-it('selects SCL as the closest connected pad when inspecting the body at NC1', () => {
-  const { x, y } = loose;
-
-  expect(netAt(board, connector, { x, y, padId: null })).toBe('SCL');
-});
-
-it('takes the net of the pad, or of the closest pad under a body', () => {
+it('lists both diode connections in pad order without choosing one', () => {
   const diode = placed('D2');
-  const [cathode, anode] = diode.pads;
+  const reversed = { ...diode, pads: diode.pads.toReversed() };
 
-  if (!cathode || !anode) {
-    throw new Error('Missing fixture');
-  }
+  const parts = board.parts.map((part) => (part === diode ? reversed : part));
+  const nets = connectionsOf({ ...board, parts }, reversed).map(({ net }) => net);
 
-  const share = 0.4;
-  const x = cathode.x + (anode.x - cathode.x) * share;
-  const y = cathode.y + (anode.y - cathode.y) * share;
-
-  expect(netAt(board, diode, { x, y, padId: anode.id })).toBe('Net-(D2-A)');
-  expect(netAt(board, diode, { x, y, padId: null })).toBe('5V');
-  expect(netAt(board, placed('FID3'), { x, y, padId: null })).toBe('');
+  expect(nets).toEqual(['5V', 'Net-(D2-A)']);
 });

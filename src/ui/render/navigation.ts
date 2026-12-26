@@ -4,7 +4,7 @@ import type { Camera, Point } from './geometry.ts';
 import { radians } from './placement.ts';
 import type { surface, Display, Contact, Lead } from './surface.ts';
 
-export type Interaction = Placement | 'flip';
+export type Interaction = Placement | 'flip' | 'clear';
 
 type Placement = Contact & {
   /** The lead whose contact was clicked. */
@@ -17,6 +17,16 @@ interface Size {
   readonly width: number;
   readonly height: number;
 }
+
+const editing = (target: EventTarget | null) => {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+
+  return (
+    target.isContentEditable || target.matches('input:not([type="checkbox"]), textarea, select')
+  );
+};
 
 const initialOrbit = { tilt: 0.66, turn: 0.28 };
 const speed = 0.006;
@@ -201,7 +211,12 @@ export const attach = (
     (event) => {
       const modified = event.ctrlKey || event.metaKey || event.altKey;
 
-      if (event.key.toLowerCase() !== 'f' || event.repeat || modified) {
+      const clear = event.key === 'Escape' && display.net !== '';
+      const flip = event.key.toLowerCase() === 'f';
+
+      const handled = clear || flip;
+
+      if (!handled || event.repeat || modified) {
         return;
       }
 
@@ -210,18 +225,15 @@ export const attach = (
         return;
       }
 
-      if (event.target instanceof HTMLElement) {
-        if (
-          event.target.isContentEditable ||
-          event.target.matches('input:not([type="checkbox"]), textarea, select')
-        ) {
-          return;
-        }
+      if (editing(event.target)) {
+        return;
       }
 
       event.preventDefault();
       touching = false;
-      send('flip');
+      const command = clear ? 'clear' : 'flip';
+
+      send(command);
     },
     { signal },
   );
