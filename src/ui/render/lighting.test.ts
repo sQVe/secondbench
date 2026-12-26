@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from '@effect/vitest';
 import {
+  DirectionalLight,
+  SpotLight,
   EventDispatcher,
   Mesh,
   MeshStandardMaterial,
@@ -50,17 +52,16 @@ it('gives metal that joins the board later the same reflections as the rest', ()
   const scene = new Scene();
   const first = new MeshStandardMaterial({ metalness: 0.8 });
   const late = new MeshStandardMaterial({ metalness: 0.8 });
-  const reflect = reflections(scene);
 
   scene.environment = new Texture();
   scene.add(new Mesh(new PlaneGeometry(), first));
-  reflect(0.5);
+  reflections(scene);
   scene.add(new Mesh(new PlaneGeometry(), late));
-  reflect(0.5);
+  reflections(scene);
 
   expect(late.envMap).toBe(scene.environment);
-  expect(first.metalness).toBe(0.4);
-  expect(late.metalness).toBe(0.4);
+  expect(first.metalness).toBe(0.8);
+  expect(late.metalness).toBe(0.8);
 });
 
 const trackTextures = () => {
@@ -93,6 +94,59 @@ const trackTextures = () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it('keeps soft lighting and metal finishes when lowering glare', () => {
+  const { canvas, context } = fakeContext();
+  const renderer = new WebGLRenderer({ canvas, context });
+  const scene = new Scene();
+  const finish = new MeshStandardMaterial({ metalness: 0.8 });
+  const mesh = new Mesh(new PlaneGeometry(), finish);
+
+  scene.add(mesh);
+  const light = microscope(renderer, scene, board);
+  const lamp = scene.children.find((source) => source instanceof SpotLight);
+
+  light.adjust(front);
+  const soft = scene.environment;
+
+  expect(lamp?.shadow.radius).toBeGreaterThan(1);
+  light.adjust({ ...front, reflection: 0 });
+  expect(light.glare.value).toBe(0);
+  expect(finish.metalness).toBe(0.8);
+  expect(finish.envMap).toBe(soft);
+  light.dispose();
+  mesh.geometry.dispose();
+  finish.dispose();
+  renderer.dispose();
+});
+
+it('keeps a soft contact shadow under parts as the lamp turns', () => {
+  const { canvas, context } = fakeContext();
+  const renderer = new WebGLRenderer({ canvas, context });
+  const scene = new Scene();
+  const light = microscope(renderer, scene, board);
+
+  light.adjust(front);
+
+  const shadows = scene.children.filter((source): source is DirectionalLight | SpotLight => {
+    const lamp = source instanceof DirectionalLight || source instanceof SpotLight;
+
+    return lamp && source.castShadow;
+  });
+
+  const initial = shadows.map((source) => source.position.clone());
+
+  light.adjust({ ...front, angle: 90 });
+
+  const fixed = shadows.filter((source, index) => initial[index]?.equals(source.position) ?? false);
+
+  expect(fixed).toHaveLength(1);
+  expect(fixed[0]?.shadow.radius).toBeGreaterThan(1);
+  expect(shadows).toHaveLength(2);
+  expect(shadows.find((source) => source instanceof SpotLight)?.penumbra).toBeGreaterThan(0);
+  light.dispose();
+  renderer.dispose();
 });
 
 it.each([

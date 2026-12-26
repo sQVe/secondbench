@@ -196,9 +196,9 @@ export const solderMeshes = (
   const material = new MeshStandardMaterial({
     color: '#cdd0cd',
     metalness: 0.82,
-    roughness: 0.45,
+    roughness: 0.51,
     bumpMap: solderTexture(),
-    bumpScale: 0.85,
+    bumpScale: 0.52,
   });
 
   return batches(joints, material, 'solder', detail);
@@ -221,7 +221,7 @@ export const bareLands = (board: Board, detail?: ReturnType<typeof metalDetail>)
   const metal = new MeshStandardMaterial({
     color,
     metalness: 0.87,
-    roughness: 0.29,
+    roughness: 0.43,
     bumpMap: solderTexture(),
     bumpScale: 0.32,
   });

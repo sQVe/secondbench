@@ -292,6 +292,10 @@ it.effect('selects either face from the toolbar and keeps the Lighting panel', (
       .expectMount(drawBoard({ ...initial, back: true }))
       .click(HtmlLocator.role('button', { name: 'Front' }))
       .expectMount(drawBoard(initial))
+      .expect(HtmlLocator.role('button', { name: 'Direct' }))
+      .toBeAbsent()
+      .expect(HtmlLocator.role('button', { name: 'Diffused' }))
+      .toBeAbsent()
       .expect(HtmlLocator.role('heading', { name: 'Lighting' }))
       .toHaveText('Lighting');
   }),

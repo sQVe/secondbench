@@ -7,7 +7,7 @@ import { packageBody, shielded } from './packages.ts';
 import type { StepData } from './stepData.ts';
 
 const finishes = {
-  metal: { metalness: 0.78, roughness: 0.32 },
+  metal: { metalness: 0.78, roughness: 0.41 },
   epoxy: { metalness: 0.02, roughness: 0.69 },
   ceramic: { metalness: 0.03, roughness: 0.4 },
   resin: { metalness: 0.02, roughness: 0.22 },
@@ -144,7 +144,7 @@ export const componentMaterial = (
     return material;
   }
 
-  // The shader supplies each finish. Use the standard uniform as its reflection scale.
+  // Mixed packages use the metal environment while each vertex supplies its own finish.
   material.metalness = 1;
   const vertical = verticalLed(part);
 
@@ -196,7 +196,7 @@ export const componentMaterial = (
       '\n' +
       shader.fragmentShader.replace(
         '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\n' + factors + resin + 'metalnessFactor *= metalness;',
+        '#include <metalnessmap_fragment>\n' + factors + resin,
       );
 
     if (material.userData.ink === true) {

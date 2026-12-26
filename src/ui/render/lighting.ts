@@ -2,10 +2,11 @@ import {
   AmbientLight,
   Mesh,
   MeshBasicMaterial,
-  TorusGeometry,
+  PlaneGeometry,
   DirectionalLight,
+  SpotLight,
   MeshStandardMaterial,
-  NeutralToneMapping,
+  ACESFilmicToneMapping,
   PCFShadowMap,
   PMREMGenerator,
   Texture,
@@ -52,80 +53,61 @@ export const lightingChanges = (
 
 const percent = 100;
 const metallicThreshold = 0.5;
-const studioStrength = 0.56;
-const roomFill = 0.12;
+const studioStrength = 0.37;
+const roomFill = 0.18;
 const defaultReflection = 80;
 const shadowSize = 2048;
 const margin = 0.8;
-const ambientStrength = 1.19;
+
 const pitch = -0.1;
-const lampStrength = 1.65;
+const diffused = { lamp: 1.55, fill: 0.42, contact: 0.88, blur: 7, panel: 1.2, intensity: 3.2 };
+const heightFactor = 1.65;
+const coneDegrees = 30;
 const baseRotation = 0.25;
-const slope = 0.83;
+const slope = 0.96;
 const farFactor = 4;
 
-export const reflections = (scene: Scene): ((strength: number) => void) => {
-  const originals = new WeakMap<MeshStandardMaterial, number>();
+export const reflections = (scene: Scene): void => {
+  // Rework can introduce new materials. Plated board faces share the softer mask lighting.
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh)) {
+      return;
+    }
 
-  // Parts come and go, so look for the metal that is in the scene now.
-  const metals = () => {
-    const found = new Map<MeshStandardMaterial, number>();
+    const entries = Array.isArray(object.material) ? object.material : [object.material];
 
-    scene.traverse((object) => {
-      if (!('material' in object)) {
-        return;
+    for (const material of entries) {
+      if (!(material instanceof MeshStandardMaterial)) {
+        continue;
       }
 
-      const entries = Array.isArray(object.material) ? object.material : [object.material];
-
-      for (const material of entries) {
-        if (material instanceof MeshStandardMaterial) {
-          const metalness = originals.get(material) ?? material.metalness;
-
-          originals.set(material, metalness);
-
-          if (metalness > metallicThreshold) {
-            found.set(material, metalness);
-          }
-        }
-      }
-    });
-
-    return found;
-  };
-
-  return (strength) => {
-    scene.environmentIntensity = roomFill * strength;
-
-    for (const [material, metalness] of metals()) {
-      material.metalness = metalness * Math.min(1, strength);
-
-      // The combined mask and copper map uses the softer scene light across both finishes.
-      if (!material.metalnessMap) {
+      if (material.metalness > metallicThreshold && !material.metalnessMap) {
         material.envMap = scene.environment;
-      }
-
-      if (material.envMap) {
-        material.envMapIntensity = studioStrength * strength;
+        material.envMapIntensity = studioStrength;
         material.envMapRotation.copy(scene.environmentRotation);
       }
     }
-  };
+  });
 };
 
 const studio = (renderer: WebGLRenderer) => {
   const room = new RoomEnvironment();
 
-  const halo = { radius: 1.6, tube: 0.12, radial: 12, segments: 64, intensity: 5 };
+  const panels = [
+    { x: -1.6, y: 1, width: 2.4, height: 1.6, color: '#fff3de' },
+    { x: 1.7, y: -0.5, width: 0.6, height: 3, color: '#e1efff' },
+  ];
 
-  const ring = new Mesh(
-    new TorusGeometry(halo.radius, halo.tube, halo.radial, halo.segments),
-    new MeshBasicMaterial({ color: '#fff8eb' }),
-  );
+  for (const { x, y, width, height, color } of panels) {
+    const softbox = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ color }));
 
-  ring.material.color.multiplyScalar(halo.intensity);
-  ring.position.z = 2;
-  room.add(ring);
+    softbox.material.color.multiplyScalar(diffused.intensity);
+    softbox.scale.setScalar(diffused.panel);
+    softbox.position.set(x, y, 2);
+    softbox.lookAt(0, 0, 0);
+    room.add(softbox);
+  }
+
   let table: IUniform<unknown> | undefined;
 
   room.traverse((object) => {
@@ -145,48 +127,76 @@ const studio = (renderer: WebGLRenderer) => {
   return { environment, reflectance: table?.value };
 };
 
+const cast = (lamp: DirectionalLight | SpotLight, board: Board, size: number, blur: number) => {
+  const extent = Math.max(board.width, board.height);
+  const radius = extent * margin;
+
+  lamp.shadow.radius = blur;
+  lamp.castShadow = true;
+  lamp.target.position.set(board.width / 2, -board.height / 2, 0);
+  lamp.shadow.mapSize.set(size, size);
+  lamp.shadow.normalBias = 0.015;
+  lamp.shadow.bias = -0.00015;
+
+  lamp.shadow.camera.far = extent * farFactor;
+
+  if (lamp instanceof SpotLight) {
+    lamp.shadow.camera.near = extent / farFactor;
+  } else {
+    Object.assign(lamp.shadow.camera, {
+      left: -radius,
+      right: radius,
+      bottom: -radius,
+      top: radius,
+    });
+  }
+
+  lamp.shadow.camera.updateProjectionMatrix();
+};
+
 export const microscope = (
   renderer: WebGLRenderer,
   scene: Scene,
   board: Board,
 ): {
+  glare: IUniform<number>;
   adjust: (frame: LightFrame) => void;
   dispose: () => void;
 } => {
   let { environment, reflectance } = studio(renderer);
+  const glare = { value: 1 };
 
   scene.environment = environment.texture;
-  renderer.toneMapping = NeutralToneMapping;
+  scene.environmentIntensity = roomFill;
+  renderer.toneMapping = ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = PCFShadowMap;
-  const fill = new AmbientLight('#ffffff', ambientStrength);
-  const lamp = new DirectionalLight('#fffaf0', lampStrength);
+  const fill = new AmbientLight('#ffffff', diffused.fill);
   const extent = Math.max(board.width, board.height);
-  const radius = extent * margin;
+  // Scale the lamp distance with the board and compensate for inverse-square falloff.
+  const height = extent * heightFactor;
+  const distanceSquared = height * height * (1 + slope * slope);
+  const lamp = new SpotLight('#fffaf0', diffused.lamp * distanceSquared);
+  const overhead = { slope: 0.48, blur: 6 };
+  const offset = 40;
+  const contact = new DirectionalLight('#ffffff', diffused.contact);
 
-  lamp.castShadow = true;
-  lamp.target.position.set(board.width / 2, -board.height / 2, 0);
-  lamp.shadow.mapSize.set(shadowSize, shadowSize);
-  lamp.shadow.normalBias = 0.015;
-  lamp.shadow.bias = -0.00015;
-
-  Object.assign(lamp.shadow.camera, {
-    left: -radius,
-    right: radius,
-    bottom: -radius,
-    top: radius,
-    far: extent * farFactor,
-  });
-
-  lamp.shadow.camera.updateProjectionMatrix();
+  lamp.angle = radians(coneDegrees);
+  lamp.penumbra = 0.7;
+  cast(lamp, board, shadowSize, diffused.blur);
+  cast(contact, board, shadowSize / 2, overhead.blur);
+  contact.position.copy(contact.target.position);
+  contact.position.x += extent * overhead.slope;
+  contact.position.z = extent;
+  scene.add(contact, contact.target);
   scene.add(lamp, lamp.target, fill);
-  const reflect = reflections(scene);
   let previous: LightFrame | undefined;
 
   const release = () => {
     environment.dispose();
     lamp.shadow.dispose();
+    contact.shadow.dispose();
 
     // Every renderer shares this table. On restore three.js forgets that the old context used it,
     // so its listener would keep the renderer alive after the board closes.
@@ -206,6 +216,7 @@ export const microscope = (
   renderer.domElement.addEventListener('webglcontextrestored', restore);
 
   return {
+    glare,
     adjust(settings) {
       const changes = lightingChanges(previous, settings);
 
@@ -217,17 +228,18 @@ export const microscope = (
       }
 
       if (changes.lamp) {
-        const angle = radians(settings.angle);
+        const angle = radians(settings.angle - offset);
 
         scene.environmentRotation.set(pitch, baseRotation, angle);
         lamp.position.copy(lamp.target.position);
-        lamp.position.x += Math.sin(angle) * extent * slope;
-        lamp.position.y += Math.cos(angle) * extent * slope;
-        lamp.position.z = extent;
+        lamp.position.x += Math.sin(angle) * height * slope;
+        lamp.position.y += Math.cos(angle) * height * slope;
+        lamp.position.z = height;
       }
 
       if (changes.reflection) {
-        reflect(settings.reflection / defaultReflection);
+        glare.value = settings.reflection / defaultReflection;
+        reflections(scene);
       }
     },
     dispose() {

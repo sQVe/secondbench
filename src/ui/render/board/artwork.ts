@@ -51,8 +51,8 @@ const channels = 4;
 export const plating = 0.07;
 export const bevel = 0.15;
 const platingInk = '#474442';
-const gold = ['#83531b', '#d9a146', '#fff2bc', '#b48632', '#eacd7b'];
-const silver = ['#555459', '#c3c0b9', '#fffef2', '#918e8d', '#e4dfd4', '#696667'];
+const gold = ['#b68b3d', '#dbb962', '#f4db9b', '#d4ae57', '#eacd7b'];
+const silver = ['#878887', '#c3c0b9', '#e7e5dc', '#aba9a4', '#d8d6ce', '#969694'];
 
 export const pathOf = (rings: Board['outline']): Path2D => {
   const path = new Path2D();

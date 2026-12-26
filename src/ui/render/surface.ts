@@ -254,7 +254,7 @@ export const surface = (
   };
 
   scene.add(tips.red.mesh, tips.black.mesh);
-  const screen = presentation(renderer, scene);
+  const screen = presentation(renderer, scene, light.glare);
   let size = { width: 1, height: 1 };
 
   // Disposal only frees GPU copies, so the next draw uploads the kept scene again. After a restore
@@ -305,7 +305,7 @@ export const surface = (
 
   const render = (camera: ReturnType<typeof rig.frame>, lighting: Lighting) => {
     light.adjust({ ...lighting, rotation: root.rotation.y, populated: assembly.visible, removed });
-    screen.draw(camera);
+    screen.draw(camera, assembly.visible);
   };
 
   const showLead = (name: Lead, display: Display, camera: ReturnType<typeof rig.frame>) => {
