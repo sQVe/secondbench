@@ -152,7 +152,9 @@ const noRepairs = Effect.succeed<readonly CaseEntry[]>([]);
 const listRepairs = Effect.flatMap(Bench, ({ listCases }) => listCases).pipe(
   Effect.provide(connection),
   Effect.timeoutOrElse({ duration: '1 second', orElse: () => noRepairs }),
-  Effect.catchDefect(() => noRepairs),
+  Effect.catchDefect((defect) =>
+    Effect.andThen(Effect.logError('The list of repairs could not be read', defect), noRepairs),
+  ),
 );
 
 const browse = Effect.gen(function* () {
