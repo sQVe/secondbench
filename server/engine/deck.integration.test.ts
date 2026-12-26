@@ -5,7 +5,7 @@ import { Effect } from 'effect';
 import wiring from '../../boards/ap3012k/circuit.json' with { type: 'json' };
 import { parseCircuit } from '../../src/core/circuit.ts';
 import type { CircuitElement } from '../../src/core/circuit.ts';
-import { ap3012kCircuit, ap3012kStates, readPartModels } from '../../tests/ap3012k.ts';
+import { ap3012kCircuit, ap3012kStates, modelValue } from '../../tests/ap3012k.ts';
 import {
   buckStage,
   buckStageCircuit,
@@ -13,7 +13,7 @@ import {
   healthyState,
   isNearSetpoint,
 } from '../../tests/buckStage.ts';
-import { solveOnce } from '../../tests/simulation.ts';
+import { buildSimulation, solveOnce } from '../../tests/simulation.ts';
 
 const sourceOhms = 1;
 
@@ -181,15 +181,6 @@ const solveBoost = Effect.fnUntraced(function* (
 
 const { healthy } = ap3012kStates;
 
-const modelValue = Effect.fnUntraced(function* (model: string, field: string) {
-  const models = yield* readPartModels;
-
-  const values: Readonly<Record<string, { readonly value: number }>> =
-    models.get(model)?.values ?? {};
-
-  return values[field]?.value ?? Number.NaN;
-});
-
 describe('boost regulator template', () => {
   it.effect.each([[10e3], [1e3], [300], [100], [50]] as const)(
     'holds 5 V into %s ohms without solver aids',
@@ -242,7 +233,7 @@ describe('boost regulator template', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  const openable = Object.keys(wiring.parts).filter((name) => name !== 'D2');
+  const openable = Object.keys(wiring.parts);
 
   it.effect.each(openable)('keeps every node between ground and its limit with %s open', (name) =>
     Effect.gen(function* () {
@@ -254,6 +245,26 @@ describe('boost regulator template', () => {
       expect(notes).toEqual([]);
       expect(Math.min(...readings)).toBeGreaterThan(-1e-3);
       expect(Math.max(...readings)).toBeLessThan(limitVolts);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect('solves the board with any two parts open and without solver aids', () =>
+    Effect.gen(function* () {
+      const simulation = yield* buildSimulation();
+
+      const pairs = openable.flatMap((first, index) =>
+        openable.slice(index + 1).map((second) => [first, second]),
+      );
+
+      for (const pair of pairs) {
+        const state = { supplyVolts: benchVolts, openParts: new Set(pair) };
+        const { circuit } = yield* ap3012kCircuit(state);
+        const { nodeVolts, notes } = yield* simulation.solve(circuit);
+        const lowest = Math.min(...nodeVolts.values());
+
+        expect(notes, pair.join(',')).toEqual([]);
+        expect(lowest, pair.join(',')).toBeGreaterThan(-1e-3);
+      }
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 

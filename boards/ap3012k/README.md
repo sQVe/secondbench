@@ -24,3 +24,6 @@ behavior signatures of a boost converter, not with a real board. These points ar
 - With R1 open, the 5 V output holds at about 29.5 V. A real chip may shut down instead, so R1 is
   not ready to be a fault.
 - With R4 or R5 open, its signal line reads too high, because a body diode alone does not hold it.
+
+`cases/` holds the repairs of this board. `no-5v.json` names L1 as the fault, and it takes 5 V
+within 5% as repaired. Both the complaint and that tolerance are secondbench's own choice.

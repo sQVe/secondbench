@@ -8,7 +8,7 @@ import { it, expect } from '@effect/vitest';
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Scope } from 'effect';
 import { TestClock } from 'effect/testing';
 
-import { localServer, localServerUrl } from '../tests/localServer.ts';
+import { localBench, localServer, localServerUrl } from '../tests/localServer.ts';
 import { secondbenchServer } from './server.ts';
 
 const openConnection = (baseUrl: string) => {
@@ -194,8 +194,9 @@ it.effect('each listener serves health in a shared layer memo map', () =>
   Effect.gen(function* () {
     const memoMap = yield* Layer.makeMemoMap;
     const scope = yield* Effect.scope;
+    const another = secondbenchServer('127.0.0.1', 0).pipe(Layer.provide(localBench));
     const first = yield* Layer.buildWithMemoMap(localServer, memoMap, scope);
-    const second = yield* Layer.buildWithMemoMap(secondbenchServer('127.0.0.1', 0), memoMap, scope);
+    const second = yield* Layer.buildWithMemoMap(another, memoMap, scope);
 
     const firstUrl = yield* Effect.provide(localServerUrl, first);
     const secondUrl = yield* Effect.provide(localServerUrl, second);
@@ -253,6 +254,25 @@ it.effect('a request completed after shutdown gets a final unavailable response'
 
     expect(reply).toMatch(/^HTTP\/1\.1 200/);
     expect(reply).toMatch(/okHTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 503/);
+  }),
+);
+
+it.effect('shutdown does not wait for a stalled command', () =>
+  Effect.gen(function* () {
+    const { scope, socket, closed } = yield* openScopedConnection();
+
+    socket.on('data', () => undefined);
+
+    socket.write(
+      'POST /rpc HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 9\r\n\r\n',
+    );
+
+    yield* Effect.tryPromise(() => once(socket, 'data'));
+
+    const closing = yield* startShutdown(scope);
+
+    yield* Fiber.join(closed);
+    yield* Fiber.join(closing);
   }),
 );
 

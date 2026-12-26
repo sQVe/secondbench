@@ -21,11 +21,16 @@ only `PlayerBench`. The browser, server and CLI encode and decode each message w
 A lint rule bars browser code from the server-only `core` modules `faults`, `circuit`, `library`,
 `session` and `thermal`.
 
+Sessions live in the server's memory, and each has its own simulation. A session ends after half an
+hour without use. When the server cannot solve a circuit, it answers only that the bench is
+unavailable and logs the reason, because the reason can name the fault.
+
 ## Consequences
 
 The CLI, the tests and the browser see the same fold and the same readings. The event log gives
-replay, cache keys and solver traces from one source. Every probe and rework needs a round trip, and
-fault secrecy only stops casual peeking while cases live in the public repository.
+replay, cache keys and solver traces from one source. A restart of the server ends every session.
+Every probe and rework needs a round trip, and fault secrecy only stops casual peeking while cases
+live in the public repository.
 
 ## Alternatives considered
 

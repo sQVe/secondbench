@@ -2,10 +2,11 @@ import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
+import { readPartModels } from '../server/bench/packs.ts';
 import { parsePartModel } from '../src/core/library.ts';
 import type { ModelValue } from '../src/core/library.ts';
 import { readVoltmeter } from '../src/core/voltmeter.ts';
-import { ap3012kCircuit, ap3012kStates, readPartModels } from './ap3012k.ts';
+import { ap3012kCircuit, ap3012kStates } from './ap3012k.ts';
 import { leadsOf, signatures } from './signatures.ts';
 import { buildSimulation } from './simulation.ts';
 
@@ -16,7 +17,8 @@ const moved = ({ value, bounds: [lowest, highest] = [0, Infinity] }: ModelValue,
   Math.min(Math.max(value * factor, lowest), highest);
 
 // Vitest needs the estimates during collection to give each one its own test.
-const partModels = await Effect.runPromise(readPartModels.pipe(Effect.provide(NodeServices.layer)));
+const reading = readPartModels().pipe(Effect.provide(NodeServices.layer));
+const partModels = await Effect.runPromise(reading);
 
 const estimates = Array.from(partModels).flatMap(([name, model]) =>
   Object.entries<ModelValue>(model.values)

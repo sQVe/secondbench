@@ -12,7 +12,8 @@ Folding old events with new code could produce a state that never existed.
 
 Each session records those versions. When a deploy changes any of them, the server answers
 `SessionOutdated` and the learner restarts the case. Old events are never folded again on new code.
-The RPC handshake also rejects a client built for another `src/core/api` version.
+While sessions live only in memory, a deploy ends them and the server answers `SessionMissing`. The
+RPC handshake also rejects a client built for another `src/core/api` version.
 
 ## Consequences
 

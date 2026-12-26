@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 
 import { boardFace } from './board.ts';
 import type { Board, Pad } from './board.ts';
-import { groundNode, parseCircuit } from './circuit.ts';
+import { groundNode, parseCircuit, withoutFloating } from './circuit.ts';
 import type { Circuit } from './circuit.ts';
 
 /** What the bench did to the board. An open part conducts nothing. */
@@ -65,6 +65,8 @@ const partModel = Schema.Union([
       enableThresholdVolts: modelValue,
       enableOffsetVolts: modelValue,
       enableOhms: modelValue,
+      feedbackOhms: modelValue,
+      switchLeakageOhms: modelValue,
       efficiency: modelValue,
       quiescentOhms: modelValue,
     }),
@@ -304,8 +306,9 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
       return yield* invalid(`${name} needs a diode as its rectifier.`);
     }
 
+    // Without its rectifier the regulator still works, but its power reaches nothing.
     if (state.openParts.has(rectifier)) {
-      return yield* invalid(`The model of ${name} needs its rectifier ${rectifier}.`);
+      return `${name.toLowerCase()}_unloaded`;
     }
 
     return yield* pinNode(rectifier, diode.pins.cathode);
@@ -385,10 +388,15 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
           },
         ];
 
-  const circuit = yield* parseCircuit({
-    title: 'board',
-    elements: [...supply, ...elements.flat()],
-  });
+  const title = 'board';
+  const whole = yield* parseCircuit({ title, elements: [...supply, ...elements.flat()] });
+  const held = withoutFloating(whole.elements);
+
+  if (held.length === 0) {
+    return yield* invalid('No part of the board has a path to ground.');
+  }
+
+  const circuit = yield* parseCircuit({ title, elements: held });
 
   return { circuit, nodeOf: nodeOfNet };
 });
