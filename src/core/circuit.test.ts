@@ -40,6 +40,38 @@ const buckWith = (fields: Record<string, unknown>) => ({
   elements: [{ ...buckStage.elements[0], ...fields }, ...buckStage.elements.slice(1)],
 });
 
+const diode = {
+  _tag: 'diode',
+  name: 'rectifier',
+  anode: 'switch_node',
+  cathode: 'boosted',
+  saturationAmps: 2e-6,
+  emission: 1.05,
+  seriesOhms: 0.2,
+};
+
+const boost = {
+  _tag: 'boostRegulator',
+  name: 'boost',
+  supply: 'rail',
+  switchNode: 'boost_switch',
+  output: 'boosted',
+  feedback: 'divider',
+  enable: 'enable',
+  ground: 'ground',
+  referenceVolts: 1.25,
+  currentLimitAmps: 0.75,
+  regulationSiemens: 10,
+  switchOhms: 1.1,
+  undervoltageLockoutVolts: 2.1,
+  overvoltageVolts: 29,
+  enableThresholdVolts: 1,
+  enableOffsetVolts: 0.65,
+  enableOhms: 40e3,
+  efficiency: 0.8,
+  quiescentOhms: 1200,
+};
+
 const resistor = (fields: Record<string, unknown>) => ({
   _tag: 'resistor',
   name: 'extra',
@@ -222,6 +254,23 @@ describe('parseCircuit', () => {
     }),
   );
 
+  it.effect.each([
+    ['a diode across one node', { ...diode, cathode: 'switch_node' }, 'A diode needs two'],
+    [
+      'a boost whose output is its switch node',
+      { ...boost, output: 'boost_switch' },
+      'on each pin',
+    ],
+    ['a boost whose enable is its supply', { ...boost, enable: 'rail' }, 'on each pin'],
+    ['a boost that makes power', { ...boost, efficiency: 1.01 }, 'less than or equal to 1'],
+  ] as const)('rejects %s', ([, element, reason]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(parseCircuit(withElement(element)));
+
+      expect(error.message).toContain(reason);
+    }),
+  );
+
   const groundReferenceCases: readonly {
     readonly title: string;
     readonly input: unknown;
@@ -275,5 +324,23 @@ describe('circuitNodes', () => {
 
         expect([...circuitNodes(circuit)]).toEqual(['input', 'switch_node', 'ground', 'rail']);
       }),
+  );
+
+  it.effect('lists every pin of a boost regulator and a diode', () =>
+    Effect.gen(function* () {
+      const circuit = yield* parseCircuit({ title: 'boost', elements: [boost, diode] });
+
+      const nodes = Array.from(circuitNodes(circuit));
+
+      expect(nodes.toSorted()).toEqual([
+        'boost_switch',
+        'boosted',
+        'divider',
+        'enable',
+        'ground',
+        'rail',
+        'switch_node',
+      ]);
+    }),
   );
 });

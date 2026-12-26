@@ -1,0 +1,78 @@
+{
+  "kind": "boostRegulator",
+  "part": "Diodes Incorporated AP3012",
+  "pins": {
+    "switchNode": "1",
+    "ground": "2",
+    "feedback": "3",
+    "enable": "4",
+    "supply": "5"
+  },
+  "values": {
+    "referenceVolts": {
+      "value": 1.25,
+      "provenance": "datasheet",
+      "basis": "Typical feedback voltage, electrical characteristics on page 4.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "currentLimitAmps": {
+      "value": 0.75,
+      "provenance": "datasheet",
+      "basis": "Switching current limit at 40% duty cycle, read from the curve on page 5. A step from 3.3 V to 5 V needs about that duty cycle.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "regulationSiemens": {
+      "value": 10,
+      "provenance": "estimated",
+      "basis": "Moves the output by about 0.3 V from no load to the current limit."
+    },
+    "switchOhms": {
+      "value": 1.1,
+      "provenance": "datasheet",
+      "basis": "Gives the typical switch drop on page 4: 0.3 V at 250 mA.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "undervoltageLockoutVolts": {
+      "value": 2.1,
+      "provenance": "estimated",
+      "basis": "The quiescent current on page 5 rises between about 1.8 V and 2.4 V. The chip must run from 2.6 V.",
+      "bounds": [1.8, 2.6]
+    },
+    "overvoltageVolts": {
+      "value": 29,
+      "provenance": "datasheet",
+      "basis": "Overvoltage protection, electrical characteristics on page 4. The model holds the output there. The sheet says that the chip can shut down until it is restarted.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "enableThresholdVolts": {
+      "value": 1,
+      "provenance": "estimated",
+      "basis": "The sheet promises off at 0.4 V and on at 1.5 V. The upper bound is lower than 1.5 V: the SparkFun Qwiic 5V Boost starts through a 100 kΩ pull-up, and this model puts about 1.39 V on the pin there. Nobody has measured that voltage.",
+      "bounds": [0.4, 1.35]
+    },
+    "enableOffsetVolts": {
+      "value": 0.65,
+      "provenance": "datasheet",
+      "basis": "Where a line through the SHDN bias currents at 25 °C on page 5 reaches zero: about 58 µA at 3 V, 73 µA at 3.6 V and 230 µA at 10 V.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "enableOhms": {
+      "value": 40700,
+      "provenance": "datasheet",
+      "basis": "The slope of the same line.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "efficiency": {
+      "value": 0.75,
+      "provenance": "estimated",
+      "basis": "The curves on page 6 peak at about 73% from 3.0 V and 77% from 3.6 V, but for a 24 V output.",
+      "bounds": [0.6, 0.95]
+    },
+    "quiescentOhms": {
+      "value": 1200,
+      "provenance": "datasheet",
+      "basis": "2.5 mA at 3 V without switching, the typical supply current on page 4. The model also draws it while the chip is off.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    }
+  }
+}

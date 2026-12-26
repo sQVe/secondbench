@@ -11,8 +11,11 @@ code is MIT, and share-alike terms must not spread into it.
 ## Decision
 
 Each published board lives in `boards/<board>/` with its own `LICENSE` and notices. The pack records
-its source revision, assets, parameter derivations and terms. The importer refuses a licence that is
-not on an allow-list. Published data never moves out of its pack.
+its source revision, assets, parameter derivations and terms. A pack whose circuit is simulated has
+a `circuit.json`. It names the ground and supply nets, the pads that solder bridges join, the model
+of each part and the reason why a part has none. It adds no nets of its own: the circuit follows the
+nets of the layout. The importer refuses a licence that is not on an allow-list. Published data
+never moves out of its pack.
 
 ## Consequences
 

@@ -72,12 +72,71 @@ const buckOutput = Schema.TaggedStruct('buckOutput', {
   quiescentOhms: resistance,
 }).pipe(Schema.check(separatePins));
 
-export const isSameBuckOutput: (
-  left: typeof buckOutput.Type,
-  right: typeof buckOutput.Type,
-) => boolean = Schema.toEquivalence(buckOutput);
+// The Shockley equation with a series resistance.
+const diode = Schema.TaggedStruct('diode', {
+  name: identifier,
+  anode: identifier,
+  cathode: identifier,
+  saturationAmps: positive,
+  emission: positive,
+  seriesOhms: resistance,
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(
+      (item: { readonly anode: string; readonly cathode: string }) => item.anode !== item.cathode,
+      { message: 'A diode needs two different nodes.' },
+    ),
+  ),
+);
 
-const element = Schema.Union([resistor, capacitor, inductor, voltageSource, buckOutput]);
+const boostPins = ['supply', 'switchNode', 'output', 'feedback', 'enable', 'ground'] as const;
+
+const hasSeparateBoostPins = (
+  item: Readonly<Record<(typeof boostPins)[number], string>>,
+): boolean => new Set(boostPins.map((pin) => item[pin])).size === boostPins.length;
+
+// A step-up regulator averaged over its switching cycle. The coil, the feedback divider and the
+// rectifier are elements of their own. `output` is the cathode of the rectifier, which has to be
+// there: the regulator hands the stored energy straight to that node.
+const boostRegulator = Schema.TaggedStruct('boostRegulator', {
+  name: identifier,
+  supply: identifier,
+  switchNode: identifier,
+  output: identifier,
+  feedback: identifier,
+  enable: identifier,
+  ground: identifier,
+  referenceVolts: positive,
+  currentLimitAmps: positive,
+  regulationSiemens: positive,
+  switchOhms: positive,
+  undervoltageLockoutVolts: positive,
+  overvoltageVolts: positive,
+  enableThresholdVolts: positive,
+  enableOffsetVolts: positive,
+  enableOhms: resistance,
+  efficiency: fraction,
+  quiescentOhms: resistance,
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(hasSeparateBoostPins, {
+      message: 'A boost regulator needs a separate node on each pin.',
+    }),
+  ),
+);
+
+const element = Schema.Union([
+  resistor,
+  capacitor,
+  inductor,
+  voltageSource,
+  buckOutput,
+  diode,
+  boostRegulator,
+]);
+
+export const isSameElement: (left: CircuitElement, right: CircuitElement) => boolean =
+  Schema.toEquivalence(element);
 
 const hasUniqueNames = (elements: readonly { readonly name: string }[]): boolean => {
   const seen = new Set<string>();
@@ -98,6 +157,14 @@ const uniqueNames = Schema.makeFilter(hasUniqueNames, { message: 'Element names 
 const someTerminal = (item: CircuitElement, predicate: (node: string) => boolean): boolean => {
   if (item._tag === 'buckOutput') {
     return predicate(item.input) || predicate(item.output) || predicate(item.ground);
+  }
+
+  if (item._tag === 'boostRegulator') {
+    return boostPins.some((pin) => predicate(item[pin]));
+  }
+
+  if (item._tag === 'diode') {
+    return predicate(item.anode) || predicate(item.cathode);
   }
 
   return predicate(item.positive) || predicate(item.negative);

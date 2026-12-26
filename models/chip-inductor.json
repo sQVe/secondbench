@@ -1,0 +1,15 @@
+{
+  "kind": "inductor",
+  "part": "0805 power inductor of about 10 µH, maker unknown",
+  "pins": {
+    "positive": "1",
+    "negative": "2"
+  },
+  "values": {
+    "windingOhms": {
+      "value": 0.5,
+      "provenance": "estimated",
+      "basis": "Usual for 10 µH in this size."
+    }
+  }
+}
