@@ -17,8 +17,10 @@ const initialDisplay: Display = {
 
 let keyboard: EventTarget;
 let resize: () => void;
+let dialog: object | null;
 
 beforeEach(() => {
+  dialog = null;
   keyboard = new EventTarget();
   vi.stubGlobal('addEventListener', keyboard.addEventListener.bind(keyboard));
 
@@ -86,6 +88,7 @@ const open = (initial: Display) => {
     append: () => undefined,
     clientWidth: 800,
     clientHeight: 600,
+    ownerDocument: { querySelector: () => dialog },
   } as unknown as HTMLElement;
 
   const { update } = attach(target, node, initial, send);
@@ -149,6 +152,14 @@ it('drops a press as soon as F asks for a flip', () => {
   keyboard.dispatchEvent(Object.assign(new Event('keydown'), { key: 'f' }));
   point('pointerup', 10);
   expect(send).toHaveBeenCalledExactlyOnceWith('flip');
+});
+
+it('keeps the board as it is while a dialog is open', () => {
+  const { send } = open(initialDisplay);
+
+  dialog = {};
+  keyboard.dispatchEvent(Object.assign(new Event('keydown'), { key: 'f' }));
+  expect(send).not.toHaveBeenCalled();
 });
 
 it.each([

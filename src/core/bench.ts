@@ -12,7 +12,7 @@ export type MeterDisplay =
   | { readonly _tag: 'volts'; readonly volts: number };
 
 /** What the page knows about its bench. */
-const benchState = Schema.Struct({
+export const benchState = Schema.Struct({
   /** The bench as the server last confirmed it. */
   confirmed: playerBench,
   /** Commands without an answer yet, oldest first. */

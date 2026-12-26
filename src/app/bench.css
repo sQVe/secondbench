@@ -84,9 +84,110 @@ canvas {
   filter: drop-shadow(0 10px 12px #0007);
 }
 aside {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: auto;
   border-left: 1px solid #393e43;
   padding: 0 18px;
+}
+aside .rack,
+aside .leads {
+  flex: none;
+  margin: 0;
+  border: 0;
+}
+aside .rack {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0 4px;
+}
+.details {
+  flex: 1 0 160px;
+  overflow: auto;
+  margin: 8px -18px 0;
+  padding: 0 18px;
+  border-top: 1px solid #3b4146;
+}
+aside .power {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+}
+aside .power button {
+  min-width: 58px;
+}
+.power button[aria-checked='true'] {
+  color: #14171a;
+  background: #ffcd75;
+  border-color: #ffcd75;
+}
+.meter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #393e44;
+  border-radius: 6px;
+  background: #14171a;
+  color: #ffcd75;
+  font-size: 12px;
+}
+.meter svg {
+  stroke: #ffcd75;
+  stroke-width: 2.1;
+  fill: none;
+}
+.meter circle {
+  fill: #ffcd75;
+  stroke: none;
+}
+.meter .dark {
+  opacity: 0.08;
+}
+.meter:not(.volts) .lit {
+  opacity: 0.45;
+}
+.meter.pending svg {
+  opacity: 0.5;
+}
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.notice {
+  color: #ffda99;
+  font-size: 13px;
+}
+.notice:empty {
+  display: none;
+}
+.ticket {
+  max-width: 420px;
+  padding: 8px 28px 28px;
+  border: 1px solid #464d54;
+  border-radius: 8px;
+  background: #23272b;
+  color: #e3e7ec;
+}
+.ticket::backdrop {
+  background: #0009;
+}
+.ticket h3 {
+  margin: 4px 0 10px;
+  font-size: 20px;
+}
+.ticket button {
+  margin-top: 20px;
+  color: #14171a;
+  background: #ffcd75;
+  border-color: #ffcd75;
+  font-weight: 600;
 }
 h2 {
   font-size: 11px;

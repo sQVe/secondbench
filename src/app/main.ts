@@ -1,9 +1,16 @@
-import { Cause, Effect, Layer, Schema } from 'effect';
+import { Cause, Effect, Layer, Schema, Stream, SubscriptionRef } from 'effect';
+import { FetchHttpClient } from 'effect/http';
+import { KeyValueStore } from 'effect/persistence';
 import { BrowserHost } from 'effect/ui/html';
 
+import type { Bench } from '../core/api.ts';
 import { boardSchema } from '../core/board.ts';
+import { Desk, Link } from '../core/desk.ts';
 import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
+import { RepairState, SendAction } from '../ui/repair.ts';
+import { remoteBench } from './remoteBench.ts';
+import { openRepair } from './repairSession.ts';
 
 const root = document.querySelector('#root');
 
@@ -31,22 +38,34 @@ const catalog = Object.entries(manifests).map(([path, data]) => {
   return { title: entry.title, default: entry.default, id, load };
 });
 
-const requested = new URLSearchParams(location.search).get('board');
+const query = new URLSearchParams(location.search);
+const requestedCase = query.get('case');
 
-const selected =
-  catalog.find((entry) => entry.id === requested) ??
+const showNotice = (text: string) =>
+  Effect.sync(() => {
+    const notice = document.createElement('p');
+
+    notice.setAttribute('role', 'alert');
+    notice.textContent = text;
+    root.replaceChildren(notice);
+  });
+
+const entryOf = (id: string | null) =>
+  catalog.find((entry) => entry.id === id) ??
   catalog.find((entry) => entry.default === true) ??
   catalog[0];
 
-if (!selected) {
-  throw new Error('No board pack installed');
-}
+const showBoard = Effect.fnUntraced(function* (id: string | null, desk: Layer.Layer<Desk>) {
+  const selected = entryOf(id);
 
-const choices = catalog
-  .filter((entry) => entry !== selected)
-  .map((entry) => ({ title: entry.title, href: '?board=' + encodeURIComponent(entry.id) }));
+  if (!selected) {
+    return yield* Effect.die(new Error('No board pack installed'));
+  }
 
-const start = Effect.gen(function* () {
+  const choices = catalog
+    .filter((entry) => entry !== selected)
+    .map((entry) => ({ title: entry.title, href: '?board=' + encodeURIComponent(entry.id) }));
+
   const painters = yield* openPainters;
 
   const board = yield* Effect.promise(selected.load).pipe(
@@ -54,28 +73,76 @@ const start = Effect.gen(function* () {
     Effect.orDie,
   );
 
-  const application = BrowserHost.mount(bench, { board, choices }, root).pipe(
-    Layer.provide(Renderer.layer(board, painters)),
-  );
+  yield* Effect.sync(() => {
+    root.replaceChildren();
+  });
+
+  const repair = Layer.merge(RepairState.layer, SendAction.layer).pipe(Layer.provide(desk));
+  const services = Layer.merge(Renderer.layer(board, painters), repair);
+
+  const props = { board, choices, isRepair: requestedCase !== null };
+  const application = BrowserHost.mount(bench, props, root).pipe(Layer.provide(services));
 
   return yield* Layer.launch(application);
-}).pipe(
+});
+
+// The request goes on until the server answers, so say meanwhile whether it can be reached.
+const showConnecting = Effect.gen(function* () {
+  const { isConnected } = yield* Link;
+
+  yield* Stream.runForEach(SubscriptionRef.changes(isConnected), (connected) => {
+    const text = connected
+      ? 'Connecting to the bench…'
+      : 'No contact with the bench. Trying again…';
+
+    return showNotice(text);
+  });
+
+  return yield* Effect.never;
+});
+
+const showRepair = Effect.fnUntraced(
+  function* (caseId: string) {
+    const opened = yield* Effect.raceFirst(openRepair(caseId), showConnecting);
+    const { board } = opened.bench;
+
+    if (!catalog.some((entry) => entry.id === board)) {
+      return yield* showNotice('This page does not have the board of this repair. Reload it.');
+    }
+
+    const link = Layer.succeedContext(yield* Effect.context<Bench | Link>());
+    const desk = Desk.layer(opened).pipe(Layer.provide(link));
+
+    return yield* showBoard(board, desk);
+  },
+  Effect.catchTags({
+    ApiOutdated: () => showNotice('This page is older than the server. Reload it.'),
+    BenchesFull: () => showNotice('Every bench is in use. Try again in a few minutes.'),
+    CaseMissing: () => showNotice('This repair does not exist.'),
+  }),
+);
+
+const connect = Effect.fnUntraced(function* (caseId: string) {
+  const connection = remoteBench(new URL('/rpc', location.href).href).pipe(
+    Layer.provide(FetchHttpClient.layer),
+    Layer.merge(KeyValueStore.layerStorage(() => sessionStorage)),
+  );
+
+  return yield* showRepair(caseId).pipe(Effect.provide(connection));
+});
+
+const start =
+  requestedCase === null ? showBoard(query.get('board'), Desk.none) : connect(requestedCase);
+
+const page = start.pipe(
   Effect.scoped,
   Effect.tapCause((cause) =>
     Cause.hasInterruptsOnly(cause)
       ? Effect.void
       : Effect.logError('The bench stopped', cause).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              const notice = document.createElement('p');
-
-              notice.setAttribute('role', 'alert');
-              notice.textContent = 'The bench stopped because of an error. Reload the page.';
-              root.replaceChildren(notice);
-            }),
-          ),
+          Effect.andThen(showNotice('The bench stopped because of an error. Reload the page.')),
         ),
   ),
 );
 
-Effect.runFork(start);
+Effect.runFork(page);

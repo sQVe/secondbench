@@ -11,9 +11,12 @@ const shortText = Schema.String.pipe(
   Schema.check(Schema.isMinLength(1), Schema.isMaxLength(maximumTextLength)),
 );
 
+/** Whether a text can name a case. The request cannot carry any other. */
+export const isCaseId: (text: string) => boolean = Schema.is(shortText);
+
 const leadName = Schema.Literals(['red', 'black']);
 
-const action = Schema.Union([
+export const action = Schema.Union([
   Schema.TaggedStruct('switchPower', { on: Schema.Boolean }),
   /** Put a lead on a pad of the layout, or lift it with null. */
   Schema.TaggedStruct('placeLead', { lead: leadName, pad: Schema.NullOr(shortText) }),

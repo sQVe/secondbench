@@ -1,11 +1,12 @@
 import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Cause, Effect, Fiber, Layer, Logger } from 'effect';
+import { Cause, Effect, Fiber, FileSystem, Layer, Logger, Schema } from 'effect';
 import { TestClock } from 'effect/testing';
 
 import { Bench } from '../../src/core/api.ts';
 import type { Action, PlayerBench } from '../../src/core/api.ts';
-import { boardFace } from '../../src/core/board.ts';
+import { boardFace, boardSchema } from '../../src/core/board.ts';
+import type { Part } from '../../src/core/board.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
 import { Simulation, SimulationUnavailable } from '../../src/core/simulation.ts';
 import type { Solution } from '../../src/core/simulation.ts';
@@ -24,6 +25,44 @@ const benchWith = (options: Partial<BenchOptions<never>> = {}) =>
     simulation: localSimulation,
     ...options,
   }).pipe(Layer.provide(NodeServices.layer));
+
+const boardText = Schema.fromJsonString(boardSchema);
+
+const openCopper = (part: Part): Part => {
+  const [open, kept] = [true, false].map((isOpen) =>
+    part.pads.filter((pad) => (pad.number === '5') === isOpen),
+  );
+
+  const copperOnly = open?.map((pad) => Object.assign({}, pad, { exposed: pad.outline }));
+
+  return part.reference === 'J3' && copperOnly ? { ...part, pads: kept ?? [], copperOnly } : part;
+};
+
+/** The real board packs, except that pad 5 of J3 is copper without solder in an open spot of the mask. */
+const packsWithOpenCopper = Layer.effect(
+  FileSystem.FileSystem,
+  Effect.map(FileSystem.FileSystem, (files) => ({
+    ...files,
+    readFileString: Effect.fnUntraced(function* (path: string) {
+      const text = yield* files.readFileString(path);
+
+      if (!path.endsWith('ap3012k/board.json')) {
+        return text;
+      }
+
+      const board = yield* Schema.decodeEffect(boardText)(text).pipe(Effect.orDie);
+      const back = { ...board.back, parts: board.back.parts.map(openCopper) };
+      const changed = { ...board, parts: board.parts.map(openCopper), back };
+
+      return yield* Schema.encodeEffect(boardText)(changed).pipe(Effect.orDie);
+    }),
+  })),
+);
+
+const benchWithOpenCopper = benchSessions({ simulation: localSimulation }).pipe(
+  Layer.provide(packsWithOpenCopper),
+  Layer.provide(NodeServices.layer),
+);
 
 /** Open the case and return a way to send each action under a new ID. */
 const openBench = Effect.fnUntraced(function* () {
@@ -184,6 +223,19 @@ describe('the meter', () => {
       expect((yield* place('black', 'J1', 'NC1')).reading).toEqual({ volts: 0 });
       expect((yield* send({ _tag: 'placeLead', lead: 'red', pad: null })).reading).toBeNull();
     }).pipe(Effect.provide(benchWith())),
+  );
+});
+
+describe('a lead', () => {
+  it.effect('can touch copper that only the mask leaves open', () =>
+    Effect.gen(function* () {
+      const { send, place } = yield* openBench();
+
+      yield* send(powerOn);
+      yield* place('black', 'J3', '1');
+
+      expect(voltsOf(yield* place('red', 'J3', '5'))).toBeCloseTo(2.83, 1);
+    }).pipe(Effect.provide(benchWithOpenCopper)),
   );
 });
 
