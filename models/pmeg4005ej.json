@@ -1,0 +1,26 @@
+{
+  "kind": "diode",
+  "part": "Nexperia PMEG4005EJ",
+  "pins": {
+    "cathode": "1",
+    "anode": "2"
+  },
+  "values": {
+    "saturationAmps": {
+      "value": 2.5e-6,
+      "provenance": "estimated",
+      "basis": "About 0.1 V at 0.1 mA, usual for a low-drop 0.5 A Schottky diode."
+    },
+    "emission": {
+      "value": 1.05,
+      "provenance": "estimated",
+      "basis": "Usual for a Schottky diode. The diode equation allows 1 to 2.",
+      "bounds": [1, 2]
+    },
+    "seriesOhms": {
+      "value": 0.17,
+      "provenance": "estimated",
+      "basis": "About 0.42 V at 0.5 A. Distributors list a maximum of 0.47 V."
+    }
+  }
+}

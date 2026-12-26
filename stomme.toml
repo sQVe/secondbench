@@ -25,6 +25,10 @@ imports = []
 path = "server/engine"
 imports = ["circuit", "simulation"]
 
+[modules.library]
+path = "src/core/library.ts"
+imports = ["board", "circuit"]
+
 [modules.render]
 path = "src/ui/render"
 imports = ["board"]

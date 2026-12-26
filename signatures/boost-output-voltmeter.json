@@ -1,0 +1,51 @@
+{
+  "id": "boost_output_voltmeter",
+  "faultClass": "A boost converter with an external rectifier diode that has stopped raising its input voltage.",
+  "instrument": "voltmeter",
+  "leads": { "red": "output", "black": "ground" },
+  "preconditions": [
+    "The board is powered from 3.3 V and the converter is set to 5 V.",
+    "The converter has only a light load.",
+    "The meter reads DC volts with the black lead on board ground."
+  ],
+  "competingExplanation": "An output near the input voltage only says that the converter does not boost. A dead or disabled converter and an open coil can read almost the same here. The switch side of the coil tells them apart: it stays at the input voltage while the converter is off and falls to about 0 V behind an open coil.",
+  "cueMoves": "With an open coil, the output depends on what else feeds it. Signal lines with pull-up resistors can hold it up to about the input voltage. Without such a path it falls to 0 V.",
+  "sources": [
+    {
+      "title": "Input to Output Isolation for the TPS61170 (Texas Instruments, SLVA299A)",
+      "url": "https://ti.com/lit/pdf/slva299",
+      "paraphrase": "In many boost converters with an external rectifier, the input stays connected to the output while the converter is disabled."
+    },
+    {
+      "title": "Boost converter not working (Physics Forums)",
+      "url": "https://www.physicsforums.com/threads/boost-converter-not-working.977862",
+      "paraphrase": "An adviser explains that a boost converter whose switch stays off should show its input voltage less one diode drop at the output."
+    }
+  ],
+  "cases": [
+    {
+      "state": "healthy",
+      "condition": "The output is in regulation at its nominal 5 V, inside 5%.",
+      "minVolts": 4.75,
+      "maxVolts": 5.25
+    },
+    {
+      "state": "coil_open",
+      "condition": "The coil no longer feeds the output. Other lines may still hold it up, but never above the input.",
+      "minVolts": 0,
+      "maxVolts": 3.3
+    },
+    {
+      "state": "converter_off",
+      "condition": "The input reaches the output through the coil and the rectifier, less the drop of a Schottky diode.",
+      "minVolts": 2.8,
+      "maxVolts": 3.3
+    },
+    {
+      "state": "no_input_supply",
+      "condition": "The input supply is absent, so the output reads 0 V.",
+      "minVolts": -0.05,
+      "maxVolts": 0.05
+    }
+  ]
+}

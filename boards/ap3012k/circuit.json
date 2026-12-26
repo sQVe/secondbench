@@ -1,0 +1,74 @@
+{
+  "ground": "GND",
+  "supply": "3.3V",
+  "jumpers": {
+    "JP1": [["1", "2"]],
+    "JP2": [
+      ["1", "2"],
+      ["2", "3"]
+    ],
+    "JP3": [["1", "2"]],
+    "JP4": [
+      ["1", "2"],
+      ["2", "3"]
+    ]
+  },
+  "parts": {
+    "U5": {
+      "model": "ap3012",
+      "rectifier": "D2"
+    },
+    "D2": {
+      "model": "pmeg4005ej"
+    },
+    "L1": {
+      "model": "chip-inductor"
+    },
+    "Q1": {
+      "model": "bss138-body-diode"
+    },
+    "Q2": {
+      "model": "bss138-body-diode"
+    },
+    "D1": {
+      "model": "red-led"
+    },
+    "R1": {
+      "model": "resistor"
+    },
+    "R2": {
+      "model": "resistor"
+    },
+    "R3": {
+      "model": "resistor"
+    },
+    "R4": {
+      "model": "resistor"
+    },
+    "R5": {
+      "model": "resistor"
+    },
+    "R6": {
+      "model": "resistor"
+    },
+    "R7": {
+      "model": "resistor"
+    },
+    "R8": {
+      "model": "resistor"
+    },
+    "C1": {
+      "model": "capacitor"
+    },
+    "C2": {
+      "model": "capacitor"
+    }
+  },
+  "unmodelled": {
+    "J1": "Nothing is plugged in.",
+    "J2": "Nothing is plugged in.",
+    "J3": "Nothing is plugged in.",
+    "TP1": "A bare test point.",
+    "TP2": "A bare test point."
+  }
+}

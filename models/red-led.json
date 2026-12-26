@@ -1,0 +1,25 @@
+{
+  "kind": "diode",
+  "part": "Red 0603 indicator LED, maker unknown",
+  "pins": {
+    "cathode": "1",
+    "anode": "2"
+  },
+  "values": {
+    "saturationAmps": {
+      "value": 2.3e-19,
+      "provenance": "estimated",
+      "basis": "About 1.8 V at 0.3 mA, usual for a red LED."
+    },
+    "emission": {
+      "value": 2,
+      "provenance": "estimated",
+      "basis": "Usual for a red LED."
+    },
+    "seriesOhms": {
+      "value": 5,
+      "provenance": "estimated",
+      "basis": "Hardly matters at 0.3 mA."
+    }
+  }
+}

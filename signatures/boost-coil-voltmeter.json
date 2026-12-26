@@ -1,0 +1,51 @@
+{
+  "id": "boost_coil_voltmeter",
+  "faultClass": "A boost converter with an external rectifier diode whose coil has failed open.",
+  "instrument": "voltmeter",
+  "leads": { "red": "switch_side", "black": "ground" },
+  "preconditions": [
+    "The board is powered from 3.3 V and the converter is enabled.",
+    "The converter has only a light load, so the coil drops almost no DC voltage.",
+    "The meter reads DC volts with the black lead on board ground. On a switching node it shows the average."
+  ],
+  "competingExplanation": "A switch that has failed short also holds this side of the coil near 0 V, but then the coil carries a large current and the coil or the input supply shows it. With power off, an open coil reads open or many kilohms where a good one reads about an ohm or less.",
+  "cueMoves": "If the converter is off or missing, nothing pulls the switch side down. An open coil then leaves it floating, and the meter may show any low voltage. The resistance of the coil with power off still tells.",
+  "sources": [
+    {
+      "title": "2012-13 Air, no backlight (Rossmann Repair Group forum)",
+      "url": "https://boards.rossmanngroup.com/threads/jessa-is-always-wrong-2012-13-air-no-backlight.23969/latest",
+      "paraphrase": "A boost converter for a backlight had its input voltage of about 8.4 V on one end of the coil and only 0.03 V to 0.05 V on the other. The removed coil read open, and a new coil repaired the board."
+    },
+    {
+      "title": "820-00165 no image (Rossmann Repair Group forum)",
+      "url": "https://boards.rossmanngroup.com/threads/820-00165-no-image-fixed.55768/latest",
+      "paraphrase": "A backlight coil read about 14 kilohms where a good one reads about 0.2 ohm. After the coil was replaced, a working screen showed an image again."
+    }
+  ],
+  "cases": [
+    {
+      "state": "healthy",
+      "condition": "The average voltage across a good coil is almost zero, so its switch side reads the 3.3 V input, inside 5%.",
+      "minVolts": 3.135,
+      "maxVolts": 3.465
+    },
+    {
+      "state": "coil_open",
+      "condition": "No current reaches the switch side, and the converter keeps pulling it to ground.",
+      "minVolts": 0,
+      "maxVolts": 0.5
+    },
+    {
+      "state": "converter_off",
+      "condition": "The converter does not switch. The good coil joins its switch side to the input, so this lead position reads as if the board were healthy.",
+      "minVolts": 3.135,
+      "maxVolts": 3.465
+    },
+    {
+      "state": "no_input_supply",
+      "condition": "The input supply is absent, so nothing feeds the coil.",
+      "minVolts": -0.05,
+      "maxVolts": 0.05
+    }
+  ]
+}
