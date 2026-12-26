@@ -20,7 +20,7 @@ const benchState = Schema.Struct({
   isConnected: Schema.Boolean,
   /** The server has closed the bench, so no command can reach it anymore. */
   isClosed: Schema.Boolean,
-  /** Why the last answered command changed nothing. */
+  /** Why a command changed nothing. The next action of the learner clears it. */
   problem: Schema.NullOr(Schema.Union([refusal, Schema.Literal('unavailable')])),
 });
 
@@ -29,6 +29,12 @@ export type BenchState = typeof benchState.Type;
 /** Keep the newer bench. A late answer never brings back an older one. */
 export const newerBench = (current: PlayerBench, answer: PlayerBench): PlayerBench =>
   answer.sequence >= current.sequence ? answer : current;
+
+const withoutPart = (parts: readonly string[], part: string) =>
+  parts.filter((item) => item !== part);
+
+const withPart = (parts: readonly string[], part: string) =>
+  [...withoutPart(parts, part), part].toSorted();
 
 const applyAction = (bench: PlayerBench, action: Action): PlayerBench => {
   switch (action._tag) {
@@ -41,15 +47,15 @@ const applyAction = (bench: PlayerBench, action: Action): PlayerBench => {
     case 'removePart':
       return {
         ...bench,
-        removedParts: [...bench.removedParts, action.part].toSorted(),
-        fittedParts: bench.fittedParts.filter((part) => part !== action.part),
+        removedParts: withPart(bench.removedParts, action.part),
+        fittedParts: withoutPart(bench.fittedParts, action.part),
       };
 
     case 'fitPart':
       return {
         ...bench,
-        removedParts: bench.removedParts.filter((part) => part !== action.part),
-        fittedParts: [...bench.fittedParts, action.part].toSorted(),
+        removedParts: withoutPart(bench.removedParts, action.part),
+        fittedParts: withPart(bench.fittedParts, action.part),
       };
 
     case 'finish':

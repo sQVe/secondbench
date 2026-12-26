@@ -13,9 +13,10 @@ reach the server.
 
 Input in motion stays in the browser. Only a contact or a release becomes a command. Every command
 carries an ID that lives as long as the session, and a repeated ID returns the original outcome
-without applying it again. One desk in `src/core` holds the outbox and sends one command at a time,
-so closing a panel does not interrupt a sent command. The remote Layer repeats a request until the
-server answers. A pure `applyPending` shows sent commands until the server confirms them.
+without applying it again. Opening a case has such an ID too. One desk in `src/core` holds the
+outbox and sends one command at a time, so closing a panel does not interrupt a sent command. The
+remote Layer repeats a request until the server answers. A pure `applyPending` shows sent commands
+until the server confirms them.
 
 ## Consequences
 

@@ -3,6 +3,7 @@ import { Effect, Layer, Stream, SubscriptionRef } from 'effect';
 
 import { Bench, BenchUnavailable, SessionMissing } from './api.ts';
 import type { PlayerBench } from './api.ts';
+import { meterDisplay } from './bench.ts';
 import { Desk, Link } from './desk.ts';
 
 const bench: PlayerBench = {
@@ -21,11 +22,12 @@ const bench: PlayerBench = {
 
 const powerOn = { _tag: 'switchPower', on: true } as const;
 
-const deskOver = (send: Bench['Service']['send']) =>
+const deskOver = (
+  send: Bench['Service']['send'],
+  resume: Bench['Service']['resume'] = () => Effect.never,
+) =>
   Desk.layer({ session: 'one', bench }).pipe(
-    Layer.provide(
-      Layer.succeed(Bench, { openCase: () => Effect.never, resume: () => Effect.never, send }),
-    ),
+    Layer.provide(Layer.succeed(Bench, { openCase: () => Effect.never, resume, send })),
     Layer.provideMerge(
       Layer.effect(
         Link,
@@ -72,7 +74,6 @@ it.effect('a closed bench sends nothing more', () => {
 
 it.effect.each([
   { name: 'the server cannot answer', failure: Effect.fail(new BenchUnavailable()) },
-  { name: 'the answer makes no sense', failure: Effect.die(new Error('Unknown message')) },
 ])('the desk says so and goes on when $name', ({ failure }) => {
   let count = 0;
 
@@ -99,6 +100,78 @@ it.effect.each([
       }),
     ),
   );
+});
+
+it.effect.each([
+  { name: 'makes no sense', answer: Effect.die(new Error('Unknown message')) },
+  { name: 'is an interruption', answer: Effect.interrupt },
+])('the desk asks how the bench stands when an answer $name', ({ answer }) => {
+  const leads = { red: 'rail', black: 'gnd' };
+  const isOff = { ...bench, sequence: 3, leads, reading: { volts: 0 } };
+  let count = 0;
+
+  const send = () => {
+    count += 1;
+
+    return count === 2 ? answer : Effect.succeed({ ...isOff, sequence: count });
+  };
+
+  return Effect.gen(function* () {
+    const { act } = yield* Desk;
+
+    yield* act(powerOn);
+    yield* act({ _tag: 'switchPower', on: false });
+
+    const last = yield* answered;
+
+    expect(last).toMatchObject({ problem: 'unavailable', confirmed: isOff });
+    expect(meterDisplay(last, leads)).toEqual({ _tag: 'volts', volts: 0 });
+  }).pipe(Effect.provide(deskOver(send, () => Effect.succeed(isOff))));
+});
+
+it.effect('a bench that cannot say how it stands closes', () =>
+  Effect.gen(function* () {
+    const { act } = yield* Desk;
+
+    yield* act(powerOn);
+    expect(yield* answered).toMatchObject({ isClosed: true });
+  }).pipe(
+    Effect.provide(
+      deskOver(
+        () => Effect.die(new Error('Unknown message')),
+        () => Effect.die(new Error('Unknown message')),
+      ),
+    ),
+  ),
+);
+
+it.effect('a problem stays until the next action', () => {
+  let count = 0;
+
+  const send = () => {
+    count += 1;
+
+    return count === 1
+      ? Effect.fail(new BenchUnavailable())
+      : Effect.succeed({ ...bench, sequence: count });
+  };
+
+  return Effect.gen(function* () {
+    const { act, states } = yield* Desk;
+
+    const at = (sequence: number) =>
+      states.pipe(
+        Stream.filter(({ confirmed }) => confirmed.sequence === sequence),
+        Stream.runHead,
+        Effect.flatMap(Effect.fromOption),
+      );
+
+    yield* act(powerOn);
+    yield* act({ _tag: 'finish' });
+    expect(yield* at(2)).toMatchObject({ problem: 'unavailable' });
+    yield* act({ _tag: 'finish' });
+    expect(yield* at(3)).toMatchObject({ problem: null });
+  }).pipe(Effect.provide(deskOver(send)));
 });
 
 it.effect('the state follows the link', () =>

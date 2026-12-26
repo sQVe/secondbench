@@ -1,11 +1,14 @@
 import { setImmediate } from 'node:timers/promises';
 
+import { NodeServices } from '@effect/platform-node';
 import { expect, it } from '@effect/vitest';
 import { Effect, Layer, Stream, SubscriptionRef } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { TestClock } from 'effect/testing';
 
 import board from '../boards/ap3012k/board.json' with { type: 'json' };
+import { benchSessions } from '../server/bench/bench.ts';
+import { secondbenchServer } from '../server/server.ts';
 import { remoteBench } from '../src/app/remoteBench.ts';
 import { Bench } from '../src/core/api.ts';
 import type { Action } from '../src/core/api.ts';
@@ -13,6 +16,7 @@ import { applyPending, meterDisplay } from '../src/core/bench.ts';
 import type { BenchState } from '../src/core/bench.ts';
 import { Desk, Link } from '../src/core/desk.ts';
 import { localServer, localServerUrl } from './localServer.ts';
+import { localSimulation } from './simulation.ts';
 
 type Fault = (ask: () => Promise<Response>) => Promise<Response>;
 
@@ -86,6 +90,31 @@ it.effect.each([
       expect(seen).toEqual([true, false, true]);
     }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.provide(localServer)),
+);
+
+const singleBench = secondbenchServer('127.0.0.1', 0).pipe(
+  Layer.provide(benchSessions({ simulation: localSimulation, maximumSessions: 1 })),
+  Layer.provide(NodeServices.layer),
+);
+
+it.effect('a repeated opening gets the bench that it opened', () =>
+  Effect.gen(function* () {
+    const services = yield* benchOver((request) => (request < 3 ? losesAnswer : works));
+
+    yield* Effect.gen(function* () {
+      const bench = yield* Bench;
+
+      yield* passTime;
+
+      const { session } = yield* bench.openCase('ap3012k/no-5v');
+
+      expect(yield* bench.resume(session)).toMatchObject({ sequence: 0 });
+
+      expect(yield* Effect.flip(bench.openCase('ap3012k/no-5v'))).toMatchObject({
+        _tag: 'BenchesFull',
+      });
+    }).pipe(Effect.provide(services));
+  }).pipe(Effect.scoped, Effect.provide(singleBench)),
 );
 
 const openDesk = Effect.fnUntraced(function* () {

@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Queue, Random, Stream, SubscriptionRef } from 'effect';
+import type { Cause } from 'effect';
 
-import { Bench, BenchUnavailable } from './api.ts';
+import { Bench } from './api.ts';
 import type { Action, Command, OpenedBench, PlayerBench } from './api.ts';
 import { newerBench } from './bench.ts';
 import type { BenchState } from './bench.ts';
@@ -44,13 +45,15 @@ export class Desk extends Context.Service<
           problem: null,
         });
 
-        const settle = ({ id }: Command, problem: BenchState['problem'], answer?: PlayerBench) =>
+        const settle = (
+          { id }: Command,
+          { problem, bench: answer }: Pick<BenchState, 'problem'> & { bench?: PlayerBench },
+        ) =>
           SubscriptionRef.update(state, (current) => ({
             ...current,
-            confirmed:
-              answer === undefined ? current.confirmed : newerBench(current.confirmed, answer),
+            confirmed: newerBench(current.confirmed, answer ?? current.confirmed),
             pending: current.pending.filter((command) => command.id !== id),
-            problem,
+            problem: problem ?? current.problem,
           }));
 
         const close = SubscriptionRef.update(state, (current) => ({
@@ -59,34 +62,26 @@ export class Desk extends Context.Service<
           isClosed: true,
         }));
 
-        const deliver = Effect.fnUntraced(function* (command: Command) {
-          yield* server.send(session, command).pipe(
-            Effect.catchDefect((defect) =>
-              Effect.andThen(
-                Effect.logError('The bench gave no valid answer', defect),
-                Effect.fail(new BenchUnavailable()),
-              ),
-            ),
-            Effect.matchEffect({
-              onSuccess: (answer) => settle(command, null, answer),
-              onFailure: (error) => {
-                switch (error._tag) {
-                  case 'CommandRefused':
-                    return settle(command, error.reason);
+        // Nobody knows whether the command was applied, so ask how the bench stands now.
+        const recover = Effect.fnUntraced(function* (command: Command, cause: Cause.Cause<never>) {
+          yield* Effect.logError('The bench gave no valid answer', cause);
 
-                  case 'BenchUnavailable':
-                    return settle(command, 'unavailable');
-
-                  case 'SessionMissing':
-                    return close;
-
-                  default:
-                    return error satisfies never;
-                }
-              },
-            }),
+          yield* server.resume(session).pipe(
+            Effect.flatMap((now) => settle(command, { problem: 'unavailable', bench: now })),
+            Effect.catchCause(() => close),
           );
         });
+
+        const deliver = (command: Command) =>
+          server.send(session, command).pipe(
+            Effect.flatMap((answer) => settle(command, { problem: null, bench: answer })),
+            Effect.catchTags({
+              CommandRefused: ({ reason }) => settle(command, { problem: reason }),
+              BenchUnavailable: () => settle(command, { problem: 'unavailable' }),
+              SessionMissing: () => close,
+            }),
+            Effect.catchCause((cause) => recover(command, cause)),
+          );
 
         yield* Stream.runForEach(SubscriptionRef.changes(link.isConnected), (isConnected) =>
           SubscriptionRef.update(state, (current) => ({ ...current, isConnected })),
@@ -107,6 +102,7 @@ export class Desk extends Context.Service<
           yield* SubscriptionRef.update(state, (current) => ({
             ...current,
             pending: [...current.pending, command],
+            problem: null,
           }));
 
           yield* Queue.offer(outbox, command);

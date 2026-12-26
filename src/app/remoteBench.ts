@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schedule, SubscriptionRef } from 'effect';
+import { Context, Effect, Layer, Random, Schedule, SubscriptionRef } from 'effect';
 import type { Cause } from 'effect';
 import type { HttpClient } from 'effect/http';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
@@ -20,7 +20,7 @@ const isLost = (error: { readonly _tag: string }): error is Lost =>
 
 /**
  * The bench of the server. Each request repeats until the server answers. That is safe, because the
- * server applies a command ID once.
+ * server applies each command ID and each opening ID once.
  */
 export const remoteBench = (url: string): Layer.Layer<Bench | Link, never, HttpClient.HttpClient> =>
   Layer.effectContext(
@@ -48,7 +48,11 @@ export const remoteBench = (url: string): Layer.Layer<Bench | Link, never, HttpC
 
       return Context.make(Link, { isConnected }).pipe(
         Context.add(Bench, {
-          openCase: (caseId) => reach(client.openCase({ api: apiVersion, caseId })),
+          openCase: Effect.fnUntraced(function* (caseId: string) {
+            const opening = `${yield* Random.nextIntBetween(0, Number.MAX_SAFE_INTEGER)}`;
+
+            return yield* reach(client.openCase({ api: apiVersion, caseId, opening }));
+          }),
           resume: (session) => reach(client.resume({ api: apiVersion, session })),
           send: (session, command) => reach(client.send({ session, command })),
         }),

@@ -56,6 +56,7 @@ interface CaseBench {
 }
 
 interface OpenSession extends CaseBench {
+  readonly opening: string | undefined;
   readonly scope: Scope.Closeable;
   readonly simulation: Simulation['Service'];
   readonly lock: Semaphore.Semaphore;
@@ -255,7 +256,7 @@ export const benchSessions = <Requirements>(
       const layerScope = yield* Scope.Scope;
       const cases = yield* readAllCases();
       const models = yield* readPartModels();
-      const opening = yield* Semaphore.make(1);
+      const openLock = yield* Semaphore.make(1);
       const sessions = new Map<string, OpenSession>();
 
       const closeIdle = Effect.gen(function* () {
@@ -284,7 +285,15 @@ export const benchSessions = <Requirements>(
       });
 
       const openCase = Effect.fn('Bench.openCase')(
-        function* (caseId: string) {
+        function* (caseId: string, opening?: string) {
+          const known = Array.from(sessions).find(
+            ([, open]) => opening !== undefined && open.opening === opening,
+          );
+
+          if (known !== undefined) {
+            return { session: known[0], bench: project(known[1]) };
+          }
+
           const pack = cases.get(caseId);
 
           if (pack === undefined) {
@@ -306,6 +315,7 @@ export const benchSessions = <Requirements>(
 
           const session: OpenSession = {
             ...caseBench(pack),
+            opening,
             scope,
             simulation: Context.get(built, Simulation),
             lock: yield* Semaphore.make(1),
@@ -321,7 +331,7 @@ export const benchSessions = <Requirements>(
 
           return { session: id, bench: project(session) };
         },
-        Semaphore.withPermits(opening, 1),
+        Semaphore.withPermits(openLock, 1),
       );
 
       const resume = Effect.fn('Bench.resume')(function* (id: string) {

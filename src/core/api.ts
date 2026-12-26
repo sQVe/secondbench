@@ -3,7 +3,7 @@ import type { Effect } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 /** Raise this with every change to a message, so the server can refuse an older page. */
-export const apiVersion = 1;
+export const apiVersion = 2;
 
 const maximumTextLength = 64;
 
@@ -136,7 +136,8 @@ const sendError = Schema.Union([CommandRefused, SessionMissing, BenchUnavailable
 
 export class BenchRpcs extends RpcGroup.make(
   Rpc.make('openCase', {
-    payload: { api: Schema.Int, caseId: shortText },
+    /** A repeated opening ID gets the bench that it opened, so a lost answer leaves no extra bench. */
+    payload: { api: Schema.Int, caseId: shortText, opening: shortText },
     success: openedBench,
     error: Schema.Union([ApiOutdated, CaseMissing, BenchesFull]),
   }),
@@ -159,6 +160,7 @@ export class Bench extends Context.Service<
   {
     readonly openCase: (
       caseId: string,
+      opening?: string,
     ) => Effect.Effect<OpenedBench, ApiOutdated | CaseMissing | BenchesFull>;
     readonly resume: (session: string) => Effect.Effect<PlayerBench, ApiOutdated | SessionMissing>;
     readonly send: (

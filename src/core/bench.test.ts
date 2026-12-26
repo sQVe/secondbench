@@ -54,6 +54,12 @@ it('shows every sent command before the server confirms it', () => {
   expect(applyPending(settled)).toBe(bench);
 });
 
+it('lists a part once when it is removed twice', () => {
+  const remove = { _tag: 'removePart', part: 'L1' } as const;
+
+  expect(applyPending(sending(remove, remove)).removedParts).toEqual(['C1', 'L1']);
+});
+
 it('hides the last result while it checks again', () => {
   const next = applyPending(sending({ _tag: 'finish' }));
 

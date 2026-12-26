@@ -35,7 +35,8 @@ const benchHandlers = BenchRpcs.toLayer(
     const bench = yield* Bench;
 
     return {
-      openCase: ({ api, caseId }) => Effect.andThen(checkApi(api), bench.openCase(caseId)),
+      openCase: ({ api, caseId, opening }) =>
+        Effect.andThen(checkApi(api), bench.openCase(caseId, opening)),
       resume: ({ api, session }) => Effect.andThen(checkApi(api), bench.resume(session)),
       send: ({ session, command }) => bench.send(session, command),
     };
