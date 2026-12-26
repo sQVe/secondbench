@@ -626,6 +626,39 @@ class PreviewTest(unittest.TestCase):
                 return {pad["id"]: pad["net"] for part in side["parts"] for pad in part["pads"]}
             self.assertEqual(pads(board), pads(expected))
 
+    def test_renamed_copper_layers_and_one_sided_holes_keep_their_faces(self):
+        def pad(number, x, kind, layers, drill=""):
+            return f"(pad {number} {kind} (at {x} 0) (size 1 1) {drill} (layers {layers}))"
+
+        def hole(number, x, layers):
+            return pad(number, x, "thru_hole circle", layers, "(drill 0.5)")
+
+        def part(name, layer, x, y, *pads):
+            text = f"(fp_text reference {name} (at 0 0) (layer F.SilkS))"
+            return f"(module Lab:{name} (layer {layer}) (at {x} {y}) {text} {' '.join(pads)})"
+
+        rear = '"Bottom Side"'
+        source = f"""(kicad_pcb (version 20171130) (host pcbnew "x") (general (thickness 1.6)) (page A4)
+          (layers (0 Top signal) (31 {rear} signal hide) (37 F.SilkS user) (38 B.Mask user) (39 F.Mask user)
+            (44 Edge.Cuts user)) (net 0 "")
+          {part("U1", "Top", 10, 10, pad(1, -2, "smd rect", "Top F.Mask"), pad(2, 2, "smd rect", "Top"))}
+          {part("U2", rear, 20, 10, pad(1, 0, "smd rect", f"{rear} B.Mask"))}
+          {part("J1", "Top", 10, 20, hole(1, 0, f"{rear} B.Mask"), hole(2, 4, "Top *.Mask"), hole(3, 8, "F.Mask"))}
+          {lines([(0, 0), (40, 0), (40, 30), (0, 30), (0, 0)], 0.1)})"""
+        result = preview(source.encode())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        board = json.loads(result.stdout)
+
+        def places(face, key):
+            return {(p["reference"], q["x"], q["y"]) for p in face["parts"] for q in p.get(key, ())}
+
+        left, middle, right = ("J1", 10, 20), ("J1", 14, 20), ("J1", 18, 20)
+        self.assertEqual(places(board, "pads"), {("U1", 8, 10), middle, right})
+        self.assertEqual(places(board, "copperOnly"), {("U1", 12, 10), left})
+        self.assertEqual(places(board["back"], "pads"), {("U2", 20, 10), left, middle})
+        self.assertEqual(places(board["back"], "copperOnly"), {right})
+        self.assertEqual({(m["x"], m["y"], m["radius"]) for m in board["mounts"]}, {(x, 20, 0.25) for x in (10, 14, 18)})
+
     def test_only_one_complete_board(self):
         layout = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         for source in (layout + layout, layout + b"unexpected", layout.rstrip()[:-1]):

@@ -40,13 +40,13 @@ fixed, and a refusal names the one that was reached. Raise a limit only after me
 and the drawing of a board near it.
 
 If KiCad can't close the outline of a layout, refuse it. A trial import can estimate the outline,
-but only if the owner names the exact bytes for that run, and its result says so. The first run of a
-blind trial and published boards never estimate one. The estimate is what the outermost closed
-stroke encloses, less the closed cutouts inside it. A closed line around a numbered pad is no
-cutout. Refuse the layout if no single stroke encloses every pad. If no stroke lies on the edge
-layer, use a rectangle around the footprints, tracks and copper areas, with 1 mm to spare. Many
-layouts are shared before their edge is drawn: 7 of 100 random public ones had none. Never raise
-KiCad's own joining distance, because that moves other corners.
+but only if the owner names the exact bytes for that run, and its result says so. Published boards
+never estimate one. The estimate is what the outermost closed stroke encloses, less the closed
+cutouts inside it. A closed line around a numbered pad is no cutout. Refuse the layout if no single
+stroke encloses every pad. If no stroke lies on the edge layer, use a rectangle around the
+footprints, tracks and copper areas, with 1 mm to spare. Many layouts are shared before their edge
+is drawn: 7 of 100 random public ones had none. Never raise KiCad's own joining distance, because
+that moves other corners.
 
 ## Consequences
 

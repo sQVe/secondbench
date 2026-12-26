@@ -1,12 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": [
-    "importer/measure.ts",
-    "importer/trial.ts",
-    "importer/blind.ts",
-    "importer/views.ts",
-    "importer/viewPage.ts"
-  ],
+  "entry": ["importer/measure.ts", "importer/trial.ts"],
   "ignoreBinaries": ["cc"],
   "project": [
     "importer/*.ts",
