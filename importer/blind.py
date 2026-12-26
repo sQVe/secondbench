@@ -1,4 +1,4 @@
-"""Run and score the second blind evaluation. boards/README.md describes the inputs and rules."""
+"""Run and score the second blind evaluation. importer/README.md describes the inputs and rules."""
 
 import argparse
 import json
@@ -16,7 +16,7 @@ READY, FAILED, UNVERIFIED, FAULT = range(4)
 
 def parse():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=TOOLS.parent, help="folder holding the slots")
+    parser.add_argument("--root", type=Path, default=TOOLS.parent / "boards", help="folder holding the slots")
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("inventory", help="list footprints and pads").add_argument("slots", nargs="+", choices=SLOTS)
     validate = commands.add_parser("validate", help="check inputs and list what needs review, without importing")

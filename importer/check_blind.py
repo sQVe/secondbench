@@ -401,7 +401,7 @@ class BlindTest(unittest.TestCase):
         self.assertIn("Not ready to seal", printed)
 
     def test_retired_boards_are_never_new(self):
-        source = blind_run.TOOLS.parent / "bme280" / "board.kicad_pcb"
+        source = blind_run.TOOLS.parent / "boards" / "bme280" / "board.kicad_pcb"
         footprints = inventory(source.read_text())
         root = self.folder()
         write_slots(root)
@@ -853,10 +853,10 @@ class BlindTest(unittest.TestCase):
         loaded = subprocess.run(run, cwd=blind_run.TOOLS, capture_output=True, check=True, text=True).stdout.split()
         names = {str(Path(name).relative_to(blind_run.ROOT)) for name in loaded}
         separate = {"audit.ts", "baseline.py", "blind_checks.py", "inventory.py", "measure.ts", "trial.py"}
-        separate = {f"boards/tools/{name}" for name in separate}
+        separate = {f"importer/{name}" for name in separate}
         self.assertEqual(names & blind_run.REPAIRABLE, set())
         self.assertEqual(names | separate, set(blind_run.RULES))
-        self.assertTrue({"boards/tools/blind_inputs.py", "boards/tools/trial_rules.py"} <= names)
+        self.assertTrue({"importer/blind_inputs.py", "importer/trial_rules.py"} <= names)
         root = self.folder()
         value = self.recorded(root)
         self.quietly("--root", root, "first", "--seal", value)
@@ -864,7 +864,7 @@ class BlindTest(unittest.TestCase):
 
         for file in ("trial.py", "measure.ts"):
             def moved(names, file=file):
-                return {n: "0" if n == f"boards/tools/{file}" else value for n, value in actual(names).items()}
+                return {n: "0" if n == f"importer/{file}" else value for n, value in actual(names).items()}
 
             with patch.object(blind_score, "hashes", moved):
                 code, printed = self.quietly("--root", root, "score", "--seal", value)
@@ -1365,7 +1365,7 @@ class BlindTest(unittest.TestCase):
                 self.assertIn(f"{SLOTS[0]} {type(error).__name__}: odd", printed)
 
     def test_a_crash_of_the_measuring_script_is_never_the_imports_failure(self):
-        raw = (blind_run.TOOLS.parent / "bme280" / "board.kicad_pcb").read_bytes()
+        raw = (blind_run.TOOLS.parent / "boards" / "bme280" / "board.kicad_pcb").read_bytes()
         board, footprints = blind_run.worker(raw)[0]["preview"], blind_inputs.inventory(raw)
         broken = subprocess.CompletedProcess([], 1, b"", b"SyntaxError")
         with patch("baseline.subprocess.run", return_value=broken), self.assertRaisesRegex(blind_inputs.Fault, "broke"):
@@ -1431,7 +1431,7 @@ class BlindTest(unittest.TestCase):
         self.assertEqual((before["status"], before["repair"]), ("blind", None))
         self.assertEqual(before["toolFaults"][SLOTS[1]][0]["fault"], "Fault: lost")
         repair = ("--root", root, "repair", "--seal", value, "--evidence", published, "--published")
-        names = ("boards/tools/views.ts", "boards/tools/measure.ts")
+        names = ("importer/views.ts", "importer/measure.ts")
         run, score = self.changed_tools(*names)
         good = unittest.mock.Mock(side_effect=lambda projection: self.capture(projection))
         rechecked = patch.object(blind_checks, "check", lambda *_: copy.deepcopy(sound))
@@ -1483,8 +1483,8 @@ class BlindTest(unittest.TestCase):
         value = self.repairable(root)
         published = blind_run.evidence(root, "first")
         repair = ("--root", root, "repair", "--seal", value, "--evidence", published, "--published")
-        one, _ = self.changed_tools("boards/tools/views.ts")
-        two, _ = self.changed_tools("boards/tools/views.ts", "boards/tools/measure.ts")
+        one, _ = self.changed_tools("importer/views.ts")
+        two, _ = self.changed_tools("importer/views.ts", "importer/measure.ts")
         half = [self.capture(b"") if i % 2 else ValueError("lost") for i in range(len(SLOTS))]
         with one, patch.object(blind_run, "draw", side_effect=half):
             self.assertEqual(self.quietly(*repair)[0], blind.FAULT)
@@ -1508,21 +1508,21 @@ class BlindTest(unittest.TestCase):
         repair = ("--root", root, "repair", "--seal", value, "--evidence", before["evidence"], "--published")
         for name in ("views.ts", "blind_score.py", "check_blind.py", "blind_run.py", "blind_inputs.py", "inventory.py",
                      "blind_limits.py", "rehearse_blind.py", "check.py", "trial.py"):
-            run, score = self.changed_tools(f"boards/tools/{name}")
+            run, score = self.changed_tools(f"importer/{name}")
             with self.subTest(name), run, score, patch.object(blind_run, "draw", side_effect=AssertionError):
                 code, printed = self.quietly(*repair)
                 self.assertEqual(code, blind.FAULT)
-                refused = f"can't change boards/tools/{name}"
+                refused = f"can't change importer/{name}"
                 self.assertIn("nothing to repair" if name == "views.ts" else refused, printed)
         # An edited scorer may print anything, but never a result that the seal verifies.
-        run, score = self.changed_tools("boards/tools/blind_score.py")
+        run, score = self.changed_tools("importer/blind_score.py")
         with run, score, patch.object(blind_score, "broken_views", lambda *_: []):
             found = self.scored(root, value)["summary"]
         self.assertEqual((found["slots"], found["result"]), (dict(success=len(SLOTS)), "unverified"))
         self.assertIn("the seal doesn't verify this result", found["distrusted"][0])
         # Deleting a bad result makes no gap to fill.
         (folder(root, SLOTS[0]) / "runs/first/views.json").unlink()
-        run, _ = self.changed_tools("boards/tools/views.ts")
+        run, _ = self.changed_tools("importer/views.ts")
         with run, patch.object(blind_run, "draw", side_effect=AssertionError):
             self.assertIn("differ from its published evidence", self.quietly(*repair)[1])
 
@@ -1531,7 +1531,7 @@ class BlindTest(unittest.TestCase):
         value = self.repairable(root)
         published = blind_run.evidence(root, "first")
         repair = ("--root", root, "repair", "--seal", value, "--evidence", published, "--published")
-        run, _ = self.changed_tools("boards/tools/views.ts")
+        run, _ = self.changed_tools("importer/views.ts")
         self.assertIn("No tool changed", self.quietly(*repair)[1])
 
         def limit(**values):
@@ -1546,7 +1546,7 @@ class BlindTest(unittest.TestCase):
             (limit(SIZE_TOLERANCE=0.25), "a limit, family or group"),
             (limit(GROUPS=groups), "a limit, family or group"),
             (limit(FAMILIES={}), "a limit, family or group"),
-            (self.changed_tools("boards/tools/blind.ts")[0], "boards/tools/blind.ts"),
+            (self.changed_tools("importer/blind.ts")[0], "importer/blind.ts"),
         ):
             with self.subTest(reason), run, change, patch.object(blind_run, "draw", self.capture):
                 code, printed = self.quietly(*repair)
@@ -1593,7 +1593,7 @@ class BlindTest(unittest.TestCase):
         note += "s.close = function (...a) { process.stderr.write('CLOSED '); return c.apply(this, a) }"
         hook = path.with_name("hook.mjs")
         hook.write_text(note)
-        board = (blind_run.TOOLS.parent / "bme280/board.json").read_bytes()
+        board = (blind_run.TOOLS.parent / "boards" / "bme280/board.json").read_bytes()
         hooked = patch.dict(os.environ, NODE_OPTIONS=f"--import={hook}")
         with hooked, patch.object(blind_run, "chrome", lambda: str(path)):
             with self.assertRaises(ValueError) as caught:
@@ -1634,7 +1634,7 @@ class BlindTest(unittest.TestCase):
             blind_run.draw(b"{}")
 
     def test_retired_board_passes_through_the_private_worker(self):
-        raw = (blind_run.TOOLS.parent / "bme280" / "board.kicad_pcb").read_bytes()
+        raw = (blind_run.TOOLS.parent / "boards" / "bme280" / "board.kicad_pcb").read_bytes()
         first, again = blind_run.worker(raw)
         self.assertEqual(first["sha256"], again["sha256"])
         evidence = check(first["preview"], blind_inputs.inventory(raw), [])

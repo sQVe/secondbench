@@ -18,20 +18,20 @@ from blind_inputs import inventory, layout, read
 from blind_limits import limits
 from trial_rules import digest
 
-ROOT = TOOLS.parents[1]
+ROOT = TOOLS.parent
 # A file can't name the commit that holds it, so a tag marks the frozen commit. The seal records its SHA.
 FROZEN = "second-trial-frozen"
-PRODUCT = ("src", "server", "boards/tools", "package.json", "pnpm-lock.yaml", "vite.config.ts", "tsconfig.json")
-VIEWERS = ("boards/tools/views.ts", "boards/tools/viewPage.ts")
+PRODUCT = ("src", "server", "importer", "package.json", "pnpm-lock.yaml", "vite.config.ts", "tsconfig.json")
+VIEWERS = ("importer/views.ts", "importer/viewPage.ts")
 MODULES = "blind blind_checks blind_inputs blind_limits blind_run blind_score check check_blind inventory".split()
 MODULES += ["rehearse_blind"]
-HARNESS = {*VIEWERS, "boards/tools/blind.ts", *(f"boards/tools/{m}.py" for m in MODULES)}
+HARNESS = {*VIEWERS, "importer/blind.ts", *(f"importer/{m}.py" for m in MODULES)}
 # Every local file that decides a score. Some are also product code, which a later fix may change.
-RULES = {f"boards/tools/{name}.py" for name in MODULES if name.startswith("blind_") or name == "inventory"}
-RULES |= {f"boards/tools/{name}" for name in ("audit.ts", "baseline.py", "curate_rules.py", "measure.ts")}
-RULES |= {f"boards/tools/{name}" for name in ("trial.py", "trial_rules.py")}
+RULES = {f"importer/{name}.py" for name in MODULES if name.startswith("blind_") or name == "inventory"}
+RULES |= {f"importer/{name}" for name in ("audit.ts", "baseline.py", "curate_rules.py", "measure.ts")}
+RULES |= {f"importer/{name}" for name in ("trial.py", "trial_rules.py")}
 # A repair may change only what makes a check or a view. Everything else also decides an import or a score.
-REPAIRABLE = {f"boards/tools/{name}" for name in ("audit.ts", "baseline.py", "blind_checks.py", "measure.ts")}
+REPAIRABLE = {f"importer/{name}" for name in ("audit.ts", "baseline.py", "blind_checks.py", "measure.ts")}
 REPAIRABLE |= {*VIEWERS}
 FLAGS = ("--enable-gpu", "--use-angle=vulkan")
 MODULES_IN_USE = """
@@ -228,7 +228,7 @@ def draw(projection, flags=FLAGS):
 def isolation():
     """Check that two imports in separate processes never share a result."""
     def run(name):
-        return worker((TOOLS.parent / name / "board.kicad_pcb").read_bytes())[0]["preview"]
+        return worker((TOOLS.parent / "boards" / name / "board.kicad_pcb").read_bytes())[0]["preview"]
 
     def ids(board):
         return {p["id"] for face in (board, board["back"]) for part in face["parts"] for p in part["pads"]}
@@ -245,7 +245,7 @@ def preflight():
     import blind_checks
     from trial import trial
 
-    if trial(TOOLS.parent / "picodvi-pmod").get("regressions") != {}:
+    if trial(TOOLS.parent / "boards" / "picodvi-pmod").get("regressions") != {}:
         raise ValueError("The retired board no longer gives its reviewed result")
     result, projection = isolation()
     drawn = draw(projection)

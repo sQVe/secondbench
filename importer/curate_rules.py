@@ -1,4 +1,4 @@
-"""Decide which boards enter a blind trial. boards/README.md states the rule. Nothing here uses the network."""
+"""Decide which boards enter a blind trial. importer/README.md states the rule. Nothing here uses the network."""
 
 from collections import Counter, defaultdict
 import hashlib

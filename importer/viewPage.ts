@@ -1,7 +1,7 @@
-import type { Board } from '../../src/core/board.ts';
-import { framing } from '../../src/ui/render/navigation.ts';
-import { surface } from '../../src/ui/render/surface.ts';
-import type { Display } from '../../src/ui/render/surface.ts';
+import type { Board } from '../src/core/board.ts';
+import { framing } from '../src/ui/render/navigation.ts';
+import { surface } from '../src/ui/render/surface.ts';
+import type { Display } from '../src/ui/render/surface.ts';
 
 interface View {
   readonly mode: Display['mode'];

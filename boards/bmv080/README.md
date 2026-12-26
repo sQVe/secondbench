@@ -7,10 +7,10 @@ and
 The unchanged layout and the two-sided extraction in board.json are
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [LICENSE](LICENSE).
 
-The [shared importer](../README.md) places the sensor flex assembly, U1 flex socket, rear Qwiic
-socket and passives from [pinned STEP sources](models/sources.json). See [pack credits](pack.json)
-and the original model headers for attribution and licence terms. Solder, finishes and probe
-surfaces are estimates. No electrical behavior has been validated.
+The [shared importer](../../importer/README.md) places the sensor flex assembly, U1 flex socket,
+rear Qwiic socket and passives from [pinned STEP sources](models/sources.json). See
+[pack credits](pack.json) and the original model headers for attribution and licence terms. Solder,
+finishes and probe surfaces are estimates. No electrical behavior has been validated.
 
 The
 [assembly photo](https://docs.sparkfun.com/SparkFun_Particulate_Matter_Sensor_Breakout_BMV080/assets/img/BMV080_Annotated.jpg)

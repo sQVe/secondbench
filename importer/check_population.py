@@ -17,7 +17,7 @@ from check_packages import component, turned
 from check_trial import frame, land
 from reconstruct import part_role, reconstruct, unpopulated
 
-SOURCE = tools.parent / "bme280" / "board.kicad_pcb"
+SOURCE = tools.parent / "boards" / "bme280" / "board.kicad_pcb"
 
 
 def grid(columns, rows, pitch=2.54, drill=1.0):
@@ -272,7 +272,7 @@ class PopulationImportTest(unittest.TestCase):
         self.assertEqual(seen, dict(R81=(False, "value"), R82=(False, "field"), R83=(True, None)))
 
     def test_a_marked_part_in_a_reviewed_pack_loses_its_step_model(self):
-        source = tools.parent / "gm702b"
+        source = tools.parent / "boards" / "gm702b"
         with tempfile.TemporaryDirectory() as folder:
             pack = Path(folder, "pack")
             shutil.copytree(source, pack, ignore=shutil.ignore_patterns("reports"))
@@ -305,7 +305,7 @@ class PopulationImportTest(unittest.TestCase):
     def test_a_reviewed_pack_refuses_a_repeated_footprint_id(self):
         with tempfile.TemporaryDirectory() as folder:
             pack = Path(folder, "pack")
-            shutil.copytree(tools.parent / "bme280", pack, ignore=shutil.ignore_patterns("reports"))
+            shutil.copytree(tools.parent / "boards" / "bme280", pack, ignore=shutil.ignore_patterns("reports"))
             layout = pack / "board.kicad_pcb"
             repeated = footprint("R98", "1k", (103, 103, 0))
             extra = repeated + repeated.replace("R98", "R99")

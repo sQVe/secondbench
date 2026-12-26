@@ -17,6 +17,11 @@ no DOM, and the full check covers it. `cli` gets the same when it gets its first
 driver lives in `server/engine/`, so it never reaches the browser bundle. Data lives outside the
 code in `models/`, `signatures/` and `boards/<board>/`. `stomme.toml` holds the module table.
 
+The KiCad importer, its tests and its trials live in `importer/`, outside the roles. It writes
+`boards/<board>/board.json`, and that file is all the app reads from it. The importer may use `src/`
+to check and measure a board as the app draws it. Nothing in `src/` or `server/` imports the
+importer, and lint enforces that.
+
 ## Consequences
 
 There is one install, one check and one lockfile. stomme's role and import checks cover only files
@@ -24,6 +29,9 @@ under `src/`, so lint rules guard the browser boundary and the `imports` lists o
 `engine` rows are not enforced.
 
 ## Alternatives considered
+
+A separate repository for the importer would let its tests drift from the board format and the
+renderer that they check.
 
 A pnpm workspace with separate packages would share almost all domain code and add publishing
 overhead for no consumer.

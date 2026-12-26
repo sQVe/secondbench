@@ -378,7 +378,7 @@ def rehearse_repair(root):
     expect("boards", summary["slots"], dict(success=len(SLOTS) - 1, failure=1))
     expect("filled", summary["repair"]["filled"], dict.fromkeys(SLOTS[1:], ["views"]))
     expect("first evidence", summary["repair"]["evidence"], published)
-    expect("old digest", summary["repair"]["tools"]["boards/tools/views.ts"][0], sound)
+    expect("old digest", summary["repair"]["tools"]["importer/views.ts"][0], sound)
     expect("blank views kept", (folder(root, SLOTS[0]) / "runs/first/views.json").read_bytes() == blank, True)
 
 

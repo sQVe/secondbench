@@ -12,7 +12,7 @@ from baseline import measure
 from placement import model_origin
 
 tools = Path(__file__).resolve().parent
-fixture = tools.parent / "rear-test"
+fixture = tools.parent / "boards" / "rear-test"
 
 
 def load(mode):

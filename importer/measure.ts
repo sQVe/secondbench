@@ -4,13 +4,13 @@ import { json } from 'node:stream/consumers';
 import { Schema } from 'effect';
 import { Vector3 } from 'three';
 
-import { boardFace, boardSchema } from '../../src/core/board.ts';
-import type { Board, Part } from '../../src/core/board.ts';
-import { headerPins } from '../../src/ui/render/parts/headers.ts';
-import { resolvePlacement } from '../../src/ui/render/parts/markings.ts';
-import { packageBody } from '../../src/ui/render/parts/packages.ts';
-import { local, radians } from '../../src/ui/render/placement.ts';
-import { populate } from '../../src/ui/render/surface.ts';
+import { boardFace, boardSchema } from '../src/core/board.ts';
+import type { Board, Part } from '../src/core/board.ts';
+import { headerPins } from '../src/ui/render/parts/headers.ts';
+import { resolvePlacement } from '../src/ui/render/parts/markings.ts';
+import { packageBody } from '../src/ui/render/parts/packages.ts';
+import { local, radians } from '../src/ui/render/placement.ts';
+import { populate } from '../src/ui/render/surface.ts';
 import { overlaps, probeSchema, sample } from './audit.ts';
 
 type Pin = ReturnType<typeof headerPins>[number];

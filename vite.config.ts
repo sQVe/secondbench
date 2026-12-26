@@ -6,6 +6,11 @@ const generatedFiles = ['.pi/**', 'boards/*/reports/**'];
 
 const browserCode = ['src/app/**', 'src/kit/**', 'src/ui/**'];
 
+const importerImports = {
+  group: ['**/importer', '**/importer/**'],
+  message: 'The app and the server read finished board packs, never the importer.',
+};
+
 const nodeOnlyImports = [
   { group: ['node:*', 'node:*/**'], message: 'Browser code must not use Node built-ins.' },
   {
@@ -13,6 +18,7 @@ const nodeOnlyImports = [
     message: 'Browser code must not import the server or its engine.',
   },
   { group: ['**/cli', '**/cli/**'], message: 'Browser code must not import the CLI.' },
+  importerImports,
 ];
 
 const effectUiImports = {
@@ -91,7 +97,10 @@ export default defineConfig({
       {
         files: ['server/**', 'src/cli/**'],
         rules: {
-          'eslint/no-restricted-imports': ['error', { patterns: [effectUiImports] }],
+          'eslint/no-restricted-imports': [
+            'error',
+            { patterns: [effectUiImports, importerImports] },
+          ],
         },
       },
       {
@@ -110,7 +119,7 @@ export default defineConfig({
     ignorePatterns: ['pnpm-lock.yaml', 'package.json', 'AGENTS.md', 'docs/stomme/**', 'dist/**'],
   },
   test: {
-    include: ['{src,server,tests}/**/*.test.ts', 'boards/tools/*.test.ts'],
+    include: ['{src,server,tests,importer}/**/*.test.ts'],
     setupFiles: ['tests/errorEquality.ts'],
   },
 });

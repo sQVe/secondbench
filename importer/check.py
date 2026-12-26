@@ -35,7 +35,7 @@ def extract(pack):
 
 class ImportTest(unittest.TestCase):
     def test_standalone_is_independent_of_pack(self):
-        source = tools.parent / "gm702b"
+        source = tools.parent / "boards" / "gm702b"
         published = json.loads((source / "board.json").read_text())
         self.assertTrue(published["meshes"] and published["markings"])
         with tempfile.TemporaryDirectory() as folder:
@@ -56,7 +56,7 @@ class ImportTest(unittest.TestCase):
             self.assertNotEqual(extract(pack).returncode, 0)
 
     def test_radial_fabrication(self):
-        source = (tools.parent / "bme280" / "board.kicad_pcb").read_text()
+        source = (tools.parent / "boards" / "bme280" / "board.kicad_pcb").read_text()
         fixture = """
         (footprint "Capacitor_THT:Radial" (layer "F.Cu") (at 108 106)
           (attr through_hole)
@@ -76,7 +76,7 @@ class ImportTest(unittest.TestCase):
         self.assertAlmostEqual(part["fit"]["width"], 4, delta=.1)
 
     def test_slotted_contact(self):
-        source = (tools.parent / "bme280" / "board.kicad_pcb").read_text()
+        source = (tools.parent / "boards" / "bme280" / "board.kicad_pcb").read_text()
         with tempfile.TemporaryDirectory() as folder:
             pack = Path(folder)
             (pack / "board.kicad_pcb").write_text(source.replace("(drill 1)", "(drill oval 1 1.5)", 1))
@@ -130,7 +130,7 @@ class ImportTest(unittest.TestCase):
         ]:
             with self.subTest(pack=pack, reference=ref):
                 board = json.loads(
-                    subprocess.check_output(["sh", tools / "import.sh", tools.parent / pack, "standalone"])
+                    subprocess.check_output(["sh", tools / "import.sh", tools.parent / "boards" / pack, "standalone"])
                 )["board"]
                 face = board["back"] if side else board
                 part = next(p for p in face["parts"] if p["reference"] == ref)
@@ -169,7 +169,7 @@ class ImportTest(unittest.TestCase):
             ("bmv080", "J1", 6, True),
         ]:
             with self.subTest(pack=pack, reference=reference):
-                board = json.loads((tools.parent / pack / "board.json").read_text())
+                board = json.loads((tools.parent / "boards" / pack / "board.json").read_text())
                 face = board["back"] if back else board
                 source = next(p for p in face["parts"] if p["reference"] == reference)
                 part = {k: source[k] for k in ("x", "y", "pads", "angle")}
@@ -201,7 +201,7 @@ class ImportTest(unittest.TestCase):
         self.assertIsNone(resolve("other/unknown.step"))
 
     def test_model_reuse(self):
-        source = tools.parent / "bmv080"
+        source = tools.parent / "boards" / "bmv080"
         catalog = json.loads((source / "models/sources.json").read_text())
         ref, entry = next((k, v) for k, v in catalog.items() if v["file"] == "BMV080.step.gz")
         original = gzip.decompress((source / "models" / entry["file"]).read_bytes())
@@ -268,7 +268,7 @@ class ImportTest(unittest.TestCase):
             optical_window(points, points, points, "ffffff")
 
     def test_geometry(self):
-        packs = list(tools.parent.glob("*/pack.json"))
+        packs = list((tools.parent / "boards").glob("*/pack.json"))
         self.assertGreaterEqual(len(packs), 2)
         for manifest in packs:
             with self.subTest(pack=manifest.parent.name):
@@ -289,7 +289,7 @@ class ImportTest(unittest.TestCase):
                         self.assertGreater(pad["drill"], 0)
 
     def test_unreviewed_models(self):
-        source = next(tools.parent.glob("*/models/sources.json")).parent.parent
+        source = next((tools.parent / "boards").glob("*/models/sources.json")).parent.parent
         with tempfile.TemporaryDirectory() as folder:
             pack = Path(folder)
             for name in ("LICENSE", "board.kicad_pcb", "pack.json"):
@@ -308,7 +308,7 @@ class ImportTest(unittest.TestCase):
             self.assertEqual(result.stdout, b"")
 
     def test_refusal(self):
-        source = next(tools.parent.glob("*/pack.json")).parent
+        source = next((tools.parent / "boards").glob("*/pack.json")).parent
         for name, reason in (("board.kicad_pcb", b"Unreviewed board revision"),
                              ("LICENSE", b"Unapproved licence")):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:

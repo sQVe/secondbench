@@ -9,8 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Schema } from 'effect';
 import { createServer } from 'vite-plus';
 
-import { boardSchema } from '../../src/core/board.ts';
-import type { Board } from '../../src/core/board.ts';
+import { boardSchema } from '../src/core/board.ts';
+import type { Board } from '../src/core/board.ts';
 
 // Draws one projection's six views in a disposable Chrome: views.ts CHROME FOLDER [flag...] < projection.
 // A problem before drawing starts exits with an error. Anything later is recorded as evidence.
@@ -247,7 +247,7 @@ const open = async (send: Send, url: string) => {
   await Promise.all(domains.map(async (domain) => send(domain + '.enable', {}, sessionId)));
   await send('Page.navigate', { url }, sessionId);
   await loaded.promise;
-  const expression = "import('/boards/tools/viewPage.ts')";
+  const expression = "import('/importer/viewPage.ts')";
   const { objectId: module } = await run(send, sessionId, 'Runtime.evaluate', { expression });
 
   if (module === undefined || problems.length > 0) {

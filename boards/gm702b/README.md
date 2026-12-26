@@ -21,4 +21,4 @@ original model headers for attribution and licence terms. The sensor body, lette
 solder and shadows are estimated. Probes can touch exposed chip leads and passive terminations.
 Insulating bodies block access. No electrical model or measurements are included.
 
-See the [shared import instructions](../README.md).
+See the [shared import instructions](../../importer/README.md).

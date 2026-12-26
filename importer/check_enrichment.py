@@ -30,7 +30,7 @@ class EnrichmentTest(unittest.TestCase):
         self.assertFalse(appearance(b'(kicad_pcb (setup (stackup (copper_finish "None"))))'))
 
     def test_bad_optional_model(self):
-        source = tools.parent / "acs37800"
+        source = tools.parent / "boards" / "acs37800"
         with tempfile.TemporaryDirectory() as folder:
             pack = Path(folder)
             for name in ("board.kicad_pcb", "LICENSE"):

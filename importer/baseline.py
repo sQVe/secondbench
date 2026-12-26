@@ -18,7 +18,7 @@ VERSION = 2
 
 
 def rules_digest():
-    root = TOOLS.parents[1]
+    root = TOOLS.parent
     files = [*TOOLS.glob("*.py"), TOOLS / "import.sh", TOOLS / "components.json",
              TOOLS / "measure.ts", TOOLS / "audit.ts", root / "src/core/board.ts", root / "pnpm-lock.yaml"]
     files.extend(p for p in (root / "src/ui/render").glob("*.ts") if not p.name.endswith(".test.ts"))
@@ -247,7 +247,7 @@ def main():
     rules = rules_digest()
     errors = 0
     print("Board       Mode        Bodies   Packages    Area mm²       Joints   ms    Max RSS KiB")
-    packs = sorted(TOOLS.parent.glob("*/pack.json"))
+    packs = sorted((TOOLS.parent / "boards").glob("*/pack.json"))
     if not packs:
         sys.exit("No published board packs found")
     for manifest in packs:
