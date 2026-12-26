@@ -1,4 +1,4 @@
-"""What the development trial and the blind evaluation both score with. It loads no script that measures a board."""
+"""What the development trial scores with. It loads no script that measures a board."""
 
 from collections import Counter
 import hashlib
