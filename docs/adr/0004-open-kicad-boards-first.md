@@ -10,15 +10,25 @@ model passed under one in ten hardware-engineering benchmark tasks.
 
 ## Decision
 
-Only the owner publishes boards and cases, using real open-hardware KiCad projects. Signed-in users
-can inspect a private layout. A preview never creates a case, runs a solver or contributes to shared
+Only the owner publishes boards and cases, using real open-hardware KiCad projects. Learners open
+only these boards, and someone checks each one first.
+
+Never offer to import a learner's own layout. The private preview is the owner's tool for trying a
+layout on their own computer. It never creates a case, runs a solver or contributes to shared
 models.
 
 ## Consequences
 
 Topology and part choices are realistic because they are real designs. Phones and consoles have no
-open KiCad sources yet.
+open KiCad sources yet. Someone who wants to practise on their own board has to wait until it is in
+the library, which needs an open licence and a check.
 
 ## Alternatives considered
 
 AI-generated whole boards are not realistic enough for repair training.
+
+Letting learners import any layout would give far more boards. But a layout often does not say how
+big a part is, or that it is there at all, and a wrong body makes the probe name the wrong contact.
+On ten new boards, our rules got 3 right enough. With a language model that named each part and
+right answers to its questions, it was 4, where we needed 7. A learner cannot tell which boards
+those are.
