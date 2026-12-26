@@ -42,10 +42,11 @@ export const metalDetail = (): {
     level: DetailLevel,
     build: (original: BufferGeometry) => BufferGeometry,
   ) => void;
-  show: (pixelsPerMm: number, tip?: Box3) => void;
+  show: (pixelsPerMm: number, tips?: readonly Box3[]) => void;
   dispose: () => void;
 } => {
-  const batches: { select: (scale: number, tip?: Box3) => void; dispose: () => void }[] = [];
+  const batches: { select: (scale: number, tips: readonly Box3[]) => void; dispose: () => void }[] =
+    [];
 
   return {
     add(mesh, level, build) {
@@ -61,9 +62,9 @@ export const metalDetail = (): {
       };
 
       batches.push({
-        select(scale, tip) {
+        select(scale, tips) {
           // A coarser triangle can rise above the exact contact and clip the tip.
-          const underTip = tip !== undefined && areas.some((area) => tip.intersectsBox(area));
+          const underTip = tips.some((tip) => areas.some((area) => tip.intersectsBox(area)));
 
           const next = scale >= threshold || underTip ? 'full' : 'overview';
           const geometry = next === level ? original : other();
@@ -80,9 +81,9 @@ export const metalDetail = (): {
         },
       });
     },
-    show(pixelsPerMm, tip) {
+    show(pixelsPerMm, tips = []) {
       for (const batch of batches) {
-        batch.select(pixelsPerMm, tip);
+        batch.select(pixelsPerMm, tips);
       }
     },
     dispose() {

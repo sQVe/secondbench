@@ -99,14 +99,30 @@ h2:not(:first-child) {
   border-top: 1px solid #3b4146;
   margin-top: 14px;
 }
-h2:nth-of-type(2)::before {
-  content: '';
-  display: inline-block;
-  background: #ff5146;
+.lead {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.lead button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dot {
   width: 8px;
   height: 8px;
+  border: 1px solid #dfe5ea;
   border-radius: 50%;
-  margin-right: 8px;
+}
+.dot.red {
+  background: #ff5146;
+}
+.dot.black {
+  background: #15181b;
 }
 p {
   line-height: 1.6;

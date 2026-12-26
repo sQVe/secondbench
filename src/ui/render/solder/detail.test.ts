@@ -83,7 +83,7 @@ it('keeps the original hit triangle and height while switching the visible solde
   expect(small?.instanceId).toBe(hit.instanceId);
   expect(small?.faceIndex).toBe(hit.faceIndex);
   const tip = new Box3().expandByPoint(hit.point).expandByScalar(0.1);
-  front.showDetail(5, tip);
+  front.showDetail(5, [tip]);
   expect(mesh.geometry).toBe(original);
   front.showDetail(5);
   expect(mesh.geometry).not.toBe(original);
