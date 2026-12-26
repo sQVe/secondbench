@@ -76,6 +76,7 @@ it.each([
   'M0,0 1,0 0,1',
   'M0,0 1,0Z',
   'M0,0 1,0 0,Z',
+  'M0,0 1,0 0Z',
   'M0,0 1,0 0,1,2Z',
   'M0,0 1,0 a,1Z',
   'M0,0 1,0 0,1e999Z',
@@ -191,5 +192,21 @@ it('retries failed copper and never displays a partial highlight', () => {
   light.show('Net-(D2-A)', true);
   expect(light.group.visible).toBe(true);
   expect(isLit(light, { ...flat, back: false })).toBe(true);
+  light.dispose();
+});
+
+it('does not cut a slot across a notch in the copper boundary', () => {
+  const slot = [
+    { x: 1, y: 2 },
+    { x: 9, y: 2 },
+    { x: 9, y: 4 },
+    { x: 1, y: 4 },
+  ];
+
+  const mount = { x: 5, y: 3, radius: 1, slot };
+  const copper = ['M0,0 7,0 7,5 8,5 8,0 10,0 10,6 0,6Z'];
+  const light = glow({ ...board, mounts: [mount], nets: [{ net: 'notched', copper }] });
+  light.show('notched', true);
+  expect(litArea(light.group.children[0])).toBeCloseTo(55);
   light.dispose();
 });

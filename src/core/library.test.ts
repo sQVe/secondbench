@@ -49,6 +49,7 @@ const back = [
 const face = { copper: [], nets: [], silk: [], vias: [], openings: [] };
 
 const board: Board = {
+  version: 1,
   title: 'Test board',
   licence: 'MIT',
   notice: 'None',

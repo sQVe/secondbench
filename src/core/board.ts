@@ -133,7 +133,17 @@ const face = {
   openings: Schema.Array(Schema.String),
 };
 
+const reimport = 'This board format is out of date. Import the KiCad layout again.';
+
+const boardVersion = Schema.Int.check(
+  Schema.makeFilter((value) => value >= 1, { message: reimport }),
+  Schema.makeFilter((value) => value <= 1, {
+    message: 'Update secondbench to read this newer board format.',
+  }),
+).pipe(Schema.annotateKey({ messageMissingKey: reimport }));
+
 export const boardSchema = Schema.Struct({
+  version: boardVersion,
   title: Schema.NonEmptyString,
   licence: Schema.NonEmptyString,
   notice: Schema.NonEmptyString,

@@ -883,6 +883,7 @@ for parts, waiting in ((front["parts"], undrawn[k.F_Cu]), (rear["parts"], undraw
                 del part["fit"]
 
 result = dict(
+    version=1,
     width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()),
     outline=rings(outline), mounts=mounts, meshes=meshes, **milling,
     thickness=thickness,

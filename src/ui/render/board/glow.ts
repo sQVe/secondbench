@@ -10,6 +10,7 @@ import {
 
 import { boardFace, boardviewPads } from '../../../core/board.ts';
 import type { Board, Pad } from '../../../core/board.ts';
+import type { Point } from '../geometry.ts';
 import { contains, distance, hasRim, landFaces, triangulate } from '../lands.ts';
 import { diagramInk } from './finish.ts';
 
@@ -41,14 +42,14 @@ const ringOf = (pad: Pad): Pad => {
 
 const minimumCorners = 3;
 
-const coordinate = (text: string | undefined) => {
+const coordinate = (text: string) => {
+  if (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(text)) {
+    throw new TypeError('Expected a numeric copper coordinate.');
+  }
+
   const value = Number(text);
 
-  if (
-    text === undefined ||
-    !/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/u.test(text) ||
-    !Number.isFinite(value)
-  ) {
+  if (!Number.isFinite(value)) {
     throw new TypeError('Expected a finite copper coordinate.');
   }
 
@@ -58,7 +59,7 @@ const coordinate = (text: string | undefined) => {
 const cornerOf = (corner: string) => {
   const [x, y, extra] = corner.split(',');
 
-  if (extra !== undefined) {
+  if (x === undefined || y === undefined || extra !== undefined) {
     throw new TypeError('Expected two coordinates per copper corner.');
   }
 
@@ -85,9 +86,47 @@ export const copperRings = (path: string): Rings => {
     });
 };
 
-const isInside = (rings: Rings, bore: Bore) =>
-  boreRing(bore).every((point) => contains(rings, point)) &&
-  rings.every((ring) => distance(bore, ring) > bore.radius);
+const side = (a: Point, b: Point, p: Point) =>
+  (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+
+const overlaps = (a: number, b: number, c: number, d: number) =>
+  Math.max(a, b) >= Math.min(c, d) && Math.max(c, d) >= Math.min(a, b);
+
+const crossesSlot = (ring: Rings[number], slot: Rings[number]) =>
+  ring.some((a, i) => {
+    const b = ring.at(i - 1) ?? a;
+
+    if (contains([slot], a)) {
+      return true;
+    }
+
+    return slot.some((c, j) => {
+      const d = slot.at(j - 1) ?? c;
+
+      if (!overlaps(a.x, b.x, c.x, d.x) || !overlaps(a.y, b.y, c.y, d.y)) {
+        return false;
+      }
+
+      return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+    });
+  });
+
+const isInside = (rings: Rings, bore: Bore) => {
+  if (!contains(rings, bore)) {
+    return false;
+  }
+
+  const { slot } = bore;
+
+  if (slot) {
+    return (
+      slot.every((point) => contains(rings, point)) &&
+      !rings.some((ring) => crossesSlot(ring, slot))
+    );
+  }
+
+  return rings.every((ring) => distance(bore, ring) > bore.radius);
+};
 
 const upward = (ring: Rings[number]) => ring.map(({ x, y }) => new Vector2(x, -y));
 
@@ -141,7 +180,7 @@ const lightMaterial = (opacity: number, depthTest: boolean) =>
     depthTest,
     depthWrite: false,
     toneMapped: false,
-    polygonOffset: true,
+    polygonOffset: depthTest,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
   });
