@@ -11,6 +11,7 @@ import { localServer, localServerUrl } from '../tests/localServer.ts';
 const caseId = 'ap3012k/no-5v';
 const rail = 'a68b0386';
 const ground = '7c44c96d';
+const coil = '616adcc2';
 
 const answers = Effect.fnUntraced(function* () {
   const url = `${yield* localServerUrl}/rpc`;
@@ -49,6 +50,11 @@ it.effect('a repair over HTTP never tells the browser which part is faulty', () 
       { _tag: 'placeLead', lead: 'red', pad: padOf(rail) },
       { _tag: 'finish' },
       { _tag: 'switchPower', on: false },
+      { _tag: 'setMeter', mode: 'ohms' },
+      { _tag: 'placeLead', lead: 'red', pad: padOf(coil) },
+      { _tag: 'placeLead', lead: 'red', pad: padOf(rail) },
+      { _tag: 'finish' },
+      { _tag: 'setMeter', mode: 'volts' },
       { _tag: 'removePart', part: 'C1' },
       { _tag: 'fitPart', part: 'C1' },
       { _tag: 'switchPower', on: true },
@@ -60,9 +66,10 @@ it.effect('a repair over HTTP never tells the browser which part is faulty', () 
     }
 
     const last = yield* client.resume({ api: apiVersion, session });
+    const volts = last.reading?._tag === 'volts' ? last.reading.volts : null;
 
     expect(last).toMatchObject({ sequence: actions.length, fittedParts: ['C1'] });
-    expect(last.reading?.volts).toBeCloseTo(2.83, 1);
+    expect(volts).toBeCloseTo(2.83, 1);
     expect(bodies).toHaveLength(actions.length + 2);
     expect(bodies.join('\n')).not.toMatch(/L1|openParts|goal"/);
   }).pipe(Effect.scoped, Effect.provide(localServer)),

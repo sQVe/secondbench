@@ -24,6 +24,11 @@ behavior signatures of a boost converter, not with a real board. These points ar
 - With R1 open, the 5 V output holds at about 29.5 V. A real chip may shut down instead, so R1 is
   not ready to be a fault.
 - With R4 or R5 open, its signal line reads too high, because a body diode alone does not hold it.
+- With the power off, L1 reads 0.5 Ω. With L1 open, the same pads read about 340 kΩ with the red
+  lead on the 3.3 V side and about 3.6 MΩ the other way round. The second number runs through the
+  junctions of the converter, which are estimates. It moves between about 2 MΩ and 6 MΩ with them.
+- With the power off, a reading that runs backward through D2 depends on its estimated leakage. The
+  level shifters count only as body diodes there too.
 
 `cases/` holds the repairs of this board. They share one complaint on purpose, so only measurements
 tell them apart. Each takes 5 V within 5% as repaired. The complaint and that tolerance are

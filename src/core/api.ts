@@ -3,7 +3,7 @@ import type { Effect } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 /** Raise this with every change to a message, so the server can refuse an older page. */
-export const apiVersion = 2;
+export const apiVersion = 3;
 
 const maximumTextLength = 64;
 
@@ -16,10 +16,15 @@ export const isCaseId: (text: string) => boolean = Schema.is(shortText);
 
 const leadName = Schema.Literals(['red', 'black']);
 
+const meterMode = Schema.Literals(['volts', 'ohms']);
+
+export type MeterMode = typeof meterMode.Type;
+
 export const action = Schema.Union([
   Schema.TaggedStruct('switchPower', { on: Schema.Boolean }),
   /** Put a lead on a pad of the layout, or lift it with null. */
   Schema.TaggedStruct('placeLead', { lead: leadName, pad: Schema.NullOr(shortText) }),
+  Schema.TaggedStruct('setMeter', { mode: meterMode }),
   Schema.TaggedStruct('removePart', { part: shortText }),
   /** Fit a new part of the same kind in an empty place. */
   Schema.TaggedStruct('fitPart', { part: shortText }),
@@ -43,21 +48,35 @@ const leads = Schema.Struct({
 
 export type Leads = typeof leads.Type;
 
-const reading = Schema.Struct({
+const reading = Schema.Union([
   /** Null when a lead touches metal that nothing holds at a voltage. */
-  volts: Schema.NullOr(Schema.Finite),
-});
+  Schema.TaggedStruct('volts', { volts: Schema.NullOr(Schema.Finite) }),
+  /**
+   * `open` is above the highest range, which a meter shows as `OL`. Null is no valid reading, because
+   * the board is powered.
+   */
+  Schema.TaggedStruct('ohms', {
+    ohms: Schema.NullOr(Schema.Union([Schema.Finite, Schema.Literal('open')])),
+  }),
+]);
 
-const shortfall = Schema.Literals(['powerOff', 'beforeRework', 'otherContacts', 'outsideGoal']);
+export type Reading = typeof reading.Type;
+
+const shortfall = Schema.Literals([
+  /** The meter was not reading volts, so the reading says nothing about the goal. */
+  'notVolts',
+  'powerOff',
+  'beforeRework',
+  'otherContacts',
+  'outsideGoal',
+]);
 
 export type Shortfall = typeof shortfall.Type;
 
 const finishOutcome = Schema.Union([
   /** No reading proves the repair yet. Each recent reading says why it falls short. */
   Schema.TaggedStruct('needsEvidence', {
-    readings: Schema.Array(
-      Schema.Struct({ ...reading.fields, leads, shortfalls: Schema.Array(shortfall) }),
-    ),
+    readings: Schema.Array(Schema.Struct({ reading, leads, shortfalls: Schema.Array(shortfall) })),
   }),
   /** The readings are fine, but the board as a whole is not. */
   Schema.TaggedStruct('boardFails', {}),
@@ -75,6 +94,7 @@ export const playerBench = Schema.Struct({
   /** Rises with each command that changes the bench. */
   sequence: Schema.Int,
   isPowered: Schema.Boolean,
+  meterMode,
   leads,
   /** Places without a part. */
   removedParts: Schema.Array(Schema.String),

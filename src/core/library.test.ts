@@ -2,7 +2,13 @@ import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
 import type { Board, Part } from './board.ts';
-import { boardCircuit, parsePartModel, parseValue, parseWiring } from './library.ts';
+import {
+  boardCircuit,
+  parsePartModel,
+  parseValue,
+  parseWiring,
+  unpoweredBoard,
+} from './library.ts';
 import type { BoardState } from './library.ts';
 
 const partOf = (reference: string, value: string, nets: readonly string[]): Part => ({
@@ -110,10 +116,21 @@ const boost = {
     switchLeakageOhms: estimated(500e6),
     efficiency: estimated(0.8),
     quiescentOhms: estimated(1200),
+    idleSupplyOhms: estimated(30e6),
+    junctionAmps: estimated(1e-14),
+    junctionOhms: estimated(10),
   },
 };
 
 const powered: BoardState = { supplyVolts: 3.3, openParts: new Set() };
+
+const testModels = Effect.gen(function* () {
+  return new Map([
+    ['led', yield* parsePartModel(led)],
+    ['coil', yield* parsePartModel(coil)],
+    ['boost', yield* parsePartModel(boost)],
+  ]);
+});
 
 const build = Effect.fnUntraced(function* (
   input: unknown = wiringInput,
@@ -122,13 +139,7 @@ const build = Effect.fnUntraced(function* (
 ) {
   const wiring = yield* parseWiring(input);
 
-  const models = new Map([
-    ['led', yield* parsePartModel(led)],
-    ['coil', yield* parsePartModel(coil)],
-    ['boost', yield* parsePartModel(boost)],
-  ]);
-
-  return yield* boardCircuit(layout, wiring, models, state);
+  return yield* boardCircuit(layout, wiring, yield* testModels, state);
 });
 
 const withParts = (parts: Record<string, unknown>) => ({
@@ -161,6 +172,11 @@ describe('parsePartModel', () => {
     }),
   );
 });
+
+const chip = partOf('U1', 'Boost', ['3.3V', 'OUT\n.control', 'FB', 'EN', 'GND']);
+const rectifier = partOf('D2', 'Diode', ['5V', 'OUT\n.control']);
+const boostBoard = { ...board, parts: [...front, chip, rectifier] };
+const boostParts = { U1: { model: 'boost', rectifier: 'D2' }, D2: { model: 'led' } };
 
 describe('boardCircuit', () => {
   it.effect('builds each part from the nets and values of both sides of the layout', () =>
@@ -292,11 +308,6 @@ describe('boardCircuit', () => {
     }),
   );
 
-  const chip = partOf('U1', 'Boost', ['3.3V', 'OUT\n.control', 'FB', 'EN', 'GND']);
-  const rectifier = partOf('D2', 'Diode', ['5V', 'OUT\n.control']);
-  const boostBoard = { ...board, parts: [...front, chip, rectifier] };
-  const boostParts = { U1: { model: 'boost', rectifier: 'D2' }, D2: { model: 'led' } };
-
   it.effect('feeds a boost regulator into the cathode of its rectifier', () =>
     Effect.gen(function* () {
       const { circuit, nodeOf } = yield* build(withParts(boostParts), powered, boostBoard);
@@ -329,6 +340,75 @@ describe('boardCircuit', () => {
       const error = yield* Effect.flip(build(withParts(parts), powered, boostBoard));
 
       expect(error).toHaveProperty('reason', expect.stringContaining(reason));
+    }),
+  );
+});
+
+describe('unpoweredBoard', () => {
+  const buildUnpowered = Effect.fnUntraced(function* (reference: string, openParts: string[] = []) {
+    const wiring = yield* parseWiring(withParts(boostParts));
+
+    return yield* unpoweredBoard(
+      boostBoard,
+      wiring,
+      yield* testModels,
+      new Set(openParts),
+      reference,
+    );
+  });
+
+  it.effect('takes the net of the black lead as its ground and has no supply', () =>
+    Effect.gen(function* () {
+      const { elements, nodeOf } = yield* buildUnpowered('OUT\n.control');
+
+      expect(nodeOf('OUT\n.control')).toBe('ground');
+      expect(nodeOf('GND')).toMatch(/^net_\d+$/);
+      expect(elements.map((element) => element._tag)).not.toContain('voltageSource');
+    }),
+  );
+
+  it.effect('keeps a part that nothing joins to the ground of the board', () =>
+    Effect.gen(function* () {
+      const { elements } = yield* buildUnpowered('5V', ['D1', 'L1', 'U1']);
+
+      expect(elements.map((element) => element.name)).toEqual(['r1', 'c1', 'd2']);
+    }),
+  );
+
+  it.effect('lets each junction to the chip ground conduct from that ground only', () =>
+    Effect.gen(function* () {
+      const { elements, nodeOf } = yield* buildUnpowered('GND');
+      const ground = nodeOf('GND');
+
+      const junctions = elements.filter(({ name }) => name.endsWith('_junction'));
+      const anodes = junctions.map((item) => (item._tag === 'diode' ? item.anode : undefined));
+
+      expect(anodes).toEqual([ground, ground, ground, ground]);
+    }),
+  );
+
+  it.effect('leaks from the supply pin as the model says for an idle chip', () =>
+    Effect.gen(function* () {
+      const { elements, nodeOf } = yield* buildUnpowered('GND');
+
+      expect(elements).toContainEqual(
+        expect.objectContaining({
+          _tag: 'resistor',
+          positive: nodeOf('3.3V'),
+          negative: nodeOf('GND'),
+          ohms: 30e6,
+        }),
+      );
+    }),
+  );
+
+  it.effect('leaves only leakage and junctions of a regulator', () =>
+    Effect.gen(function* () {
+      const { elements } = yield* buildUnpowered('GND');
+      const chipElements = elements.filter((element) => element.name.startsWith('u1'));
+      const kinds = new Set(chipElements.map((element) => element._tag));
+
+      expect(kinds).toEqual(new Set(['resistor', 'diode']));
     }),
   );
 });

@@ -85,6 +85,23 @@
       "provenance": "datasheet",
       "basis": "Typical leakage current of the switch on page 4: 0.01 µA at 5 V.",
       "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "idleSupplyOhms": {
+      "value": 30000000,
+      "provenance": "datasheet",
+      "basis": "Typical supply current in shutdown on page 4: 0.1 µA at 3 V. Used only on a board without power.",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf"
+    },
+    "junctionAmps": {
+      "value": 1e-14,
+      "provenance": "estimated",
+      "basis": "Usual for a small silicon junction: about 0.43 V at 0.2 µA. The sheet does not describe the junctions between its pins and ground. Used only on a board without power.",
+      "bounds": [1e-16, 1e-12]
+    },
+    "junctionOhms": {
+      "value": 10,
+      "provenance": "estimated",
+      "basis": "Hardly matters at the 0.2 mA of an ohmmeter. Used only on a board without power."
     }
   }
 }

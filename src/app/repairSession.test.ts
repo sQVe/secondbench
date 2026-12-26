@@ -16,6 +16,7 @@ const fresh: PlayerBench = {
   sequence: 0,
   isPowered: false,
   leads: { red: null, black: null },
+  meterMode: 'volts',
   removedParts: [],
   fittedParts: [],
   reading: null,

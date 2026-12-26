@@ -11,19 +11,38 @@ const source = Schema.Struct({
   paraphrase: text,
 });
 
-const hasOrderedRange = (item: { readonly minVolts: number; readonly maxVolts: number }) =>
-  item.minVolts <= item.maxVolts;
+const orderedRange = { message: 'A case range needs its minimum at or below its maximum.' };
 
-const orderedRange = Schema.makeFilter(hasOrderedRange, {
-  message: 'A case range needs its minimum at or below its maximum.',
-});
-
-const signatureCase = Schema.Struct({
+const voltsCase = Schema.Struct({
   state: name,
   condition: text,
   minVolts: Schema.Finite,
   maxVolts: Schema.Finite,
-}).pipe(Schema.check(orderedRange));
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(
+      (item: { readonly minVolts: number; readonly maxVolts: number }) =>
+        item.minVolts <= item.maxVolts,
+      orderedRange,
+    ),
+  ),
+);
+
+const ohmsCase = Schema.Struct({
+  state: name,
+  condition: text,
+  minOhms: Schema.Finite,
+  /** Without it, an open circuit fits too. */
+  maxOhms: Schema.optionalKey(Schema.Finite),
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(
+      (item: { readonly minOhms: number; readonly maxOhms?: number }) =>
+        item.maxOhms === undefined || item.minOhms <= item.maxOhms,
+      orderedRange,
+    ),
+  ),
+);
 
 const hasUniqueStates = (cases: readonly { readonly state: string }[]): boolean =>
   new Set(cases.map((item) => item.state)).size === cases.length;
@@ -31,8 +50,6 @@ const hasUniqueStates = (cases: readonly { readonly state: string }[]): boolean 
 const uniqueStates = Schema.makeFilter(hasUniqueStates, {
   message: 'Each case needs its own state.',
 });
-
-const signatureCases = Schema.NonEmptyArray(signatureCase).pipe(Schema.check(uniqueStates));
 
 const hasDistinctLeads = (leads: { readonly red: string; readonly black: string }): boolean =>
   leads.red !== leads.black;
@@ -45,20 +62,36 @@ const leads = Schema.Struct({ red: name, black: name }).pipe(Schema.check(distin
 
 // A signature names the roles its leads touch, such as `rail`, and each board binds a role to its
 // own node, so one signature serves every board with that fault class.
-const signature = Schema.Struct({
+const shared = {
   id: name,
   faultClass: text,
-  instrument: Schema.Literal('voltmeter'),
   leads,
   preconditions: Schema.NonEmptyArray(text),
   competingExplanation: text,
   cueMoves: text,
   sources: Schema.NonEmptyArray(source),
-  cases: signatureCases,
-});
+};
+
+const voltsCases = Schema.NonEmptyArray(voltsCase).pipe(Schema.check(uniqueStates));
+
+const ohmsCases = Schema.NonEmptyArray(ohmsCase).pipe(Schema.check(uniqueStates));
+
+const signature = Schema.Union([
+  Schema.Struct({
+    ...shared,
+    instrument: Schema.Literal('voltmeter'),
+    cases: voltsCases,
+  }),
+  Schema.Struct({
+    ...shared,
+    instrument: Schema.Literal('ohmmeter'),
+    cases: ohmsCases,
+  }),
+]);
+
+export type Signature = typeof signature.Type;
 
 export const parseSignature: (
   input: unknown,
   options?: SchemaAST.ParseOptions,
-) => Effect.Effect<typeof signature.Type, Schema.SchemaError> =
-  Schema.decodeUnknownEffect(signature);
+) => Effect.Effect<Signature, Schema.SchemaError> = Schema.decodeUnknownEffect(signature);

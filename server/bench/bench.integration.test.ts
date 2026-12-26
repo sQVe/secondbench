@@ -96,10 +96,17 @@ const openBench = Effect.fnUntraced(function* () {
   return { ...opened, service: bench, send, place, replace, parts: Object.keys(wiring.parts) };
 }, Effect.provide(NodeServices.layer));
 
-const voltsOf = ({ reading }: PlayerBench) => reading?.volts ?? Number.NaN;
+const voltsOf = ({ reading }: PlayerBench) =>
+  reading?._tag === 'volts' ? (reading.volts ?? Number.NaN) : Number.NaN;
+
+const ohmsOf = ({ reading }: PlayerBench) =>
+  reading?._tag === 'ohms' ? reading.ohms : 'no reading in ohms';
 
 const finish: Action = { _tag: 'finish' };
 const powerOn: Action = { _tag: 'switchPower', on: true };
+const powerOff: Action = { _tag: 'switchPower', on: false };
+const ohmsMode: Action = { _tag: 'setMeter', mode: 'ohms' };
+const voltsMode: Action = { _tag: 'setMeter', mode: 'volts' };
 
 /** The real simulation, except that the first circuit gets this answer. */
 const failingOnce = (first: Effect.Effect<Solution, SimulationUnavailable>) =>
@@ -203,8 +210,8 @@ describe('the meter', () => {
       yield* send(powerOn);
       yield* place('black', 'JP3', '1');
 
-      expect((yield* place('red', 'JP3', '2')).reading).toEqual({ volts: 0 });
-      expect((yield* place('red', 'J3', '1')).reading).toEqual({ volts: null });
+      expect((yield* place('red', 'JP3', '2')).reading).toEqual({ _tag: 'volts', volts: 0 });
+      expect((yield* place('red', 'J3', '1')).reading).toEqual({ _tag: 'volts', volts: null });
     }).pipe(Effect.provide(benchWith())),
   );
 
@@ -214,14 +221,158 @@ describe('the meter', () => {
 
       yield* place('black', 'J3', '5');
 
-      expect((yield* place('red', 'J3', '2')).reading).toEqual({ volts: 0 });
+      expect((yield* place('red', 'J3', '2')).reading).toEqual({ _tag: 'volts', volts: 0 });
 
       yield* send(powerOn);
 
-      expect((yield* place('red', 'J3', '5')).reading).toEqual({ volts: 0 });
-      expect((yield* place('red', 'J1', 'NC1')).reading).toEqual({ volts: null });
-      expect((yield* place('black', 'J1', 'NC1')).reading).toEqual({ volts: 0 });
+      expect((yield* place('red', 'J3', '5')).reading).toEqual({ _tag: 'volts', volts: 0 });
+      expect((yield* place('red', 'J1', 'NC1')).reading).toEqual({ _tag: 'volts', volts: null });
+      expect((yield* place('black', 'J1', 'NC1')).reading).toEqual({ _tag: 'volts', volts: 0 });
       expect((yield* send({ _tag: 'placeLead', lead: 'red', pad: null })).reading).toBeNull();
+    }).pipe(Effect.provide(benchWith())),
+  );
+});
+
+describe('the meter in ohms', () => {
+  it.effect('finds the open coil with either lead on either end, and the new one', () =>
+    Effect.gen(function* () {
+      const { bench, send, place } = yield* openBench();
+
+      expect(bench.meterMode).toBe('volts');
+      expect((yield* send(ohmsMode)).meterMode).toBe('ohms');
+
+      yield* place('black', 'L1', '2');
+
+      expect(ohmsOf(yield* place('red', 'L1', '1'))).toBeGreaterThan(1e4);
+
+      yield* place('black', 'L1', '1');
+
+      expect(ohmsOf(yield* place('red', 'L1', '2'))).toBeGreaterThan(1e4);
+
+      yield* send({ _tag: 'removePart', part: 'L1' });
+
+      expect(ohmsOf(yield* send({ _tag: 'fitPart', part: 'L1' }))).toBe(0.5);
+    }).pipe(Effect.provide(benchWith())),
+  );
+
+  it.effect('has no valid reading under power and leaves the power alone', () =>
+    Effect.gen(function* () {
+      const { send, place } = yield* openBench();
+
+      yield* send(powerOn);
+      yield* place('black', 'J3', '1');
+      yield* place('red', 'J3', '5');
+
+      const powered = yield* send(ohmsMode);
+
+      expect(powered).toMatchObject({ isPowered: true, reading: { _tag: 'ohms', ohms: null } });
+      expect(ohmsOf(yield* place('red', 'J3', '1'))).toBeNull();
+
+      const unpowered = yield* send(powerOff);
+
+      expect(ohmsOf(unpowered)).toBe(0);
+
+      yield* send(powerOn);
+      yield* place('red', 'J3', '5');
+
+      expect(voltsOf(yield* send(voltsMode))).toBeCloseTo(2.83, 1);
+    }).pipe(Effect.provide(benchWith())),
+  );
+
+  it.effect('reads zero on one net and open where nothing joins the leads', () =>
+    Effect.gen(function* () {
+      const { send, place } = yield* openBench();
+
+      yield* send(ohmsMode);
+      yield* place('black', 'J3', '1');
+
+      expect(ohmsOf(yield* place('red', 'J3', '1'))).toBe(0);
+      expect(ohmsOf(yield* place('red', 'J1', '1'))).toBe(0);
+      expect(ohmsOf(yield* place('red', 'J1', 'NC1'))).toBe('open');
+      expect(ohmsOf(yield* place('black', 'J2', 'NC1'))).toBe('open');
+
+      yield* place('black', 'JP3', '1');
+
+      expect(ohmsOf(yield* place('red', 'JP3', '2'))).toBe(0);
+    }).pipe(Effect.provide(benchWith())),
+  );
+
+  it.effect('reads a faulty part exactly as an empty place', () =>
+    Effect.gen(function* () {
+      const { send, place } = yield* openBench();
+
+      const pads = [
+        ['J3', '1'],
+        ['J3', '2'],
+        ['J3', '5'],
+        ['L1', '2'],
+      ] as const;
+
+      const readAll = Effect.fnUntraced(function* () {
+        const readings: unknown[] = [];
+
+        for (const [blackPart, blackPin] of pads) {
+          yield* place('black', blackPart, blackPin);
+
+          for (const [redPart, redPin] of pads) {
+            readings.push(ohmsOf(yield* place('red', redPart, redPin)));
+          }
+        }
+
+        return readings;
+      });
+
+      yield* send(ohmsMode);
+
+      const faulty = yield* readAll();
+
+      yield* send({ _tag: 'removePart', part: 'L1' });
+
+      expect(yield* readAll()).toEqual(faulty);
+    }).pipe(Effect.provide(benchWith())),
+  );
+
+  it.effect('never proves the repair', () =>
+    Effect.gen(function* () {
+      const { send, place, replace } = yield* openBench();
+
+      yield* replace('L1');
+      yield* send(ohmsMode);
+      yield* place('black', 'J3', '1');
+      yield* place('red', 'J3', '5');
+      yield* send(powerOff);
+
+      const { finish: outcome } = yield* send(finish);
+
+      expect(outcome).toMatchObject({
+        _tag: 'needsEvidence',
+        readings: [{ shortfalls: ['notVolts'] }, { shortfalls: ['notVolts', 'powerOff'] }],
+      });
+
+      yield* send(powerOn);
+      yield* send(voltsMode);
+
+      expect((yield* send(finish)).finish).toEqual({ _tag: 'repaired' });
+    }).pipe(Effect.provide(benchWith())),
+  );
+
+  it.effect('gives a reading with any one part removed', () =>
+    Effect.gen(function* () {
+      const { send, place, parts } = yield* openBench();
+
+      yield* send(ohmsMode);
+      yield* place('black', 'J3', '1');
+      yield* place('red', 'J3', '5');
+
+      for (const part of parts) {
+        const ohms = ohmsOf(yield* send({ _tag: 'removePart', part }));
+
+        const size = ohms === 'open' ? Infinity : ohms;
+
+        expect(size, part).toBeGreaterThan(1e4);
+
+        yield* send({ _tag: 'fitPart', part });
+      }
     }).pipe(Effect.provide(benchWith())),
   );
 });

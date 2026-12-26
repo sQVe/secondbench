@@ -3,6 +3,7 @@ import { Effect, FileSystem, Path } from 'effect';
 
 import type { BoardCircuit } from '../src/core/library.ts';
 import { parseSignature } from '../src/core/signature.ts';
+import type { Signature } from '../src/core/signature.ts';
 import { ap3012kCircuit, ap3012kStates } from './ap3012k.ts';
 import { buckStageCircuit, buckStageValues, healthyState } from './buckStage.ts';
 import type { BuckStageState } from './buckStage.ts';
@@ -19,6 +20,16 @@ interface Binding {
     Record<string, ReturnType<typeof ap3012kCircuit> | Effect.Effect<BoardCircuit>>
   >;
 }
+
+interface OhmsBinding {
+  readonly nets: Readonly<Record<string, string>>;
+  /** The parts of the AP3012K that conduct nothing in each state. */
+  readonly openParts: Readonly<Record<string, readonly string[]>>;
+}
+
+type SignatureFor<Instrument> = Extract<Signature, { instrument: Instrument }>;
+
+type OhmsCase = SignatureFor<'ohmmeter'>['cases'][number];
 
 const buckCircuit = (state: BuckStageState): Effect.Effect<BoardCircuit> =>
   Effect.sync(() => ({ circuit: buckStageCircuit(state), nodeOf: (net) => net }));
@@ -64,6 +75,21 @@ export const bindings: Readonly<Record<string, Binding>> = {
   },
 };
 
+export const ohmsBindings: Readonly<Record<string, OhmsBinding>> = {
+  boost_coil_ohmmeter: {
+    nets: { input_side: '3.3V', switch_side: 'Net-(D2-A)' },
+    openParts: { healthy: [], coil_open: ['L1'], converter_removed: ['U5'] },
+  },
+};
+
+/** The roles and states that a signature may name. */
+export const boundNames = (
+  id: string,
+): { readonly roles: readonly string[]; readonly states: readonly string[] } => ({
+  roles: Object.keys({ ...bindings[id]?.nets, ...ohmsBindings[id]?.nets }),
+  states: Object.keys({ ...bindings[id]?.circuits, ...ohmsBindings[id]?.openParts }),
+});
+
 export const bound = <A>(record: Readonly<Record<string, A>>, key: string): A => {
   const value = record[key];
 
@@ -102,7 +128,36 @@ const readSignatures = Effect.gen(function* () {
   );
 });
 
+export const fitsOhms = (
+  { minOhms, maxOhms = Infinity }: OhmsCase,
+  reading: number | 'open',
+): boolean => {
+  const ohms = reading === 'open' ? Infinity : reading;
+
+  return ohms >= minOhms && ohms <= maxOhms;
+};
+
+/** The leads of an ohms signature on the nets of its board, both ways round. */
+export const ohmsDirections = ({ id, leads }: SignatureFor<'ohmmeter'>): readonly Leads[] => {
+  const { nets } = bound(ohmsBindings, id);
+  const red = bound(nets, leads.red);
+  const black = bound(nets, leads.black);
+
+  return [
+    { red, black },
+    { red: black, black: red },
+  ];
+};
+
 // Vitest needs the shipped cases during collection to give each case its own test.
 export const signatures = await Effect.runPromise(
   readSignatures.pipe(Effect.provide(NodeServices.layer)),
+);
+
+export const voltsSignatures = signatures.flatMap(({ file, signature }) =>
+  signature.instrument === 'voltmeter' ? [{ file, signature }] : [],
+);
+
+export const ohmsSignatures = signatures.flatMap(({ file, signature }) =>
+  signature.instrument === 'ohmmeter' ? [{ file, signature }] : [],
 );

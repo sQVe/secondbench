@@ -135,6 +135,12 @@ aside .power button {
   color: #ffcd75;
   font-size: 12px;
 }
+.meter .unit {
+  min-width: 32px;
+}
+aside .rack .segments button {
+  flex: 1;
+}
 .meter svg {
   stroke: #ffcd75;
   stroke-width: 2.1;
@@ -147,7 +153,7 @@ aside .power button {
 .meter .dark {
   opacity: 0.08;
 }
-.meter:not(.volts) .lit {
+.meter:not(.volts, .ohms) .lit {
   opacity: 0.45;
 }
 .meter.pending svg {

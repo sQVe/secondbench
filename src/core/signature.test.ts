@@ -60,7 +60,24 @@ describe('parseSignature', () => {
       withCase({ minVolts: 1, maxVolts: 0 }),
       'A case range needs its minimum at or below its maximum.',
     ],
-    ['an instrument it does not know', withField({ instrument: 'scope' }), 'Expected "voltmeter"'],
+    [
+      'an instrument it does not know',
+      withField({ instrument: 'scope' }),
+      '"instrument": "voltmeter"',
+    ],
+    [
+      'an ohms case whose range is upside down',
+      withField({
+        instrument: 'ohmmeter',
+        cases: [{ state: 'healthy', condition: 'Good.', minOhms: 2, maxOhms: 1 }],
+      }),
+      'A case range needs its minimum at or below its maximum.',
+    ],
+    [
+      'an ohms case that is given in volts',
+      withField({ instrument: 'ohmmeter' }),
+      'at ["cases"][0]["minOhms"]',
+    ],
     [
       'both leads on one role',
       withField({ leads: { red: 'rail', black: 'rail' } }),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Result } from 'effect';
 
-import type { Action } from './api.ts';
+import type { Action, Reading } from './api.ts';
 import {
   boardStateOf,
   decide,
@@ -44,7 +44,15 @@ const placed = (red: string, black: string): readonly SessionEvent[] => [
   { _tag: 'leadPlaced', lead: 'black', pad: black },
 ];
 
-const read = (volts: number | null): SessionEvent => ({ _tag: 'readingTaken', volts });
+const read = (volts: number | null): SessionEvent => ({
+  _tag: 'readingTaken',
+  reading: { _tag: 'volts', volts },
+});
+
+const readOhms = (ohms: Extract<Reading, { _tag: 'ohms' }>['ohms']): SessionEvent => ({
+  _tag: 'readingTaken',
+  reading: { _tag: 'ohms', ohms },
+});
 
 const replaced = (part: string): readonly SessionEvent[] => [
   { _tag: 'partRemoved', part },
@@ -135,6 +143,17 @@ describe('judgeEvidence', () => {
       [powerOn, ...placed('gnd', 'rail'), read(5.04)],
       [['outsideGoal']],
     ],
+    [
+      'in ohms with the power off',
+      [...placed('rail', 'gnd'), readOhms(5.04)],
+      [['notVolts', 'powerOff']],
+    ],
+    ['in ohms under power', [powerOn, ...placed('rail', 'gnd'), readOhms(5.04)], [['notVolts']]],
+    [
+      'in ohms with swapped leads',
+      [powerOn, ...placed('gnd', 'rail'), readOhms(5)],
+      [['notVolts']],
+    ],
     ['of floating metal', [powerOn, ...placed('rail', 'gnd'), read(null)], [['outsideGoal']]],
   ])('explains evidence %s', (_, events, shortfalls) => {
     const explained = evidenceOf(events)?.readings.map((item) => item.shortfalls);
@@ -147,7 +166,7 @@ describe('judgeEvidence', () => {
     const readings = evidenceOf([powerOn, ...placed('rail', 'gnd'), ...taken])?.readings;
 
     expect(readings).toHaveLength(10);
-    expect(readings?.at(-1)?.volts).toBe(1.1);
+    expect(readings?.at(-1)?.reading).toEqual({ _tag: 'volts', volts: 1.1 });
   });
 });
 
@@ -170,7 +189,8 @@ describe('projectSession', () => {
     const readingAfter = (more: readonly SessionEvent[]) =>
       projectSession(foldSession([...events, ...more]), repair, place).reading;
 
-    expect(readingAfter([])).toEqual({ volts: 2.83 });
+    expect(readingAfter([])).toEqual({ _tag: 'volts', volts: 2.83 });
     expect(readingAfter([powerOff])).toBeNull();
+    expect(readingAfter([{ _tag: 'meterSet', mode: 'ohms' }])).toBeNull();
   });
 });
