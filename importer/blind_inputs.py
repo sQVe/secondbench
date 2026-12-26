@@ -1,4 +1,4 @@
-"""Read and check the blind evaluation's inputs. boards/README.md describes them."""
+"""Read and check the blind evaluation's inputs. importer/README.md describes them."""
 
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -56,7 +56,7 @@ def cause(error, limit=300):
         text = f"{type(error).__name__}: {kind} {output[-200:]}"
     else:
         text = f"{type(error).__name__}: {error}"
-    return text.replace(str(TOOLS.parents[1]), "PROJECT").replace(str(Path.home()), "HOME")[:limit]
+    return text.replace(str(TOOLS.parent), "PROJECT").replace(str(Path.home()), "HOME")[:limit]
 
 
 def read(path):
@@ -123,7 +123,7 @@ def upstream(url):
 def earlier_boards(root):
     """List the hash and upstream projects of each board the rules were tuned on, and all their layouts."""
     known, layouts = {}, {}
-    for path in [*TOOLS.parent.glob("*/trial.json"), *TOOLS.parent.glob("*/pack.json")]:
+    for path in [*(TOOLS.parent / "boards").glob("*/trial.json"), *(TOOLS.parent / "boards").glob("*/pack.json")]:
         pack = path.parent
         packed = pack / "board.kicad_pcb.gz"
         raw = layout(packed) if packed.exists() else (pack / "board.kicad_pcb").read_bytes()

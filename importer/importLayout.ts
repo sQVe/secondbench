@@ -4,8 +4,8 @@ import { resolve as absolutePath } from 'node:path';
 
 import { Schema } from 'effect';
 
-import type { Board } from '../../src/core/board.ts';
-import { boardSchema } from '../../src/core/board.ts';
+import type { Board } from '../src/core/board.ts';
+import { boardSchema } from '../src/core/board.ts';
 
 const outputLimit = 33_554_432;
 const deadline = 60_000;
@@ -29,7 +29,7 @@ const cut = 'embedded files, images, saved text shapes and unused drawings';
 
 const unreadable = 'KiCad could not read this layout. Check the file format and board outline.';
 
-/** What each exit code of the importer means. `boards/tools/preview.py` sets the codes up to 27. */
+/** What each exit code of the importer means. `importer/preview.py` sets the codes up to 27. */
 const refusals: Partial<Record<number | string, string>> = {
   10: unreadable,
   11: 'Check the closed Edge.Cuts outline, dimensions and pad geometry.',
@@ -75,7 +75,7 @@ export const importLayout = (source: Buffer): Promise<string | Board> =>
       '--quiet',
       ...limits.map((limit) => '--property=' + limit),
       '/bin/sh',
-      absolutePath('boards/tools/import.sh'),
+      absolutePath('importer/import.sh'),
       '-',
       'preview',
     ];

@@ -112,7 +112,7 @@ it('starts each import in a scope with fixed limits', async () => {
     '--property=CPUQuota=100%',
     '--property=RuntimeMaxSec=65s',
     '/bin/sh',
-    expect.stringMatching(/\/boards\/tools\/import\.sh$/u),
+    expect.stringMatching(/\/importer\/import\.sh$/u),
     '-',
     'preview',
   ]);

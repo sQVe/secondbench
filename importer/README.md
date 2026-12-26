@@ -5,7 +5,7 @@ its own pack. The offline importer uses bubblewrap, NumPy and KiCad 10's CLI and
 (tested on 10.0.9). The web app needs none of these.
 
 1. Save the original layout as board.kicad_pcb and the notice as LICENSE. Review the terms and
-   register the exact notice digest in [the importer](tools/import.py).
+   register the exact notice digest in [the importer](import.py).
 2. Add pack.json with title, licence, credit and the reviewed layout's sha256. Optional
    markings.json records observed text, orientation and pin-one shape. Cite the photo in the pack.
    Keep visual decisions in the shared package library.
@@ -19,9 +19,9 @@ its own pack. The offline importer uses bubblewrap, NumPy and KiCad 10's CLI and
 
 ```sh
 pack=boards/gm702b
-sh boards/tools/import.sh "$pack" > "$pack/board.tmp" && mv "$pack/board.tmp" "$pack/board.json"
+sh importer/import.sh "$pack" > "$pack/board.tmp" && mv "$pack/board.tmp" "$pack/board.json"
 pnpm format
-python3 -I boards/tools/check.py
+python3 -I importer/check.py
 ```
 
 The app discovers packs at build time. Open a board from the inspector or use `?board=gm702b`.
@@ -41,10 +41,10 @@ no power state.
 
 ## Component recognition
 
-The importer looks up the uncompressed STEP digest in the
-[component library](tools/components.json). Review each revision once. Keep licensed files, sources
-and credits in the pack. The library stores only recognition rules. A renamed file retains its
-profile. A changed file loses its reviewed finish rules.
+The importer looks up the uncompressed STEP digest in the [component library](components.json).
+Review each revision once. Keep licensed files, sources and credits in the pack. The library stores
+only recognition rules. A renamed file retains its profile. A changed file loses its reviewed finish
+rules.
 
 For a single STEP model without a terminal profile, the importer looks for separate feet near the
 board surface. Each foot must fit a unique pad without competing claims. A lone match needs explicit
@@ -120,7 +120,7 @@ evaluation. Passing the trial establishes neither visual accuracy nor electrical
 
 ## Choosing the boards of a blind trial
 
-`boards/tools/curate.py` chooses 30 public boards by a rule that is fixed, with the importer, before
+`importer/curate.py` chooses 30 public boards by a rule that is fixed, with the importer, before
 anybody searches. Its header lists the steps. Every step writes a record that names the digest of
 the one before it. Every step also checks all earlier records and its own tools against the plan,
 and stops on a difference.
@@ -192,9 +192,9 @@ takes its place.
 ## Blind evaluation
 
 `pnpm run bench:blind` measures the frozen importer on layouts nobody has tuned it for. This is the
-second trial. [`blind_inputs.py`](tools/blind_inputs.py) holds the names of its slots, `second-01`
-to `second-30`, and of the first trial's, which are spent. Everything for a slot stays in its
-ignored `reports/phase5b/` folder. The first trial can only be scored at its own Git tag.
+second trial. [`blind_inputs.py`](blind_inputs.py) holds the names of its slots, `second-01` to
+`second-30`, and of the first trial's, which are spent. Everything for a slot stays in its ignored
+`reports/phase5b/` folder. The first trial can only be scored at its own Git tag.
 
 | File                 | Content                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -261,7 +261,7 @@ its end notice was published, and nothing would show it.
 
 Seal and run in a separate checkout at the tag, without installs or system updates in between,
 because either one changes the seal. At the freeze, save the output of
-`python3 boards/tools/blind.py tools`. Before the seal, compare the machine with it by
+`python3 importer/blind.py tools`. Before the seal, compare the machine with it by
 `tools --compare FILE`, which exits with 1 and names what changed.
 
 A pad without layers, or a Latin-1 character in a designator or pad number, makes a board fail as

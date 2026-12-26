@@ -48,7 +48,7 @@ def rectangle(x, y, width, height, gap=(0, 0)):
 
 def outlined(*edges):
     """Give the board with a drilled slot and parts on both faces another outline."""
-    layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_text().splitlines()
+    layout = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_text().splitlines()
     kept = [line for line in layout if "Edge.Cuts" not in line or "layers" in line or "user" in line]
     return ("\n".join(kept) + "\n" + "".join(edges) + ")").encode()
 
@@ -59,7 +59,7 @@ CUTOUT = (29, 13, 2, 3)
 
 class PreviewTest(unittest.TestCase):
     def test_graphic_footprints_retain_identity_without_a_body(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         logo = b"""(footprint "Art:Logo" (layer "B.Cu") (at 26 15 90)
           (fp_text reference "G***" (at 0 0) (layer "B.Fab")))"""
         board = json.loads(preview(source.replace(b"(gr_rect ", logo + b" (gr_rect ", 1)).stdout)
@@ -71,7 +71,7 @@ class PreviewTest(unittest.TestCase):
         self.assertNotIn("G***", [p["reference"] for p in board["parts"]])
 
     def test_maskless_copper_is_preserved_without_changing_the_assembly(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b"thru_hole oval" in line)
         data = source.replace(line, line.replace(b'"*.Cu" "*.Mask"', b'"*.Cu"'))
         job = preview(data)
@@ -169,7 +169,7 @@ class PreviewTest(unittest.TestCase):
                 self.assertNotIn(b"embedded_files", bare)
 
     def test_no_asset_reaches_kicad_without_its_bracket(self):
-        board = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        board = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         board = board.replace(b'(44 "Edge.Cuts" user)', b'(37 "F.SilkS" user) (44 "Edge.Cuts" user)')
         # KiCad skips the bracket before "left", so what follows belongs to the footprint and not to its text.
         footprint = b"""(footprint a:b (layer F.Cu) (at 25 15)
@@ -195,7 +195,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(error.exception.code, TOKENS)
 
     def test_old_unquoted_text_with_a_bar_opens(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         text = b"(gr_text Red|White (at 25 15) (layer F.SilkS) (effects (font (size 1 1) (thickness 0.1))))"
         source = source.replace(b'(44 "Edge.Cuts" user)', b'(37 "F.SilkS" user) (44 "Edge.Cuts" user)')
         job = preview(source.replace(b"(gr_rect ", text + b" (gr_rect ", 1))
@@ -231,7 +231,7 @@ class PreviewTest(unittest.TestCase):
     def test_assets_are_left_out_and_reported_without_changing_the_board(self):
         from preview import read_layout
 
-        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        plain = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         files = b"""(embedded_files (file (name "secret.step") (type model)
           (data |KLUv/WQABBQA\n  not/really+data=|) (checksum "0")))"""
         image = b'(image (at 25 15) (layer "F.SilkS") (data "bm90IGEgcGljdHVyZQ=="))'
@@ -249,7 +249,7 @@ class PreviewTest(unittest.TestCase):
         self.assertNotIn(b"secret", jobs[1].stdout + jobs[1].stderr)
 
     def test_custom_fonts_are_reported(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         source = source.replace(b'(44 "Edge.Cuts" user)', b'(37 "F.SilkS" user) (44 "Edge.Cuts" user)')
         text = b"""(gr_text "HI" (at 25 15) (layer "F.SilkS")
           (effects (font (face "Nowhere Sans") (size 1 1) (thickness 0.1))))"""
@@ -260,7 +260,7 @@ class PreviewTest(unittest.TestCase):
         self.assertTrue(board["silk"])
 
     def test_references_to_other_files_change_nothing(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         expected = json.loads(preview(source).stdout)
         for path in (b"/import.py", b"/etc/passwd", b"file:///import.py", b"kicad-embed://x.step"):
             with self.subTest(path=path):
@@ -285,7 +285,7 @@ class PreviewTest(unittest.TestCase):
             header(1, "PinSocket_1x03_P2.54mm_Vertical.step"),
             header(2, "PinSocket_1x02_P2.54mm_Vertical.step", "(hide yes)"),
         )
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_text()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_text()
         source = source[: source.index(' (footprint "Test:OffsetDiode"')]
         job = preview((source + "".join(parts) + lines(rectangle(18, 8, 18, 10)) + ")").encode())
         self.assertEqual(job.returncode, 0, job.stderr)
@@ -332,7 +332,7 @@ class PreviewTest(unittest.TestCase):
               (fp_rect (start -1.2 -1.5) (end 1.2 1.5) (stroke (width 0.05) (type solid)) (fill none)
                 (layer "{layer}")) {pads})"""
 
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_text()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_text()
         source = source[: source.index(' (footprint "Test:OffsetDiode"')]
         source = source.replace('(44 "Edge.Cuts" user)', '(40 "Dwgs.User" user) (44 "Edge.Cuts" user)')
         source += block("J20", 23, "Dwgs.User") + block("J21", 29, "F.Fab") + lines(rectangle(20, 10, 13, 10))
@@ -359,7 +359,7 @@ class PreviewTest(unittest.TestCase):
     def test_white_space_does_not_count_towards_the_layout_limit(self):
         from preview import LAYOUT_LIMIT
 
-        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        plain = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         source = plain.replace(b"(gr_rect ", b"\n\t " * (LAYOUT_LIMIT // 3) + b"(gr_rect ", 1)
         self.assertGreater(len(source), LAYOUT_LIMIT)
         before, after = previews([(plain,), (source,)])
@@ -369,7 +369,7 @@ class PreviewTest(unittest.TestCase):
     def test_saved_text_shapes_are_left_out_without_changing_the_board(self):
         from preview import read_layout
 
-        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        plain = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         text = b"""(gr_text "HI" (at 25 15) (layer "F.SilkS")
           (effects (font (face "Nowhere Sans") (size 1 1) (thickness 0.1))) %s)"""
         saved = b'(render_cache "HI" 0 (polygon (pts (xy 21 12) (xy 29 12) (xy 29 18) (xy 21 18))))'
@@ -404,7 +404,7 @@ class PreviewTest(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (code, b""))
 
     def test_only_an_unreadable_layout_blames_a_newer_kicad(self):
-        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
+        plain = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
         header = b"(version 20221018) (generator pcbnew)"
         self.assertIn(header, plain)
         future = b"(from_the_future)"
@@ -444,7 +444,7 @@ class PreviewTest(unittest.TestCase):
     def test_each_count_has_its_own_limit(self):
         from preview import FOOTPRINT_LIMIT, PAD_LIMIT, TRACK_LIMIT
 
-        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
+        plain = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
         footprint = b'(footprint "Lab:Dot" (layer "F.Cu") (at 0 0) %s)'
         pad = '(pad "1" smd rect (at {x} {y}) (size 0.02 0.02) (layers "F.Cu"))'
         track = '(segment (start {x} {y}) (end {x} {below}) (width 0.01) (layer "F.Cu") (net 0))'
@@ -492,7 +492,7 @@ class PreviewTest(unittest.TestCase):
     def test_size_limits(self):
         from preview import LAYOUT_LIMIT, RAW_LIMIT, TOKEN_LIMIT, read_layout
 
-        plain = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
+        plain = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes().rstrip()
 
         def padded(size, before=b' (embedded_files (file (data |', after=b"|))))"):
             return plain[:-1] + before + b"A" * (size - len(plain) + 1 - len(before + after)) + after
@@ -513,7 +513,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual([other.returncode for other in others], [17, 0, 15, 10, 19])
 
     def test_only_the_drawn_mask_aperture_exposes_unassigned_copper(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         source = source.replace(b"Test:OffsetDiode", b"Lab:TestPoint")
         source = source.replace(b'"B.Cu" "B.Mask"', b'"B.Cu"', 1)
         opening = b'(gr_rect (start 26.45 15.85) (end 26.55 16.15) (stroke (width 0.01) (type solid)) (fill solid) (layer "B.Mask"))'
@@ -537,7 +537,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual([ray["actual"] for ray in audit["rays"]], [land["id"], None, None])
 
     def test_a_footprint_that_draws_its_own_mask_opening_keeps_its_contact(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         source = source.replace(b'"B.Cu" "B.Mask"', b'"B.Cu"', 1)
         rest = b'(pad "1" smd rect (at -1 0.5 90)'
         shape = b'(fp_rect (start %s) (end %s) (stroke (width 0.01) (type solid)) (fill solid) (layer "B.Mask"))'
@@ -551,7 +551,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(found, [({"1": True, "2": False}, 0), ({"2": False}, 1)])
 
     def test_mask_reduction_preserves_source_copper_but_hides_the_covered_rim(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         source = source.replace(b"Test:OffsetDiode", b"Lab:TestPoint")
         source = source.replace(b'(net 1 "K") (tstamp', b'(solder_mask_margin -0.10) (net 1 "K") (tstamp')
         job = preview(source)
@@ -575,7 +575,7 @@ class PreviewTest(unittest.TestCase):
         self.assertAlmostEqual(max(p["x"] for p in a["exposed"][0]), 6.7)
 
     def test_round_drills_get_a_bounded_union_before_rendering(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b"thru_hole oval" in line)
         pads = [
             f'(pad "" np_thru_hole circle (at {x / 4} {y / 4}) (size 0.2 0.2) (drill 0.2) (layers "*.Cu" "*.Mask"))'
@@ -592,7 +592,7 @@ class PreviewTest(unittest.TestCase):
         self.assertNotEqual(preview(oversized).returncode, 0)
 
     def test_overlapping_bores_do_not_cancel_out_or_grant_an_adjacent_pad(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b"thru_hole oval" in line)
         extra = b'(pad "" np_thru_hole circle (at 0 0.65) (size 1 1) (drill 1) (layers "*.Cu" "*.Mask"))'
         layout = source.replace(line, line[:-1] + extra + b")")
@@ -611,7 +611,7 @@ class PreviewTest(unittest.TestCase):
             self.assertEqual(board["milling"], offline.get("milling"))
 
     def test_private_projection(self):
-        pack = tools.parent / "ap3012k"
+        pack = tools.parent / "boards" / "ap3012k"
         result = preview((pack / "board.kicad_pcb").read_bytes())
         self.assertEqual(result.returncode, 0, result.stderr)
         board = json.loads(result.stdout)
@@ -627,7 +627,7 @@ class PreviewTest(unittest.TestCase):
             self.assertEqual(pads(board), pads(expected))
 
     def test_only_one_complete_board(self):
-        layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        layout = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         for source in (layout + layout, layout + b"unexpected", layout.rstrip()[:-1]):
             with self.subTest(size=len(source)):
                 result = preview(source)
@@ -635,7 +635,7 @@ class PreviewTest(unittest.TestCase):
                 self.assertFalse(result.stdout)
 
     def test_no_edge_cuts(self):
-        layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        layout = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         bare = layout.replace(b'"Edge.Cuts"', b'"Dwgs.User"')
         refused, estimate, empty = previews([(bare,), (bare, "estimate-outline"), (b"(kicad_pcb (version 20221018))",)])
         self.assertEqual((refused.returncode, refused.stdout, estimate.returncode), (16, b"", 0), estimate.stderr)
@@ -673,8 +673,8 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (11, b""))
 
     def test_a_directory_search_path_does_not_change_the_script_folder(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
-        result = subprocess.run(["sh", "tools/import.sh", "-", "preview"], input=source, capture_output=True,
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
+        result = subprocess.run(["sh", "importer/import.sh", "-", "preview"], input=source, capture_output=True,
                                 timeout=30, cwd=tools.parent, env=os.environ | dict(CDPATH="."))
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -686,7 +686,7 @@ class PreviewTest(unittest.TestCase):
                 self.assertFalse(result.stdout)
 
     def test_layout_wrappers(self):
-        layout = (tools.parent / "ap3012k" / "board.kicad_pcb").read_bytes()
+        layout = (tools.parent / "boards" / "ap3012k" / "board.kicad_pcb").read_bytes()
         for source in (b"\xef\xbb\xbf" + layout, layout.rstrip()[:-1] + b" (embedded_files))",
                        layout.replace(b'(generator "pcbnew")', b'(generator embedded_files)')):
             with self.subTest(size=len(source)):
@@ -695,7 +695,7 @@ class PreviewTest(unittest.TestCase):
                 self.assertTrue(json.loads(result.stdout)["parts"])
 
     def test_duplicate_drilled_pad_ids(self):
-        layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        layout = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in layout.splitlines() if b'thru_hole oval' in line)
         layout = layout.replace(line, line[:-1] + b"\n" + line.replace(b"(at 0 0)", b"(at 4 0)"))
 
@@ -719,7 +719,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(identities(), identities())
 
     def test_duplicate_footprint_ids_are_stable_across_faces_and_jobs(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         identifier = "2ee4ac31-e214-4120-bb00-b8697161c202"
         start = source.index(b'(footprint "Test:Slot"')
         end = source.index(b"(gr_rect", start)
@@ -748,7 +748,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(ids(), ids())
 
     def test_missing_ids_are_stable_across_faces_and_jobs(self):
-        source = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        source = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in source.splitlines() if b'thru_hole oval' in line)
         land = line.split(b" (tstamp ")[0] + b")"
         source = source.replace(line, land + b"\n" + land.replace(b"(at 0 0)", b"(at 4 0)") + b")")
@@ -786,7 +786,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual((small.returncode, large.returncode), (0, 25), small.stderr)
 
     def test_mount_limit(self):
-        layout = (tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()
+        layout = (tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()
         line = next(line for line in layout.splitlines() if b'thru_hole oval' in line)
         for count, code in ((300, 0), (301, 14)):
             with self.subTest(count=count):
@@ -827,7 +827,7 @@ class PreviewTest(unittest.TestCase):
 
     def test_asking_for_an_estimate_never_changes_a_closed_outline(self):
         hole = lines(rectangle(*CUTOUT))
-        sources = [(tools.parent / "rear-test" / "board.kicad_pcb").read_bytes()]
+        sources = [(tools.parent / "boards" / "rear-test" / "board.kicad_pcb").read_bytes()]
         sources += [outlined(lines(rectangle(*OUTER, (0, gap))), hole) for gap in (0, 0.009, 0.01)]
         for source, plain, asked in zip(sources, previews([(s,) for s in sources]), previews([(s, "estimate-outline") for s in sources]), strict=True):
             with self.subTest(size=len(source)):
@@ -869,7 +869,7 @@ class PreviewTest(unittest.TestCase):
             with self.subTest(request):
                 result = preview(source, request)
                 self.assertEqual((result.returncode, result.stdout), (2, b""))
-        pack = tools.parent / "rear-test"
+        pack = tools.parent / "boards" / "rear-test"
         for mode in ("publish", "standalone", "enriched"):
             with self.subTest(mode):
                 result = subprocess.run(["sh", tools / "import.sh", pack, mode, "estimate-outline"], capture_output=True, timeout=30)
@@ -881,7 +881,7 @@ class PreviewTest(unittest.TestCase):
 
         def measure(**consent):
             result = subprocess.run(["node", tools / "trial.ts"], input=source, capture_output=True, timeout=60,
-                                    cwd=tools.parents[1], env=os.environ | consent)
+                                    cwd=tools.parent, env=os.environ | consent)
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)["preview"]
 

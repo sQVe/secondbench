@@ -234,7 +234,7 @@ def trial(pack):
 
 
 def main():
-    cases = sorted(TOOLS.parent.glob("*/trial.json"))
+    cases = sorted((TOOLS.parent / "boards").glob("*/trial.json"))
     if len(cases) != 6:
         sys.exit("Expected six development cases")
     errors = 0

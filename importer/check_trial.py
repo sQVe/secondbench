@@ -69,15 +69,15 @@ class TrialTest(unittest.TestCase):
         measured = dict(audit=audit, summary=summary, footprints=[], extractionMs=0, extractorMaxRssKiB=0)
         printed = io.StringIO()
         with TemporaryDirectory() as folder:
-            packs = [Path(folder) / name for name in "abcd"]
+            packs = [Path(folder) / "boards" / name for name in "abcd"]
             for pack in packs:
-                pack.mkdir()
+                pack.mkdir(parents=True)
                 (pack / "pack.json").write_text("{}")
             (packs[0] / "baseline.json").write_text("{")
             (packs[1] / "baseline.json").mkdir()
             (packs[2] / "baseline.json").write_text(json.dumps(dict.fromkeys(baseline.MODES, dict(geometry=1))))
             fakes = dict(
-                TOOLS=Path(folder) / "tools", report=lambda *_: dict(measured), rules_digest=str,
+                TOOLS=Path(folder) / "importer", report=lambda *_: dict(measured), rules_digest=str,
                 snapshot=lambda _: dict(geometry=1),
             )
             with patch.multiple(baseline, **fakes), patch.object(sys, "argv", ["baseline.py"]):

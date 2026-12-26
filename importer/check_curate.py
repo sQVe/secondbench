@@ -855,13 +855,13 @@ class ExclusionTest(unittest.TestCase):
 
     def test_a_name_in_a_test_file_excludes_nobody(self):
         tree = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        paths = ("README.md", "boards/tools/check_x.py", "tests/a.ts", "src/b.test.ts", "src/c.ts")
+        paths = ("README.md", "importer/check_x.py", "tests/a.ts", "src/b.test.ts", "src/c.ts")
         for n, path in enumerate(paths):
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_text(f"https://github.com/made--up/r{n}")
         curate.subprocess.run(["git", "init", "-q", tree], check=True)
         curate.subprocess.run(["git", "-C", tree, "add", "."], check=True)
-        with patch.object(curate, "TOOLS", tree / "boards/tools"):
+        with patch.object(curate, "TOOLS", tree / "importer"):
             self.assertEqual(curate.named_repositories(), {"made--up/r0", "made--up/r4"})
             self.assertEqual(curate.tracked().keys(), {"README.md", "src/c.ts"})
 

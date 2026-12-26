@@ -1,4 +1,4 @@
-"""Choose the boards of a blind trial by a rule fixed beforehand. boards/README.md states the rule.
+"""Choose the boards of a blind trial by a rule fixed beforehand. importer/README.md states the rule.
 
   search FOLDER --after TIME --round NUMBER --retired BOARDS --practice PRACTICE
                                       fix the plan and save GitHub's answers. TIME is ISO 8601 with a time zone
@@ -365,7 +365,7 @@ def tracked_files():
     listed = subprocess.run(
         ["git", "-C", TOOLS, "ls-files", "-z", "--full-name", ":/"], capture_output=True, check=True, text=True
     ).stdout.split("\0")
-    return {path: (TOOLS.parents[1] / path).read_bytes() for path in listed if path and not TESTS.search(path)}
+    return {path: (TOOLS.parent / path).read_bytes() for path in listed if path and not TESTS.search(path)}
 
 
 def tracked():
@@ -404,7 +404,7 @@ def old_boards(retired, practice):
     listed = {name: repositories(text) for name, text in texts.items()}
     if not all(listed.values()):
         sys.exit("An earlier board has no GitHub repository")
-    for record in [*TOOLS.parent.glob("*/trial.json"), *TOOLS.parent.glob("*/pack.json")]:
+    for record in [*(TOOLS.parent / "boards").glob("*/trial.json"), *(TOOLS.parent / "boards").glob("*/pack.json")]:
         packed = record.with_name("board.kicad_pcb.gz")
         layouts[record.parent.name] = packed if packed.exists() else record.with_name("board.kicad_pcb")
     fixed = dict(

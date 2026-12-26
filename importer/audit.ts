@@ -2,16 +2,16 @@ import { Schema } from 'effect';
 import { Box3, Group, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
 import { OBB } from 'three/addons/math/OBB.js';
 
-import { boardFace } from '../../src/core/board.ts';
-import type { Board, Pad } from '../../src/core/board.ts';
-import { laminate } from '../../src/ui/render/board/substrate.ts';
-import { pick } from '../../src/ui/render/geometry.ts';
-import { landFaces } from '../../src/ui/render/lands.ts';
-import { bodyParts } from '../../src/ui/render/parts/assembly.ts';
-import { stepParts } from '../../src/ui/render/parts/step.ts';
-import { indexSlab } from '../../src/ui/render/picking.ts';
-import { hitContact } from '../../src/ui/render/surface.ts';
-import type { populate } from '../../src/ui/render/surface.ts';
+import { boardFace } from '../src/core/board.ts';
+import type { Board, Pad } from '../src/core/board.ts';
+import { laminate } from '../src/ui/render/board/substrate.ts';
+import { pick } from '../src/ui/render/geometry.ts';
+import { landFaces } from '../src/ui/render/lands.ts';
+import { bodyParts } from '../src/ui/render/parts/assembly.ts';
+import { stepParts } from '../src/ui/render/parts/step.ts';
+import { indexSlab } from '../src/ui/render/picking.ts';
+import { hitContact } from '../src/ui/render/surface.ts';
+import type { populate } from '../src/ui/render/surface.ts';
 
 type Assembly = ReturnType<typeof populate>;
 

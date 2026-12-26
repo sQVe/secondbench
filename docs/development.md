@@ -26,8 +26,8 @@
 
 ## Run the importer tests
 
-The importer in `boards/tools` is a tool for the owner. Its tests need Linux with KiCad 10, its
-system Python bindings and a systemd user session. Run `check.py`, `check_curate.py`,
+The importer in `importer` is a tool for the owner. Its tests need Linux with KiCad 10, its system
+Python bindings and a systemd user session. Run `check.py`, `check_curate.py`,
 `check_population.py`, `check_leadless.py`, `check_passives.py`, `check_drilled.py`,
 `check_modules.py`, `check_plugged.py`, `check_housings.py`, `check_families.py`,
 `check_named_cases.py`, `check_unnamed_cases.py`, `check_other_side.py`, `check_sockets.py`,

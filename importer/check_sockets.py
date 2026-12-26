@@ -286,7 +286,7 @@ class MeasureTest(unittest.TestCase):
 
     def measured(self, *parts):
         bare = dict(vias=[], copper=[], silk=[], openings=[])
-        board = json.loads((tools.parent / "bme280/board.json").read_bytes()) | bare
+        board = json.loads((tools.parent / "boards" / "bme280/board.json").read_bytes()) | bare
         board |= dict(meshes={}, mounts=[], parts=parts, back=board["back"] | bare | dict(parts=[]))
         return measure(board, [])[0]["a"][1]
 
