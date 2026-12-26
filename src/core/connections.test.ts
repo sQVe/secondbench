@@ -38,18 +38,23 @@ it('joins nothing to a part without nets', () => {
   expect(shared('FID3')).toEqual([]);
 });
 
-it('passes over a leg that joins a body to nothing', () => {
-  const connector = placed('J1');
-  const loose = connector.pads.find((pad) => pad.number === 'NC1');
+const connector = placed('J1');
+const loose = connector.pads.find((pad) => pad.number === 'NC1');
 
-  if (!loose) {
-    throw new Error('Missing fixture');
-  }
+if (!loose) {
+  throw new Error('Missing fixture');
+}
 
+it('keeps the unconnected net when NC1 is selected directly', () => {
   const { x, y, id } = loose;
 
   expect(netAt(board, connector, { x, y, padId: id })).toBe(loose.net);
-  expect(['GND', '3.3V', 'SDA', 'SCL']).toContain(netAt(board, connector, { x, y, padId: null }));
+});
+
+it('selects SCL as the closest connected pad when inspecting the body at NC1', () => {
+  const { x, y } = loose;
+
+  expect(netAt(board, connector, { x, y, padId: null })).toBe('SCL');
 });
 
 it('takes the net of the pad, or of the closest pad under a body', () => {
