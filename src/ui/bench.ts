@@ -648,7 +648,7 @@ export const bench = Html.component({
         ? null
         : rack(html, state, padsUnder(model.leads), (action) => benchMessage.Act({ action }));
 
-    const simulated = isRepair ? 'Simulated voltages' : 'No electrical simulation';
+    const simulated = isRepair ? 'Simulated readings' : 'No electrical simulation';
 
     const details = html.div
       .class('details')

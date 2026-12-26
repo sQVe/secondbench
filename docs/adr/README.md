@@ -23,6 +23,7 @@ module structure, file names, results, tests and compatibility; project ADRs do 
 - [0023: A solve answers as a fresh session would](./0023-solve-as-a-fresh-session.md)
 - [0024: Run IC logic and thermal in TypeScript between solves](./0024-ic-logic-and-thermal-in-typescript.md)
 - [0033: Keep behavioral templates smooth](./0033-smooth-behavioral-templates.md)
+- [0045: Measure ohms with a test source on the unpowered board](./0045-measure-ohms-with-a-test-source.md)
 
 ### Models, boards and cases
 

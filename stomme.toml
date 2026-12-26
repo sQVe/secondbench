@@ -19,7 +19,7 @@ imports = ["api", "board", "desk", "remote", "render", "repair", "repairSession"
 
 [modules.bench]
 path = "server/bench"
-imports = ["api", "board", "circuit", "library", "session", "simulation", "voltmeter"]
+imports = ["api", "board", "circuit", "library", "ohmmeter", "session", "simulation", "voltmeter"]
 
 [modules.board]
 path = "src/core/board.ts"
@@ -44,6 +44,10 @@ imports = ["board", "circuit"]
 [modules.main]
 path = "server/main.ts"
 imports = ["bench", "engine", "server"]
+
+[modules.ohmmeter]
+path = "src/core/ohmmeter.ts"
+imports = ["circuit", "library", "simulation"]
 
 [modules.projection]
 path = "src/core/bench.ts"

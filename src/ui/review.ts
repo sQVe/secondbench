@@ -3,7 +3,7 @@ import type { Html } from 'effect/ui/html';
 
 import type { FinishOutcome, PlayerBench, Shortfall } from '../core/api.ts';
 import type { BenchState } from '../core/bench.ts';
-import { notice, voltsText } from './repair.ts';
+import { notice, readingText } from './repair.ts';
 
 type Evidence = Extract<FinishOutcome, { _tag: 'needsEvidence' }>['readings'][number];
 
@@ -15,6 +15,7 @@ interface ReviewProps<Message> {
 }
 
 const reasons: Readonly<Record<Shortfall, string>> = {
+  notVolts: 'The meter was set to ohms, not volts.',
   powerOff: 'The power was off.',
   beforeRework: 'You removed or fitted a part after this reading.',
   otherContacts: 'It does not measure what the customer complains about.',
@@ -26,14 +27,13 @@ const place = (pad: string | null, padName: (pad: string) => string) =>
 
 const evidenceRow = <Message>(
   h: Html.H<Message>,
-  { volts, leads, shortfalls }: Evidence,
+  { reading, leads, shortfalls }: Evidence,
   padName: (pad: string) => string,
 ) => {
-  const value = volts === null ? 'No reading' : `${voltsText(volts)} V`;
   const contacts = `Red on ${place(leads.red, padName)}, black on ${place(leads.black, padName)}`;
   const why = shortfalls.map((shortfall) => h.li(reasons[shortfall]));
 
-  return h.li(h.strong(value), h.span(contacts), h.ul(...why));
+  return h.li(h.strong(readingText(reading)), h.span(contacts), h.ul(...why));
 };
 
 const verdict = <Message>(

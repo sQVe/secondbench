@@ -4,7 +4,7 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
 import { action as actionSchema } from '../core/api.ts';
-import type { Action, Leads, PlayerBench } from '../core/api.ts';
+import type { Action, Leads, MeterMode, PlayerBench, Reading } from '../core/api.ts';
 import { applyPending, benchState, meterDisplay } from '../core/bench.ts';
 import type { BenchState, MeterDisplay } from '../core/bench.ts';
 import type { Part } from '../core/board.ts';
@@ -16,6 +16,12 @@ interface ReworkChoice<Message> {
   /** Ask to confirm a step, or none. */
   readonly ask: (action: Action | null) => Message;
   readonly act: (action: Action) => Message;
+}
+
+interface ShownValue {
+  readonly digits: string;
+  readonly unit: string;
+  readonly spoken: string;
 }
 
 export class RepairState extends Query.StreamService<RepairState>()('bench/RepairState', {
@@ -66,6 +72,8 @@ const problems: Readonly<Record<NonNullable<BenchState['problem']>, string>> = {
   unavailable: 'The bench could not do that. Try something else.',
 };
 
+const letters: Readonly<Record<string, string>> = { '-': 'g', O: 'abcdef', L: 'def' };
+
 const segments = [
   'abcdef',
   'bc',
@@ -85,15 +93,73 @@ const pointWidth = 5;
 const fineLimit = 10;
 const fineDecimals = 3;
 const coarseDecimals = 2;
+const displaySteps = 4000;
+/** The lowest range of the meter shows tenths of an ohm: ten to the power of minus one. */
+const finestStep = -1;
 
-export const voltsText = (volts: number): string => {
+const scales = [
+  { size: 1e6, unit: 'MΩ', name: 'megaohms' },
+  { size: 1e3, unit: 'kΩ', name: 'kilohms' },
+] as const;
+
+const plainOhms = { size: 1, unit: 'Ω', name: 'ohms' } as const;
+
+const shownVolts = (volts: number): ShownValue => {
   const decimals = Math.abs(volts) < fineLimit ? fineDecimals : coarseDecimals;
+  const value = volts.toFixed(decimals);
 
-  return volts.toFixed(decimals);
+  return { digits: value, unit: 'V DC', spoken: `${value} volts DC` };
 };
 
-const meterText = (display: MeterDisplay): string =>
-  display._tag === 'volts' ? voltsText(display.volts) : '---';
+const shownOhms = (ohms: number | 'open'): ShownValue => {
+  if (ohms === 'open') {
+    return { digits: 'OL', unit: 'Ω', spoken: 'Open: no connection that the meter can measure' };
+  }
+
+  const { size, unit, name } = scales.find((scale) => ohms >= scale.size) ?? plainOhms;
+  const scaled = ohms / size;
+  // Each range has 4000 steps, so 399.9 is followed by 400 and then 401.
+  const range = Math.ceil(Math.log10(ohms / displaySteps));
+  const decimals = Math.max(0, Math.round(Math.log10(size)) - Math.max(range, finestStep));
+  const value = scaled.toFixed(decimals);
+
+  return { digits: value, unit, spoken: `${value} ${name}` };
+};
+
+const units: Readonly<Record<MeterMode, string>> = { volts: 'V DC', ohms: 'Ω' };
+
+const shownValue = (display: MeterDisplay, mode: MeterMode): ShownValue => {
+  switch (display._tag) {
+    case 'volts':
+      return shownVolts(display.volts);
+
+    case 'ohms':
+      return shownOhms(display.ohms);
+
+    case 'pending':
+      return { digits: '---', unit: units[mode], spoken: 'Measuring' };
+
+    case 'blank':
+      return { digits: '---', unit: units[mode], spoken: 'No reading' };
+
+    default:
+      return display satisfies never;
+  }
+};
+
+/** A reading in words, such as `2.829 V DC`. */
+export const readingText = (reading: Reading): string => {
+  const value = reading._tag === 'volts' ? reading.volts : reading.ohms;
+
+  if (value === null) {
+    return 'No reading';
+  }
+
+  const { digits: marks, unit } =
+    reading._tag === 'volts' && value !== 'open' ? shownVolts(value) : shownOhms(value);
+
+  return `${marks} ${unit}`;
+};
 
 const digits = <Message>(h: Html.H<Message>, value: string) => {
   let x = 0;
@@ -108,7 +174,7 @@ const digits = <Message>(h: Html.H<Message>, value: string) => {
     }
 
     x += digitWidth;
-    const lit = mark === '-' ? 'g' : (segments[Number(mark)] ?? '');
+    const lit = letters[mark] ?? segments[Number(mark)] ?? '';
 
     const paths = strokes.map((stroke, index) => {
       const shade = lit.includes('abcdefg'.charAt(index)) ? 'lit' : 'dark';
@@ -124,31 +190,39 @@ const digits = <Message>(h: Html.H<Message>, value: string) => {
     .children(...marks);
 };
 
-const spoken = (display: MeterDisplay): string => {
-  switch (display._tag) {
-    case 'volts':
-      return `${meterText(display)} volts DC`;
-
-    case 'pending':
-      return 'Measuring';
-
-    case 'blank':
-      return 'No reading';
-
-    default:
-      return display satisfies never;
-  }
-};
-
-const meter = <Message>(h: Html.H<Message>, display: MeterDisplay) => {
-  const spokenReading = h.span.class('spoken').children(spoken(display));
-  const unit = h.span.attr('aria-hidden', 'true').children('V DC');
+const meter = <Message>(h: Html.H<Message>, display: MeterDisplay, mode: MeterMode) => {
+  const value = shownValue(display, mode);
+  const spokenReading = h.span.class('spoken').children(value.spoken);
+  const unit = h.span.class('unit').attr('aria-hidden', 'true').children(value.unit);
 
   return h.div
     .class('meter ' + display._tag)
     .attr('role', 'status')
     .attr('aria-label', 'Meter')
-    .children(spokenReading, digits(h, meterText(display)), unit);
+    .children(spokenReading, digits(h, value.digits), unit);
+};
+
+const meterModes = <Message>(
+  h: Html.H<Message>,
+  current: MeterMode,
+  isLocked: boolean,
+  act: (action: Action) => Message,
+) => {
+  const choice = (mode: MeterMode, label: string) => {
+    const pressed = mode === current ? 'true' : 'false';
+
+    return h.button
+      .attr('aria-pressed', pressed)
+      .disabled(isLocked)
+      .on('click', act({ _tag: 'setMeter', mode }))
+      .children(label);
+  };
+
+  return h.div
+    .class('segments')
+    .attr('role', 'group')
+    .attr('aria-label', 'Meter mode')
+    .children(choice('volts', 'Volts'), choice('ohms', 'Ohms'));
 };
 
 const power = <Message>(
@@ -190,7 +264,11 @@ export const rack = <Message>(
   leads: Leads,
   act: (action: Action) => Message,
 ): View.Content<Message> => {
-  const text = notice(state);
+  const shown = applyPending(state);
+  const isLocked = !takesActions(state);
+  const isBlocked = !isLocked && shown.meterMode === 'ohms' && shown.isPowered;
+  const advice = isBlocked ? 'Resistance needs the power off.' : '';
+  const text = notice(state) || advice;
   const warning = h.p.class('notice').attr('role', 'alert').children(text);
   const restart = state.isClosed ? h.a.attr('href', '').children('Start again') : null;
 
@@ -198,8 +276,9 @@ export const rack = <Message>(
     .class('rack')
     .attr('aria-label', 'Instruments')
     .children(
-      power(h, applyPending(state), !takesActions(state), act),
-      meter(h, meterDisplay(state, leads)),
+      power(h, shown, isLocked, act),
+      meterModes(h, shown.meterMode, isLocked, act),
+      meter(h, meterDisplay(state, leads), shown.meterMode),
       warning,
       restart,
     );

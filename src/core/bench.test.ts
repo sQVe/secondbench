@@ -14,9 +14,10 @@ const bench: PlayerBench = {
   sequence: 4,
   isPowered: true,
   leads,
+  meterMode: 'volts',
   removedParts: ['C1'],
   fittedParts: ['L1'],
-  reading: { volts: 2.83 },
+  reading: { _tag: 'volts', volts: 2.83 },
   finish: { _tag: 'boardFails' },
 };
 
@@ -60,6 +61,12 @@ it('lists a part once when it is removed twice', () => {
   expect(applyPending(sending(remove, remove)).removedParts).toEqual(['C1', 'L1']);
 });
 
+it('shows a new meter mode at once', () => {
+  const next = applyPending(sending({ _tag: 'setMeter', mode: 'ohms' }));
+
+  expect(next).toMatchObject({ meterMode: 'ohms', reading: null });
+});
+
 it('hides the last result while it checks again', () => {
   const next = applyPending(sending({ _tag: 'finish' }));
 
@@ -87,8 +94,26 @@ it.each([
     { _tag: 'blank' },
   ],
   [
+    'a mode change on its way',
+    sending({ _tag: 'setMeter', mode: 'ohms' }),
+    leads,
+    { _tag: 'pending' },
+  ],
+  [
+    'a resistance under power',
+    { ...settled, confirmed: { ...bench, reading: { _tag: 'ohms', ohms: null } } },
+    leads,
+    { _tag: 'blank' },
+  ],
+  [
+    'leads without a connection',
+    { ...settled, confirmed: { ...bench, reading: { _tag: 'ohms', ohms: 'open' } } },
+    leads,
+    { _tag: 'ohms', ohms: 'open' },
+  ],
+  [
     'metal that nothing holds at a voltage',
-    { ...settled, confirmed: { ...bench, reading: { volts: null } } },
+    { ...settled, confirmed: { ...bench, reading: { _tag: 'volts', volts: null } } },
     leads,
     { _tag: 'blank' },
   ],

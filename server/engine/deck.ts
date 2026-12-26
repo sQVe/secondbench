@@ -1,4 +1,4 @@
-import { groundNode, isSameElement } from '../../src/core/circuit.ts';
+import { enableSaturationAmps, groundNode, isSameElement } from '../../src/core/circuit.ts';
 import type { Circuit, CircuitElement } from '../../src/core/circuit.ts';
 
 type BuckOutput = Extract<CircuitElement, { _tag: 'buckOutput' }>;
@@ -96,7 +96,6 @@ const pushBuckOutputLines = (lines: string[], element: BuckOutput): void => {
   );
 };
 
-const thermalVolts = 0.025_85;
 const gateWidthVolts = 0.02;
 const directionWidthVolts = 0.05;
 const voltageFloorSquared = 0.01;
@@ -105,7 +104,6 @@ const currentGain = 100;
 const clampOhms = 1000;
 const baseOhms = driveVoltsPerAmp * currentGain - clampOhms;
 const junctionAmps = 1e-14;
-const enableKneeAmps = 1e-4;
 const excessOhms = 1e5;
 
 const gateWidthText = formatNumber(gateWidthVolts);
@@ -145,7 +143,7 @@ const pushBoostRegulatorLines = (lines: string[], element: BoostRegulator): void
   const excess = toGround(internal('excess'));
   const error = `(${reference}-${toGround(nodeName(element.feedback))}-${excess})`;
   const limitVolts = formatNumber((element.currentLimitAmps * baseOhms) / currentGain);
-  const enableAmps = enableKneeAmps * Math.exp(-element.enableOffsetVolts / thermalVolts);
+  const enableAmps = enableSaturationAmps(element.enableOffsetVolts);
   const switchVolts = toGround(nodeName(element.switchNode));
   const switchSize = magnitude(switchVolts);
   const outputSize = magnitude(toGround(output));

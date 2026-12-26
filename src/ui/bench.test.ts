@@ -525,6 +525,7 @@ const fresh: PlayerBench = {
   complaint: 'Nothing lights up.',
   sequence: 0,
   isPowered: false,
+  meterMode: 'volts',
   leads: { red: null, black: null },
   removedParts: [],
   fittedParts: [],
@@ -604,7 +605,14 @@ it.effect('a resumed repair opens on the bench and lifts the leads it had placed
 it.effect('a measurement sends the pads under the leads and shows the reading', () =>
   Effect.gen(function* () {
     const scene = yield* openBench(settled({}));
-    const powered = settled({ sequence: 3, isPowered: true, leads, reading: { volts: 2.8337 } });
+
+    const powered = settled({
+      sequence: 3,
+      isPowered: true,
+      leads,
+      reading: { _tag: 'volts', volts: 2.8337 },
+    });
+
     const powerOn = { id: 'a', action: { _tag: 'switchPower', on: true } } as const;
 
     scene
@@ -617,7 +625,7 @@ it.effect('a measurement sends the pads under the leads and shows the reading', 
       .mounted(drawBoard, { ...lead, inspect: false, lift: null })
       .expectExact(sends({ _tag: 'placeLead', lead: 'black', pad: leads.black }))
       .resolve(SendAction, Component.noop)
-      .loaded('repair', settled({ sequence: 2, leads, reading: { volts: 0 } }))
+      .loaded('repair', settled({ sequence: 2, leads, reading: { _tag: 'volts', volts: 0 } }))
       .expect(meter)
       .toHaveText(/0\.000 volts DC/u)
       .click(power)
@@ -816,9 +824,22 @@ it.effect('finishing without a proof says why each reading falls short', () =>
   Effect.gen(function* () {
     const scene = yield* openBench(settled({ sequence: 1 }));
     const finish = { id: 'a', action: { _tag: 'finish' } } as const;
-    const shortfalls = ['powerOff', 'beforeRework', 'otherContacts', 'outsideGoal'] as const;
-    const empty = { volts: null, leads, shortfalls: ['outsideGoal'] as const };
-    const readings = [empty, { volts: 2.83, leads, shortfalls }];
+
+    const shortfalls = [
+      'notVolts',
+      'powerOff',
+      'beforeRework',
+      'otherContacts',
+      'outsideGoal',
+    ] as const;
+
+    const volts = { _tag: 'volts', volts: 2.83 } as const;
+    const empty = { _tag: 'ohms', ohms: null } as const;
+
+    const readings = [
+      { reading: empty, leads, shortfalls: ['notVolts'] as const },
+      { reading: volts, leads, shortfalls },
+    ];
 
     scene
       .click(finishButton)
@@ -830,7 +851,7 @@ it.effect('finishing without a proof says why each reading falls short', () =>
       .loaded('repair', settled({ sequence: 2, finish: { _tag: 'needsEvidence', readings } }))
       .expect(result)
       .toHaveText(
-        /2\.830 V.*J3 pad.*power was off.*after this reading.*complains.*not right.*No reading/u,
+        /2\.830 V.*J3 pad.*set to ohms.*power was off.*after this reading.*complains.*not right.*No reading/u,
       )
       .click(HtmlLocator.role('button', { name: 'Back to the bench' }))
       .expect(result)
@@ -886,5 +907,62 @@ it.effect('a closed bench cannot be checked', () =>
     const scene = yield* openBench(settled({ sequence: 2 }, { isClosed: true }));
 
     scene.expect(finishButton).toBeDisabled();
+  }),
+);
+
+it.effect.each([
+  { ohms: 0.5, shown: /0\.5 ohmsΩ$/u },
+  { ohms: 401, shown: /401 ohmsΩ$/u },
+  { ohms: 1000, shown: /1\.000 kilohmskΩ$/u },
+  { ohms: 33_000, shown: /33\.00 kilohmskΩ$/u },
+  { ohms: 344_200, shown: /344\.2 kilohmskΩ$/u },
+  { ohms: 1e6, shown: /1\.000 megaohmsMΩ$/u },
+  { ohms: 4_700_000, shown: /4\.70 megaohmsMΩ$/u },
+  { ohms: 'open' as const, shown: /no connection.*Ω$/u },
+])('the meter shows a resistance of $ohms in a fitting unit', ({ ohms, shown }) =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 1 }));
+    const reading = { _tag: 'ohms', ohms } as const;
+    const ohmsChoice = HtmlLocator.role('button', { name: 'Ohms' });
+
+    scene
+      .expect(ohmsChoice)
+      .toHaveAttribute('aria-pressed', 'false')
+      .expect(meter)
+      .toHaveText(/V DC$/u)
+      .click(ohmsChoice)
+      .expectExact(sends({ _tag: 'setMeter', mode: 'ohms' }))
+      .resolve(SendAction, Component.noop)
+      .mounted(drawBoard, { ...ring, inspect: false, lift: null })
+      .resolve(SendAction, Component.noop)
+      .loaded(
+        'repair',
+        settled({ sequence: 3, meterMode: 'ohms', leads: { ...leads, black: null } }),
+      )
+      .expect(ohmsChoice)
+      .toHaveAttribute('aria-pressed', 'true')
+      .expect(meter)
+      .toHaveText(/No readingΩ$/u)
+      .click(HtmlLocator.role('button', { name: 'Black' }))
+      .mounted(drawBoard, { ...lead, inspect: false, lift: null })
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 4, meterMode: 'ohms', leads, reading }))
+      .expect(meter)
+      .toHaveText(shown);
+  }),
+);
+
+it.effect('a powered board gives no resistance, and the rack says why while it matters', () =>
+  Effect.gen(function* () {
+    const powered = { sequence: 1, isPowered: true, meterMode: 'ohms' } as const;
+    const scene = yield* openBench(settled(powered));
+    const finish = { _tag: 'repaired' } as const;
+
+    scene
+      .expect(alert)
+      .toHaveText('Resistance needs the power off.')
+      .loaded('repair', settled({ ...powered, sequence: 2, finish }))
+      .expect(alert)
+      .toHaveText('');
   }),
 );

@@ -95,6 +95,13 @@ const hasSeparateBoostPins = (
   item: Readonly<Record<(typeof boostPins)[number], string>>,
 ): boolean => new Set(boostPins.map((pin) => item[pin])).size === boostPins.length;
 
+const thermalVolts = 0.025_85;
+const enableKneeAmps = 1e-4;
+
+/** The saturation current of the junction that opens an enable pin at this offset. */
+export const enableSaturationAmps = (offsetVolts: number): number =>
+  enableKneeAmps * Math.exp(-offsetVolts / thermalVolts);
+
 // A step-up regulator averaged over its switching cycle. The coil, the feedback divider and the
 // rectifier are elements of their own. `output` is the cathode of the rectifier, because the regulator
 // hands the stored energy straight to that node. Without a rectifier it is a node of its own.
@@ -213,6 +220,12 @@ const groundReference = Schema.makeFilter(hasGroundReference, {
 });
 
 const elements = Schema.NonEmptyArray(element);
+
+export const parseElements: (
+  input: unknown,
+) => Effect.Effect<readonly CircuitElement[], Schema.SchemaError> = Schema.decodeUnknownEffect(
+  Schema.Array(element),
+);
 
 const checkedElements = elements.pipe(
   Schema.check(uniqueNames),

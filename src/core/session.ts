@@ -1,19 +1,29 @@
 import { Result, Schema } from 'effect';
 import type { Effect } from 'effect';
 
-import type { Action, FinishOutcome, Leads, PlayerBench, Refusal, Shortfall } from './api.ts';
+import type {
+  Action,
+  FinishOutcome,
+  Leads,
+  MeterMode,
+  PlayerBench,
+  Reading,
+  Refusal,
+  Shortfall,
+} from './api.ts';
 import type { BoardState } from './library.ts';
 
 export type SessionEvent =
   | { readonly _tag: 'powerSwitched'; readonly on: boolean }
   | { readonly _tag: 'leadPlaced'; readonly lead: keyof Leads; readonly pad: string | null }
+  | { readonly _tag: 'meterSet'; readonly mode: MeterMode }
   | { readonly _tag: 'partRemoved'; readonly part: string }
   | { readonly _tag: 'partFitted'; readonly part: string }
-  | { readonly _tag: 'readingTaken'; readonly volts: number | null }
+  | { readonly _tag: 'readingTaken'; readonly reading: Reading }
   | { readonly _tag: 'finishChecked'; readonly outcome: FinishOutcome };
 
 interface TakenReading {
-  readonly volts: number | null;
+  readonly reading: Reading;
   readonly leads: Leads;
   readonly isPowered: boolean;
   /** How many times a part had been removed or fitted. */
@@ -22,13 +32,14 @@ interface TakenReading {
 
 export interface SessionState {
   readonly isPowered: boolean;
+  readonly meterMode: MeterMode;
   readonly leads: Leads;
   readonly removedParts: ReadonlySet<string>;
   readonly fittedParts: ReadonlySet<string>;
   readonly reworks: number;
   readonly readings: readonly TakenReading[];
   /** The last reading, while it still belongs to the bench as it stands. */
-  readonly reading: { readonly volts: number | null } | null;
+  readonly reading: Reading | null;
   readonly finish: FinishOutcome | null;
 }
 
@@ -79,6 +90,7 @@ export const parseRepairCase: (input: unknown) => Effect.Effect<RepairCase, Sche
 
 const newSession: SessionState = {
   isPowered: false,
+  meterMode: 'volts',
   leads: { red: null, black: null },
   removedParts: new Set(),
   fittedParts: new Set(),
@@ -107,6 +119,9 @@ const applyEvent = (state: SessionState, event: SessionEvent): SessionState => {
     case 'leadPlaced':
       return { ...changed, leads: { ...state.leads, [event.lead]: event.pad } };
 
+    case 'meterSet':
+      return { ...changed, meterMode: event.mode };
+
     case 'partRemoved':
       return {
         ...changed,
@@ -125,9 +140,10 @@ const applyEvent = (state: SessionState, event: SessionEvent): SessionState => {
 
     case 'readingTaken': {
       const { isPowered, leads, reworks } = state;
-      const taken = { volts: event.volts, leads, isPowered, reworks };
+      const { reading } = event;
+      const taken = { reading, leads, isPowered, reworks };
 
-      return { ...state, reading: { volts: event.volts }, readings: [...state.readings, taken] };
+      return { ...state, reading, readings: [...state.readings, taken] };
     }
 
     case 'finishChecked':
@@ -183,6 +199,10 @@ export const decide = (
     return Result.succeed({ _tag: 'powerSwitched', on: action.on });
   }
 
+  if (action._tag === 'setMeter') {
+    return Result.succeed({ _tag: 'meterSet', mode: action.mode });
+  }
+
   if (action._tag === 'placeLead') {
     const { lead, pad } = action;
 
@@ -217,23 +237,25 @@ const meetsGoal = (volts: number | null | undefined, { goal: wanted }: RepairCas
 
 const shownReadings = 10;
 
-/** The reading as if the red lead were on the goal, or nothing if the leads were elsewhere. */
-const goalReading = (
-  { volts, leads }: TakenReading,
+/** Whether the red lead was on the goal, the black one, or neither. */
+const goalContacts = (
+  leads: Leads,
   { goal: wanted, ground }: GoalNodes,
   nodeOf: (pad: string) => string | undefined,
-): { readonly volts: number | null } | undefined => {
+): 'straight' | 'swapped' | 'elsewhere' => {
   const red = leads.red === null ? undefined : nodeOf(leads.red);
   const black = leads.black === null ? undefined : nodeOf(leads.black);
 
   if (red === wanted && black === ground) {
-    return { volts };
+    return 'straight';
   }
 
-  const isSwapped = red === ground && black === wanted;
-
-  return isSwapped ? { volts: volts === null ? null : -volts } : undefined;
+  return red === ground && black === wanted ? 'swapped' : 'elsewhere';
 };
+
+/** The voltage as if the red lead were on the goal. */
+const goalVolts = (volts: number | null, contacts: 'straight' | 'swapped'): number | null =>
+  volts !== null && contacts === 'swapped' ? -volts : volts;
 
 /**
  * Check the readings that the learner took. `nodeOf` finds the node under a pad, so another pad on
@@ -246,9 +268,13 @@ export const judgeEvidence = (
   nodeOf: (pad: string) => string | undefined,
 ): Extract<FinishOutcome, { _tag: 'needsEvidence' }> | undefined => {
   const judged = state.readings.map((taken) => {
-    const { volts, leads, isPowered, reworks } = taken;
-    const across = goalReading(taken, nodes, nodeOf);
+    const { reading, leads, isPowered, reworks } = taken;
+    const contacts = goalContacts(leads, nodes, nodeOf);
     const shortfalls: Shortfall[] = [];
+
+    if (reading._tag !== 'volts') {
+      shortfalls.push('notVolts');
+    }
 
     if (!isPowered) {
       shortfalls.push('powerOff');
@@ -258,13 +284,17 @@ export const judgeEvidence = (
       shortfalls.push('beforeRework');
     }
 
-    if (across === undefined) {
+    if (contacts === 'elsewhere') {
       shortfalls.push('otherContacts');
-    } else if (isPowered && !meetsGoal(across.volts, repair)) {
-      shortfalls.push('outsideGoal');
+    } else if (isPowered && reading._tag === 'volts') {
+      const volts = goalVolts(reading.volts, contacts);
+
+      if (!meetsGoal(volts, repair)) {
+        shortfalls.push('outsideGoal');
+      }
     }
 
-    return { volts, leads, shortfalls };
+    return { reading, leads, shortfalls };
   });
 
   return judged.some((item) => item.shortfalls.length === 0)
@@ -276,9 +306,9 @@ export const judgeEvidence = (
 export const judgeBoard = (
   state: SessionState,
   repair: RepairCase,
-  goalVolts: number | undefined,
+  volts: number | undefined,
 ): FinishOutcome =>
-  state.removedParts.size === 0 && meetsGoal(goalVolts, repair)
+  state.removedParts.size === 0 && meetsGoal(volts, repair)
     ? { _tag: 'repaired' }
     : { _tag: 'boardFails' };
 
@@ -292,6 +322,7 @@ export const projectSession = (
   title,
   complaint,
   isPowered: state.isPowered,
+  meterMode: state.meterMode,
   leads: state.leads,
   removedParts: Array.from(state.removedParts).toSorted(),
   fittedParts: Array.from(state.fittedParts).toSorted(),

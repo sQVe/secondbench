@@ -14,6 +14,7 @@ const bench: PlayerBench = {
   sequence: 0,
   isPowered: false,
   leads: { red: null, black: null },
+  meterMode: 'volts',
   removedParts: [],
   fittedParts: [],
   reading: null,
@@ -108,7 +109,7 @@ it.effect.each([
   { name: 'is an interruption', answer: Effect.interrupt },
 ])('the desk asks how the bench stands when an answer $name', ({ answer }) => {
   const leads = { red: 'rail', black: 'gnd' };
-  const isOff = { ...bench, sequence: 3, leads, reading: { volts: 0 } };
+  const isOff = { ...bench, sequence: 3, leads, reading: { _tag: 'volts', volts: 0 } as const };
   let count = 0;
 
   const send = () => {

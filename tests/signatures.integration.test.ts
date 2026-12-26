@@ -3,19 +3,39 @@ import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
 import { readVoltmeter } from '../src/core/voltmeter.ts';
-import { bindings, bound, leadsOf, signatures } from './signatures.ts';
-import { solveOnce } from './simulation.ts';
+import { ap3012kOhms } from './ap3012k.ts';
+import {
+  bindings,
+  bound,
+  boundNames,
+  fitsOhms,
+  leadsOf,
+  ohmsBindings,
+  ohmsDirections,
+  ohmsSignatures,
+  signatures,
+  voltsSignatures,
+} from './signatures.ts';
+import { buildSimulation, solveOnce } from './simulation.ts';
 
 const cases = signatures.flatMap(({ file, signature }) =>
   signature.cases.map((item) => ({ file, signature, item })),
 );
 
+const voltsCases = voltsSignatures.flatMap(({ file, signature }) =>
+  signature.cases.map((item) => ({ file, signature, item })),
+);
+
+const ohmsCases = ohmsSignatures.flatMap(({ file, signature }) =>
+  signature.cases.map((item) => ({ file, signature, item })),
+);
+
 const unboundNames = (items: typeof cases) =>
   items.flatMap(({ file, signature, item }) => {
-    const binding = bindings[signature.id];
+    const bindingNames = boundNames(signature);
     const roles = [signature.leads.red, signature.leads.black];
-    const missingRoles = roles.filter((role) => binding?.nets[role] === undefined);
-    const isStateBound = binding?.circuits[item.state] !== undefined;
+    const missingRoles = roles.filter((role) => !bindingNames.roles.includes(role));
+    const isStateBound = bindingNames.states.includes(item.state);
 
     return [...missingRoles, ...(!isStateBound ? [item.state] : [])].map(
       (missing) => `${file}: ${missing}`,
@@ -31,8 +51,8 @@ describe('behavior signatures', () => {
 
   it('gives every signature a case for each state its binding names', () => {
     const missing = signatures.flatMap(({ file, signature }) => {
-      const states = new Set(signature.cases.map((item) => item.state));
-      const boundStates = Object.keys(bindings[signature.id]?.circuits ?? {});
+      const states = new Set<string>(signature.cases.map((item) => item.state));
+      const { states: boundStates } = boundNames(signature);
 
       return boundStates.filter((state) => !states.has(state)).map((state) => `${file}: ${state}`);
     });
@@ -52,7 +72,7 @@ describe('behavior signatures', () => {
     expect(unboundNames(cases)).toEqual([]);
   });
 
-  it.effect.each(cases)('$file reads $item.state inside its range', ({ signature, item }) =>
+  it.effect.each(voltsCases)('$file reads $item.state inside its range', ({ signature, item }) =>
     Effect.gen(function* () {
       const binding = bound(bindings, signature.id);
       const { circuit, nodeOf } = yield* bound(binding.circuits, item.state);
@@ -66,5 +86,20 @@ describe('behavior signatures', () => {
       expect(volts).toBeGreaterThanOrEqual(item.minVolts);
       expect(volts).toBeLessThanOrEqual(item.maxVolts);
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect.each(ohmsCases)(
+    '$file reads $item.state inside its range with the leads either way round',
+    ({ signature, item }) =>
+      Effect.gen(function* () {
+        const simulation = yield* buildSimulation();
+        const openParts = bound(bound(ohmsBindings, signature.id).openParts, item.state);
+
+        for (const leads of ohmsDirections(signature)) {
+          const ohms = yield* ap3012kOhms(simulation, openParts, leads);
+
+          expect(fitsOhms(item, ohms), `${leads.red} to ${leads.black}: ${ohms}`).toBe(true);
+        }
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

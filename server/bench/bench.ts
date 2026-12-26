@@ -21,11 +21,12 @@ import {
   CommandRefused,
   SessionMissing,
 } from '../../src/core/api.ts';
-import type { Command, PlayerBench } from '../../src/core/api.ts';
+import type { Command, PlayerBench, Reading } from '../../src/core/api.ts';
 import { boardFace, surfacePads } from '../../src/core/board.ts';
 import type { Circuit } from '../../src/core/circuit.ts';
-import { boardCircuit } from '../../src/core/library.ts';
+import { boardCircuit, unpoweredBoard } from '../../src/core/library.ts';
 import type { PartModel } from '../../src/core/library.ts';
+import { measureOhms } from '../../src/core/ohmmeter.ts';
 import {
   boardStateOf,
   decide,
@@ -64,6 +65,11 @@ interface OpenSession extends CaseBench {
   events: readonly SessionEvent[];
   sequence: number;
   usedAt: number;
+}
+
+interface PlacedLeads {
+  readonly red: string;
+  readonly black: string;
 }
 
 const idleMillis = 1_800_000;
@@ -121,6 +127,67 @@ const solve = Effect.fn('Bench.solve')(function* ({ simulation }: OpenSession, c
   return solution;
 });
 
+const readVolts = Effect.fn('Bench.readVolts')(function* (
+  session: OpenSession,
+  models: ReadonlyMap<string, PartModel>,
+  state: SessionState,
+  { red, black }: PlacedLeads,
+) {
+  // The models hold no charge, so every voltage is gone with the power.
+  if (!state.isPowered || red === black) {
+    return 0;
+  }
+
+  const { circuit, nodeOf } = yield* circuitOf(session, models, state);
+  const leads = { red: nodeOf(red), black: nodeOf(black) };
+
+  if (leads.red === undefined || leads.black === undefined) {
+    return null;
+  }
+
+  if (leads.red === leads.black) {
+    return 0;
+  }
+
+  const solution = yield* solve(session, circuit);
+  const volts = readVoltmeter(solution, { red: leads.red, black: leads.black });
+
+  return volts === undefined ? null : displayed(volts);
+});
+
+const readOhms = Effect.fn('Bench.readOhms')(function* (
+  session: OpenSession,
+  models: ReadonlyMap<string, PartModel>,
+  state: SessionState,
+  { red, black }: PlacedLeads,
+) {
+  // The supply drives its own current through the leads, so the meter's arithmetic means nothing.
+  if (state.isPowered) {
+    return null;
+  }
+
+  if (red === black) {
+    return 0;
+  }
+
+  const { pack, padNets } = session;
+  const redNet = padNets.get(red) ?? '';
+  const blackNet = padNets.get(black) ?? '';
+
+  // A pad without a net touches nothing else.
+  if (redNet === '' || blackNet === '') {
+    return 'open';
+  }
+
+  const { openParts } = boardStateOf(state, pack.repair);
+  const board = yield* unpoweredBoard(pack.board, pack.wiring, models, openParts, blackNet);
+  const redNode = board.nodeOf(redNet);
+
+  return redNode === undefined
+    ? 'open'
+    : yield* measureOhms(board, redNode, (circuit) => solve(session, circuit));
+});
+
 /** Read the meter, or nothing while a lead is in the air. */
 const measure = Effect.fn('Bench.measure')(function* (
   session: OpenSession,
@@ -133,26 +200,14 @@ const measure = Effect.fn('Bench.measure')(function* (
     return [];
   }
 
-  // The models hold no charge, so every voltage is gone with the power.
-  if (!state.isPowered || red === black) {
-    return [{ _tag: 'readingTaken', volts: 0 }] as const;
-  }
+  const leads = { red, black };
 
-  const { circuit, nodeOf } = yield* circuitOf(session, models, state);
-  const leads = { red: nodeOf(red), black: nodeOf(black) };
+  const reading: Reading =
+    state.meterMode === 'volts'
+      ? { _tag: 'volts', volts: yield* readVolts(session, models, state, leads) }
+      : { _tag: 'ohms', ohms: yield* readOhms(session, models, state, leads) };
 
-  if (leads.red === undefined || leads.black === undefined) {
-    return [{ _tag: 'readingTaken', volts: null }] as const;
-  }
-
-  if (leads.red === leads.black) {
-    return [{ _tag: 'readingTaken', volts: 0 }] as const;
-  }
-
-  const solution = yield* solve(session, circuit);
-  const volts = readVoltmeter(solution, { red: leads.red, black: leads.black });
-
-  return [{ _tag: 'readingTaken', volts: volts === undefined ? null : displayed(volts) }] as const;
+  return [{ _tag: 'readingTaken', reading }] as const;
 });
 
 const checkFinish = Effect.fn('Bench.checkFinish')(function* (

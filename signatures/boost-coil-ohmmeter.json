@@ -1,0 +1,55 @@
+{
+  "id": "boost_coil_ohmmeter",
+  "faultClass": "A boost converter with an external rectifier diode whose coil has failed open.",
+  "instrument": "ohmmeter",
+  "leads": { "red": "input_side", "black": "switch_side" },
+  "preconditions": [
+    "The board has no power and its capacitors are discharged.",
+    "The coil is still soldered in, so the meter reads every path between the leads.",
+    "The meter reads ohms with its test voltage limited to about 1 V, and the resistance of its leads is subtracted.",
+    "The cue holds with the leads either way round, although the two readings of an open coil differ."
+  ],
+  "competingExplanation": "A cracked solder joint or a broken track at the coil reads the same as an open coil. Lead tips that miss the metal do too. Touching the terminals of the coil itself, and then the pads, tells these apart.",
+  "cueMoves": "The reading of an open coil belongs to the parts around it, so it changes with the board and with the direction of the leads. A low resistance between the input and the output, or a shorted rectifier and load, can hide an open coil until it is lifted. With the board powered, the meter gives no valid resistance at all.",
+  "sources": [
+    {
+      "title": "2012-13 Air, no backlight (Rossmann Repair Group forum)",
+      "url": "https://boards.rossmanngroup.com/threads/jessa-is-always-wrong-2012-13-air-no-backlight.23969/latest",
+      "paraphrase": "An adviser says that coils of this kind have almost no resistance. The failed coil read over the range of the meter once it was removed, while the same coil on a donor board read 0 ohm."
+    },
+    {
+      "title": "820-00165 no image (Rossmann Repair Group forum)",
+      "url": "https://boards.rossmanngroup.com/threads/820-00165-no-image-fixed.55768/latest",
+      "paraphrase": "A failed backlight coil read about 14 kilohms, and five good ones from donor boards about 0.2 ohm."
+    },
+    {
+      "title": "How to Measure Resistance with a Digital Multimeter (Fluke)",
+      "url": "https://www.fluke.com/en-us/learn/blog/digital-multimeters/how-to-measure-resistance",
+      "paraphrase": "The power must be off and capacitors discharged. Parts in parallel with the measured one affect the reading and usually lower it."
+    },
+    {
+      "title": "In-Circuit vs. Out-of-Circuit Testing (EE Notebook)",
+      "url": "https://applied-ee.github.io/ee-notebook/docs/retro-legacy/testing-and-troubleshooting/in-circuit-vs-out-of-circuit-testing/",
+      "paraphrase": "A resistance in circuit that changes when the leads are swapped has a semiconductor junction somewhere in its path."
+    }
+  ],
+  "cases": [
+    {
+      "state": "healthy",
+      "condition": "The winding of a good coil outweighs every other path, so the meter reads a few ohms at most.",
+      "minOhms": 0,
+      "maxOhms": 2
+    },
+    {
+      "state": "coil_open",
+      "condition": "Only the parts around the coil still join its ends, so the meter reads many kilohms or an open circuit.",
+      "minOhms": 10000
+    },
+    {
+      "state": "converter_removed",
+      "condition": "The converter chip is not in the path of a good coil, so the reading does not change without it.",
+      "minOhms": 0,
+      "maxOhms": 2
+    }
+  ]
+}

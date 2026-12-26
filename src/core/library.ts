@@ -2,8 +2,14 @@ import { Effect, Schema } from 'effect';
 
 import { boardFace } from './board.ts';
 import type { Board, Pad } from './board.ts';
-import { groundNode, parseCircuit, withoutFloating } from './circuit.ts';
-import type { Circuit } from './circuit.ts';
+import {
+  enableSaturationAmps,
+  groundNode,
+  parseCircuit,
+  parseElements,
+  withoutFloating,
+} from './circuit.ts';
+import type { Circuit, CircuitElement } from './circuit.ts';
 
 /** What the bench did to the board. An open part conducts nothing. */
 export interface BoardState {
@@ -17,12 +23,22 @@ export interface BoardCircuit {
   readonly nodeOf: (net: string) => string | undefined;
 }
 
+/** A board without its supply, for a meter that brings its own source. */
+export interface UnpoweredBoard {
+  readonly elements: readonly CircuitElement[];
+  readonly nodeOf: (net: string) => string | undefined;
+}
+
 interface PlacedPart {
   /** A pad number that sits on more than one net names no single node. */
   readonly isSplit: boolean;
   readonly value: string;
   readonly nets: ReadonlyMap<string, string>;
 }
+
+type BoostModel = Extract<PartModel, { kind: 'boostRegulator' }>;
+
+type BoostPins = Readonly<Record<keyof BoostModel['pins'], string>>;
 
 const text = Schema.String.pipe(Schema.check(Schema.isMinLength(1)));
 
@@ -69,6 +85,9 @@ const partModel = Schema.Union([
       switchLeakageOhms: modelValue,
       efficiency: modelValue,
       quiescentOhms: modelValue,
+      idleSupplyOhms: modelValue,
+      junctionAmps: modelValue,
+      junctionOhms: modelValue,
     }),
   }),
   Schema.Struct({
@@ -178,7 +197,7 @@ const invalid = (reason: string) => new BoardCircuitInvalid({ reason });
 const checkWiring = (
   placed: ReadonlyMap<string, PlacedPart>,
   { jumpers, parts, unmodelled }: Wiring,
-  state: BoardState,
+  state: { readonly openParts: ReadonlySet<string> },
 ) => {
   const named = [jumpers, parts, unmodelled].flatMap((group) => Object.keys(group));
   const missing = Array.from(placed.keys()).filter((name) => !named.includes(name));
@@ -214,7 +233,11 @@ const rename = (groups: Map<string, number>, from: number, to: number) => {
 };
 
 /** Give each group of joined nets one node. Names from the layout never reach the circuit. */
-const joinNets = (placed: ReadonlyMap<string, PlacedPart>, { ground, jumpers }: Wiring) =>
+const joinNets = (
+  placed: ReadonlyMap<string, PlacedPart>,
+  { jumpers }: Wiring,
+  groundNet: string,
+) =>
   Effect.gen(function* () {
     const nets = Array.from(placed.values()).flatMap((part) => Array.from(part.nets.values()));
     const separateNets = Array.from(new Set(nets));
@@ -239,10 +262,10 @@ const joinNets = (placed: ReadonlyMap<string, PlacedPart>, { ground, jumpers }: 
       }
     }
 
-    const groundGroup = groups.get(ground);
+    const groundGroup = groups.get(groundNet);
 
     if (groundGroup === undefined) {
-      return yield* invalid(`The layout has no net ${ground}.`);
+      return yield* invalid(`The layout has no net ${groundNet}.`);
     }
 
     return (net: string) => {
@@ -262,22 +285,66 @@ const plainValues = (values: Readonly<Record<string, { readonly value: number }>
   return Object.fromEntries(numbers);
 };
 
-/** Build the circuit of a board from the nets of its layout, its wiring and the part models. */
-export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
+// What a regulator without its supply lets through: the leakage of its pins, the junction behind its
+// enable pin, and the junctions of its substrate, which conduct once a pin falls below ground.
+const idleRegulator = (name: string, pins: BoostPins, { values }: BoostModel) => {
+  const { ground } = pins;
+
+  const leak = (pin: 'supply' | 'switchNode' | 'feedback', { value: ohms }: ModelValue) => ({
+    _tag: 'resistor',
+    name: `${name}_${pin.toLowerCase()}`,
+    positive: pins[pin],
+    negative: ground,
+    ohms,
+  });
+
+  const junction = (pin: 'supply' | 'switchNode' | 'feedback' | 'enable') => ({
+    _tag: 'diode',
+    name: `${name}_${pin.toLowerCase()}_junction`,
+    anode: ground,
+    cathode: pins[pin],
+    saturationAmps: values.junctionAmps.value,
+    emission: 1,
+    seriesOhms: values.junctionOhms.value,
+  });
+
+  return [
+    leak('supply', values.idleSupplyOhms),
+    leak('switchNode', values.switchLeakageOhms),
+    leak('feedback', values.feedbackOhms),
+    {
+      _tag: 'diode',
+      name: `${name}_enable`,
+      anode: pins.enable,
+      cathode: ground,
+      saturationAmps: enableSaturationAmps(values.enableOffsetVolts.value),
+      emission: 1,
+      seriesOhms: values.enableOhms.value,
+    },
+    junction('supply'),
+    junction('switchNode'),
+    junction('feedback'),
+    junction('enable'),
+  ];
+};
+
+/** Turn the parts of a board into elements. An idle board has no supply. */
+const readBoard = Effect.fnUntraced(function* (
   board: Board,
   boardWiring: Wiring,
   models: ReadonlyMap<string, PartModel>,
-  state: BoardState,
-): Effect.fn.Return<BoardCircuit, BoardCircuitInvalid | Schema.SchemaError> {
+  state: { readonly openParts: ReadonlySet<string> },
+  { groundNet, isIdle }: { readonly groundNet: string; readonly isIdle: boolean },
+) {
   const placed = placedParts(board);
 
   yield* checkWiring(placed, boardWiring, state);
 
-  const nodeOfNet = yield* joinNets(placed, boardWiring);
+  const nodeOf = yield* joinNets(placed, boardWiring, groundNet);
 
   const pinNode = (name: string, pin: string) => {
     const net = placed.get(name)?.nets.get(pin);
-    const node = net === undefined ? undefined : nodeOfNet(net);
+    const node = net === undefined ? undefined : nodeOf(net);
 
     return node === undefined
       ? Effect.fail(invalid(`${name} has no pad ${pin} on a net.`))
@@ -360,20 +427,40 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
       feedback: pinNode(placedAs, model.pins.feedback),
       enable: pinNode(placedAs, model.pins.enable),
       ground: pinNode(placedAs, model.pins.ground),
-      output: outputNode(placedAs, part.rectifier),
     });
 
-    return [{ _tag: 'boostRegulator', name, ...pins, ...plainValues(model.values) }];
+    if (isIdle) {
+      return idleRegulator(name, pins, model);
+    }
+
+    const output = yield* outputNode(placedAs, part.rectifier);
+
+    return [{ _tag: 'boostRegulator', name, ...pins, output, ...plainValues(model.values) }];
   });
 
-  const supplyNode = nodeOfNet(boardWiring.supply);
+  const fitted = Object.entries(boardWiring.parts).filter(([name]) => !state.openParts.has(name));
+  const elements = yield* Effect.forEach(fitted, ([name, part]) => elementsOf(name, part));
+
+  return { elements: elements.flat(), nodeOf };
+});
+
+/** Build the circuit of a board from the nets of its layout, its wiring and the part models. */
+export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
+  board: Board,
+  boardWiring: Wiring,
+  models: ReadonlyMap<string, PartModel>,
+  state: BoardState,
+): Effect.fn.Return<BoardCircuit, BoardCircuitInvalid | Schema.SchemaError> {
+  const { elements, nodeOf } = yield* readBoard(board, boardWiring, models, state, {
+    groundNet: boardWiring.ground,
+    isIdle: false,
+  });
+
+  const supplyNode = nodeOf(boardWiring.supply);
 
   if (supplyNode === undefined) {
     return yield* invalid(`The layout has no net ${boardWiring.supply}.`);
   }
-
-  const fitted = Object.entries(boardWiring.parts).filter(([name]) => !state.openParts.has(name));
-  const elements = yield* Effect.forEach(fitted, ([name, part]) => elementsOf(name, part));
 
   const supply =
     state.supplyVolts === undefined
@@ -389,7 +476,7 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
         ];
 
   const title = 'board';
-  const whole = yield* parseCircuit({ title, elements: [...supply, ...elements.flat()] });
+  const whole = yield* parseCircuit({ title, elements: [...supply, ...elements] });
   const held = withoutFloating(whole.elements);
 
   if (held.length === 0) {
@@ -398,5 +485,30 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
 
   const circuit = yield* parseCircuit({ title, elements: held });
 
-  return { circuit, nodeOf: nodeOfNet };
+  return { circuit, nodeOf };
+});
+
+/**
+ * Build a board that has no power. Any net can be its ground. A meter takes the net of its
+ * black lead, so the parts it probes need no other path to ground.
+ */
+export const unpoweredBoard = Effect.fn('library.unpoweredBoard')(function* (
+  board: Board,
+  boardWiring: Wiring,
+  models: ReadonlyMap<string, PartModel>,
+  openParts: ReadonlySet<string>,
+  groundNet: string,
+): Effect.fn.Return<UnpoweredBoard, BoardCircuitInvalid | Schema.SchemaError> {
+  const read = yield* readBoard(
+    board,
+    boardWiring,
+    models,
+    { openParts },
+    {
+      groundNet,
+      isIdle: true,
+    },
+  );
+
+  return { ...read, elements: yield* parseElements(read.elements) };
 });

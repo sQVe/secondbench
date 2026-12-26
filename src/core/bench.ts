@@ -1,15 +1,16 @@
 import { Schema } from 'effect';
 
 import { command, playerBench, refusal } from './api.ts';
-import type { Action, Leads, PlayerBench } from './api.ts';
+import type { Action, Leads, PlayerBench, Reading } from './api.ts';
 
-/** What the display of the voltmeter shows. */
+/** What the display of the meter shows. */
 export type MeterDisplay =
-  /** A lead is in the air or on metal that nothing holds at a voltage, or no answer will come. */
+  /** A lead is in the air, the meter has no valid reading, or no answer will come. */
   | { readonly _tag: 'blank' }
   /** The reading belongs to an earlier state of the bench, or the link is down. */
   | { readonly _tag: 'pending' }
-  | { readonly _tag: 'volts'; readonly volts: number };
+  | { readonly _tag: 'volts'; readonly volts: number }
+  | { readonly _tag: 'ohms'; readonly ohms: number | 'open' };
 
 /** What the page knows about its bench. */
 export const benchState = Schema.Struct({
@@ -40,6 +41,9 @@ const applyAction = (bench: PlayerBench, action: Action): PlayerBench => {
   switch (action._tag) {
     case 'switchPower':
       return { ...bench, isPowered: action.on };
+
+    case 'setMeter':
+      return { ...bench, meterMode: action.mode };
 
     case 'placeLead':
       return { ...bench, leads: { ...bench.leads, [action.lead]: action.pad } };
@@ -77,6 +81,18 @@ export const applyPending = ({ confirmed, pending }: BenchState): PlayerBench =>
   return bench;
 };
 
+const displayOf = (reading: Reading | null): MeterDisplay => {
+  if (reading?._tag === 'volts' && reading.volts !== null) {
+    return { _tag: 'volts', volts: reading.volts };
+  }
+
+  if (reading?._tag === 'ohms' && reading.ohms !== null) {
+    return { _tag: 'ohms', ohms: reading.ohms };
+  }
+
+  return { _tag: 'blank' };
+};
+
 /** Show a reading only while it belongs to the leads on the board and to the bench as it stands. */
 export const meterDisplay = (state: BenchState, leads: Leads): MeterDisplay => {
   const { confirmed, pending, isConnected, isClosed } = state;
@@ -90,7 +106,6 @@ export const meterDisplay = (state: BenchState, leads: Leads): MeterDisplay => {
   }
 
   const isPlaced = confirmed.leads.red === leads.red && confirmed.leads.black === leads.black;
-  const volts = isPlaced ? (confirmed.reading?.volts ?? null) : null;
 
-  return volts === null ? { _tag: 'blank' } : { _tag: 'volts', volts };
+  return isPlaced ? displayOf(confirmed.reading) : { _tag: 'blank' };
 };

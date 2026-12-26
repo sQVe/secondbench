@@ -6,8 +6,16 @@ import { readPartModels } from '../server/bench/packs.ts';
 import { parsePartModel } from '../src/core/library.ts';
 import type { ModelValue } from '../src/core/library.ts';
 import { readVoltmeter } from '../src/core/voltmeter.ts';
-import { ap3012kCircuit, ap3012kStates } from './ap3012k.ts';
-import { leadsOf, signatures } from './signatures.ts';
+import { ap3012kCircuit, ap3012kOhms, ap3012kStates } from './ap3012k.ts';
+import {
+  bound,
+  fitsOhms,
+  leadsOf,
+  ohmsBindings,
+  ohmsDirections,
+  ohmsSignatures,
+  voltsSignatures,
+} from './signatures.ts';
 import { buildSimulation } from './simulation.ts';
 
 const half = 0.5;
@@ -35,7 +43,9 @@ const estimates = Array.from(partModels).flatMap(([name, model]) =>
     ),
 );
 
-const boostSignatures = signatures.filter(({ signature }) => signature.id.startsWith('boost_'));
+const boostSignatures = voltsSignatures.filter(({ signature }) =>
+  signature.id.startsWith('boost_'),
+);
 
 describe('AP3012K estimates', () => {
   it.effect.each(estimates)('keeps every boost signature with $label', ({ name: part, changed }) =>
@@ -65,6 +75,32 @@ describe('AP3012K estimates', () => {
       }
 
       expect(boostSignatures.length).toBeGreaterThan(0);
+      expect(misses).toEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect.each(estimates)('keeps every ohms signature with $label', ({ name: part, changed }) =>
+    Effect.gen(function* () {
+      const models = new Map(partModels).set(part, yield* parsePartModel(changed));
+      const simulation = yield* buildSimulation();
+      const misses: string[] = [];
+
+      for (const { signature } of ohmsSignatures) {
+        const { openParts } = bound(ohmsBindings, signature.id);
+
+        for (const item of signature.cases) {
+          for (const leads of ohmsDirections(signature)) {
+            const open = bound(openParts, item.state);
+            const ohms = yield* ap3012kOhms(simulation, open, leads, models);
+
+            if (!fitsOhms(item, ohms)) {
+              misses.push(`${signature.id} ${item.state} from ${leads.red}: ${ohms}`);
+            }
+          }
+        }
+      }
+
+      expect(ohmsSignatures.length).toBeGreaterThan(0);
       expect(misses).toEqual([]);
     }).pipe(Effect.provide(NodeServices.layer)),
   );

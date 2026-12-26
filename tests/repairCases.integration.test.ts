@@ -83,8 +83,11 @@ const openCase = Effect.fnUntraced(function* (pack: CasePack) {
   return { opened, powered, replace, finish: send({ _tag: 'finish' }) };
 });
 
-const isAtGoal = ({ repair: { goal } }: CasePack, { reading: shown }: PlayerBench) =>
-  typeof shown?.volts === 'number' && shown.volts >= goal.minVolts && shown.volts <= goal.maxVolts;
+const isAtGoal = ({ repair: { goal } }: CasePack, { reading: shown }: PlayerBench) => {
+  const volts = shown?._tag === 'volts' ? shown.volts : null;
+
+  return volts !== null && volts >= goal.minVolts && volts <= goal.maxVolts;
+};
 
 /** Read every net of the powered board against ground. */
 const readNets = Effect.fnUntraced(function* (pack: CasePack, openParts: readonly string[]) {
