@@ -27,8 +27,8 @@
 ## Start the server
 
 Run `pnpm run server`. It builds the engine bridge and serves repair sessions at
-`http://127.0.0.1:4310/rpc`. Set `HOST` and `PORT` to change the address. The page does not use the
-server yet.
+`http://127.0.0.1:4310/rpc`. Set `HOST` and `PORT` to change the address. `pnpm dev` passes requests
+for `/rpc` on to the default address.
 
 ## Run the importer tests
 

@@ -64,6 +64,8 @@ export default defineConfig({
 
         return {
           server: {
+            // The address that `pnpm run server` uses.
+            proxy: { '/rpc': 'http://127.0.0.1:4310' },
             fs: { deny: [...defaults.server.fs.deny, ...denied] },
             // A null `watch` turns the watcher off. Any value returned here would turn it back on.
             ...(server?.watch === null ? {} : { watch: { ignored } }),

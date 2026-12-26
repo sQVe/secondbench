@@ -29,6 +29,10 @@ imports = []
 path = "src/core/circuit.ts"
 imports = []
 
+[modules.desk]
+path = "src/core/desk.ts"
+imports = ["api", "projection"]
+
 [modules.engine]
 path = "server/engine"
 imports = ["circuit", "simulation"]
@@ -40,6 +44,14 @@ imports = ["board", "circuit"]
 [modules.main]
 path = "server/main.ts"
 imports = ["bench", "engine", "server"]
+
+[modules.projection]
+path = "src/core/bench.ts"
+imports = ["api"]
+
+[modules.remote]
+path = "src/app/remoteBench.ts"
+imports = ["api", "desk"]
 
 [modules.render]
 path = "src/ui/render"

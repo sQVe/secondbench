@@ -16,6 +16,10 @@ current only when its key matches the projection, the link is up, and the server
 session and its latest sequence since the page loaded or reconnected. Otherwise the reading shows
 pending. The projection never rolls back to an older sequence.
 
+The server measures before it answers a command, so a reading travels in the same projection as the
+state it belongs to. While the meter is the only instrument, the sequence of that projection is its
+state key, and any command on its way makes the reading pending.
+
 ## Consequences
 
 A late, restored or replayed reading never shows as current, and moving one probe does not mark
