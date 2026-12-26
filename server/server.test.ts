@@ -8,7 +8,7 @@ import { it, expect } from '@effect/vitest';
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Scope } from 'effect';
 import { TestClock } from 'effect/testing';
 
-import { localServer, localServerUrl } from '../tests/localServer.ts';
+import { localBench, localServer, localServerUrl } from '../tests/localServer.ts';
 import { secondbenchServer } from './server.ts';
 
 const openConnection = (baseUrl: string) => {
@@ -194,8 +194,9 @@ it.effect('each listener serves health in a shared layer memo map', () =>
   Effect.gen(function* () {
     const memoMap = yield* Layer.makeMemoMap;
     const scope = yield* Effect.scope;
+    const another = secondbenchServer('127.0.0.1', 0).pipe(Layer.provide(localBench));
     const first = yield* Layer.buildWithMemoMap(localServer, memoMap, scope);
-    const second = yield* Layer.buildWithMemoMap(secondbenchServer('127.0.0.1', 0), memoMap, scope);
+    const second = yield* Layer.buildWithMemoMap(another, memoMap, scope);
 
     const firstUrl = yield* Effect.provide(localServerUrl, first);
     const secondUrl = yield* Effect.provide(localServerUrl, second);

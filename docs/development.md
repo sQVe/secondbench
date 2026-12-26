@@ -24,6 +24,12 @@
 8. Set your editor to start `pnpm exec effect-tsgo tsc --lsp --stdio` as its only TypeScript
    language server, so it shows the same Effect diagnostics as the check.
 
+## Start the server
+
+Run `pnpm run server`. It builds the engine bridge and serves repair sessions at
+`http://127.0.0.1:4310/rpc`. Set `HOST` and `PORT` to change the address. The page does not use the
+server yet.
+
 ## Run the importer tests
 
 The importer in `importer` is a tool for the owner. Its tests need Linux with KiCad 10, its system

@@ -304,8 +304,9 @@ export const boardCircuit = Effect.fn('library.boardCircuit')(function* (
       return yield* invalid(`${name} needs a diode as its rectifier.`);
     }
 
+    // Without its rectifier the regulator still works, but its power reaches nothing.
     if (state.openParts.has(rectifier)) {
-      return yield* invalid(`The model of ${name} needs its rectifier ${rectifier}.`);
+      return `${name.toLowerCase()}_unloaded`;
     }
 
     return yield* pinNode(rectifier, diode.pins.cathode);

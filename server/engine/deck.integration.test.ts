@@ -5,7 +5,7 @@ import { Effect } from 'effect';
 import wiring from '../../boards/ap3012k/circuit.json' with { type: 'json' };
 import { parseCircuit } from '../../src/core/circuit.ts';
 import type { CircuitElement } from '../../src/core/circuit.ts';
-import { ap3012kCircuit, ap3012kStates, readPartModels } from '../../tests/ap3012k.ts';
+import { ap3012kCircuit, ap3012kStates, modelValue } from '../../tests/ap3012k.ts';
 import {
   buckStage,
   buckStageCircuit,
@@ -181,15 +181,6 @@ const solveBoost = Effect.fnUntraced(function* (
 
 const { healthy } = ap3012kStates;
 
-const modelValue = Effect.fnUntraced(function* (model: string, field: string) {
-  const models = yield* readPartModels;
-
-  const values: Readonly<Record<string, { readonly value: number }>> =
-    models.get(model)?.values ?? {};
-
-  return values[field]?.value ?? Number.NaN;
-});
-
 describe('boost regulator template', () => {
   it.effect.each([[10e3], [1e3], [300], [100], [50]] as const)(
     'holds 5 V into %s ohms without solver aids',
@@ -242,7 +233,7 @@ describe('boost regulator template', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  const openable = Object.keys(wiring.parts).filter((name) => name !== 'D2');
+  const openable = Object.keys(wiring.parts);
 
   it.effect.each(openable)('keeps every node between ground and its limit with %s open', (name) =>
     Effect.gen(function* () {

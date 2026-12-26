@@ -9,9 +9,17 @@ app = "src/app"
 cli = "src/cli"
 kit = "src/kit"
 
+[modules.api]
+path = "src/core/api.ts"
+imports = []
+
 [modules.app]
 path = "src/app/main.ts"
 imports = ["board", "render", "ui"]
+
+[modules.bench]
+path = "server/bench"
+imports = ["api", "board", "library", "session", "simulation", "voltmeter"]
 
 [modules.board]
 path = "src/core/board.ts"
@@ -29,13 +37,21 @@ imports = ["circuit", "simulation"]
 path = "src/core/library.ts"
 imports = ["board", "circuit"]
 
+[modules.main]
+path = "server/main.ts"
+imports = ["bench", "engine", "server"]
+
 [modules.render]
 path = "src/ui/render"
 imports = ["board"]
 
 [modules.server]
 path = "server/server.ts"
-imports = []
+imports = ["api"]
+
+[modules.session]
+path = "src/core/session.ts"
+imports = ["api", "library"]
 
 [modules.signature]
 path = "src/core/signature.ts"

@@ -289,14 +289,23 @@ describe('boardCircuit', () => {
     }),
   );
 
-  it.effect.each([
-    ['no rectifier', { ...boostParts, U1: { model: 'boost' } }, [], 'needs a diode'],
-    ['a coil as rectifier', { ...boostParts, D2: { model: 'coil' } }, [], 'needs a diode'],
-    ['an open rectifier', boostParts, ['D2'], 'needs its rectifier D2'],
-  ] as const)('refuses a boost regulator with %s', ([, parts, open, reason]) =>
+  it.effect('keeps a boost regulator away from its output while its rectifier is open', () =>
     Effect.gen(function* () {
-      const state = { ...powered, openParts: new Set<string>(open) };
-      const error = yield* Effect.flip(build(withParts(parts), state, boostBoard));
+      const state = { ...powered, openParts: new Set(['D2']) };
+      const { circuit } = yield* build(withParts(boostParts), state, boostBoard);
+
+      expect(circuit.elements.find((element) => element.name === 'u1')).toMatchObject({
+        output: 'u1_unloaded',
+      });
+    }),
+  );
+
+  it.effect.each([
+    ['no rectifier', { ...boostParts, U1: { model: 'boost' } }, 'needs a diode'],
+    ['a coil as rectifier', { ...boostParts, D2: { model: 'coil' } }, 'needs a diode'],
+  ] as const)('refuses a boost regulator with %s', ([, parts, reason]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(build(withParts(parts), powered, boostBoard));
 
       expect(error).toHaveProperty('reason', expect.stringContaining(reason));
     }),
