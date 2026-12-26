@@ -218,12 +218,22 @@ describe('boardCircuit', () => {
     }),
   );
 
-  it.effect('leaves out an open part, an absent supply and what then floats', () =>
+  it.effect('leaves out an open part and an absent supply', () =>
     Effect.gen(function* () {
       const state = { supplyVolts: undefined, openParts: new Set(['L1']) };
       const { circuit } = yield* build(wiringInput, state);
 
       expect(circuit.elements.map((element) => element.name)).toEqual(['r1', 'd1']);
+    }),
+  );
+
+  it.effect('leaves out a part that no direct current can reach', () =>
+    Effect.gen(function* () {
+      const whole = yield* build();
+      const { circuit } = yield* build(wiringInput, { ...powered, openParts: new Set(['L1']) });
+
+      expect(whole.circuit.elements.map((element) => element.name)).toContain('c1');
+      expect(circuit.elements.map((element) => element.name)).not.toContain('c1');
     }),
   );
 
