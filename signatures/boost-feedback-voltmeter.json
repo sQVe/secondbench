@@ -1,0 +1,66 @@
+{
+  "id": "boost_feedback_voltmeter",
+  "faultClass": "A boost converter whose lower feedback resistor, from the feedback pin to ground, has failed open.",
+  "instrument": "voltmeter",
+  "leads": {
+    "red": "feedback",
+    "black": "ground"
+  },
+  "preconditions": [
+    "The board is powered from 3.3 V. A divider with a 1.25 V reference sets the converter to 5 V, so the feedback pin gets a quarter of the output.",
+    "The converter has only a light load, and its input reaches the output through the coil and the rectifier.",
+    "The meter reads DC volts with the black lead on board ground."
+  ],
+  "competingExplanation": "A short between the feedback pin and the output reads the same. With power off, a short reads near zero ohms between them, while a good upper resistor reads its own value.",
+  "cueMoves": "If the upper resistor is open instead, the feedback pin falls to about 0 V. The converter then runs without control, and its output can rise far enough to break parts.",
+  "sources": [
+    {
+      "title": "LM27313: What happens to output if the feedback resistor is broken (TI E2E forum)",
+      "url": "https://e2e.ti.com/support/power-management-group/power-management/f/power-management-forum/743675/lm27313-what-happens-to-output-if-the-feedback-resistor-is-broken",
+      "paraphrase": "The person asking expects that a boost converter without its lower feedback resistor does not switch, so its output follows the input less a diode drop."
+    },
+    {
+      "title": "AP3012 data sheet (Diodes Incorporated, DS44577)",
+      "url": "https://www.diodes.com/assets/Datasheets/AP3012.pdf",
+      "paraphrase": "The chip compares its feedback pin with a reference of 1.17 V to 1.33 V, typically 1.25 V. Two resistors set the output from it."
+    }
+  ],
+  "cases": [
+    {
+      "state": "healthy",
+      "condition": "The converter holds the pin at its reference, inside the limits of the data sheet.",
+      "minVolts": 1.17,
+      "maxVolts": 1.33
+    },
+    {
+      "state": "coil_open",
+      "condition": "The pin gets a quarter of an output that is never above the input.",
+      "minVolts": 0,
+      "maxVolts": 0.83
+    },
+    {
+      "state": "converter_off",
+      "condition": "The pin gets a quarter of the input, less the drop of a Schottky diode.",
+      "minVolts": 0.7,
+      "maxVolts": 0.83
+    },
+    {
+      "state": "no_input_supply",
+      "condition": "The input supply is absent, so the pin reads 0 V.",
+      "minVolts": -0.05,
+      "maxVolts": 0.05
+    },
+    {
+      "state": "enable_pull_up_open",
+      "condition": "The converter is off, so the pin gets a quarter of the input, less the drop of a Schottky diode.",
+      "minVolts": 0.7,
+      "maxVolts": 0.83
+    },
+    {
+      "state": "lower_feedback_resistor_open",
+      "condition": "This follows from the circuit, not from a reported reading. Nothing pulls the pin down, so it follows the output, far above the reference. That keeps the converter from switching.",
+      "minVolts": 2.8,
+      "maxVolts": 3.3
+    }
+  ]
+}

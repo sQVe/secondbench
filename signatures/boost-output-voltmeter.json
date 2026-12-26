@@ -46,6 +46,18 @@
       "condition": "The input supply is absent, so the output reads 0 V.",
       "minVolts": -0.05,
       "maxVolts": 0.05
+    },
+    {
+      "state": "enable_pull_up_open",
+      "condition": "The converter gets no enable signal, so the output reads as if the converter were off.",
+      "minVolts": 2.8,
+      "maxVolts": 3.3
+    },
+    {
+      "state": "lower_feedback_resistor_open",
+      "condition": "The converter sees too much feedback and stops, so the output reads as if the converter were off.",
+      "minVolts": 2.8,
+      "maxVolts": 3.3
     }
   ]
 }

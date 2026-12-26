@@ -4,7 +4,7 @@
   "instrument": "voltmeter",
   "leads": { "red": "switch_side", "black": "ground" },
   "preconditions": [
-    "The board is powered from 3.3 V and the converter is enabled.",
+    "The board is powered from 3.3 V. The converter is enabled, except in the states that say it is off or gets no enable signal.",
     "The converter has only a light load, so the coil drops almost no DC voltage.",
     "The meter reads DC volts with the black lead on board ground. On a switching node it shows the average."
   ],
@@ -46,6 +46,18 @@
       "condition": "The input supply is absent, so nothing feeds the coil.",
       "minVolts": -0.05,
       "maxVolts": 0.05
+    },
+    {
+      "state": "enable_pull_up_open",
+      "condition": "The converter gets no enable signal and does not switch. The good coil joins its switch side to the input.",
+      "minVolts": 3.135,
+      "maxVolts": 3.465
+    },
+    {
+      "state": "lower_feedback_resistor_open",
+      "condition": "The converter sees too much feedback and does not switch. The good coil joins its switch side to the input.",
+      "minVolts": 3.135,
+      "maxVolts": 3.465
     }
   ]
 }

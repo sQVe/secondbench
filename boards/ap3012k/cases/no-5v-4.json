@@ -1,0 +1,7 @@
+{
+  "title": "No 5 V, board 4",
+  "complaint": "The board gets 3.3 V, but nothing on its 5 V side works.",
+  "supplyVolts": 3.3,
+  "openParts": ["R6"],
+  "goal": { "net": "5V", "ground": "GND", "minVolts": 4.75, "maxVolts": 5.25 }
+}
