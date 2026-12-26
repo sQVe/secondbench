@@ -51,6 +51,8 @@ const showNotice = (text: string) =>
     root.replaceChildren(notice);
   });
 
+const showOutdated = showNotice('This page is older than the server. Reload it.');
+
 const entryOf = (id: string | null) =>
   catalog.find((entry) => entry.id === id) ??
   catalog.find((entry) => entry.default === true) ??
@@ -128,7 +130,7 @@ const showRepair = Effect.fnUntraced(
     return yield* showBoard(board, desk, []);
   },
   Effect.catchTags({
-    ApiOutdated: () => showNotice('This page is older than the server. Reload it.'),
+    ApiOutdated: () => showOutdated,
     BenchesFull: () => showNotice('Every bench is in use. Try again in a few minutes.'),
     CaseMissing: () => showNotice('This repair does not exist.'),
   }),
@@ -144,18 +146,20 @@ const connect = Effect.fnUntraced(function* (caseId: string) {
   return yield* showRepair(caseId).pipe(Effect.provide(Layer.merge(connection, storage)));
 });
 
+const noRepairs = Effect.succeed<readonly CaseEntry[]>([]);
+
 // Boards need no server, so do not wait long for one.
 const listRepairs = Effect.flatMap(Bench, ({ listCases }) => listCases).pipe(
   Effect.provide(connection),
-  Effect.timeout('1 second'),
-  Effect.catchCause(() => Effect.succeed<readonly CaseEntry[]>([])),
+  Effect.timeoutOrElse({ duration: '1 second', orElse: () => noRepairs }),
+  Effect.catchDefect(() => noRepairs),
 );
 
 const browse = Effect.gen(function* () {
   const repairs = yield* listRepairs;
 
   return yield* showBoard(query.get('board'), Desk.none, repairs);
-});
+}).pipe(Effect.catchTag('ApiOutdated', () => showOutdated));
 
 const start = requestedCase === null ? browse : connect(requestedCase);
 
