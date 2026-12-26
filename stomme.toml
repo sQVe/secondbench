@@ -59,7 +59,7 @@ imports = ["board"]
 
 [modules.repair]
 path = "src/ui/repair.ts"
-imports = ["api", "desk", "projection"]
+imports = ["api", "board", "desk", "projection"]
 
 [modules.repairSession]
 path = "src/app/repairSession.ts"

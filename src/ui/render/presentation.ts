@@ -39,26 +39,26 @@ export const presentation = (
   renderer: WebGLRenderer,
   scene: Scene,
 ): {
+  /** Give materials that joined the scene the colors of the display. */
+  prepare: () => void;
   draw: (camera: Camera) => void;
   dispose: () => void;
 } => {
-  const materials = new Set<Material>();
+  const prepare = () => {
+    scene.traverse((object) => {
+      if ('material' in object) {
+        const entries = Array.isArray(object.material) ? object.material : [object.material];
 
-  scene.traverse((object) => {
-    if ('material' in object) {
-      const entries = Array.isArray(object.material) ? object.material : [object.material];
-
-      for (const material of entries) {
-        if (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) {
-          materials.add(material);
+        for (const material of entries) {
+          if (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) {
+            displayColors(material);
+          }
         }
       }
-    }
-  });
+    });
+  };
 
-  for (const material of materials) {
-    displayColors(material);
-  }
+  prepare();
 
   // A multisampled canvas can present a partial frame during texture uploads on ANGLE.
   // Resolve the complete scene explicitly, then copy it to a single-sample canvas.
@@ -105,6 +105,7 @@ export const presentation = (
   };
 
   return {
+    prepare,
     draw(camera) {
       const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
 

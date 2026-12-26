@@ -4,12 +4,21 @@ import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { action as actionSchema } from '../core/api.ts';
+import type { Action } from '../core/api.ts';
 import { applyPending } from '../core/bench.ts';
 import type { BenchState } from '../core/bench.ts';
 import { boardSchema, boardFace, boardviewPads, footprintKey, surfacePads } from '../core/board.ts';
 import type { Board, Pad, Part } from '../core/board.ts';
 import { Renderer, pick, coating, evidence } from './render/render.ts';
-import { RepairState, SendAction, takesActions, leadActions, rack, ticket } from './repair.ts';
+import {
+  RepairState,
+  SendAction,
+  takesActions,
+  leadActions,
+  rack,
+  rework,
+  ticket,
+} from './repair.ts';
 
 interface Results {
   readonly repair: AsyncResult.AsyncResult<BenchState>;
@@ -67,7 +76,7 @@ const display = {
 
 export const drawBoard = Mount.makeStream(
   'DrawBoard',
-  { args: { ...display, net: Schema.String } },
+  { args: { ...display, net: Schema.String, removedParts: Schema.Array(Schema.String) } },
   (node: HTMLElement, args, changes) =>
     Stream.unwrap(Effect.map(Renderer, (render) => render(node, args, changes))),
 );
@@ -83,6 +92,7 @@ const benchMessage = UiSchema.TaggedEnum({
   Adjust: { control, value: Schema.Finite },
   ResetLighting: {},
   Act: { action: actionSchema },
+  AskRework: { action: Schema.NullOr(actionSchema) },
   OpenedBench: { isNew: Schema.Boolean },
   ShowTicket: { isOpen: Schema.Boolean },
   Place: { ...point.fields, inspect: Schema.Boolean, lift: Schema.NullOr(lead) },
@@ -152,15 +162,39 @@ const padDescription = (part: Part, pad: Pad) => {
   return number + net + copper;
 };
 
+const inspected = (pack: Board, location: typeof point.Type) => {
+  const board = boardFace(pack, location.back);
+
+  return location.padId === null
+    ? pick(board, location, true)
+    : resolvePad(board, location.padId, true);
+};
+
+/** A technician takes the probes off the part before the iron touches it. */
+const leadsAfter = (
+  board: Board,
+  leads: typeof leadContacts.Type,
+  action: Action,
+): typeof leadContacts.Type => {
+  if (action._tag !== 'removePart' && action._tag !== 'fitPart') {
+    return leads;
+  }
+
+  const kept = (place: typeof point.Type | null) => {
+    const part = place === null ? undefined : inspected(board, place)?.part;
+
+    return part?.reference === action.part ? null : place;
+  };
+
+  return { red: kept(leads.red), black: kept(leads.black) };
+};
+
 const describe = (pack: Board, location: typeof point.Type | null) => {
   if (!location) {
     return 'Select a component or pad.';
   }
 
-  const board = boardFace(pack, location.back);
-
-  const hit =
-    location.padId === null ? pick(board, location, true) : resolvePad(board, location.padId, true);
+  const hit = inspected(pack, location);
 
   if (!hit?.part) {
     return 'Solder mask or opening';
@@ -199,6 +233,11 @@ const contact = (pack: Board, location: typeof point.Type | null) => {
   return side + ' · ' + name + ' · ' + location.x.toFixed(2) + ', ' + location.y.toFixed(2) + ' mm';
 };
 
+interface Asked {
+  readonly selection: typeof point.Type | null;
+  readonly askedRework: Action | null;
+}
+
 interface Sides {
   readonly mode: typeof viewMode.Type;
   readonly linked: boolean;
@@ -220,6 +259,28 @@ const viewDetails = (board: Board, model: Sides & { selection: typeof point.Type
   return { back, net, scope, orientation };
 };
 
+const emptyPlaces = (state: BenchState | undefined) =>
+  state === undefined ? [] : applyPending(state).removedParts;
+
+const reworkControls = (
+  html: Html.H<typeof benchMessage.Type>,
+  board: Board,
+  state: BenchState | undefined,
+  { selection, askedRework }: Asked,
+) => {
+  const part = selection === null ? undefined : inspected(board, selection)?.part;
+
+  if (state === undefined || !part) {
+    return null;
+  }
+
+  return rework(html, state, part, {
+    asked: askedRework,
+    ask: (action) => benchMessage.AskRework({ action }),
+    act: (action) => benchMessage.Act({ action }),
+  });
+};
+
 export const bench = Html.component({
   name: 'Bench',
   props: Schema.Struct({
@@ -235,6 +296,8 @@ export const bench = Html.component({
     tool,
     activeLead: lead,
     selection: Schema.NullOr(point),
+    /** The rework that waits for a confirmation. */
+    askedRework: Schema.NullOr(actionSchema),
     isOpened: Schema.Boolean,
     isTicketOpen: Schema.Boolean,
   }),
@@ -262,6 +325,7 @@ export const bench = Html.component({
     selection: null,
     fit: 0,
     tool: 'Probe',
+    askedRework: null,
     isOpened: false,
     isTicketOpen: false,
   }),
@@ -293,10 +357,14 @@ export const bench = Html.component({
         .run(...moveLeads(stateOf(step.queries), lifted));
     },
     // A lead whose move failed is still elsewhere on the server, so send the leads again first.
-    Act: (step, { action }) =>
-      step
-        .evolve({})
-        .run(...moveLeads(stateOf(step.queries), step.model.leads), SendAction.make({ action })),
+    Act: (step, { action }) => {
+      const leads = leadsAfter(step.props.board, step.model.leads, action);
+
+      return step
+        .evolve({ leads, askedRework: null })
+        .run(...moveLeads(stateOf(step.queries), leads), SendAction.make({ action }));
+    },
+    AskRework: (step, { action }) => step.evolve({ askedRework: action }),
     // A reload forgets where the leads were, so the bench starts with both in the air.
     OpenedBench: (step, { isNew }) =>
       step.model.isOpened
@@ -321,7 +389,7 @@ export const bench = Html.component({
       const location = contactOf(place);
 
       if (inspecting) {
-        return step.evolve({ selection: location });
+        return step.evolve({ selection: location, askedRework: null });
       }
 
       const state = stateOf(step.queries);
@@ -358,6 +426,7 @@ export const bench = Html.component({
       lighting: model.lighting,
       fit: model.fit,
       leads: model.leads,
+      removedParts: emptyPlaces(state),
     }).pipe(
       Mount.map((result) => {
         if (result === 'flip') {
@@ -528,6 +597,7 @@ export const bench = Html.component({
       .children(
         html.h2('Inspector'),
         html.p(describe(board, model.selection)),
+        reworkControls(html, board, state, model),
         controls,
         html.h2('Board pack'),
         html.p(`${board.width} × ${board.height} mm · ${count} footprints`),

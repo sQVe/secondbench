@@ -11,7 +11,7 @@ import {
   WebGLRenderer,
 } from 'three';
 
-import { boardFace } from '../../core/board.ts';
+import { boardFace, withoutParts } from '../../core/board.ts';
 import type { Board, Part } from '../../core/board.ts';
 import type { Artwork } from './board/artwork.ts';
 import { substrate } from './board/substrate.ts';
@@ -49,6 +49,8 @@ export interface Display {
   readonly linked: boolean;
   readonly fit: number;
   readonly net: string;
+  /** Places that are drawn without their part. */
+  readonly removedParts: readonly string[];
   readonly leads: Readonly<Record<Lead, Contact | null>>;
   readonly lighting: Lighting;
   readonly mode: 'Microscope' | '3D' | 'Boardview';
@@ -169,6 +171,11 @@ export const populate = (
   };
 };
 
+const bothFaces = (board: Board) => ({
+  front: populate(board, false, board.back.parts),
+  rear: populate(boardFace(board, true), true, board.parts),
+});
+
 // Keep the inspected board coordinate under the camera while the slab turns about its midplane.
 export const turnBoard = (
   root: Group,
@@ -227,9 +234,9 @@ export const surface = (
   const scene = new Scene();
   const rig = cameras();
   const laminate = substrate(board, renderer.capabilities.maxTextureSize);
-  const front = populate(board, false, board.back.parts);
-  const rear = populate(boardFace(board, true), true, board.parts);
 
+  let { front, rear } = bothFaces(board);
+  let removed = '';
   const assembly = new Group();
   const root = new Group();
 
@@ -266,6 +273,22 @@ export const surface = (
   // The canvas goes blank before the browser reports the loss.
   const settled = () => frame === undefined && !renderer.getContext().isContextLost();
 
+  const rework = ({ removedParts }: Display) => {
+    const next = removedParts.join('\n');
+
+    if (next === removed) {
+      return;
+    }
+
+    removed = next;
+    assembly.clear();
+    front.dispose();
+    rear.dispose();
+    ({ front, rear } = bothFaces(withoutParts(board, removedParts)));
+    assembly.add(front.group, rear.group);
+    screen.prepare();
+  };
+
   const aim = (view: Camera, display: Display, orbit: Orbit) => {
     const angle = display.back ? Math.PI : 0;
     const physicalOrbit = display.mode === '3D' ? orbit : flat;
@@ -281,7 +304,7 @@ export const surface = (
   };
 
   const render = (camera: ReturnType<typeof rig.frame>, lighting: Lighting) => {
-    light.adjust({ ...lighting, rotation: root.rotation.y, populated: assembly.visible });
+    light.adjust({ ...lighting, rotation: root.rotation.y, populated: assembly.visible, removed });
     screen.draw(camera);
   };
 
@@ -405,6 +428,7 @@ export const surface = (
         display.mode === '3D' && previous?.mode === '3D' && previous.back !== display.back;
 
       previous = display;
+      rework(display);
       flipped = display.back;
       const camera = aim(view, display, orbit);
 

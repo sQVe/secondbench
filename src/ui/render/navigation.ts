@@ -1,4 +1,4 @@
-import { boardFace } from '../../core/board.ts';
+import { boardFace, withoutParts } from '../../core/board.ts';
 import { pick, unproject, zoom } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { radians } from './placement.ts';
@@ -340,8 +340,10 @@ export const attach = (
         const lift = inspect ? null : target.leadAt(start);
         const point = lift ? display.leads[lift] : target.locate(start);
 
+        const shown = withoutParts(board, display.removedParts);
+
         const hit = point
-          ? pick(boardFace(board, point.back), point, display.mode === 'Boardview')
+          ? pick(boardFace(shown, point.back), point, display.mode === 'Boardview')
           : null;
 
         if (hit && point) {

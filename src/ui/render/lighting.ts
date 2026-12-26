@@ -25,6 +25,8 @@ export interface Lighting {
 interface LightFrame extends Lighting {
   readonly rotation: number;
   readonly populated: boolean;
+  /** Names the set of parts on the board. New parts need their own reflections and shadows. */
+  readonly removed: string;
 }
 
 export const lightingChanges = (
@@ -36,12 +38,15 @@ export const lightingChanges = (
   }
 
   const lamp = previous.angle !== next.angle;
+  const parts = previous.removed !== next.removed;
+  const turned = previous.rotation !== next.rotation;
+  const swapped = parts || previous.populated !== next.populated;
 
   return {
     lamp,
-    shadow: lamp || previous.rotation !== next.rotation || previous.populated !== next.populated,
+    shadow: lamp || turned || swapped,
     exposure: previous.brightness !== next.brightness,
-    reflection: lamp || previous.reflection !== next.reflection,
+    reflection: lamp || parts || previous.reflection !== next.reflection,
   };
 };
 
@@ -60,26 +65,39 @@ const slope = 0.83;
 const farFactor = 4;
 
 export const reflections = (scene: Scene): ((strength: number) => void) => {
-  const materials = new Map<MeshStandardMaterial, number>();
+  const originals = new WeakMap<MeshStandardMaterial, number>();
 
-  scene.traverse((object) => {
-    if (!('material' in object)) {
-      return;
-    }
+  // Parts come and go, so look for the metal that is in the scene now.
+  const metals = () => {
+    const found = new Map<MeshStandardMaterial, number>();
 
-    const entries = Array.isArray(object.material) ? object.material : [object.material];
-
-    for (const material of entries) {
-      if (material instanceof MeshStandardMaterial && material.metalness > metallicThreshold) {
-        materials.set(material, material.metalness);
+    scene.traverse((object) => {
+      if (!('material' in object)) {
+        return;
       }
-    }
-  });
+
+      const entries = Array.isArray(object.material) ? object.material : [object.material];
+
+      for (const material of entries) {
+        if (material instanceof MeshStandardMaterial) {
+          const metalness = originals.get(material) ?? material.metalness;
+
+          originals.set(material, metalness);
+
+          if (metalness > metallicThreshold) {
+            found.set(material, metalness);
+          }
+        }
+      }
+    });
+
+    return found;
+  };
 
   return (strength) => {
     scene.environmentIntensity = roomFill * strength;
 
-    for (const [material, metalness] of materials) {
+    for (const [material, metalness] of metals()) {
       material.metalness = metalness * Math.min(1, strength);
 
       // The combined mask and copper map uses the softer scene light across both finishes.

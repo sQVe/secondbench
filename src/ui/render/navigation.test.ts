@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from '@effect/vitest';
 
 import board from '../../../boards/gm702b/board.json';
+import { withoutParts } from '../../core/board.ts';
+import { pick } from './geometry.ts';
 import type { Camera, Point } from './geometry.ts';
 import { attach, framing, orbitTilt, paintOnFrame, wheelScale } from './navigation.ts';
 import type { Display } from './surface.ts';
@@ -11,6 +13,7 @@ const initialDisplay: Display = {
   fit: 0,
   net: '',
   leads: { red: null, black: null },
+  removedParts: [],
   lighting: { brightness: 100, reflection: 80, angle: 0 },
   mode: 'Microscope',
 };
@@ -18,9 +21,11 @@ const initialDisplay: Display = {
 let keyboard: EventTarget;
 let resize: () => void;
 let dialog: object | null;
+let spot: Point;
 
 beforeEach(() => {
   dialog = null;
+  spot = { x: board.width / 2, y: board.height / 2 };
   keyboard = new EventTarget();
   vi.stubGlobal('addEventListener', keyboard.addEventListener.bind(keyboard));
 
@@ -77,7 +82,7 @@ const open = (initial: Display) => {
       display = current;
     },
     ground: (point: Point) => point,
-    locate: () => ({ x: board.width / 2, y: board.height / 2, back: display.back }),
+    locate: () => ({ ...spot, back: display.back }),
     settled: () => settled,
     coat: () => undefined,
     leadAt: () => (['red', 'black'] as const).find((name) => display.leads[name]) ?? null,
@@ -474,4 +479,27 @@ it('stays on the selected face after repeated large orbit drags and reverses imm
   expect(orbitTilt(low, 1000)).toBe(low);
   expect(orbitTilt(low, -1)).toBeLessThan(low);
   expect(orbitTilt(low, -1000)).toBeGreaterThan(0);
+});
+
+it('reaches the pad that a removed part covered', () => {
+  const covered = board.parts.flatMap(({ reference, pads }) =>
+    pads
+      .map(({ id, x, y }) => ({ reference, id, at: { x, y } }))
+      .filter(({ at }) => pick(board, at)?.pad === null)
+      .filter(({ id, at }) => pick(withoutParts(board, [reference]), at)?.pad?.id === id),
+  );
+
+  const [first] = covered;
+
+  if (!first) {
+    throw new Error('Missing fixture');
+  }
+
+  spot = first.at;
+  const { send, update, point } = open(initialDisplay);
+
+  update({ ...initialDisplay, removedParts: [first.reference] });
+  point('pointerdown', 10);
+  point('pointerup', 10);
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ padId: first.id }));
 });
