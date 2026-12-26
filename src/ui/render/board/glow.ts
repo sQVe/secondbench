@@ -52,7 +52,7 @@ const copperFaces = (rings: Rings): readonly Triangles[] => {
 
 /** Boardview clips the drills against the board itself with the depth buffer. */
 export const diagramFaces = (paths: readonly string[]): readonly Triangles[] =>
-  paths.flatMap((path) => copperFaces(path, []));
+  copperAreas(paths).flatMap((rings) => copperFaces(rings, []));
 
 const geometryOf = (areas: readonly Triangles[]) => {
   const vertices: number[] = [];
