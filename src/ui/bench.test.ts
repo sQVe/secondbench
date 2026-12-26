@@ -684,3 +684,21 @@ it.effect('a refused action says why', () =>
     scene.expect(alert).toHaveText('Switch off the power first.');
   }),
 );
+
+it.effect('the next action moves a lead whose move failed', () =>
+  Effect.gen(function* () {
+    const scene = yield* openBench(settled({ sequence: 1 }));
+
+    scene
+      .mounted(drawBoard, { ...ring, inspect: false, lift: null })
+      .resolve(SendAction, Component.noop)
+      .loaded('repair', settled({ sequence: 1 }, { problem: 'unavailable' }))
+      .click(power)
+      .expectExact(
+        sends({ _tag: 'placeLead', lead: 'red', pad: leads.red }),
+        sends({ _tag: 'switchPower', on: true }),
+      )
+      .resolve(SendAction, Component.noop)
+      .resolve(SendAction, Component.noop);
+  }),
+);

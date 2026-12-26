@@ -87,6 +87,7 @@ aside {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: auto;
   border-left: 1px solid #393e43;
   padding: 0 18px;
 }
@@ -102,6 +103,7 @@ aside .rack {
   padding: 14px 0 4px;
 }
 .details {
+  flex: 1 0 160px;
   overflow: auto;
   margin: 8px -18px 0;
   padding: 0 18px;

@@ -1,12 +1,11 @@
-import { Cause, Effect, Layer, Schema } from 'effect';
+import { Cause, Effect, Layer, Schema, Stream, SubscriptionRef } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { KeyValueStore } from 'effect/persistence';
 import { BrowserHost } from 'effect/ui/html';
 
 import type { Bench } from '../core/api.ts';
 import { boardSchema } from '../core/board.ts';
-import { Desk } from '../core/desk.ts';
-import type { Link } from '../core/desk.ts';
+import { Desk, Link } from '../core/desk.ts';
 import { bench } from '../ui/bench.ts';
 import { Renderer, openPainters } from '../ui/render/render.ts';
 import { RepairState, SendAction } from '../ui/repair.ts';
@@ -87,11 +86,24 @@ const showBoard = Effect.fnUntraced(function* (id: string | null, desk: Layer.La
   return yield* Layer.launch(application);
 });
 
+// The request goes on until the server answers, so say meanwhile whether it can be reached.
+const showConnecting = Effect.gen(function* () {
+  const { isConnected } = yield* Link;
+
+  yield* Stream.runForEach(SubscriptionRef.changes(isConnected), (connected) => {
+    const text = connected
+      ? 'Connecting to the bench…'
+      : 'No contact with the bench. Trying again…';
+
+    return showNotice(text);
+  });
+
+  return yield* Effect.never;
+});
+
 const showRepair = Effect.fnUntraced(
   function* (caseId: string) {
-    yield* showNotice('Connecting to the bench…');
-
-    const opened = yield* openRepair(caseId);
+    const opened = yield* Effect.raceFirst(openRepair(caseId), showConnecting);
     const link = Layer.succeedContext(yield* Effect.context<Bench | Link>());
     const desk = Desk.layer(opened).pipe(Layer.provide(link));
 

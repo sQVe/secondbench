@@ -11,6 +11,9 @@ const shortText = Schema.String.pipe(
   Schema.check(Schema.isMinLength(1), Schema.isMaxLength(maximumTextLength)),
 );
 
+/** Whether a text can name a case. The request cannot carry any other. */
+export const isCaseId: (text: string) => boolean = Schema.is(shortText);
+
 const leadName = Schema.Literals(['red', 'black']);
 
 export const action = Schema.Union([

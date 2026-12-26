@@ -205,6 +205,11 @@ export const attach = (
         return;
       }
 
+      // The page behind an open dialog takes no keys.
+      if (node.ownerDocument.querySelector('dialog:modal') !== null) {
+        return;
+      }
+
       if (event.target instanceof HTMLElement) {
         if (
           event.target.isContentEditable ||

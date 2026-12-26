@@ -292,7 +292,11 @@ export const bench = Html.component({
         })
         .run(...moveLeads(stateOf(step.queries), lifted));
     },
-    Act: (step, { action }) => step.evolve({}).run(SendAction.make({ action })),
+    // A lead whose move failed is still elsewhere on the server, so send the leads again first.
+    Act: (step, { action }) =>
+      step
+        .evolve({})
+        .run(...moveLeads(stateOf(step.queries), step.model.leads), SendAction.make({ action })),
     // A reload forgets where the leads were, so the bench starts with both in the air.
     OpenedBench: (step, { isNew }) =>
       step.model.isOpened

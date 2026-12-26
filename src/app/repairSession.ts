@@ -2,8 +2,8 @@ import { Effect } from 'effect';
 import { KeyValueStore } from 'effect/persistence';
 import type { KeyValueStoreError } from 'effect/persistence/KeyValueStore';
 
-import { Bench } from '../core/api.ts';
-import type { ApiOutdated, BenchesFull, CaseMissing, OpenedBench } from '../core/api.ts';
+import { Bench, CaseMissing, isCaseId } from '../core/api.ts';
+import type { ApiOutdated, BenchesFull, OpenedBench } from '../core/api.ts';
 
 const keyOf = (caseId: string) => `secondbench.session.${caseId}`;
 
@@ -15,6 +15,10 @@ export const openRepair: (
   ApiOutdated | BenchesFull | CaseMissing | KeyValueStoreError,
   Bench | KeyValueStore.KeyValueStore
 > = Effect.fn('openRepair')(function* (caseId: string) {
+  if (!isCaseId(caseId)) {
+    return yield* new CaseMissing();
+  }
+
   const bench = yield* Bench;
   const store = yield* KeyValueStore.KeyValueStore;
   const key = keyOf(caseId);

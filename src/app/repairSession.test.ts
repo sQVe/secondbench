@@ -52,6 +52,12 @@ const server = () => {
   };
 };
 
+it.effect.each(['', 'x'.repeat(70)])('no server is asked for the case "%s"', (id) =>
+  Effect.gen(function* () {
+    expect(yield* Effect.flip(openRepair(id))).toMatchObject({ _tag: 'CaseMissing' });
+  }).pipe(Effect.provide(Layer.merge(server().bench, KeyValueStore.layerMemory))),
+);
+
 it.effect('a reload goes on with the same bench, and a restarted server gives a new one', () => {
   const { bench, restart } = server();
 
