@@ -109,14 +109,6 @@ const circuitOf = Effect.fn('Bench.circuitOf')(function* (
   return { circuit, goal, ground, nodeOf: (pad: string) => nodeOf(padNets.get(pad) ?? '') };
 });
 
-const isSameMetal = ({ padNets }: CaseBench, red: string, black: string): boolean => {
-  const net = padNets.get(red) ?? '';
-
-  const isSameNet = net !== '' && net === padNets.get(black);
-
-  return red === black || isSameNet;
-};
-
 // ngspice still answers after a singular matrix, but with voltages that no board gives.
 const solve = Effect.fn('Bench.solve')(function* ({ simulation }: OpenSession, circuit: Circuit) {
   const solution = yield* simulation.solve(circuit);
@@ -141,7 +133,7 @@ const measure = Effect.fn('Bench.measure')(function* (
   }
 
   // The models hold no charge, so every voltage is gone with the power.
-  if (!state.isPowered || isSameMetal(session, red, black)) {
+  if (!state.isPowered || red === black) {
     return [{ _tag: 'readingTaken', volts: 0 }] as const;
   }
 
@@ -150,6 +142,10 @@ const measure = Effect.fn('Bench.measure')(function* (
 
   if (leads.red === undefined || leads.black === undefined) {
     return [{ _tag: 'readingTaken', volts: null }] as const;
+  }
+
+  if (leads.red === leads.black) {
+    return [{ _tag: 'readingTaken', volts: 0 }] as const;
   }
 
   const solution = yield* solve(session, circuit);

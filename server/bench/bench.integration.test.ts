@@ -152,6 +152,22 @@ describe('a repair', () => {
 });
 
 describe('the meter', () => {
+  it.effect('reads zero across a solder bridge that nothing holds at a voltage', () =>
+    Effect.gen(function* () {
+      const { send, place } = yield* openBench();
+
+      for (const part of ['D2', 'R1', 'R7', 'R8']) {
+        yield* send({ _tag: 'removePart', part });
+      }
+
+      yield* send(powerOn);
+      yield* place('black', 'JP3', '1');
+
+      expect((yield* place('red', 'JP3', '2')).reading).toEqual({ volts: 0 });
+      expect((yield* place('red', 'J3', '1')).reading).toEqual({ volts: null });
+    }).pipe(Effect.provide(benchWith())),
+  );
+
   it.effect('reads zero on one pad, without power, and nothing on floating metal', () =>
     Effect.gen(function* () {
       const { send, place } = yield* openBench();
