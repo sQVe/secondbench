@@ -25,7 +25,7 @@ PRODUCT = ("src", "server", "boards/tools", "package.json", "pnpm-lock.yaml", "v
 VIEWERS = ("boards/tools/views.ts", "boards/tools/viewPage.ts")
 MODULES = "blind blind_checks blind_inputs blind_limits blind_run blind_score check check_blind inventory".split()
 MODULES += ["rehearse_blind"]
-HARNESS = {*VIEWERS, "boards/tools/blind.ts", "server/preview.test.ts", *(f"boards/tools/{m}.py" for m in MODULES)}
+HARNESS = {*VIEWERS, "boards/tools/blind.ts", *(f"boards/tools/{m}.py" for m in MODULES)}
 # Every local file that decides a score. Some are also product code, which a later fix may change.
 RULES = {f"boards/tools/{name}.py" for name in MODULES if name.startswith("blind_") or name == "inventory"}
 RULES |= {f"boards/tools/{name}" for name in ("audit.ts", "baseline.py", "curate_rules.py", "measure.ts")}
@@ -226,7 +226,7 @@ def draw(projection, flags=FLAGS):
 
 
 def isolation():
-    """Check two synthetic tenants. Imports use separate processes, and sessions share a stubbed server."""
+    """Check that two imports in separate processes never share a result."""
     def run(name):
         return worker((TOOLS.parent / name / "board.kicad_pcb").read_bytes())[0]["preview"]
 
@@ -235,9 +235,8 @@ def isolation():
 
     first, other, again = (run(name) for name in ("bme280", "gm702b", "bme280"))
     if not ids(first) or not ids(other) or ids(first) & ids(other) or first != again:
-        raise ValueError("One tenant's result reached another")
-    command("node_modules/.bin/vp", "test", "run", "server/preview.test.ts", timeout=120)
-    return dict(workers="pass", sessions="pass"), json.dumps(first).encode()
+        raise ValueError("One import's result reached another")
+    return dict(workers="pass"), json.dumps(first).encode()
 
 
 def preflight():

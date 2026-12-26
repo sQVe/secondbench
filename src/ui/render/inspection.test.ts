@@ -37,13 +37,12 @@ it('tells a part KiCad flags from one that only its value or field marks', () =>
   expect(describePart({ dnp: true })).toBe(' · Not populated');
   expect(describePart({ dnpEvidence: 'value' })).toBe(' · Not populated, estimated from its value');
   expect(describePart({ dnpEvidence: 'field' })).toBe(' · Not populated, estimated from its field');
-  expect(describePart({ dnpEvidence: 'user' })).toBe(' · Not populated, as you said');
   expect(describePart({ dnp: true, dnpEvidence: 'value' })).toBe(' · Not populated');
   expect(describePart({})).not.toContain('Not populated');
 });
 
 it('accepts no free text as the source of an estimate', () => {
-  for (const dnpEvidence of ['', 'flag', 'DNP: yes', true, null]) {
+  for (const dnpEvidence of ['', 'flag', 'user', 'DNP: yes', true, null]) {
     expect(() => marked({ dnpEvidence })).toThrow(/dnpEvidence/u);
   }
 });
@@ -89,13 +88,9 @@ it('calls the finish of a fuse by its own name', () => {
   expect(describeChip('FB7', 'inductor')).toContain('Estimated inductor finish');
 });
 
-const describeTyped = (
-  kind: string,
-  type: string,
-  change: { corrected?: true; named?: true } = {},
-) => {
+const describeTyped = (kind: string, type: string) => {
   const size = { width: 1.6, height: 2.8, offset: 0, offsetX: 0 };
-  const fit = { kind, type, evidence: 'case-frame', ...size, ...change };
+  const fit = { kind, type, evidence: 'case-frame', ...size };
   const [first] = data.parts;
   const part = { ...first, reference: 'J7', package: 'Lab', mounted: true, models: [], fit };
   const board = decode({ ...data, parts: [part] });
@@ -107,19 +102,6 @@ const describeTyped = (
 it('names the estimated type of a part that keeps a plain shape', () => {
   expect(describeTyped('through', 'socket')).toContain('Estimated type socket');
   expect(describeTyped('neutral', 'led')).toContain('Estimated type LED');
-});
-
-it('says when the user gave the kind and size, and does not call the kind an estimate', () => {
-  const note = describeTyped('through', 'socket', { corrected: true });
-
-  expect(note).toContain('Kind and size from you');
-  expect(note).not.toContain('Estimated type');
-});
-
-it('says when the kind of a corrected part comes from its name', () => {
-  const note = describeTyped('capacitor', 'capacitor', { corrected: true, named: true });
-
-  expect(note).toContain("Size from you, kind from the part's name");
 });
 
 const socket = {

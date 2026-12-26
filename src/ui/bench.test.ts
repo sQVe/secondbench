@@ -57,7 +57,7 @@ it.effect('inspects a masked pad and highlights its net without landing a probe'
   }),
 );
 
-it.effect('explains private assembly estimates and counts each footprint once across faces', () =>
+it.effect('says that a mounting side is estimated and whether a part is fitted is uncertain', () =>
   Effect.gen(function* () {
     const component = {
       x: 8,
@@ -73,71 +73,14 @@ it.effect('explains private assembly estimates and counts each footprint once ac
       fit: { kind: 'chip', evidence: 'opposite-paste', offsetX: 0, offset: 0, width: 2, height: 1 },
     };
 
-    const { fit, ...bare } = component;
-
-    const body = {
-      ...component,
-      reference: 'U3',
-      footprintId: 'radio',
-      value: 'RF',
-      fit: { ...fit, kind: 'neutral', evidence: 'module-rows' },
-    };
-
-    const exposed = {
-      ...bare,
-      reference: 'J1',
-      footprintId: 'connector',
-      pads: board.parts.flatMap((p) => p.pads).slice(0, 1),
-    };
-
-    const layout = {
-      role: 'unknown',
-      dnp: false,
-      excludedFromBom: false,
-      courtyard: [],
-      fabrication: [],
-    };
-
-    const testpoint = {
-      ...exposed,
-      reference: 'TP2',
-      footprintId: 'tp',
-      layout: { ...layout, role: 'test-point' },
-    };
-
-    const dnp = {
-      ...exposed,
-      reference: 'D3',
-      footprintId: 'unused',
-      mounted: false,
-      layout: { ...layout, dnp: true },
-    };
-
-    const estimatedDnp = {
-      ...dnp,
-      reference: 'D4',
-      footprintId: 'marked',
-      layout: { ...layout, dnpEvidence: 'field' as const },
-    };
-
     const scene = yield* HtmlScene.make(bench, {
-      board: {
-        ...board,
-        markings: [],
-        parts: [{ ...bare, mounted: false }, body, exposed, testpoint, dnp, estimatedDnp],
-        back: { ...board.back, parts: [component] },
-      },
+      board: { ...board, markings: [], parts: [], back: { ...board.back, parts: [component] } },
       choices: [],
-      privateView: true,
     });
 
     const inspector = HtmlLocator.role('complementary');
 
     scene
-      .expect(inspector)
-      .toHaveText(
-        /1 estimated body · 1 envelope · 1 footprint shown as pads only · 1 DNP · 1 estimated DNP/u,
-      )
       .expectMount(measureBoardArea())
       .expectMount(drawBoard({ ...settings, fit: 0, probe: null }))
       .click(HtmlLocator.role('button', { name: 'Back' }))
@@ -155,69 +98,6 @@ it.effect('explains private assembly estimates and counts each footprint once ac
       .toHaveText(/Estimated mounting side from paste/u)
       .expect(inspector)
       .toHaveText(/Population uncertain/u);
-  }),
-);
-
-it.effect('says what a private preview left out, and nothing when it is complete', () =>
-  Effect.gen(function* () {
-    const note = HtmlLocator.role('note');
-    const complete = yield* HtmlScene.make(bench, { board, choices: [], privateView: true });
-
-    complete
-      .expect(note)
-      .toBeAbsent()
-      .expectMount(measureBoardArea())
-      .expectMount(drawBoard({ ...settings, fit: 0, probe: null }));
-
-    const scene = yield* HtmlScene.make(bench, {
-      board: { ...board, omitted: ['files', 'fonts', 'images'] },
-      choices: [],
-      privateView: true,
-    });
-
-    scene
-      .expect(note)
-      .toHaveText(
-        'This preview leaves out the embedded files and images in your layout. Text in custom fonts may look different from KiCad.',
-      )
-      .expectMount(measureBoardArea())
-      .expectMount(drawBoard({ ...settings, fit: 0, probe: null }));
-  }),
-);
-
-it.effect('says that a private preview estimates its outline, and what it left out', () =>
-  Effect.gen(function* () {
-    const cases = [
-      {
-        basis: 'parts',
-        omitted: [],
-        note: 'Your file has no board edge. This rectangle around the parts is an estimate. The real board can have another size and shape.',
-      },
-      {
-        basis: 'edge',
-        omitted: [],
-        note: 'Estimated outline. Some cutouts may be missing. Your file is unchanged.',
-      },
-      {
-        basis: 'edge',
-        omitted: ['images'],
-        note: 'Estimated outline. Some cutouts may be missing. Your file is unchanged. This preview leaves out the images in your layout.',
-      },
-    ] as const;
-
-    for (const { basis, omitted, note } of cases) {
-      const scene = yield* HtmlScene.make(bench, {
-        board: { ...board, outlineEstimated: basis, omitted },
-        choices: [],
-        privateView: true,
-      });
-
-      scene
-        .expect(HtmlLocator.role('note'))
-        .toHaveText(note)
-        .expectMount(measureBoardArea())
-        .expectMount(drawBoard({ ...settings, fit: 0, probe: null }));
-    }
   }),
 );
 

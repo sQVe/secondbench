@@ -28,7 +28,7 @@ LEAD_GATES = ("leadArrangements", "visibleLeadArrangements", "individualLeads")
 VIEWS = {(mode, back) for mode in ("Microscope", "Boardview", "3D") for back in (False, True)}
 CONTACT_ERRORS = ("wrong", "missed", "wrongSurface", "blockedDrills", "wrongDrills", "wrongCenters", "missedCenters")
 UNSURE = ("withheldCenters", "sharedDrills")
-ISOLATED = dict(workers="pass", sessions="pass")
+ISOLATED = dict(workers="pass")
 NOTHING, NUMBER = type(None), (int, float)
 PLACEMENT = dict.fromkeys(("bends", "directions", "feet", "fallback", "deposits"), list)
 PLACEMENT |= dict(back=bool, family=(str, NOTHING), size=(list, NOTHING))
@@ -40,9 +40,7 @@ def judge(target, placement):
     """Compare one fitted part. Return whether its body and its lead rows are right, with the drawn rows."""
     kind, size, rows = target["kind"], target["estimatedSizeMm"], target["leadRows"]
     drawn, measured = placement.get("family"), placement.get("size")
-    # An estimate of "other" is a guess that names nothing. From a user it says that no listed kind fits.
-    vague = drawn in (None, "neutral", "flex") or (drawn == "other" and not placement.get("answered"))
-    if not measured or vague:
+    if not measured or drawn in (None, "neutral", "flex", "other"):
         body = False
     else:
         near = size and all(abs(a - b) <= SIZE_TOLERANCE * b for a, b in zip(measured, size, strict=True))

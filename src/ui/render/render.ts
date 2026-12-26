@@ -8,9 +8,8 @@ import type { Interaction } from './navigation.ts';
 import { surface } from './surface.ts';
 import type { Display } from './surface.ts';
 export { coating } from './board/coating.ts';
-export { evidence, previewSummary } from './inspection.ts';
+export { evidence } from './inspection.ts';
 export { pick } from './geometry.ts';
-export { packageBody } from './parts/packages.ts';
 export { openPainters } from './board/artworkPainter.ts';
 
 const create = (target: ReturnType<typeof surface>) => {

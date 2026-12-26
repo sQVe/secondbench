@@ -163,9 +163,7 @@ def rings(polygons):
 
 
 if estimated and not estimating:
-    size = dict(width=mm(bounds.GetWidth()), height=mm(bounds.GetHeight()))
-    check_outline(rings(outline), **size)
-    print(json.dumps(size | dict(basis=estimated)))
+    check_outline(rings(outline), mm(bounds.GetWidth()), mm(bounds.GetHeight()))
     sys.exit(16)
 
 
@@ -531,7 +529,7 @@ def projected_footprint(i, copper, legend, pads, copper_only):
     if on_face:
         fab = drawings(footprint, angle, k.F_Fab if copper == k.F_Cu else k.B_Fab)
         court = drawings(footprint, angle, k.F_CrtYd if copper == k.F_Cu else k.B_CrtYd)
-        # Private previews have no separate footprint inventory.
+        # Trial imports have no separate footprint inventory.
         if not preview and not any((pads, copper_only, models, fab, court, footprint.IsDNP(), inferred)):
             return None
         part["layout"] = dict(
@@ -542,10 +540,6 @@ def projected_footprint(i, copper, legend, pads, copper_only):
             role=part_role(part),
             excludedFromBom=bool(footprint.GetAttributes() & k.FP_EXCLUDE_FROM_BOM),
         )
-        printed = [spot for line in drawings(footprint, angle, legend) for spot in line] if preview else []
-        if printed:
-            across, down = [spot["x"] for spot in printed], [spot["y"] for spot in printed]
-            part["layout"]["silkscreen"] = dict(left=min(across), top=min(down), right=max(across), bottom=max(down))
         if mounted:
             drawing = case_drawing(part, fab)
             ink = drawings(footprint, angle, legend) if not drawing and pads else []

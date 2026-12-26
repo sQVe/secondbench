@@ -1,8 +1,6 @@
 import { format, lint, vitest } from '@sqve/stomme-style';
 import { createFilter, defineConfig, resolveConfig } from 'vite-plus';
 
-import { previewServer } from './server/preview.ts';
-
 // Relative to the root: `**/.pi/**` would also match a whole checkout placed inside a `.pi` folder.
 const generatedFiles = ['.pi/**', 'boards/*/reports/**'];
 
@@ -67,15 +65,6 @@ export default defineConfig({
         };
       },
     },
-    {
-      name: 'local-board-preview',
-      configureServer(server) {
-        const previews = previewServer();
-
-        server.middlewares.use(previews.middleware);
-        server.httpServer?.once('close', () => void previews.dispose());
-      },
-    },
   ],
   lint: {
     extends: [lint, vitest],
@@ -121,7 +110,7 @@ export default defineConfig({
     ignorePatterns: ['pnpm-lock.yaml', 'package.json', 'AGENTS.md', 'docs/stomme/**', 'dist/**'],
   },
   test: {
-    include: ['{src,server,tests}/**/*.test.ts'],
+    include: ['{src,server,tests}/**/*.test.ts', 'boards/tools/*.test.ts'],
     setupFiles: ['tests/errorEquality.ts'],
   },
 });

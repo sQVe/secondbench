@@ -1,10 +1,5 @@
 import { Schema } from 'effect';
 
-export const layoutMebibytes = 32;
-
-/** The largest layout file a private preview accepts, in bytes. */
-export const layoutLimit = 33_554_432;
-
 const point = { x: Schema.Finite, y: Schema.Finite };
 const outline = Schema.Array(Schema.Array(Schema.Struct(point)));
 
@@ -36,20 +31,11 @@ const part = Schema.Struct({
     Schema.Struct({
       fabrication: outline,
       courtyard: outline,
-      /** The extent of the printed drawing, in the coordinates of the part. */
-      silkscreen: Schema.optionalKey(
-        Schema.Struct({
-          left: Schema.Finite,
-          top: Schema.Finite,
-          right: Schema.Finite,
-          bottom: Schema.Finite,
-        }),
-      ),
       role: Schema.String,
       /** KiCad's own flag. */
       dnp: Schema.Boolean,
-      /** Where an explicit marker says so without the flag, or that the user did. The markers are estimates. */
-      dnpEvidence: Schema.optionalKey(Schema.Literals(['value', 'field', 'user'])),
+      /** Where an explicit marker says so without the flag. This is an estimate. */
+      dnpEvidence: Schema.optionalKey(Schema.Literals(['value', 'field'])),
       excludedFromBom: Schema.Boolean,
       bodySizeMm: Schema.optionalKey(
         Schema.Struct({ width: Schema.Finite, height: Schema.Finite, depth: Schema.Finite }),
@@ -63,10 +49,6 @@ const part = Schema.Struct({
       /** What the footprint names the part, if a plain shape shows that better than the shape of its type. */
       type: Schema.optionalKey(Schema.NonEmptyString),
       evidence: Schema.NonEmptyString,
-      /** The body follows an answer from the user, so no rule may drop it. */
-      corrected: Schema.optionalKey(Schema.Literal(true)),
-      /** The kind of a corrected body comes from the name of the part, not from the user. */
-      named: Schema.optionalKey(Schema.Literal(true)),
       width: Schema.Finite,
       height: Schema.Finite,
       offset: Schema.Finite,
@@ -148,29 +130,15 @@ const face = {
   openings: Schema.Array(Schema.String),
 };
 
-const omission = Schema.Literals(['files', 'images', 'fonts']);
-
-const length = Schema.Finite.check(Schema.isGreaterThan(0));
-
-/** What an estimated outline follows: the unclear edge in the file, or the parts if the file has no edge. */
-const outlineBasis = Schema.Literals(['edge', 'parts']);
-
-/** The size in millimetres of the outline that a preview may estimate. */
-export const outlineEstimate = Schema.Struct({
-  width: length,
-  height: length,
-  basis: outlineBasis,
-});
-
-export type OutlineEstimate = typeof outlineEstimate.Type;
-
 export const boardSchema = Schema.Struct({
   title: Schema.NonEmptyString,
   licence: Schema.NonEmptyString,
   notice: Schema.NonEmptyString,
   credit: Schema.NonEmptyString,
-  omitted: Schema.optionalKey(Schema.Array(omission)),
-  outlineEstimated: Schema.optionalKey(outlineBasis),
+  /** What a trial import left out of the layout. */
+  omitted: Schema.optionalKey(Schema.Array(Schema.Literals(['files', 'images', 'fonts']))),
+  /** The outline of a trial import is an estimate that follows an unclear edge or, without one, the parts. */
+  outlineEstimated: Schema.optionalKey(Schema.Literals(['edge', 'parts'])),
   width: Schema.Finite,
   height: Schema.Finite,
   outline,

@@ -11,7 +11,7 @@ kit = "src/kit"
 
 [modules.app]
 path = "src/app/main.ts"
-imports = ["board", "partCheck", "preview", "render", "ui"]
+imports = ["board", "render", "ui"]
 
 [modules.board]
 path = "src/core/board.ts"
@@ -21,21 +21,9 @@ imports = []
 path = "src/core/circuit.ts"
 imports = []
 
-[modules.correction]
-path = "src/core/correction.ts"
-imports = ["board"]
-
 [modules.engine]
 path = "server/engine"
 imports = ["circuit", "simulation"]
-
-[modules.partCheck]
-path = "src/ui/partCheck.ts"
-imports = ["board", "correction", "render"]
-
-[modules.preview]
-path = "src/ui/preview.ts"
-imports = ["board"]
 
 [modules.render]
 path = "src/ui/render"
