@@ -58,9 +58,10 @@ const viewMode = Schema.Literals(['Microscope', 'Boardview', '3D']);
 const control = Schema.Literals(['brightness', 'reflection', 'angle']);
 const limits = { minimum: 20, brightness: 200, reflection: 100, angle: 360 };
 const lifted = { red: null, black: null };
-const defaults = { brightness: 100, reflection: 80, angle: 0 };
+const defaults = { diffused: true, brightness: 100, reflection: 80, angle: 0 };
 
 const lighting = Schema.Struct({
+  diffused: Schema.Boolean,
   brightness: Schema.Finite,
   reflection: Schema.Finite,
   angle: Schema.Finite,
@@ -91,6 +92,7 @@ const benchMessage = UiSchema.TaggedEnum({
   ToggleSync: {},
   Mode: { mode: viewMode },
   Adjust: { control, value: Schema.Finite },
+  Diffuser: { diffused: Schema.Boolean },
   ResetLighting: {},
   Act: { action: actionSchema },
   AskRework: { action: Schema.NullOr(actionSchema) },
@@ -415,6 +417,8 @@ export const bench = Html.component({
     Mode: (step, { mode }) => step.evolve({ mode }),
     Adjust: (step, { control: setting, value }) =>
       step.evolve({ lighting: { ...step.model.lighting, [setting]: value } }),
+    Diffuser: (step, { diffused }) =>
+      step.evolve({ lighting: { ...step.model.lighting, diffused } }),
     ResetLighting: (step) => step.evolve({ lighting: defaults }),
     ToggleSync: (step) =>
       step.evolve({ linked: !step.model.linked, referenceBack: step.model.back }),
@@ -562,12 +566,29 @@ export const bench = Html.component({
       return html.label.children(label, html.span(String(value) + unit), input);
     };
 
+    const diffuser = (diffused: boolean) => {
+      const pressed = model.lighting.diffused === diffused ? 'true' : 'false';
+      const label = diffused ? 'Diffused' : 'Direct';
+
+      return html.button
+        .attr('aria-pressed', pressed)
+        .on('click', benchMessage.Diffuser({ diffused }))
+        .children(label);
+    };
+
+    const source = html.div
+      .class('segments')
+      .attr('role', 'group')
+      .attr('aria-label', 'Light source')
+      .children(diffuser(true), diffuser(false));
+
     const reset = html.button.on('click', benchMessage.ResetLighting()).children('Reset light');
 
     const light = html.section
       .class('light')
       .children(
         html.h2('Lighting'),
+        source,
         slider('brightness', 'Brightness'),
         slider('reflection', 'Reflection'),
         slider('angle', 'Light angle'),

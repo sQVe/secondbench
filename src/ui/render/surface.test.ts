@@ -39,7 +39,7 @@ const front: Display = {
   net: board.parts.flatMap(({ pads }) => pads.map(({ net }) => net)).find(Boolean) ?? '',
   leads: { red: probe, black: null },
   removedParts: [],
-  lighting: { brightness: 100, reflection: 80, angle: 16 },
+  lighting: { diffused: true, brightness: 100, reflection: 80, angle: 16 },
   mode: 'Microscope',
 };
 
@@ -516,7 +516,7 @@ it('compiles the scene once for each context, not on every draw', () => {
 
   scene.add(new Mesh(new PlaneGeometry(), new MeshStandardMaterial()));
   camera.position.z = 2;
-  const screen = presentation(renderer, scene);
+  const screen = presentation(renderer, scene, { value: 1 });
   const compile = vi.spyOn(renderer, 'compile');
   const render = vi.spyOn(renderer, 'render');
 

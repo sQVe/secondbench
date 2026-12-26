@@ -144,7 +144,7 @@ export const componentMaterial = (
     return material;
   }
 
-  // The shader supplies each finish. Use the standard uniform as its reflection scale.
+  // Mixed packages use the metal environment while each vertex supplies its own finish.
   material.metalness = 1;
   const vertical = verticalLed(part);
 
@@ -196,7 +196,7 @@ export const componentMaterial = (
       '\n' +
       shader.fragmentShader.replace(
         '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\n' + factors + resin + 'metalnessFactor *= metalness;',
+        '#include <metalnessmap_fragment>\n' + factors + resin,
       );
 
     if (material.userData.ink === true) {

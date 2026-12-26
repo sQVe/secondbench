@@ -132,7 +132,7 @@ const coated = () => {
     clearcoatRoughness: 0.4,
   });
 
-  // Only the mask lies between metal and ink in roughness. The reflection slider changes metalness.
+  // Only the mask lies between metal and ink in roughness.
   mask.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace(

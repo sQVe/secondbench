@@ -18,6 +18,7 @@ import type { Board } from '../../core/board.ts';
 import { radians } from './placement.ts';
 
 export interface Lighting {
+  readonly diffused: boolean;
   readonly brightness: number;
   readonly reflection: number;
   readonly angle: number;
@@ -38,7 +39,7 @@ export const lightingChanges = (
     return { lamp: true, shadow: true, exposure: true, reflection: true };
   }
 
-  const lamp = previous.angle !== next.angle;
+  const lamp = previous.angle !== next.angle || previous.diffused !== next.diffused;
   const parts = previous.removed !== next.removed;
   const turned = previous.rotation !== next.rotation;
   const swapped = parts || previous.populated !== next.populated;
@@ -58,68 +59,41 @@ const roomFill = 0.18;
 const defaultReflection = 80;
 const shadowSize = 2048;
 const margin = 0.8;
-const ambientStrength = 0.24;
+
 const pitch = -0.1;
-const lampStrength = 1.85;
+const diffused = { lamp: 1.55, fill: 0.42, contact: 0.88, blur: 7, panel: 1.2, intensity: 3.2 };
+const direct = { lamp: 2.85, fill: 0.12, contact: 0.36, blur: 1.5, panel: 0.38, intensity: 12 };
 const heightFactor = 1.65;
 const coneDegrees = 30;
 const baseRotation = 0.25;
 const slope = 0.96;
 const farFactor = 4;
 
-export const reflections = (scene: Scene): ((strength: number) => void) => {
-  const originals = new WeakMap<MeshStandardMaterial, number>();
+export const reflections = (scene: Scene): void => {
+  // Rework can introduce new materials. Plated board faces share the softer mask lighting.
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh)) {
+      return;
+    }
 
-  // Parts come and go, so look for the metal that is in the scene now.
-  const metals = () => {
-    const found = new Map<MeshStandardMaterial, number>();
+    const entries = Array.isArray(object.material) ? object.material : [object.material];
 
-    scene.traverse((object) => {
-      if (!('material' in object)) {
-        return;
+    for (const material of entries) {
+      if (!(material instanceof MeshStandardMaterial)) {
+        continue;
       }
 
-      const entries = Array.isArray(object.material) ? object.material : [object.material];
-
-      for (const material of entries) {
-        if (material instanceof MeshStandardMaterial) {
-          const metalness = originals.get(material) ?? material.metalness;
-
-          originals.set(material, metalness);
-
-          if (metalness > metallicThreshold) {
-            found.set(material, metalness);
-          }
-        }
-      }
-    });
-
-    return found;
-  };
-
-  return (strength) => {
-    scene.environmentIntensity = roomFill * strength;
-
-    for (const [material, metalness] of metals()) {
-      material.metalness = metalness * Math.min(1, strength);
-
-      // The combined mask and copper map uses the softer scene light across both finishes.
-      if (!material.metalnessMap) {
+      if (material.metalness > metallicThreshold && !material.metalnessMap) {
         material.envMap = scene.environment;
-      }
-
-      if (material.envMap) {
-        material.envMapIntensity = studioStrength * strength;
+        material.envMapIntensity = studioStrength;
         material.envMapRotation.copy(scene.environmentRotation);
       }
     }
-  };
+  });
 };
 
-const studio = (renderer: WebGLRenderer) => {
+const studio = (renderer: WebGLRenderer, source: typeof diffused) => {
   const room = new RoomEnvironment();
-
-  const intensity = 4;
 
   const panels = [
     { x: -1.6, y: 1, width: 2.4, height: 1.6, color: '#fff3de' },
@@ -129,7 +103,8 @@ const studio = (renderer: WebGLRenderer) => {
   for (const { x, y, width, height, color } of panels) {
     const softbox = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ color }));
 
-    softbox.material.color.multiplyScalar(intensity);
+    softbox.material.color.multiplyScalar(source.intensity);
+    softbox.scale.setScalar(source.panel);
     softbox.position.set(x, y, 2);
     softbox.lookAt(0, 0, 0);
     room.add(softbox);
@@ -186,55 +161,59 @@ export const microscope = (
   scene: Scene,
   board: Board,
 ): {
+  glare: IUniform<number>;
   adjust: (frame: LightFrame) => void;
   dispose: () => void;
 } => {
-  let { environment, reflectance } = studio(renderer);
+  let soft = studio(renderer, diffused);
+  let hard = studio(renderer, direct);
+  const glare = { value: 1 };
 
-  scene.environment = environment.texture;
+  scene.environment = soft.environment.texture;
+  scene.environmentIntensity = roomFill;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = PCFShadowMap;
-  const fill = new AmbientLight('#ffffff', ambientStrength);
+  const fill = new AmbientLight('#ffffff', diffused.fill);
   const extent = Math.max(board.width, board.height);
   // Scale the lamp distance with the board and compensate for inverse-square falloff.
   const height = extent * heightFactor;
   const distanceSquared = height * height * (1 + slope * slope);
-  const lamp = new SpotLight('#fffaf0', lampStrength * distanceSquared);
-  const overhead = { strength: 0.82, slope: 0.48, blur: 6 };
-  const lampBlur = 6;
+  const lamp = new SpotLight('#fffaf0', diffused.lamp * distanceSquared);
+  const overhead = { slope: 0.48, blur: 6 };
   const offset = 40;
-  const contact = new DirectionalLight('#fffaff', overhead.strength);
+  const contact = new DirectionalLight('#fffaff', diffused.contact);
 
   lamp.angle = radians(coneDegrees);
   lamp.penumbra = 0.7;
-  cast(lamp, board, shadowSize, lampBlur);
+  cast(lamp, board, shadowSize, diffused.blur);
   cast(contact, board, shadowSize / 2, overhead.blur);
   contact.position.copy(contact.target.position);
   contact.position.x += extent * overhead.slope;
   contact.position.z = extent;
   scene.add(contact, contact.target);
   scene.add(lamp, lamp.target, fill);
-  const reflect = reflections(scene);
   let previous: LightFrame | undefined;
 
   const release = () => {
-    environment.dispose();
+    soft.environment.dispose();
+    hard.environment.dispose();
     lamp.shadow.dispose();
     contact.shadow.dispose();
 
     // Every renderer shares this table. On restore three.js forgets that the old context used it,
     // so its listener would keep the renderer alive after the board closes.
-    if (reflectance instanceof Texture) {
-      reflectance.dispose();
+    if (soft.reflectance instanceof Texture) {
+      soft.reflectance.dispose();
     }
   };
 
   const restore = () => {
     // The environment was rendered into a GPU target and has no source image to upload again.
-    ({ environment, reflectance } = studio(renderer));
-    scene.environment = environment.texture;
+    soft = studio(renderer, diffused);
+    hard = studio(renderer, direct);
+    scene.environment = soft.environment.texture;
     previous = undefined;
   };
 
@@ -242,6 +221,7 @@ export const microscope = (
   renderer.domElement.addEventListener('webglcontextrestored', restore);
 
   return {
+    glare,
     adjust(settings) {
       const changes = lightingChanges(previous, settings);
 
@@ -253,7 +233,14 @@ export const microscope = (
       }
 
       if (changes.lamp) {
+        const source = settings.diffused ? diffused : direct;
         const angle = radians(settings.angle - offset);
+
+        scene.environment = (settings.diffused ? soft : hard).environment.texture;
+        lamp.intensity = source.lamp * distanceSquared;
+        lamp.shadow.radius = source.blur;
+        fill.intensity = source.fill;
+        contact.intensity = source.contact;
 
         scene.environmentRotation.set(pitch, baseRotation, angle);
         lamp.position.copy(lamp.target.position);
@@ -263,7 +250,8 @@ export const microscope = (
       }
 
       if (changes.reflection) {
-        reflect(settings.reflection / defaultReflection);
+        glare.value = settings.reflection / defaultReflection;
+        reflections(scene);
       }
     },
     dispose() {

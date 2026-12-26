@@ -392,6 +392,9 @@ button:disabled {
   color: white;
   box-shadow: 0 1px 3px #0004;
 }
+.light .segments button {
+  flex: 1;
+}
 .faces button {
   min-width: 56px;
 }
